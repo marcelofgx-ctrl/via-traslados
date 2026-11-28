@@ -1,4 +1,4 @@
-name: Vía Traslados V37 — activate exact uploaded candidate
+name: V37 production signed APK final publication
 on:
   push:
     branches: [via-v37-production-20261128]
