@@ -58,7 +58,8 @@ def promote(target,expected):
  raise AssertionError('API activation not confirmed')
 def activate():
  assert version(API)==BASE
- candidate=P['latest_uploaded_version'](API);assert candidate!=BASE and contract(candidate)==contract(BASE),'Binding contract changed'
+ (OUT/'baseline.json').write_text(json.dumps({'api':BASE,'web':version(WEB)}))
+ candidate='3329106a-ddc5-48e9-a80d-34870c4fb186';assert P['latest_uploaded_version'](API)==candidate and candidate!=BASE and contract(candidate)==contract(BASE),'Binding contract changed'
  assert all(m['meta'](API,candidate)['resources']['script_runtime'].get(k)==m['meta'](API,BASE)['resources']['script_runtime'].get(k) for k in ['compatibility_date','compatibility_flags'])
  preview='https://'+candidate[:8]+'-via-traslados-api.marcelof-gx.workers.dev'
  for path,status in [('/api/health',200),('/api/staff/driver-profile',401),('/api/admin/driver-profiles',401),('/api/operator/requests',401)]:

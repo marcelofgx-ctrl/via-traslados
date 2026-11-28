@@ -1,4 +1,4 @@
-name: Vía Traslados V37 — production profile integration (preview access fix)
+name: Vía Traslados V37 — activate exact uploaded candidate
 on:
   push:
     branches: [via-v37-production-20261128]
@@ -164,8 +164,7 @@ jobs:
           mkdir -p /tmp/via-live-tools/v37-profile
           cp -r backend /tmp/via-live-tools/v37-profile/
           cd /tmp/via-live-tools
-          python3 v37-prod-profile-api.py prepare
-          npx --yes wrangler@4.160.1 versions upload --config v37-profile/wrangler.jsonc
+          # Reuse the exact previously uploaded candidate; the source endpoint now returns the latest upload.
           python3 v37-prod-profile-api.py activate
       - name: Publish verified production APK
         env:
