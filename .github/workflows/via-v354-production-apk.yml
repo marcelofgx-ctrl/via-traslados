@@ -1,4 +1,4 @@
-name: Vía Traslados V37 — production profile integration (MIME fix)
+name: Vía Traslados V37 — production profile integration (preview access fix)
 on:
   push:
     branches: [via-v37-production-20261128]

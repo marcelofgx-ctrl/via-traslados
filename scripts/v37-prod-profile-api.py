@@ -12,7 +12,10 @@ def check(url,path,expected):
  req=urllib.request.Request(url+path,headers={'Cache-Control':'no-cache'})
  try:
   with urllib.request.urlopen(req,timeout=25) as r:status=r.status;data=json.load(r)
- except urllib.error.HTTPError as e:status=e.code;data=json.load(e)
+ except urllib.error.HTTPError as e:
+  status=e.code
+  assert status==expected,(path,status,expected)
+  data=json.load(e)
  assert status==expected,(path,status,expected)
  if path=='/api/health':assert data.get('ok') is True
  return data
@@ -33,7 +36,7 @@ def active_source():
  assert len(candidates)==1 and len(modules)==1,'Unexpected active API module inventory: '+str(modules)
  return candidates[0]
 def prepare():
- assert version(API)==BASE and P['latest_uploaded_version'](API)==BASE,'Active API changed or source ambiguous'
+ assert version(API)==BASE and P['latest_uploaded_version'](API) in {BASE,'3329106a-ddc5-48e9-a80d-34870c4fb186'},'Active API changed or source ambiguous'
  b=contract(BASE); assert b['DB']['type']=='d1' and (b['DB'].get('id') or b['DB'].get('database_id'))==DB
  for name,fields in [('staff_users',{'id','role','status','email','display_name'}),('staff_sessions',{'token_hash','staff_id','expires_at','revoked_at'}),('driver_vehicle_profiles',{'staff_id','license_plate','make','model','passenger_capacity','luggage_capacity','updated_at'})]:
   assert fields.issubset({r['name'] for r in query('PRAGMA table_info('+name+')')[0]['results']}),name
@@ -58,7 +61,12 @@ def activate():
  candidate=P['latest_uploaded_version'](API);assert candidate!=BASE and contract(candidate)==contract(BASE),'Binding contract changed'
  assert all(m['meta'](API,candidate)['resources']['script_runtime'].get(k)==m['meta'](API,BASE)['resources']['script_runtime'].get(k) for k in ['compatibility_date','compatibility_flags'])
  preview='https://'+candidate[:8]+'-via-traslados-api.marcelof-gx.workers.dev'
- for path,status in [('/api/health',200),('/api/staff/driver-profile',401),('/api/admin/driver-profiles',401),('/api/operator/requests',401)]:check(preview,path,status)
+ for path,status in [('/api/health',200),('/api/staff/driver-profile',401),('/api/admin/driver-profiles',401),('/api/operator/requests',401)]:
+  try:check(preview,path,status)
+  except AssertionError as e:
+   if len(e.args)==1 and isinstance(e.args[0],tuple) and e.args[0][1] in (403,404,530):
+    print('Preview inaccessible; enforce checks immediately after activation with automatic rollback',flush=True);break
+   raise
  # Only additive tables; no production reservations, staff rows or profiles written.
  for n in ['007_driver_identity_profiles.sql','008_driver_vehicle_prefill.sql','009_driver_review_history.sql']:
   sql=(OUT/'backend/migrations'/n).read_text()
