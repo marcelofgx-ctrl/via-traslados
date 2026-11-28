@@ -9,7 +9,7 @@ def query(sql):
  with urllib.request.urlopen(req,timeout=30) as r:j=json.load(r)
  assert j['success'] and all(x['success'] for x in j['result']);return j['result']
 def check(url,path,expected):
- req=urllib.request.Request(url+path,headers={'Cache-Control':'no-cache'})
+ req=urllib.request.Request(url+path,headers={'Cache-Control':'no-cache','User-Agent':'ViaTraslados-ReleaseCheck/37.0','Accept':'application/json'})
  try:
   with urllib.request.urlopen(req,timeout=25) as r:status=r.status;data=json.load(r)
  except urllib.error.HTTPError as e:
@@ -57,6 +57,11 @@ def promote(target,expected):
   time.sleep(2)
  raise AssertionError('API activation not confirmed')
 def activate():
+ live='https://via-traslados-api.marcelof-gx.workers.dev'
+ # Check the existing live API using the identical client before changing traffic.
+ check(live,'/api/health',200)
+ check(live,'/api/operator/requests',401)
+ print('V37 baseline HTTP checks passed',flush=True)
  if version(API)=='3329106a-ddc5-48e9-a80d-34870c4fb186':
   for path,status in [('/api/health',200),('/api/staff/driver-profile',401),('/api/admin/driver-profiles',401),('/api/operator/requests',401)]:check('https://via-traslados-api.marcelof-gx.workers.dev',path,status)
   print('V37 API already active and verified',flush=True);return
@@ -85,7 +90,12 @@ def activate():
  (OUT/'activated.json').write_text(json.dumps({'candidate':candidate,'previous':BASE}))
  promote(candidate,BASE)
  live='https://via-traslados-api.marcelof-gx.workers.dev'
- for path,status in [('/api/health',200),('/api/staff/driver-profile',401),('/api/admin/driver-profiles',401),('/api/operator/requests',401)]:check(live,path,status)
+ for path,status in [('/api/health',200),('/api/staff/driver-profile',401),('/api/admin/driver-profiles',401),('/api/operator/requests',401)]:
+  for attempt in range(5):
+   try:check(live,path,status);break
+   except (AssertionError,urllib.error.URLError):
+    if attempt==4:raise
+    time.sleep(2)
  print('V37 production API active '+candidate+' rollback '+BASE,flush=True)
 def rollback():
  r=json.loads((OUT/'activated.json').read_text());current=version(API)

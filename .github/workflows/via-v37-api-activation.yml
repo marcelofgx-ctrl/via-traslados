@@ -1,4 +1,4 @@
-name: V37 production API activation only
+name: V37 production API activation with baseline HTTP checks
 on:
   push:
     branches: [via-v37-production-20261128]
