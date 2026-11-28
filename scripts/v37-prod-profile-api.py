@@ -29,7 +29,7 @@ def active_source():
   if not name.endswith(('.js','.mjs')):continue
   code=part.get_payload(decode=True).decode('utf-8')
   modules.append(name)
-  if '/api/health' in code and '/api/operator/requests' in code and re.search(r'\\bexport\\s*(?:default|\\{)',code):candidates.append(code)
+  if '/api/health' in code and '/api/operator/requests' in code and re.search(r'\bexport\s*(?:default|\{)',code):candidates.append(code)
  assert len(candidates)==1 and len(modules)==1,'Unexpected active API module inventory: '+str(modules)
  return candidates[0]
 def prepare():
