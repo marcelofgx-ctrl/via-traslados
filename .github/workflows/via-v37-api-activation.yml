@@ -1,0 +1,41 @@
+name: V37 production API activation only
+on:
+  push:
+    branches: [via-v37-production-20261128]
+    paths: ['.github/workflows/via-v37-api-activation.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: via-production-apk-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - name: Prepare active API additive candidate and deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach /tmp/via-live-tools 00611bbde4333203e1b2809863099293c572ce83
+          cp scripts/v37-prod-profile-api.py /tmp/via-live-tools/
+          mkdir -p /tmp/via-live-tools/v37-profile
+          cp -r backend /tmp/via-live-tools/v37-profile/
+          cd /tmp/via-live-tools
+          # Reuse the exact previously uploaded candidate; the source endpoint now returns the latest upload.
+          python3 v37-prod-profile-api.py activate
+      - name: Roll back API on failure after activation
+        if: failure()
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -f /tmp/via-live-tools/v37-profile/activated.json ]; then
+            cd /tmp/via-live-tools
+            python3 v37-prod-profile-api.py rollback
+          fi

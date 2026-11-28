@@ -57,6 +57,9 @@ def promote(target,expected):
   time.sleep(2)
  raise AssertionError('API activation not confirmed')
 def activate():
+ if version(API)=='3329106a-ddc5-48e9-a80d-34870c4fb186':
+  for path,status in [('/api/health',200),('/api/staff/driver-profile',401),('/api/admin/driver-profiles',401),('/api/operator/requests',401)]:check('https://via-traslados-api.marcelof-gx.workers.dev',path,status)
+  print('V37 API already active and verified',flush=True);return
  assert version(API)==BASE
  (OUT/'baseline.json').write_text(json.dumps({'api':BASE,'web':version(WEB)}))
  candidate='3329106a-ddc5-48e9-a80d-34870c4fb186';assert P['latest_uploaded_version'](API)==candidate and candidate!=BASE and contract(candidate)==contract(BASE),'Binding contract changed'
@@ -72,8 +75,9 @@ def activate():
  for n in ['007_driver_identity_profiles.sql','008_driver_vehicle_prefill.sql','009_driver_review_history.sql']:
   sql=(OUT/'backend/migrations'/n).read_text()
   assert 'qa_profile_pair' not in sql
+  sql='\n'.join(l for l in sql.splitlines() if not l.strip().startswith('--'))
   for stmt in sql.split(';'):
-   stmt='\n'.join(l for l in stmt.splitlines() if not l.strip().startswith('--')).strip()
+   stmt=stmt.strip()
    if stmt:
     assert stmt.upper().startswith(('CREATE TABLE IF NOT EXISTS','CREATE INDEX IF NOT EXISTS'))
     query(stmt)
