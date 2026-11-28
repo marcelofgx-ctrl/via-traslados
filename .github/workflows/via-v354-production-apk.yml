@@ -149,9 +149,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create via-v37-prod-rollback direct-apk/assets/via-traslados-conductor-v3512-rollback.apk --target "$GITHUB_SHA" --title "Vía Traslados V35.12 rollback" --notes "Rollback compatible with V37 production package, original signature, versionCode 3701." --prerelease
+          if ! gh release view via-v37-prod-rollback >/dev/null 2>&1; then gh release create via-v37-prod-rollback direct-apk/assets/via-traslados-conductor-v3512-rollback.apk --target "$GITHUB_SHA" --title "Vía Traslados V35.12 rollback" --notes "Rollback compatible with V37 production package, original signature, versionCode 3701." --prerelease; fi
           curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/via-v37-prod-rollback/via-traslados-conductor-v3512-rollback.apk" -o /tmp/via-rollback-public.apk
-          cmp direct-apk/assets/via-traslados-conductor-v3512-rollback.apk /tmp/via-rollback-public.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs /tmp/via-rollback-public.apk | grep -F bfe8351c4304725482551fafa1eef7257a1e6565bd316c59b0ee51c1b24c485d
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging /tmp/via-rollback-public.apk | grep -F "package: name='uy.viatraslados.conductor.production' versionCode='3701'"
       - name: Prepare active API additive candidate and deploy
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

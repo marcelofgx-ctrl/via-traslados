@@ -16,12 +16,28 @@ def check(url,path,expected):
  assert status==expected,(path,status,expected)
  if path=='/api/health':assert data.get('ok') is True
  return data
+def active_source():
+ import email.parser,email.policy,re
+ url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+API
+ req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+ with urllib.request.urlopen(req,timeout=30) as r:ctype=r.headers.get('Content-Type','');raw=r.read()
+ if 'multipart/' not in ctype.lower():return raw.decode('utf-8')
+ msg=email.parser.BytesParser(policy=email.policy.default).parsebytes(('Content-Type: '+ctype+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw)
+ candidates=[];modules=[]
+ for part in msg.iter_parts():
+  name=part.get_param('name',header='content-disposition') or part.get_filename() or ''
+  if not name.endswith(('.js','.mjs')):continue
+  code=part.get_payload(decode=True).decode('utf-8')
+  modules.append(name)
+  if '/api/health' in code and '/api/operator/requests' in code and re.search(r'\\bexport\\s*(?:default|\\{)',code):candidates.append(code)
+ assert len(candidates)==1 and len(modules)==1,'Unexpected active API module inventory: '+str(modules)
+ return candidates[0]
 def prepare():
  assert version(API)==BASE and P['latest_uploaded_version'](API)==BASE,'Active API changed or source ambiguous'
  b=contract(BASE); assert b['DB']['type']=='d1' and (b['DB'].get('id') or b['DB'].get('database_id'))==DB
  for name,fields in [('staff_users',{'id','role','status','email','display_name'}),('staff_sessions',{'token_hash','staff_id','expires_at','revoked_at'}),('driver_vehicle_profiles',{'staff_id','license_plate','make','model','passenger_capacity','luggage_capacity','updated_at'})]:
   assert fields.issubset({r['name'] for r in query('PRAGMA table_info('+name+')')[0]['results']}),name
- s=P['api_source']();assert 'viaPoiHandle' in s and '/api/health' in s and '/api/operator/requests' in s and '/api/staff/driver-profile' not in s
+ s=active_source();assert 'viaPoiHandle' in s and '/api/health' in s and '/api/operator/requests' in s and '/api/staff/driver-profile' not in s
  s=m['split'](s,'__viaV37Active')
  s+="\nimport {driverIdentityRoutes as viaV37ProfileRoutes} from './backend/driver-identity.js';\n"
  s+="\nexport default {...__viaV37Active,async fetch(request,env,ctx){const path=new URL(request.url).pathname;if(path==='/api/staff/driver-profile'||path==='/api/admin/driver-profiles'||/^\\/api\\/admin\\/driver-profiles\\/[a-f0-9-]{36}$/i.test(path)){const send=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});if(request.headers.get('Origin'))return send({error:'Origen no autorizado'},403);try{return await viaV37ProfileRoutes(request,{...env,VIA_DRIVER_IDENTITY_ENABLED:'true'},path,send,(error,status=400)=>send({error},status))}catch(e){return send({error:'No se pudo completar la operación'},500)}}return __viaV37Active.fetch.call(__viaV37Active,request,env,ctx)}};\n"
