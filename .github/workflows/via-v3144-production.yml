@@ -1,0 +1,79 @@
+name: V31.4.4 premium hour picker production
+on:
+  push:
+    branches: [via-v314-route-refinement-prod-20261129]
+    paths: ['.github/workflows/via-v3144-production.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Package active web
+        run: |
+          git worktree add --detach /tmp/v3144-live 00611bbde4333203e1b2809863099293c572ce83
+          cp scripts/v314* /tmp/v3144-live/
+          cp -r home-return-prod /tmp/v3144-live/
+          cd /tmp/v3144-live
+          python3 v3144-release.py prepare
+          node --check v3144/assets/via-hour-v3144.js
+          npm install --no-save --ignore-scripts playwright-core@1.56.1
+          python3 -m http.server 8765 --directory v3144/assets >/tmp/v3144-http.log 2>&1 &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright-core';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || '/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+          try{
+            for(const colorScheme of ['light','dark']){
+              const ctx=await browser.newContext({viewport:{width:360,height:740},colorScheme,serviceWorkers:'block',isMobile:true,hasTouch:true});
+              await ctx.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8765/')&&!r.request().url().includes('/api/')?r.continue():r.abort());
+              const page=await ctx.newPage();
+              await page.goto('http://127.0.0.1:8765/',{waitUntil:'load'});
+              for(const id of ['home-time','time']){
+                const input=page.locator('#'+id);await input.evaluate(e=>{e.value='19:00';e.click()});
+                const dialog=page.locator('.via-hour-dialog');assert(await dialog.isVisible());
+                await dialog.locator('[data-part=m] button').last().click();
+                await dialog.locator('[data-action=confirm]').click();assert.equal(await input.inputValue(),'19:01');
+                await input.evaluate(e=>e.click());
+                await dialog.locator('[data-part=h] button').last().click();
+                await dialog.locator('[data-action=cancel]').last().click();assert.equal(await input.inputValue(),'19:01');
+              }
+              await page.locator('#home-time').evaluate(e=>e.click());await page.screenshot({path:'v3144/'+colorScheme+'.png'});
+              await ctx.close();
+            }
+          }finally{await browser.close();}
+          JS
+          npx --yes wrangler@4.160.1 versions upload --config v3144/wrangler.jsonc
+          python3 v3144-release.py activate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: via-v3144-visual-verification
+          path: /tmp/v3144-live/v3144/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/v3144-live/v3144/state.json ]; then
+            cd /tmp/v3144-live
+            python3 v3144-release.py rollback
+          fi
