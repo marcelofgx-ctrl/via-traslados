@@ -18,12 +18,9 @@ def prepare():
  r=json.loads(pathlib.Path('home-return-prod/manifest.json').read_text());names=set(r['hashes'])|{'v31-tracking.css','via-brand-v312.css','via-brand-v313.css','via-brand-v314.css'}
  for n in ['via-brand-v3141.css','via-brand-v3142.css','via-brand-v3143.css']:
   if n in live:names.add(n)
- # Include local linked assets already used by the active page.
- for url in re.findall(r'(?:src|href)=[\"\']([^\"\']+)[\"\']',live):
-  u=urllib.parse.urlsplit(url);n=u.path.lstrip('/').removeprefix('./')
-  if not u.netloc and not u.scheme and n and '..' not in n.split('/') and n.endswith(('.css','.js','.mjs','.webp','.svg','.png','.woff2')):names.add(n)
  def copy(n):
-  b,_=P['get']('https://viatraslados.com/'+urllib.parse.quote(n,safe='/'))
+  try:b,_=P['get']('https://viatraslados.com/'+urllib.parse.quote(n,safe='/'))
+  except Exception as e:raise RuntimeError('Required production asset failed: '+n) from e
   if n.endswith('.html'):b=R['O']['sanitize_html'](b)
   p=assets/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(copy,names))
@@ -32,6 +29,12 @@ def prepare():
  assert 'V31.4.4' not in s and 'V'+oldver in s and 'reference-booking' in s and 'premium-brand' in s and '</head>' in s
  # Keep the active brand sheet and all visual changes already deployed.
  s=s.replace('V'+oldver,'V31.4.4')
+ s=re.sub(r'(<span id="via-visible-release" aria-label=")[^"]+(")',r'\g<1>Versión 31.4.4\2',s)
+ credit=re.search(r'<small\b[^>]*id="via-geography-credit"[^>]*>.*?</small>',s,re.S);assert credit
+ fragment=credit.group(0).replace('>Geoapify</a>','>Powered by Geoapify</a>')
+ s=s[:credit.start()]+s[credit.end():]
+ anchor=re.search(r'<a\b[^>]*class="reference-reservations"[^>]*>.*?</a>',s,re.S);assert anchor
+ s=s[:anchor.end()]+fragment+s[anchor.end():]
  assert 'id="home-time"' in s and 'id="time"' in s
  s=s.replace('</head>','<link rel="stylesheet" href="/via-hour-v3144.css?v=31.4.4"></head>',1)
  assert '</body>' in s
