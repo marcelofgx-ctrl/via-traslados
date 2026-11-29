@@ -35,8 +35,8 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p=Path('/tmp/via-rollback/android-driver/app/build.gradle')
-          s=p.read_text();assert "versionCode viaProductionRelease ? 3700" in s
-          p.write_text(s.replace("versionCode viaProductionRelease ? 3700","versionCode viaProductionRelease ? 3711").replace("versionName viaProductionRelease ? '0.37.0'","versionName viaProductionRelease ? '0.37.0-rollback'"))
+          s=p.read_text();assert "viaProductionRelease ? 3700" in s
+          p.write_text(s.replace("viaProductionRelease ? 3700","viaProductionRelease ? 3711").replace("viaProductionRelease ? '0.37.0'","viaProductionRelease ? '0.37.0-rollback'"))
           PY
       - name: Build production package and rollback package
         run: |
