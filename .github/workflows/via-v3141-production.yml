@@ -1,0 +1,59 @@
+name: V31.4.1 route and contrast fix production
+on:
+  push:
+    branches: [via-v314-route-refinement-prod-20261129]
+    paths: ['.github/workflows/via-v3141-production.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Package active web
+        run: |
+          git worktree add --detach /tmp/v3141-live 00611bbde4333203e1b2809863099293c572ce83
+          cp scripts/v314* /tmp/v3141-live/
+          cp -r home-return-prod /tmp/v3141-live/
+          cd /tmp/v3141-live
+          python3 v3141-release.py prepare
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          p=Path('v3141/assets')
+          h=(p/'index.html').read_text()
+          css=(p/'via-brand-v3141.css').read_text()
+          assert 'V31.4.1' in h and 'via-brand-v3141.css?v=31.4.1' in h
+          assert h.count('class="route-dash"')==1
+          assert '>.route-dash{display:none!important}' in css
+          assert css.count('>.reference-field:first-child::after{')==1
+          assert all((p/x).is_file() for x in ['rambla-atmosfera.webp','rambla-skyline-v09.webp','rambla-skyline.webp','app.js','reference.js'])
+          assert 'via-traslados-v31.4.1-prod' in (p/'sw.js').read_text()
+          print('Candidate static checks passed; city image assets retained')
+          PY
+          npx --yes wrangler@4.160.1 versions upload --config v3141/wrangler.jsonc
+          python3 v3141-release.py activate
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/v3141-live/v3141/state.json ]; then
+            cd /tmp/v3141-live
+            python3 v3141-release.py rollback
+          fi
