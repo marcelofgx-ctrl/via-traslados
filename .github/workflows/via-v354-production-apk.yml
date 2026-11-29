@@ -1,7 +1,7 @@
-name: V37 production signed APK final publication
+name: V37.1 production operational profile release
 on:
   push:
-    branches: [via-v37-production-20261128]
+    branches: [via-v371-prod-20261129]
     paths: ['.github/workflows/via-v354-production-apk.yml']
 permissions:
   contents: write
@@ -31,12 +31,12 @@ jobs:
           java -cp /tmp/alert-tests uy.viatraslados.conductor.OverlayGestureTest
           javac -d /tmp/alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/LiveTripGuard.java tests/LiveTripGuardTest.java
           java -cp /tmp/alert-tests uy.viatraslados.conductor.LiveTripGuardTest
-          git worktree add --detach /tmp/via-rollback 3c84538515a6302d9a9d06bca67a6f532f5ac8ce
+          git worktree add --detach /tmp/via-rollback 214fa0ebac2c5406833cc72f9b6773309f78a901
           python3 - <<'PY'
           from pathlib import Path
           p=Path('/tmp/via-rollback/android-driver/app/build.gradle')
-          s=p.read_text();assert "versionCode viaProductionRelease ? 368" in s
-          p.write_text(s.replace("versionCode viaProductionRelease ? 368","versionCode viaProductionRelease ? 3701").replace("versionName viaProductionRelease ? '0.35.12'","versionName viaProductionRelease ? '0.35.12-rollback'"))
+          s=p.read_text();assert "versionCode viaProductionRelease ? 3700" in s
+          p.write_text(s.replace("versionCode viaProductionRelease ? 3700","versionCode viaProductionRelease ? 3711").replace("versionName viaProductionRelease ? '0.37.0'","versionName viaProductionRelease ? '0.37.0-rollback'"))
           PY
       - name: Build production package and rollback package
         run: |
@@ -100,15 +100,15 @@ jobs:
           for mode in pilot rollback; do
             if [ "$mode" = pilot ]; then
               src=android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
-              dest=direct-apk/assets/via-traslados-conductor-v37.apk
-              code=3700
-              version=0.37.0
+              dest=direct-apk/assets/via-traslados-conductor-v371.apk
+              code=3710
+              version=0.37.1
               root=android-driver
             else
               src=/tmp/via-rollback/android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
-              dest=direct-apk/assets/via-traslados-conductor-v3512-rollback.apk
-              code=3701
-              version=0.35.12-rollback
+              dest=direct-apk/assets/via-traslados-conductor-v37-rollback.apk
+              code=3711
+              version=0.37.0-rollback
               root=/tmp/via-rollback/android-driver
             fi
             echo "PHASE: $mode generated production build flags"
@@ -149,10 +149,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if ! gh release view via-v37-prod-rollback >/dev/null 2>&1; then gh release create via-v37-prod-rollback direct-apk/assets/via-traslados-conductor-v3512-rollback.apk --target "$GITHUB_SHA" --title "Vía Traslados V35.12 rollback" --notes "Rollback compatible with V37 production package, original signature, versionCode 3701." --prerelease; fi
-          curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/via-v37-prod-rollback/via-traslados-conductor-v3512-rollback.apk" -o /tmp/via-rollback-public.apk
+          if ! gh release view via-v371-prod-rollback >/dev/null 2>&1; then gh release create via-v371-prod-rollback direct-apk/assets/via-traslados-conductor-v37-rollback.apk --target "$GITHUB_SHA" --title "Vía Traslados V37 rollback" --notes "Rollback compatible with V37 production package, original signature, versionCode 3711." --prerelease; fi
+          curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/via-v371-prod-rollback/via-traslados-conductor-v37-rollback.apk" -o /tmp/via-rollback-public.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs /tmp/via-rollback-public.apk | grep -F bfe8351c4304725482551fafa1eef7257a1e6565bd316c59b0ee51c1b24c485d
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging /tmp/via-rollback-public.apk | grep -F "package: name='uy.viatraslados.conductor.production' versionCode='3701'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging /tmp/via-rollback-public.apk | grep -F "package: name='uy.viatraslados.conductor.production' versionCode='3711'"
       - name: Prepare active API additive candidate and deploy
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -160,27 +160,28 @@ jobs:
         run: |
           set -euo pipefail
           git worktree add --detach /tmp/via-live-tools 00611bbde4333203e1b2809863099293c572ce83
-          cp scripts/v37-prod-profile-api.py /tmp/via-live-tools/
-          mkdir -p /tmp/via-live-tools/v37-profile
-          cp -r backend /tmp/via-live-tools/v37-profile/
+          cp scripts/v371-* /tmp/via-live-tools/
+          mkdir -p /tmp/via-live-tools/v371
+          cp -r backend /tmp/via-live-tools/v371/
           cd /tmp/via-live-tools
-          # Reuse the exact previously uploaded candidate; the source endpoint now returns the latest upload.
-          python3 v37-prod-profile-api.py activate
+          python3 v371-release.py prepare
+          npx --yes wrangler@4.160.1 versions upload --config v371/wrangler.jsonc
+          python3 v371-release.py activate
       - name: Publish verified production APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create via-v37-production direct-apk/assets/via-traslados-conductor-v37.apk --target "$GITHUB_SHA" --title "Vía Traslados V37 Producción" --notes "Perfil de conductor y revisión administrativa integrados, mismo paquete y certificado. Rollback V35.12 disponible." --prerelease
-          curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/via-v37-production/via-traslados-conductor-v37.apk" -o /tmp/via-v37-public.apk
-          cmp direct-apk/assets/via-traslados-conductor-v37.apk /tmp/via-v37-public.apk
+          gh release create via-v371-production direct-apk/assets/via-traslados-conductor-v371.apk --target "$GITHUB_SHA" --title "Vía Traslados V37.1 Producción" --notes "Perfil de conductor y revisión administrativa integrados, mismo paquete y certificado. Rollback V35.12 disponible." --prerelease
+          curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/via-v371-production/via-traslados-conductor-v371.apk" -o /tmp/via-v37-public.apk
+          cmp direct-apk/assets/via-traslados-conductor-v371.apk /tmp/via-v37-public.apk
       - name: Roll back API on failure after activation
         if: failure()
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          if [ -f /tmp/via-live-tools/v37-profile/activated.json ]; then
+          if [ -f /tmp/via-live-tools/v371/state.json ]; then
             cd /tmp/via-live-tools
-            python3 v37-prod-profile-api.py rollback
+            python3 v371-release.py rollback
           fi

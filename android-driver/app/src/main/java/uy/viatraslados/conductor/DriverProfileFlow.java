@@ -154,7 +154,7 @@ final class DriverProfileFlow {
         nextAction.setText(index==0?"Continuar  →":"Enviar ficha para revisión");
         if(index==1)plate.clearFocus();scroll.post(()->scroll.scrollTo(0,0));
     }
-    private String statusLabel(String state){switch(state){case "approved":return "Perfil aprobado";case "pending":return "Pendiente de revisión";case "rejected":return "Rectificación solicitada";case "revoked":return "Aprobación revocada";case "vehicle_changed":return "Vehículo actualizado";default:return "Perfil incompleto";}}
+    private String statusLabel(String state){switch(state){case "override_enabled":return "Excepción habilitada";case "override_disabled":return "Excepción retirada";case "approved":return "Perfil aprobado";case "pending":return "Pendiente de revisión";case "rejected":return "Rectificación solicitada";case "revoked":return "Aprobación revocada";case "vehicle_changed":return "Vehículo actualizado";default:return "Perfil incompleto";}}
     private Bitmap decode(String image){try{byte[] data=Base64.decode(image,Base64.DEFAULT);return BitmapFactory.decodeByteArray(data,0,data.length);}catch(Exception e){return null;}}
     private void photoView(LinearLayout parent,String title,String encoded,boolean face){
         LinearLayout card=column();parent.addView(card,new LinearLayout.LayoutParams(face?-1:0,-2,face?0:1));card.setPadding(dp(4),dp(4),dp(4),dp(4));
@@ -333,7 +333,7 @@ final class DriverProfileFlow {
             if(!alive(e))return;if(status!=200){msg("Revisión no disponible. "+error);return;}
             try{JSONArray rows=new JSONObject(body).getJSONArray("profiles");LinearLayout l=column();
                 if(rows.length()==0)line(l,"No hay fichas registradas.",15,MUTED,false);
-                for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);LinearLayout card=section(l);line(card,statusLabel(r.optString("state")),12,TEAL,true);action(card,r.optString("name")+" · "+UruguayPlate.format(r.optString("plate")),false,()->reviewOne(r.optString("id")));}
+                for(int i=0;i<rows.length();i++){JSONObject r=rows.getJSONObject(i);LinearLayout card=section(l);line(card,statusLabel(r.optString("state"))+(r.optInt("overrideEnabled",0)==1?" · Excepción operativa":""),12,TEAL,true);action(card,r.optString("name")+" · "+UruguayPlate.format(r.optString("plate")),false,()->reviewOne(r.optString("id")));}
                 Dialog d=page("Revisar fichas",l);review=d;d.setOnDismissListener(x->{if(review==d)review=null;});
             }catch(Exception ex){msg("No se pudo leer la lista.");}
         });
@@ -345,7 +345,8 @@ final class DriverProfileFlow {
             try{JSONObject p=new JSONObject(body);if(review!=null)review.dismiss();LinearLayout l=column();
                 summary(l,p);history(l,p);
                 LinearLayout controls=section(l);line(controls,"Decisión administrativa",17,INK,true);String state=p.optString("state");
-                EditText note=neatField(controls,"MOTIVO DE RECTIFICACIÓN O REVOCACIÓN","","Escribí el motivo");
+                EditText note=neatField(controls,"MOTIVO DE LA DECISIÓN","","Escribí el motivo");
+                boolean enabled=p.optBoolean("overrideEnabled",false);line(controls,enabled?"Habilitación excepcional activa":"Sin habilitación excepcional",14,TEAL,true);action(controls,enabled?"Retirar habilitación excepcional":"Habilitar excepcionalmente",false,()->{if(note.getText().toString().trim().isEmpty()){msg("Indicá el motivo.");return;}try{api.call("PATCH",ADMIN+"/"+Uri.encode(id),new JSONObject().put("overrideEnabled",!enabled).put("note",note.getText().toString()),(code,body,error)->{if(!alive(e))return;if(code==200){if(review!=null)review.dismiss();reviewList();}else msg(error);});}catch(Exception ex){msg("No se pudo guardar.");}});
                 if(state.equals("pending")){CheckBox checked=new CheckBox(a);checked.setText("Verifiqué identidad, vehículo y matrícula.");controls.addView(checked);action(controls,"Aprobar ficha",true,()->{if(!checked.isChecked()){msg("Confirmá la revisión.");return;}reviewSave(id,p.optString("revision"),"approved","");});}
                 if(state.equals("pending")||state.equals("approved"))action(controls,"Solicitar rectificaciones",false,()->reviewSave(id,p.optString("revision"),"rejected",note.getText().toString()));
                 if(state.equals("approved"))action(controls,"Revocar aprobación",false,()->{if(note.getText().toString().trim().isEmpty()){msg("Indicá el motivo.");return;}new AlertDialog.Builder(a).setTitle("Revocar aprobación").setMessage("El perfil dejará de estar aprobado.").setNegativeButton("Cancelar",null).setPositiveButton("Revocar",(x,w)->reviewSave(id,p.optString("revision"),"revoked",note.getText().toString())).show();});

@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS driver_operational_overrides(staff_id TEXT PRIMARY KEY REFERENCES staff_users(id),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),note TEXT NOT NULL,actor_id TEXT NOT NULL REFERENCES staff_users(id),updated_at INTEGER NOT NULL DEFAULT(unixepoch()));

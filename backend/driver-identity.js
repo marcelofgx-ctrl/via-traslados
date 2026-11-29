@@ -84,19 +84,21 @@ export async function driverIdentityRoutes(req,env,path,send,err){
  }
  if(actor.role!=='admin')return err('Solo administración',403);
  if(list&&req.method==='GET'){
-  const r=await env.DB.prepare("SELECT p.staff_id AS id,u.display_name AS name,p.revision,CASE WHEN p.review_state='rejected' AND p.review_action LIKE 'revoked:%' THEN 'revoked' ELSE p.review_state END AS state,p.plate,p.make,p.model,p.color FROM driver_identity_profiles p JOIN staff_users u ON u.id=p.staff_id ORDER BY CASE WHEN p.review_state='pending' THEN 0 ELSE 1 END,p.updated_at DESC LIMIT 100").all();
+  const r=await env.DB.prepare("SELECT u.id,u.display_name AS name,p.revision,CASE WHEN p.review_state='rejected' AND p.review_action LIKE 'revoked:%' THEN 'revoked' ELSE COALESCE(p.review_state,'missing') END AS state,p.plate,p.make,p.model,p.color,COALESCE(o.enabled,0) AS overrideEnabled FROM staff_users u LEFT JOIN driver_identity_profiles p ON u.id=p.staff_id LEFT JOIN driver_operational_overrides o ON o.staff_id=u.id WHERE u.status='approved' AND u.role IN ('driver','admin') ORDER BY CASE WHEN p.review_state='pending' THEN 0 ELSE 1 END,p.updated_at DESC LIMIT 100").all();
   return send({profiles:r.results||[]});
  }
  if(match&&req.method==='GET'){
   const r=await env.DB.prepare('SELECT p.*,u.display_name AS name FROM driver_identity_profiles p JOIN staff_users u ON u.id=p.staff_id WHERE p.staff_id=?').bind(match[1]).first();
-  if(!r)return err('Ficha inexistente',404);
+  const user=await env.DB.prepare("SELECT display_name AS name FROM staff_users WHERE id=? AND status='approved' AND role IN ('driver','admin')").bind(match[1]).first();if(!user)return err('Conductor inexistente',404);
+  const override=await env.DB.prepare('SELECT enabled,note FROM driver_operational_overrides WHERE staff_id=?').bind(match[1]).first();
   const history=(await env.DB.prepare("SELECT h.state,h.note,h.created_at AS at,u.display_name AS reviewer FROM driver_profile_review_history h JOIN staff_users u ON u.id=h.actor_id WHERE h.staff_id=? ORDER BY h.created_at DESC,h.rowid DESC LIMIT 30").bind(match[1]).all()).results||[];
-  return send({...metadata(r),id:match[1],name:r.name,history,recognition:JSON.parse(r.recognition_json),photos:{driver:r.driver_jpeg,front:r.front_jpeg,rear:r.rear_jpeg}});
+  return send({...metadata(r),id:match[1],name:user.name,history,overrideEnabled:Boolean(override?.enabled),overrideNote:override?.note||'',...(r?{recognition:JSON.parse(r.recognition_json),photos:{driver:r.driver_jpeg,front:r.front_jpeg,rear:r.rear_jpeg}}:{})});
  }
  if(match&&req.method==='PATCH'){
   let p;try{p=await body(req,2500)}catch{return err('Datos inválidos',400)}
+  if(typeof p.overrideEnabled==='boolean'){const note=clean(p.note,350);if(!note)return err('Indicá el motivo',400);const u=await env.DB.prepare("SELECT id FROM staff_users WHERE id=? AND status='approved' AND role IN ('driver','admin')").bind(match[1]).first();if(!u)return err('Conductor inexistente',404);await env.DB.batch([env.DB.prepare('INSERT INTO driver_operational_overrides(staff_id,enabled,note,actor_id) VALUES(?,?,?,?) ON CONFLICT(staff_id) DO UPDATE SET enabled=excluded.enabled,note=excluded.note,actor_id=excluded.actor_id,updated_at=unixepoch()').bind(u.id,p.overrideEnabled?1:0,note,actor.id),env.DB.prepare('INSERT INTO driver_profile_review_history(action_id,staff_id,revision,actor_id,state,note) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),u.id,'operational',actor.id,p.overrideEnabled?'override_enabled':'override_disabled',note)]);return send({overrideEnabled:p.overrideEnabled});}
   if(!['approved','rejected','revoked'].includes(p.state)||!ID.test(p.revision||''))return err('Revisión inválida',400);
-  if(match[1]===actor.id)return err('No podés revisar tu propia ficha',403);
+  
   const note=clean(p.note,350);if(p.state!=='approved'&&!note)return err('Indicá el motivo',400);
   const action=(p.state==='revoked'?'revoked:':'')+crypto.randomUUID();
   const stored=p.state==='revoked'?'rejected':p.state;
