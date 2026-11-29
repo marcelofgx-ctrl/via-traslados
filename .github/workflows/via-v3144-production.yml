@@ -1,4 +1,4 @@
-name: V31.4.5 hour picker and driver card production
+name: V31.4.6 circular clock production
 on:
   push:
     branches: [via-v314-route-refinement-prod-20261129]
@@ -65,20 +65,37 @@ jobs:
               await ctx.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8765/')&&!r.request().url().includes('/api/')?r.continue():r.abort());
               const page=await ctx.newPage();
               await page.goto('http://127.0.0.1:8765/',{waitUntil:'load'});
+              const dialog=page.locator('.via-hour-dialog');
               for(const id of ['home-time','time']){
-                const input=page.locator('#'+id);await input.evaluate(e=>{e.value='19:00';e.click()});
-                const dialog=page.locator('.via-hour-dialog');assert(await dialog.isVisible());
-                await dialog.locator('[data-part=m] button').last().click();
-                console.log(id,'wheel values',await dialog.locator('[data-part=h]').evaluate(e=>e.value),await dialog.locator('[data-part=m]').evaluate(e=>e.value),'input constraints',await input.evaluate(e=>({min:e.min,max:e.max,step:e.step,value:e.value}))); 
-                assert.equal(await dialog.locator('[data-part=m]').evaluate(e=>e.value),'01');
-                await dialog.locator('[data-action=confirm]').click();console.log(id,'confirmed',await input.inputValue(),'dialog open',await dialog.evaluate(e=>e.open),'error',await dialog.locator('.via-hour-error').textContent());assert.equal(await input.inputValue(),'19:01');assert.equal(await dialog.evaluate(e=>e.open),false);
-                await input.evaluate(e=>e.click());
-                await dialog.locator('[data-part=h] button').last().click();
-                await dialog.locator('[data-action=cancel]').last().click();assert.equal(await input.inputValue(),'19:01');
+                const input=page.locator('#'+id),trigger=page.locator('[data-time-for="'+id+'"]');
+                await input.evaluate(e=>e.value='19:00');
+                assert.equal(await trigger.count(),1);
+                if(await trigger.isVisible()){
+                  await trigger.tap();
+                  console.log(id,'visible clock touch opened');
+                }else{
+                  // The assistant is initially hidden; test its original field and explicit trigger without creating a reservation.
+                  assert.equal(id,'time');
+                  await trigger.evaluate(e=>e.click());
+                  console.log(id,'hidden assistant trigger exercised in isolation');
+                }
+                assert(await dialog.isVisible());assert.equal(await dialog.locator('.via-clock-number').count(),24);
+                await dialog.locator('[data-value="19"]').tap();
+                assert.equal(await dialog.locator('[data-part=m]').getAttribute('aria-pressed'),'true');
+                await dialog.locator('[data-value="0"]').tap();
+                await dialog.locator('[data-adjust="1"]').tap();
+                assert.equal(await dialog.locator('[data-part=m]').textContent(),'01');
+                await dialog.locator('[data-action=confirm]').tap();
+                assert.equal(await input.inputValue(),'19:01');assert.equal(await dialog.evaluate(e=>e.open),false);
+                await trigger.evaluate(e=>e.click());await dialog.locator('[data-value="23"]').tap();
+                await dialog.locator('[data-action=cancel]').last().tap();assert.equal(await input.inputValue(),'19:01');
               }
-              await page.locator('#home-time').evaluate(e=>e.click());
-              const bounds=await page.locator('.via-hour-dialog').boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=360);
+              await page.locator('[data-time-for="home-time"]').tap();
+              const bounds=await dialog.boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=360);
               await page.screenshot({path:'v3144/'+colorScheme+'.png'});
+              await dialog.locator('[data-value="0"]').tap();await dialog.locator('[data-value="55"]').tap();await dialog.locator('[data-adjust="1"]').tap();await dialog.locator('[data-action=confirm]').tap();
+              assert.equal(await page.locator('#home-time').inputValue(),'00:56');
+              console.log(colorScheme,'circular selection, touch, exact minutes, cancellation and bounds passed');
               await ctx.close();
             }
           }finally{await browser.close();}
