@@ -29,3 +29,25 @@ html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .home-hig
 html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-route-fields,html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-option,html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-reservations{background:rgba(9,43,37,.86)!important}
 html body[data-page="passenger"].premium-page:not(.in-booking) #inicio #via-geography-credit{color:#e5fff3!important}
 }
+
+/* Circular precision selector V31.4.6 */
+.via-clock-input-wrap{position:relative;display:block;min-width:0;width:100%;flex:1}
+.via-clock-input-wrap>input.via-circular-time{box-sizing:border-box;width:100%;min-width:0;padding-inline-end:42px!important;cursor:pointer}
+.via-circular-time::-webkit-calendar-picker-indicator{opacity:0;pointer-events:none}
+.via-clock-input-wrap .via-clock-trigger{position:absolute;right:0;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent;color:inherit;box-shadow:none;z-index:3;cursor:pointer;touch-action:manipulation}
+.via-clock-trigger svg{width:22px;height:22px;pointer-events:none}
+.via-hour-dialog .via-clock-grid{display:flex;flex-direction:column;align-items:center;gap:7px;margin:9px 0 12px}
+.via-hour-dialog .via-clock-tabs{display:flex;align-items:center;gap:6px;color:#a6ddd0;font-size:28px}
+.via-hour-dialog .via-clock-tabs button{width:73px;min-height:48px;font-size:30px;line-height:1;font-weight:500;font-variant-numeric:tabular-nums;border:1px solid #609f90;background:#0c4037}
+.via-hour-dialog .via-clock-tabs button[aria-pressed=true]{background:linear-gradient(145deg,#308c76,#146554);color:#fff;border-color:#a7dfcd}
+.via-hour-dialog .via-clock-caption{font-size:12px}
+.via-hour-dialog .via-clock-face{position:relative;width:min(100%,262px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 36% 25%,#28695c,#123f37 68%,#0c302a);border:1px solid #77ab9b;box-shadow:inset 0 2px 10px #062e2999;touch-action:manipulation;isolation:isolate}
+.via-hour-dialog .via-clock-face .via-clock-number{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;min-height:0;width:14%;height:14%;padding:0;border:0;border-radius:50%;background:transparent;font-size:15px;line-height:1;font-variant-numeric:tabular-nums;color:#eafff8;z-index:2;box-shadow:none}
+.via-hour-dialog .via-clock-face .via-clock-number.inner{width:12%;height:12%;font-size:12px;color:#c3e4d9}
+.via-hour-dialog .via-clock-face .via-clock-number[aria-pressed=true]{background:#a9efda;color:#103d33;font-weight:700}
+.via-clock-hand{position:absolute;bottom:50%;left:calc(50% - 1px);width:2px;background:#91dec8;transform-origin:50% 100%;border-radius:2px;pointer-events:none}
+.via-clock-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:8px;height:8px;border-radius:50%;background:#b6f2e0;pointer-events:none}
+.via-hour-dialog .via-clock-fine{display:flex;align-items:center;gap:12px;color:#b8dbd0;font-size:11px}
+.via-hour-dialog .via-clock-fine button{width:44px;height:40px;min-height:40px;font-size:23px;line-height:1;border-color:#62998b}
+.via-hour-dialog .via-hour-actions button{min-height:44px}
+@media(max-height:570px){.via-hour-dialog .via-clock-face{width:min(100%,205px)}.via-hour-dialog{padding:12px}.via-hour-dialog .via-clock-grid{gap:4px;margin:5px 0}}
