@@ -35,6 +35,9 @@ jobs:
           curl -fsSL https://viatraslados.com/via-brand-v313.css -o diagnostics/v313.css
           curl -fsSL https://viatraslados.com/app.js?v=31.1 -o diagnostics/app.js
           curl -fsSL https://viatraslados.com/sw.js -o diagnostics/sw.js
+          for asset in address-selected-preview.css address-selected-preview.js address-typography-v28.css geo-v2-stable-layout.css reference.css via-visual-compat.css; do
+            curl -fsSL "https://viatraslados.com/$asset" -o "diagnostics/$asset"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: via-v314-public-diagnostics
