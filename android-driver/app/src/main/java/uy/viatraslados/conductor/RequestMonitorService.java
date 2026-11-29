@@ -315,37 +315,11 @@ public final class RequestMonitorService extends Service {
     private void populateDetails(){
         if(selected==null||summaryBody==null||fullBody==null)return;
         JSONObject r=selected;summaryBody.removeAllViews();fullBody.removeAllViews();
-        String name=value(r,"name","Pasajero");String initials="";
-        for(String part:name.split("\\s+"))if(!part.isEmpty()&&initials.length()<2)initials+=part.substring(0,1).toUpperCase(java.util.Locale.ROOT);
-        LinearLayout person=new LinearLayout(this);person.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout avatar=new FrameLayout(this);avatar.setBackground(shape(0xffdcefe7,24));avatar.setClipToOutline(true);
-        TextView letter=label(initials,14,0xff126b59,false);letter.setGravity(Gravity.CENTER);avatar.addView(letter,new FrameLayout.LayoutParams(-1,-1));
-        android.graphics.Bitmap bitmap=photo(r);if(bitmap!=null){ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);img.setImageBitmap(bitmap);avatar.addView(img,new FrameLayout.LayoutParams(-1,-1));}
-        person.addView(avatar,new LinearLayout.LayoutParams(dp(40),dp(40)));
-        LinearLayout names=column();LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,-2,1);np.leftMargin=dp(9);person.addView(names,np);
-        names.addView(medium(name,16,0xff18382f));names.addView(label(shortDate(r)+" · "+value(r,"time","Hora pendiente"),12,0xff59756b,false));
-        if(acceptanceBatch&&r.optInt("price",0)>0)person.addView(label(String.format(new java.util.Locale("es","UY"),"$ %,d",r.optInt("price")),17,0xff08745d,true));
-        summaryBody.addView(person);gap(summaryBody,8);
-        LinearLayout route=column();route.setPadding(dp(12),dp(10),dp(12),dp(10));
-        GradientDrawable routeBg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.WHITE,0xfff0f7f3});routeBg.setCornerRadius(dp(13));routeBg.setStroke(dp(1),0xffd3e5dc);route.setBackground(routeBg);
-        LinearLayout points=new LinearLayout(this);points.setGravity(Gravity.TOP);
-        View path=new View(this){@Override protected void onDraw(android.graphics.Canvas c){
-            super.onDraw(c);float x=getWidth()/2f,top=dp(8),bottom=Math.max(top+dp(12),getHeight()-dp(22));android.graphics.Paint paint=new android.graphics.Paint(3);
-            paint.setColor(0xff87b6a4);paint.setStrokeWidth(dp(1));paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(2),dp(3)},0));c.drawLine(x,top+dp(5),x,bottom-dp(5),paint);paint.setPathEffect(null);
-            paint.setColor(0xff0e9076);c.drawCircle(x,top,dp(5),paint);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dp(1));c.drawCircle(x,bottom,dp(5),paint);
-        }};
-        points.addView(path,new LinearLayout.LayoutParams(dp(18),-1));
-        LinearLayout addresses=column();LinearLayout.LayoutParams al=new LinearLayout.LayoutParams(0,-2,1);al.leftMargin=dp(5);
-        routePoint(addresses,"ORIGEN",neatAddress(value(r,"origin","Sin dirección")));gap(addresses,9);
-        routePoint(addresses,"DESTINO",neatAddress(value(r,"destination","Sin dirección")));points.addView(addresses,al);route.addView(points);summaryBody.addView(route);
-        JSONObject rt=r.optJSONObject("route");double km=rt==null?0:rt.optDouble("distanceKm",0);int mins=rt==null?0:rt.optInt("durationMinutes",0);
-        gap(fullBody,8);LinearLayout metrics=new LinearLayout(this);
-        metricTile(metrics,"route","Distancia",km>0?String.format(new java.util.Locale("es","UY"),"%.1f km",km):"—",0);
-        metricTile(metrics,"clock","Duración",mins>0?mins+" min":"—",6);
-        metricTile(metrics,"people","Pasajeros / valijas",r.optInt("passengers",1)+" / "+r.optInt("bags",0),6);
-        fullBody.addView(metrics);gap(fullBody,7);
+        PremiumAlertCard card=new PremiumAlertCard(this);
+        card.summary(summaryBody,r,acceptanceBatch,photo(r));
+        gap(fullBody,7);card.metrics(fullBody,r,r.optJSONObject("route"));gap(fullBody,7);
         String notes=value(r,"notes","");if(!notes.isEmpty())metric(fullBody,"Observaciones",notes);
-        if(acceptanceBatch)metric(fullBody,"Estado","Pendiente de tu confirmación definitiva");
+
         if(pendingRows.size()>1){
             TextView next=label("Siguiente aviso  ›",13,0xff08745d,true);next.setGravity(Gravity.CENTER);next.setMinHeight(dp(44));next.setOnClickListener(v->{if(pendingRows.isEmpty())return;selectedIndex=(selectedIndex+1)%pendingRows.size();selected=pendingRows.get(selectedIndex);selectedKey=eventKey(selected,acceptanceBatch);populateDetails();updateOverlay(latestPending);setStage(stage);});fullBody.addView(next);
         }
@@ -371,28 +345,25 @@ public final class RequestMonitorService extends Service {
         latestPending=count;if(overlay!=null)return;
         stage=OverlayStages.PEEK;
         LinearLayout box=column();box.setPadding(dp(14),dp(5),dp(14),dp(10));
-        GradientDrawable satin=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.WHITE,0xfff6faf8,0xffe5f2eb});
-        satin.setCornerRadii(new float[]{dp(20),dp(20),dp(20),dp(20),0,0,0,0});satin.setStroke(dp(1),0xffb4d2c5);
+        PremiumAlertCard card=new PremiumAlertCard(this);
+        GradientDrawable satin=card.sheet();
         box.setBackground(satin);box.setElevation(dp(7));
         LinearLayout gripZone=new LinearLayout(this);gripZone.setGravity(Gravity.CENTER);
         View grip=new View(this);grip.setBackground(shape(0xff8eafa3,3));gripZone.addView(grip,new LinearLayout.LayoutParams(dp(32),dp(3)));
         box.addView(gripZone,new LinearLayout.LayoutParams(-1,dp(12)));
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout bellBox=new FrameLayout(this);bellBox.setBackground(shape(0xffdcefe7,11));
-        AlertGlyph bell=new AlertGlyph(this,"bell",0xff08745d);bellBox.addView(bell,new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));header.addView(bellBox,new LinearLayout.LayoutParams(dp(34),dp(34)));
+        FrameLayout bellBox=card.bell();header.addView(bellBox,new LinearLayout.LayoutParams(dp(44),dp(44)));
         LinearLayout words=column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(9);header.addView(words,wp);
-        overlayTitle=medium("",16,0xff193d35);words.addView(overlayTitle);tabTitle=label("",11,0xff55766d,false);words.addView(tabTitle);
-        arrow=label("⌃",20,0xff08745d,false);arrow.setGravity(Gravity.CENTER);header.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        overlayTitle=medium("",18,PremiumAlertCard.INK);words.addView(overlayTitle);tabTitle=label("",12,PremiumAlertCard.MUTED,false);words.addView(tabTitle);
+        arrow=label("⌃",20,0xff08745d,false);arrow.setGravity(Gravity.CENTER);arrow.setBackground(card.gradient(0xffe8f6f0,0xffd3eee3,22,0));header.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
         TextView close=label("×",21,0xff55766d,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso");header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
         close.setOnClickListener(v->acknowledgeSelected(a));box.addView(header,new LinearLayout.LayoutParams(-1,-2));
         attachTabGesture(gripZone,header,bellBox,words,overlayTitle,tabTitle,arrow);
         LinearLayout body=column();overlayBody=body;detailScroll=new ScrollView(this);detailScroll.setFillViewport(false);detailScroll.setVerticalScrollBarEnabled(false);
         LinearLayout contents=column();summaryBody=column();fullBody=column();contents.addView(summaryBody);contents.addView(fullBody);detailScroll.addView(contents);body.addView(detailScroll,new LinearLayout.LayoutParams(-1,dp(160)));
-        LinearLayout actions=new LinearLayout(this);actions.setPadding(0,dp(6),0,0);
-        TextView later=label("Visto",13,0xff08745d,false);later.setGravity(Gravity.CENTER);GradientDrawable secondary=shape(Color.WHITE,11);secondary.setStroke(dp(1),0xff9ec7b7);later.setBackground(secondary);actions.addView(later,new LinearLayout.LayoutParams(0,dp(44),1));
-        openButton=label(acceptanceBatch?"Ver reserva  ›":"Ver solicitud  ›",13,Color.WHITE,true);openButton.setGravity(Gravity.CENTER);
-        GradientDrawable emerald=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff20a68b,0xff08705e});emerald.setCornerRadius(dp(11));openButton.setBackground(emerald);
-        LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(0,dp(44),2);op.leftMargin=dp(8);actions.addView(openButton,op);body.addView(actions);box.addView(body,new LinearLayout.LayoutParams(-1,-2));
+        TextView later=card.action("Visto",false);
+        openButton=card.action(acceptanceBatch?"Ver reserva  ›":"Ver solicitud  ›",true);
+        LinearLayout actions=card.actions(later,openButton);actions.setPadding(0,dp(8),0,0);body.addView(actions);box.addView(body,new LinearLayout.LayoutParams(-1,-2));
         later.setOnClickListener(v->acknowledgeSelected(a));
         openButton.setOnClickListener(v->{stopExternalRepeat();if(!valid(a)){removeOverlay();return;}try{startActivity(new Intent(this,MainActivity.class).setAction(REVIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));}catch(RuntimeException e){try{open().send();}catch(PendingIntent.CanceledException ignored){}}});
         WindowManager wm=getSystemService(WindowManager.class);if(wm==null)return;
