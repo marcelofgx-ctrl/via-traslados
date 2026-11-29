@@ -15,8 +15,10 @@
  }
  const h=grid.querySelector('[data-part=h]'),m=grid.querySelector('[data-part=m]');
  function open(input){if(dialog.open||input.disabled||input.readOnly)return;active=input;previousFocus=input;const match=/^(\d{2}):(\d{2})/.exec(input.value);const now=new Date();h.value=match?match[1]:pad(now.getHours());m.value=match?match[2]:pad(now.getMinutes());dialog.querySelector('.via-hour-error').hidden=true;dialog.showModal();h.focus();}
- function close(){dialog.close();}
+ function close(){const focus=previousFocus;active=null;previousFocus=null;dialog.close();focus?.focus({preventScroll:true});}
  dialog.addEventListener('click',e=>{const action=e.target.closest('[data-action]')?.dataset.action;if(!action)return;e.preventDefault();e.stopPropagation();if(action==='cancel')close();if(action==='confirm'&&active){const v=h.value+':'+m.value;const old=active.value;active.value=v;if(!active.validity.valid){const error=dialog.querySelector('.via-hour-error');error.textContent=active.validationMessage||'Revisá la hora seleccionada.';error.hidden=false;active.value=old;return;}active.dispatchEvent(new Event('input',{bubbles:true}));active.dispatchEvent(new Event('change',{bubbles:true}));close();}});
- dialog.addEventListener('close',()=>{active=null;previousFocus?.focus({preventScroll:true});previousFocus=null;});
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+ // The native close event is queued. Never clear a newly opened dialog's state.
+ dialog.addEventListener('close',()=>{if(dialog.open||!active)return;const focus=previousFocus;active=null;previousFocus=null;focus?.focus({preventScroll:true});});
  for(const id of ids){const input=document.getElementById(id);if(!input||input.type!=='time')continue;input.setAttribute('aria-haspopup','dialog');input.addEventListener('pointerdown',e=>{e.preventDefault();open(input);});input.addEventListener('click',e=>{e.preventDefault();open(input);});input.addEventListener('keydown',e=>{if(['Enter',' ','ArrowDown'].includes(e.key)){e.preventDefault();open(input);}});}
 })();
