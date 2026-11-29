@@ -28,7 +28,9 @@ public final class RequestMonitorService extends Service {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private View overlay;
     private TextView overlayTitle,tabTitle,arrow;
-    private long repeatUntil=0;
+    private boolean signalActive=false;
+    private int navBottom=0;
+    private LinearLayout overlayPanel;
     private boolean replaying=false;
     private final Runnable repeatSignal=()->repeatExternalSignal();
     private LinearLayout overlayBody;
@@ -221,17 +223,16 @@ public final class RequestMonitorService extends Service {
     }
     private void startExternalRepeat(){
         stopExternalRepeat();
-        // The Android notification already plays the first premium sequence.
-        repeatUntil=SystemClock.elapsedRealtime()+30000;
-        ui.postDelayed(repeatSignal,6200);
+        signalActive=true;
+        ui.post(repeatSignal);
     }
     private void repeatExternalSignal(){
-        if(overlay==null||!canPresent(actor)){stopExternalRepeat();return;}
+        if(!signalActive||overlay==null||!canPresent(actor)){stopExternalRepeat();return;}
         replaying=AlertSignal.replayExternal(this);
-        if(replaying)ui.postDelayed(repeatSignal,6200);
+        if(signalActive)ui.postDelayed(repeatSignal,AlertSignal.REPEAT_MS);
     }
     private void stopExternalRepeat(){
-        repeatUntil=0;ui.removeCallbacks(repeatSignal);
+        signalActive=false;ui.removeCallbacks(repeatSignal);
         if(replaying){AlertSignal.stop(this);replaying=false;}
     }
     private boolean canPresent(String a){
@@ -258,13 +259,13 @@ public final class RequestMonitorService extends Service {
             if(Build.VERSION.SDK_INT>=30){WindowMetrics metrics=wm.getCurrentWindowMetrics();android.graphics.Insets in=metrics.getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());width=metrics.getBounds().width()-in.left-in.right;}
             else width=getResources().getDisplayMetrics().widthPixels;
         }
-        int cap=OverlayStages.maxHeight(usableHeight(wm),stage);
+        int cap=OverlayStages.maxHeight(usableHeight(wm),stage)+navBottom;
         view.measure(View.MeasureSpec.makeMeasureSpec(Math.max(dp(120),width),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(cap,View.MeasureSpec.AT_MOST));
         return Math.min(cap,Math.max(dp(56),view.getMeasuredHeight()));
     }
     private void setStage(int value){
         if(overlay==null||overlayBody==null||overlayParams==null)return;
-        stage=Math.max(0,Math.min(2,value));stopExternalRepeat();
+        stage=Math.max(0,Math.min(2,value));
         overlayBody.setVisibility(stage==0?View.GONE:View.VISIBLE);
         fullBody.setVisibility(stage==2?View.VISIBLE:View.GONE);
         updateOverlay(latestPending);
@@ -293,6 +294,9 @@ public final class RequestMonitorService extends Service {
         };
         for(View v:targets){v.setOnClickListener(view->setStage(OverlayStages.next(stage,OverlayGesture.TOGGLE)));v.setOnTouchListener(touch);}
     }
+    private TextView medium(String value,int size,int color){TextView t=label(value,size,color,false);t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));return t;}
+    private String shortDate(JSONObject r){String date=value(r,"date","");try{return java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("d MMM",new java.util.Locale("es","UY"))).replace(".","");}catch(Exception ignored){return date.isEmpty()?"Fecha pendiente":date;}}
+    private String neatAddress(String address){String s=address.trim().replaceFirst("(?i)^Cerca de\\s+","");String[] parts=s.split(",\\s*");List<String> out=new ArrayList<>();for(String part:parts){String v=part.trim();if(v.isEmpty())continue;if(!out.isEmpty()&&out.get(out.size()-1).equalsIgnoreCase(v))continue;out.add(v);}return String.join(", ",out);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private void gap(LinearLayout l,int h){l.addView(new View(this),new LinearLayout.LayoutParams(-1,dp(h)));}
     private String value(JSONObject r,String key,String fallback){String s=r.isNull(key)?"":r.optString(key,"").trim();return s.isEmpty()?fallback:s;}
@@ -319,23 +323,39 @@ public final class RequestMonitorService extends Service {
         android.graphics.Bitmap bitmap=photo(r);if(bitmap!=null){ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);img.setImageBitmap(bitmap);avatar.addView(img,new FrameLayout.LayoutParams(-1,-1));}
         person.addView(avatar,new LinearLayout.LayoutParams(dp(40),dp(40)));
         LinearLayout names=column();LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,-2,1);np.leftMargin=dp(9);person.addView(names,np);
-        names.addView(label(name,15,0xff193d35,false));names.addView(label(value(r,"date","Fecha pendiente")+" · "+value(r,"time","Hora pendiente"),11,0xff55766d,false));
+        names.addView(medium(name,16,0xff18382f));names.addView(label(shortDate(r)+" · "+value(r,"time","Hora pendiente"),12,0xff59756b,false));
         if(acceptanceBatch&&r.optInt("price",0)>0)person.addView(label(String.format(new java.util.Locale("es","UY"),"$ %,d",r.optInt("price")),17,0xff08745d,true));
         summaryBody.addView(person);gap(summaryBody,8);
-        LinearLayout route=column();route.setPadding(dp(10),dp(8),dp(10),dp(8));route.setBackground(shape(0xffeaf5ef,12));
-        route.addView(label("ORIGEN",10,0xff58766e,false));route.addView(label(value(r,"origin","Sin dirección"),13,0xff173e35,false));gap(route,7);
-        route.addView(label("DESTINO",10,0xff58766e,false));route.addView(label(value(r,"destination","Sin dirección"),13,0xff173e35,false));
-        summaryBody.addView(route);
+        LinearLayout route=column();route.setPadding(dp(12),dp(10),dp(12),dp(10));
+        GradientDrawable routeBg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.WHITE,0xfff0f7f3});routeBg.setCornerRadius(dp(13));routeBg.setStroke(dp(1),0xffd3e5dc);route.setBackground(routeBg);
+        LinearLayout points=new LinearLayout(this);points.setGravity(Gravity.TOP);
+        View path=new View(this){@Override protected void onDraw(android.graphics.Canvas c){
+            super.onDraw(c);float x=getWidth()/2f,top=dp(8),bottom=Math.max(top+dp(12),getHeight()-dp(22));android.graphics.Paint paint=new android.graphics.Paint(3);
+            paint.setColor(0xff87b6a4);paint.setStrokeWidth(dp(1));paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(2),dp(3)},0));c.drawLine(x,top+dp(5),x,bottom-dp(5),paint);paint.setPathEffect(null);
+            paint.setColor(0xff0e9076);c.drawCircle(x,top,dp(5),paint);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dp(1));c.drawCircle(x,bottom,dp(5),paint);
+        }};
+        points.addView(path,new LinearLayout.LayoutParams(dp(18),-1));
+        LinearLayout addresses=column();LinearLayout.LayoutParams al=new LinearLayout.LayoutParams(0,-2,1);al.leftMargin=dp(5);
+        routePoint(addresses,"ORIGEN",neatAddress(value(r,"origin","Sin dirección")));gap(addresses,9);
+        routePoint(addresses,"DESTINO",neatAddress(value(r,"destination","Sin dirección")));points.addView(addresses,al);route.addView(points);summaryBody.addView(route);
         JSONObject rt=r.optJSONObject("route");double km=rt==null?0:rt.optDouble("distanceKm",0);int mins=rt==null?0:rt.optInt("durationMinutes",0);
-        gap(fullBody,8);
-        metric(fullBody,"Distancia y duración",km>0&&mins>0?String.format(new java.util.Locale("es","UY"),"%.1f km · %d min",km,mins):"Pendiente de cálculo");
-        metric(fullBody,"Pasajeros y equipaje",r.optInt("passengers",1)+" personas · "+r.optInt("bags",0)+" valijas");
-        metric(fullBody,"Fecha y hora",value(r,"date","—")+" · "+value(r,"time","—"));
+        gap(fullBody,8);LinearLayout metrics=new LinearLayout(this);
+        metricTile(metrics,"route","Distancia",km>0?String.format(new java.util.Locale("es","UY"),"%.1f km",km):"—",0);
+        metricTile(metrics,"clock","Duración",mins>0?mins+" min":"—",6);
+        metricTile(metrics,"people","Pasajeros / valijas",r.optInt("passengers",1)+" / "+r.optInt("bags",0),6);
+        fullBody.addView(metrics);gap(fullBody,7);
         String notes=value(r,"notes","");if(!notes.isEmpty())metric(fullBody,"Observaciones",notes);
         if(acceptanceBatch)metric(fullBody,"Estado","Pendiente de tu confirmación definitiva");
         if(pendingRows.size()>1){
             TextView next=label("Siguiente aviso  ›",13,0xff08745d,true);next.setGravity(Gravity.CENTER);next.setMinHeight(dp(44));next.setOnClickListener(v->{if(pendingRows.isEmpty())return;selectedIndex=(selectedIndex+1)%pendingRows.size();selected=pendingRows.get(selectedIndex);selectedKey=eventKey(selected,acceptanceBatch);populateDetails();updateOverlay(latestPending);setStage(stage);});fullBody.addView(next);
         }
+    }
+    private void routePoint(LinearLayout parent,String title,String address){TextView tag=medium(title,10,0xff52746a);tag.setLetterSpacing(.07f);parent.addView(tag);gap(parent,2);TextView line=medium(address,14,0xff18382f);line.setLineSpacing(dp(1),1f);parent.addView(line);}
+    private void metricTile(LinearLayout row,String glyph,String title,String value,int left){
+        LinearLayout tile=column();tile.setPadding(dp(8),dp(7),dp(6),dp(7));GradientDrawable fill=shape(0xfff3f9f6,11);fill.setStroke(dp(1),0xffd6e6df);tile.setBackground(fill);
+        AlertGlyph icon=new AlertGlyph(this,glyph,0xff16876f);tile.addView(icon,new LinearLayout.LayoutParams(dp(17),dp(17)));gap(tile,3);
+        TextView tag=label(title,10,0xff55766d,false);tag.setMaxLines(2);tile.addView(tag);tile.addView(medium(value,15,0xff174c3d));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.leftMargin=dp(left);row.addView(tile,lp);
     }
     private void metric(LinearLayout parent,String title,String body){parent.addView(label(title,11,0xff59776e,false));parent.addView(label(body,13,0xff193d35,false));gap(parent,7);}
     private void acknowledgeSelected(String a){
@@ -351,8 +371,8 @@ public final class RequestMonitorService extends Service {
         latestPending=count;if(overlay!=null)return;
         stage=OverlayStages.PEEK;
         LinearLayout box=column();box.setPadding(dp(14),dp(5),dp(14),dp(10));
-        GradientDrawable satin=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.WHITE,0xffe8f6ef,0xffd8eee5});
-        satin.setCornerRadii(new float[]{dp(20),dp(20),dp(20),dp(20),0,0,0,0});satin.setStroke(dp(1),0xffa9cfc0);
+        GradientDrawable satin=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.WHITE,0xfff6faf8,0xffe5f2eb});
+        satin.setCornerRadii(new float[]{dp(20),dp(20),dp(20),dp(20),0,0,0,0});satin.setStroke(dp(1),0xffb4d2c5);
         box.setBackground(satin);box.setElevation(dp(7));
         LinearLayout gripZone=new LinearLayout(this);gripZone.setGravity(Gravity.CENTER);
         View grip=new View(this);grip.setBackground(shape(0xff8eafa3,3));gripZone.addView(grip,new LinearLayout.LayoutParams(dp(32),dp(3)));
@@ -361,7 +381,7 @@ public final class RequestMonitorService extends Service {
         FrameLayout bellBox=new FrameLayout(this);bellBox.setBackground(shape(0xffdcefe7,11));
         AlertGlyph bell=new AlertGlyph(this,"bell",0xff08745d);bellBox.addView(bell,new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));header.addView(bellBox,new LinearLayout.LayoutParams(dp(34),dp(34)));
         LinearLayout words=column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(9);header.addView(words,wp);
-        overlayTitle=label("",14,0xff193d35,false);words.addView(overlayTitle);tabTitle=label("",11,0xff55766d,false);words.addView(tabTitle);
+        overlayTitle=medium("",16,0xff193d35);words.addView(overlayTitle);tabTitle=label("",11,0xff55766d,false);words.addView(tabTitle);
         arrow=label("⌃",20,0xff08745d,false);arrow.setGravity(Gravity.CENTER);header.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
         TextView close=label("×",21,0xff55766d,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso");header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
         close.setOnClickListener(v->acknowledgeSelected(a));box.addView(header,new LinearLayout.LayoutParams(-1,-2));
@@ -378,12 +398,17 @@ public final class RequestMonitorService extends Service {
         WindowManager wm=getSystemService(WindowManager.class);if(wm==null)return;
         WindowManager.LayoutParams lp=new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);
         lp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;lp.y=0;
-        if(Build.VERSION.SDK_INT>=30){lp.setFitInsetsTypes(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());lp.setFitInsetsSides(WindowInsets.Side.all());lp.setFitInsetsIgnoringVisibility(true);}
-        overlay=box;overlayParams=lp;populateDetails();body.setVisibility(View.GONE);fullBody.setVisibility(View.GONE);updateOverlay(count);
+        if(Build.VERSION.SDK_INT>=30){
+            WindowMetrics metrics=wm.getCurrentWindowMetrics();navBottom=metrics.getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom;
+            lp.flags|=WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+            lp.setFitInsetsTypes(WindowInsets.Type.statusBars()|WindowInsets.Type.displayCutout());lp.setFitInsetsSides(WindowInsets.Side.all());lp.setFitInsetsIgnoringVisibility(true);
+            box.setPadding(dp(14),dp(5),dp(14),dp(10)+navBottom);
+        }else navBottom=0;
+        overlay=box;overlayPanel=box;overlayParams=lp;populateDetails();body.setVisibility(View.GONE);fullBody.setVisibility(View.GONE);updateOverlay(count);
         try{lp.height=measureOverlayHeight(box,wm);wm.addView(box,lp);startExternalRepeat();}catch(RuntimeException e){removeOverlay();}
     }
     private void removeOverlay(){
-        stopExternalRepeat();View old=overlay;overlay=null;overlayTitle=null;tabTitle=null;arrow=null;overlayBody=null;overlayParams=null;summaryBody=null;fullBody=null;detailScroll=null;openButton=null;stage=0;
+        stopExternalRepeat();View old=overlay;overlay=null;overlayTitle=null;tabTitle=null;arrow=null;overlayBody=null;overlayParams=null;summaryBody=null;fullBody=null;detailScroll=null;openButton=null;overlayPanel=null;navBottom=0;stage=0;
         if(old!=null){try{WindowManager wm=getSystemService(WindowManager.class);if(wm!=null)wm.removeViewImmediate(old);}catch(RuntimeException ignored){}}
     }
     @Override public void onTaskRemoved(Intent rootIntent){removeOverlay();latestPending=0;super.onTaskRemoved(rootIntent);}
