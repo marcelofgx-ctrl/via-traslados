@@ -27,7 +27,11 @@ public final class RequestMonitorService extends Service {
     private static volatile RequestMonitorService instance;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private View overlay;
-    private TextView overlayTitle,tabTitle,arrow;
+    private TextView overlayTitle,tabTitle,arrow,peekHint;
+    private View peekBell,normalBell,peekDivider;
+    private static volatile String[] driverDisplay={"",""};
+    static void setDriverName(String account,String name){driverDisplay=new String[]{account,PremiumAlertCard.firstName(name)};}
+    private String driverName(){String[] value=driverDisplay;return actor.equals(value[0])?value[1]:"";}
     private boolean signalActive=false;
     private int navBottom=0;
         private boolean replaying=false;
@@ -94,7 +98,7 @@ public final class RequestMonitorService extends Service {
         try{c.startForegroundService(new Intent(c,RequestMonitorService.class));}
         catch(RuntimeException e){state="inicio restringido por Android";nextActor="";nextToken="";throw e;}
     }
-    static void stop(Context c){state="reactivar externo";nextActor="";nextToken="";c.stopService(new Intent(c,RequestMonitorService.class));}
+    static void stop(Context c){driverDisplay=new String[]{"",""};state="reactivar externo";nextActor="";nextToken="";c.stopService(new Intent(c,RequestMonitorService.class));}
     static void stopIfOther(Context c,String id){if(running&&!activeActor.equals(id)){stop(c);clearAlerts(c);}}
     static String tag(String actor,String id){return "via_req_"+actor+"_"+id;}
     static void cancelAlert(Context c,String actor,String id){NotificationManager n=c.getSystemService(NotificationManager.class);if(n!=null)n.cancel(tag(actor,id),ALERT_ID);}
@@ -217,6 +221,10 @@ public final class RequestMonitorService extends Service {
         if(count<=0){removeOverlay();return;}
         overlayTitle.setText(acceptanceBatch?(count==1?"Cotización aceptada":"Cotizaciones aceptadas"):(count==1?"Nuevo traslado":"Nuevos traslados"));
         tabTitle.setText(acceptanceBatch?(count==1?"1 reserva por confirmar":count+" reservas por confirmar"):(count==1?"1 solicitud pendiente":count+" solicitudes pendientes"));
+        boolean peek=stage==OverlayStages.PEEK;
+        PremiumAlertCard card=new PremiumAlertCard(this);
+        if(peekHint!=null){peekHint.setVisibility(peek?View.VISIBLE:View.GONE);peekBell.setVisibility(peek?View.VISIBLE:View.GONE);normalBell.setVisibility(peek?View.GONE:View.VISIBLE);peekDivider.setVisibility(peek?View.VISIBLE:View.GONE);overlay.setBackground(peek?card.peekSheet():card.sheet());}
+        if(peek)tabTitle.setText(card.peekSubtitle(driverName(),acceptanceBatch,count));
         arrow.setText(stage==OverlayStages.FULL?"⌄":"⌃");
         arrow.setContentDescription(stage==OverlayStages.FULL?"Minimizar aviso":"Expandir aviso");
     }
@@ -353,13 +361,15 @@ public final class RequestMonitorService extends Service {
         View grip=new View(this);grip.setBackground(shape(0xff8eafa3,3));gripZone.addView(grip,new LinearLayout.LayoutParams(dp(32),dp(3)));
         box.addView(gripZone,new LinearLayout.LayoutParams(-1,dp(12)));
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout bellBox=card.bell();header.addView(bellBox,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        FrameLayout bellBox=new FrameLayout(this);normalBell=card.bell();peekBell=card.peekBell();bellBox.addView(normalBell,new FrameLayout.LayoutParams(-1,-1));bellBox.addView(peekBell,new FrameLayout.LayoutParams(dp(40),dp(40),Gravity.CENTER));header.addView(bellBox,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        peekDivider=new View(this);peekDivider.setBackgroundColor(0xff9dd5c3);LinearLayout.LayoutParams sep=new LinearLayout.LayoutParams(dp(1),dp(30));sep.leftMargin=dp(7);header.addView(peekDivider,sep);
         LinearLayout words=column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(9);header.addView(words,wp);
         overlayTitle=medium("",18,PremiumAlertCard.INK);words.addView(overlayTitle);tabTitle=label("",12,PremiumAlertCard.MUTED,false);words.addView(tabTitle);
         arrow=label("⌃",20,0xff08745d,false);arrow.setGravity(Gravity.CENTER);arrow.setBackground(card.gradient(0xffe8f6f0,0xffd3eee3,22,0));header.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
         TextView close=label("×",21,0xff55766d,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso");header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
         close.setOnClickListener(v->acknowledgeSelected(a));box.addView(header,new LinearLayout.LayoutParams(-1,-2));
-        attachTabGesture(gripZone,header,bellBox,words,overlayTitle,tabTitle,arrow);
+        peekHint=card.peekHint(acceptanceBatch);box.addView(peekHint,new LinearLayout.LayoutParams(-1,-2));
+        attachTabGesture(gripZone,header,bellBox,words,overlayTitle,tabTitle,arrow,peekHint);
         LinearLayout body=column();overlayBody=body;detailScroll=new ScrollView(this);detailScroll.setFillViewport(false);detailScroll.setVerticalScrollBarEnabled(false);
         LinearLayout contents=column();summaryBody=column();fullBody=column();contents.addView(summaryBody,new LinearLayout.LayoutParams(-1,-2));contents.addView(fullBody,new LinearLayout.LayoutParams(-1,-2));detailScroll.addView(contents,new ScrollView.LayoutParams(-1,-2));body.addView(detailScroll,new LinearLayout.LayoutParams(-1,dp(160)));
         TextView later=card.action("Visto",false);
@@ -380,7 +390,7 @@ public final class RequestMonitorService extends Service {
         try{lp.height=measureOverlayHeight(box,wm);wm.addView(box,lp);startExternalRepeat();}catch(RuntimeException e){removeOverlay();}
     }
     private void removeOverlay(){
-        stopExternalRepeat();View old=overlay;overlay=null;overlayTitle=null;tabTitle=null;arrow=null;overlayBody=null;overlayParams=null;summaryBody=null;fullBody=null;detailScroll=null;overlayActions=null;openButton=null;navBottom=0;stage=0;
+        stopExternalRepeat();View old=overlay;overlay=null;overlayTitle=null;tabTitle=null;arrow=null;peekHint=null;peekBell=null;normalBell=null;peekDivider=null;overlayBody=null;overlayParams=null;summaryBody=null;fullBody=null;detailScroll=null;overlayActions=null;openButton=null;navBottom=0;stage=0;
         if(old!=null){try{WindowManager wm=getSystemService(WindowManager.class);if(wm!=null)wm.removeViewImmediate(old);}catch(RuntimeException ignored){}}
     }
     @Override public void onTaskRemoved(Intent rootIntent){removeOverlay();latestPending=0;super.onTaskRemoved(rootIntent);}
