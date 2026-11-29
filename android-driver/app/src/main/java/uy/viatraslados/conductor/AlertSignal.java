@@ -6,7 +6,7 @@ import android.media.*;
 import android.net.Uri;
 import android.os.*;
 
-/** One original three-phrase sound per request, honoring notification settings. */
+/** Repeated local sound and vibration, honoring notification settings. */
 final class AlertSignal {
     static final String CHANNEL="via_new_requests_premium_v2";
     private static final String SIGNALS="via_alert_signal_v2",POSTED="via_alert_posted_v1";
@@ -39,8 +39,9 @@ final class AlertSignal {
         if(audio==null)return "Audio no disponible.";
         if(audio.getRingerMode()==AudioManager.RINGER_MODE_SILENT)return "El teléfono está en silencio.";
         boolean sound=audio.getRingerMode()==AudioManager.RINGER_MODE_NORMAL&&ch.getSound()!=null&&audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION)>0;
-        boolean vibration=ch.shouldVibrate();
-        return "Sonido: "+(sound?"habilitado":"desactivado por ajustes de Android")+" · Vibración: "+(vibration?"habilitada":"desactivada en el canal")+".";
+        Vibrator device=null;try{if(Build.VERSION.SDK_INT>=31){VibratorManager vm=c.getSystemService(VibratorManager.class);device=vm==null?null:vm.getDefaultVibrator();}else device=c.getSystemService(Vibrator.class);}catch(RuntimeException ignored){}
+        boolean vibration=ch.shouldVibrate()&&device!=null&&device.hasVibrator();
+        return "Sonido: "+(sound?"habilitado":"desactivado por ajustes de Android")+" · Vibración: "+(vibration?"habilitada":"desactivada en el canal o motor no disponible")+".";
     }
     static boolean replayExternal(Context c){
         ensureChannel(c);NotificationManager nm=c.getSystemService(NotificationManager.class);
