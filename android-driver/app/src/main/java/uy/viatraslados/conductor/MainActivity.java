@@ -1345,7 +1345,7 @@ public final class MainActivity extends Activity {
         Button seen=button("Visto",false,v->{acknowledge.run();dialog.dismiss();});seen.setTextColor(pale);seen.setBackground(bg(Color.WHITE,10,0xff9ec7b7));actions.addView(seen,new LinearLayout.LayoutParams(0,dp(44),1));
         Button view=button("Ver reserva",true,v->{acknowledge.run();dialog.dismiss();tab="viajes";dashboard();details(booking);});view.setTextColor(Color.WHITE);view.setBackground(requestAlertSatin(0xff25ad8c,0xff08755e,10,0xff65c4ad));LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,dp(44),1);vp.leftMargin=dp(8);actions.addView(view,vp);body.addView(actions);sheet.addView(body);
         acceptanceDialog=dialog;acceptanceDialogId=id;dialog.setCanceledOnTouchOutside(false);
-        Runnable pulse=new Runnable(){public void run(){if(acceptanceDialog==dialog&&visible&&dialog.isShowing()&&account.equals(staffUserId)){AlertSignal.replayExternal(MainActivity.this);handler.postDelayed(this,6000);}}};
+        Runnable pulse=new Runnable(){public void run(){if(acceptanceDialog==dialog&&visible&&dialog.isShowing()&&account.equals(staffUserId)){AlertSignal.replayExternal(MainActivity.this);handler.postDelayed(this,AlertSignal.REPEAT_MS);}}};
         dialog.setOnCancelListener(d->acknowledge.run());
         dialog.setOnDismissListener(d->{handler.removeCallbacks(pulse);AlertSignal.stop(this);if(acceptanceDialog==dialog){acceptanceDialog=null;acceptanceDialogId="";}scheduleRequestAlerts();});
         dialog.setContentView(sheet);dialog.show();
@@ -1487,8 +1487,9 @@ public final class MainActivity extends Activity {
         }),ap);sheet.addView(actions);
         newRequestDialog=dialog;newRequestDialogId=id;
         dialog.setCancelable(true);dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->acknowledge.run());
-        dialog.setOnDismissListener(d->{if(newRequestDialog==dialog){newRequestDialog=null;newRequestDialogId="";}scheduleRequestAlerts();});
-        dialog.setContentView(sheet);dialog.show();AlertSignal.playInside(this,seenKey);
+        Runnable pulse=new Runnable(){public void run(){if(newRequestDialog==dialog&&visible&&dialog.isShowing()&&account.equals(staffUserId)){AlertSignal.playInside(MainActivity.this,seenKey);handler.postDelayed(this,AlertSignal.REPEAT_MS);}}};
+        dialog.setOnDismissListener(d->{handler.removeCallbacks(pulse);AlertSignal.stop(this);if(newRequestDialog==dialog){newRequestDialog=null;newRequestDialogId="";}scheduleRequestAlerts();});
+        dialog.setContentView(sheet);dialog.show();handler.post(pulse);
         Window w=dialog.getWindow();if(w!=null){
             w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             WindowManager.LayoutParams params=w.getAttributes();params.width=width;params.height=WindowManager.LayoutParams.WRAP_CONTENT;
@@ -1620,7 +1621,10 @@ public final class MainActivity extends Activity {
     }
     private void configureExternalPopup(){
         if(requestNotificationPermission()&&overlayAllowed()){
-            message("Notificaciones y emergente externo autorizados.");return;
+            new AlertDialog.Builder(this).setTitle("Sonido y vibración")
+                .setMessage(AlertSignal.diagnostic(this)+"\n\nProbá una secuencia de aviso o revisá el canal de notificaciones.")
+                .setNeutralButton("Ajustes Android",(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,AlertSignal.CHANNEL));}catch(RuntimeException e){message("Revisá Ajustes > Aplicaciones > Vía Traslados > Notificaciones.");}})
+                .setNegativeButton("Cerrar",null).setPositiveButton("Probar aviso",(d,w)->{boolean played=AlertSignal.replayExternal(this);if(!played)message(AlertSignal.diagnostic(this));handler.postDelayed(()->{if(newRequestDialog==null&&acceptanceDialog==null)AlertSignal.stop(this);},AlertSignal.REPEAT_MS);}).show();return;
         }
         showAlertPermissionsGuide();
     }
