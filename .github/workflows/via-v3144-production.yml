@@ -52,7 +52,9 @@ jobs:
                 const input=page.locator('#'+id);await input.evaluate(e=>{e.value='19:00';e.click()});
                 const dialog=page.locator('.via-hour-dialog');assert(await dialog.isVisible());
                 await dialog.locator('[data-part=m] button').last().click();
-                await dialog.locator('[data-action=confirm]').click();assert.equal(await input.inputValue(),'19:01');
+                console.log(id,'wheel values',await dialog.locator('[data-part=h]').evaluate(e=>e.value),await dialog.locator('[data-part=m]').evaluate(e=>e.value),'input constraints',await input.evaluate(e=>({min:e.min,max:e.max,step:e.step,value:e.value}))); 
+                assert.equal(await dialog.locator('[data-part=m]').evaluate(e=>e.value),'01');
+                await dialog.locator('[data-action=confirm]').click();console.log(id,'confirmed',await input.inputValue(),'dialog open',await dialog.evaluate(e=>e.open),'error',await dialog.locator('.via-hour-error').textContent());assert.equal(await input.inputValue(),'19:01');
                 await input.evaluate(e=>e.click());
                 await dialog.locator('[data-part=h] button').last().click();
                 await dialog.locator('[data-action=cancel]').last().click();assert.equal(await input.inputValue(),'19:01');
