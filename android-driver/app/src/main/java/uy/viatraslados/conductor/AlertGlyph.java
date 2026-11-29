@@ -11,7 +11,7 @@ final class AlertGlyph extends View {
         Path a=new Path();
         switch(kind){
         case "premiumBell":
-            p.setStrokeWidth(1.45f);a.moveTo(5.5f,17.5f);a.cubicTo(7,16,7.4f,14.5f,7.4f,10.5f);a.cubicTo(7.4f,6.8f,9.1f,4.8f,12,4.8f);a.cubicTo(14.9f,4.8f,16.6f,6.8f,16.6f,10.5f);a.cubicTo(16.6f,14.5f,17,16,18.5f,17.5f);a.close();c.drawPath(a,p);c.drawArc(9.8f,17.8f,14.2f,22,0,180,false,p);c.drawLine(12,3.2f,12,4.8f);c.drawArc(3,3.8f,12,14.8f,180,65,false,p);c.drawArc(12,3.8f,21,14.8f,295,65,false,p);break;
+            p.setStrokeWidth(1.45f);a.moveTo(5.5f,17.5f);a.cubicTo(7,16,7.4f,14.5f,7.4f,10.5f);a.cubicTo(7.4f,6.8f,9.1f,4.8f,12,4.8f);a.cubicTo(14.9f,4.8f,16.6f,6.8f,16.6f,10.5f);a.cubicTo(16.6f,14.5f,17,16,18.5f,17.5f);a.close();c.drawPath(a,p);c.drawArc(9.8f,17.8f,14.2f,22,0,180,false,p);c.drawLine(12,3.2f,12,4.8f,p);c.drawArc(3,3.8f,12,14.8f,180,65,false,p);c.drawArc(12,3.8f,21,14.8f,295,65,false,p);break;
         case "bell":a.moveTo(4,17);a.lineTo(6,14);a.lineTo(6,9);a.cubicTo(6,5,9,3,12,3);a.cubicTo(15,3,18,5,18,9);a.lineTo(18,14);a.lineTo(20,17);a.close();c.drawPath(a,p);c.drawArc(9,17,15,22,0,180,false,p);c.drawLine(12,1,12,3,p);break;
         case "calendar":c.drawRoundRect(3,5,21,21,2,2,p);c.drawLine(3,10,21,10,p);c.drawLine(8,3,8,7,p);c.drawLine(16,3,16,7,p);break;
         case "clock":c.drawCircle(12,12,9,p);c.drawLine(12,6,12,12,p);c.drawLine(12,12,16,14,p);break;
