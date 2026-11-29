@@ -41,7 +41,7 @@ public final class RequestMonitorService extends Service {
     private JSONObject selected;
     private String selectedKey="",dismissedKey="";
     private ScrollView detailScroll;
-    private LinearLayout summaryBody,fullBody;
+    private LinearLayout summaryBody,fullBody,overlayActions;
     private TextView openButton;
     private List<JSONObject> pendingRows=Collections.emptyList();
     private int selectedIndex=0;
@@ -227,7 +227,7 @@ public final class RequestMonitorService extends Service {
     }
     private void repeatExternalSignal(){
         if(!signalActive||overlay==null||!valid(actor)||foreground){stopExternalRepeat();return;}
-        if(!canPresent(actor)){if(replaying){AlertSignal.stop(this);replaying=false;}ui.postDelayed(repeatSignal,AlertSignal.REPEAT_MS);return;}
+        if(!canPresent(actor)){removeOverlay();return;}
         replaying=AlertSignal.replayExternal(this);
         if(signalActive)ui.postDelayed(repeatSignal,AlertSignal.REPEAT_MS);
     }
@@ -239,7 +239,7 @@ public final class RequestMonitorService extends Service {
         if(!valid(a)||foreground||!Settings.canDrawOverlays(this))return false;
         KeyguardManager kg=getSystemService(KeyguardManager.class);PowerManager pm=getSystemService(PowerManager.class);
         NotificationManager nm=getSystemService(NotificationManager.class);
-        return kg!=null&&!kg.isKeyguardLocked()&&pm!=null&&pm.isInteractive()&&nm!=null&&nm.getCurrentInterruptionFilter()==NotificationManager.INTERRUPTION_FILTER_ALL;
+        return kg!=null&&!kg.isKeyguardLocked()&&pm!=null&&pm.isInteractive()&&nm!=null;
     }
     private void presentBatch(String a,int count){
         if(!canPresent(a)||count<=0)return;
@@ -268,11 +268,12 @@ public final class RequestMonitorService extends Service {
         stage=Math.max(0,Math.min(2,value));
         overlayBody.setVisibility(stage==0?View.GONE:View.VISIBLE);
         fullBody.setVisibility(stage==2?View.VISIBLE:View.GONE);
+        if(overlayActions!=null)overlayActions.setVisibility(stage==2?View.VISIBLE:View.GONE);
         updateOverlay(latestPending);
         try{
             WindowManager wm=getSystemService(WindowManager.class);if(wm==null){removeOverlay();return;}
             int cap=OverlayStages.maxHeight(usableHeight(wm),stage);
-            if(detailScroll!=null){View content=detailScroll.getChildAt(0);int width=Math.max(dp(120),overlay.getWidth()-dp(28));content.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));detailScroll.getLayoutParams().height=Math.min(content.getMeasuredHeight(),Math.max(dp(60),cap-dp(122)));}
+            if(detailScroll!=null){View content=detailScroll.getChildAt(0);int width=Math.max(dp(120),overlay.getWidth()-dp(28));content.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));detailScroll.getLayoutParams().height=Math.min(content.getMeasuredHeight(),Math.max(dp(60),cap-dp(stage==2?140:80)));}
             overlay.requestLayout();overlayParams.height=measureOverlayHeight(overlay,wm);wm.updateViewLayout(overlay,overlayParams);
         }catch(RuntimeException e){removeOverlay();}
     }
@@ -363,7 +364,7 @@ public final class RequestMonitorService extends Service {
         LinearLayout contents=column();summaryBody=column();fullBody=column();contents.addView(summaryBody);contents.addView(fullBody);detailScroll.addView(contents);body.addView(detailScroll,new LinearLayout.LayoutParams(-1,dp(160)));
         TextView later=card.action("Visto",false);
         openButton=card.action(acceptanceBatch?"Ver reserva  ›":"Ver solicitud  ›",true);
-        LinearLayout actions=card.actions(later,openButton);actions.setPadding(0,dp(8),0,0);body.addView(actions);box.addView(body,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout actions=card.actions(later,openButton);overlayActions=actions;actions.setVisibility(View.GONE);actions.setPadding(0,dp(8),0,0);body.addView(actions);box.addView(body,new LinearLayout.LayoutParams(-1,-2));
         later.setOnClickListener(v->acknowledgeSelected(a));
         openButton.setOnClickListener(v->{stopExternalRepeat();if(!valid(a)){removeOverlay();return;}try{startActivity(new Intent(this,MainActivity.class).setAction(REVIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));}catch(RuntimeException e){try{open().send();}catch(PendingIntent.CanceledException ignored){}}});
         WindowManager wm=getSystemService(WindowManager.class);if(wm==null)return;
@@ -379,7 +380,7 @@ public final class RequestMonitorService extends Service {
         try{lp.height=measureOverlayHeight(box,wm);wm.addView(box,lp);startExternalRepeat();}catch(RuntimeException e){removeOverlay();}
     }
     private void removeOverlay(){
-        stopExternalRepeat();View old=overlay;overlay=null;overlayTitle=null;tabTitle=null;arrow=null;overlayBody=null;overlayParams=null;summaryBody=null;fullBody=null;detailScroll=null;openButton=null;navBottom=0;stage=0;
+        stopExternalRepeat();View old=overlay;overlay=null;overlayTitle=null;tabTitle=null;arrow=null;overlayBody=null;overlayParams=null;summaryBody=null;fullBody=null;detailScroll=null;overlayActions=null;openButton=null;navBottom=0;stage=0;
         if(old!=null){try{WindowManager wm=getSystemService(WindowManager.class);if(wm!=null)wm.removeViewImmediate(old);}catch(RuntimeException ignored){}}
     }
     @Override public void onTaskRemoved(Intent rootIntent){removeOverlay();latestPending=0;super.onTaskRemoved(rootIntent);}
