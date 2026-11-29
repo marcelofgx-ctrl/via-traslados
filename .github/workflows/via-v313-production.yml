@@ -1,0 +1,45 @@
+name: V31.3 premium branding production
+on:
+  push:
+    branches: [via-v313-premium-prod-20261129]
+    paths: ['.github/workflows/via-v313-production.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Package active web
+        run: |
+          git worktree add --detach /tmp/v313-live 00611bbde4333203e1b2809863099293c572ce83
+          cp scripts/v313* /tmp/v313-live/
+          cp -r home-return-prod /tmp/v313-live/
+          cd /tmp/v313-live
+          python3 v313-release.py prepare
+          npx --yes wrangler@4.160.1 versions upload --config v313/wrangler.jsonc
+          python3 v313-release.py activate
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/v313-live/v313/state.json ]; then
+            cd /tmp/v313-live
+            python3 v313-release.py rollback
+          fi
