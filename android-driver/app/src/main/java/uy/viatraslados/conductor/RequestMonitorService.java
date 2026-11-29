@@ -273,7 +273,7 @@ public final class RequestMonitorService extends Service {
         try{
             WindowManager wm=getSystemService(WindowManager.class);if(wm==null){removeOverlay();return;}
             int cap=OverlayStages.maxHeight(usableHeight(wm),stage);
-            if(detailScroll!=null){View content=detailScroll.getChildAt(0);int width=Math.max(dp(120),overlay.getWidth()-dp(28));content.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));detailScroll.getLayoutParams().height=Math.min(content.getMeasuredHeight(),Math.max(dp(60),cap-dp(stage==2?140:80)));}
+            if(detailScroll!=null){View content=detailScroll.getChildAt(0);int width=Math.max(dp(120),overlay.getWidth()-dp(28));content.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));ViewGroup.LayoutParams scrollParams=detailScroll.getLayoutParams();scrollParams.height=Math.min(content.getMeasuredHeight(),Math.max(dp(60),cap-dp(stage==2?140:80)));detailScroll.setLayoutParams(scrollParams);detailScroll.scrollTo(0,0);detailScroll.post(()->{if(detailScroll!=null)detailScroll.scrollTo(0,0);});}
             overlay.requestLayout();overlayParams.height=measureOverlayHeight(overlay,wm);wm.updateViewLayout(overlay,overlayParams);
         }catch(RuntimeException e){removeOverlay();}
     }
@@ -361,7 +361,7 @@ public final class RequestMonitorService extends Service {
         close.setOnClickListener(v->acknowledgeSelected(a));box.addView(header,new LinearLayout.LayoutParams(-1,-2));
         attachTabGesture(gripZone,header,bellBox,words,overlayTitle,tabTitle,arrow);
         LinearLayout body=column();overlayBody=body;detailScroll=new ScrollView(this);detailScroll.setFillViewport(false);detailScroll.setVerticalScrollBarEnabled(false);
-        LinearLayout contents=column();summaryBody=column();fullBody=column();contents.addView(summaryBody);contents.addView(fullBody);detailScroll.addView(contents);body.addView(detailScroll,new LinearLayout.LayoutParams(-1,dp(160)));
+        LinearLayout contents=column();summaryBody=column();fullBody=column();contents.addView(summaryBody,new LinearLayout.LayoutParams(-1,-2));contents.addView(fullBody,new LinearLayout.LayoutParams(-1,-2));detailScroll.addView(contents,new ScrollView.LayoutParams(-1,-2));body.addView(detailScroll,new LinearLayout.LayoutParams(-1,dp(160)));
         TextView later=card.action("Visto",false);
         openButton=card.action(acceptanceBatch?"Ver reserva  ›":"Ver solicitud  ›",true);
         LinearLayout actions=card.actions(later,openButton);overlayActions=actions;actions.setVisibility(View.GONE);actions.setPadding(0,dp(8),0,0);body.addView(actions);box.addView(body,new LinearLayout.LayoutParams(-1,-2));
