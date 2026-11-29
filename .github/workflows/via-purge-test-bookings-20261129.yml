@@ -1,0 +1,31 @@
+name: One-time authorized production test booking cleanup
+on:
+  push:
+    branches: [via-maintenance-purge-test-bookings-20261129]
+    paths: ['.github/workflows/via-purge-test-bookings-20261129.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-production-booking-maintenance
+  cancel-in-progress: false
+jobs:
+  purge:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Guard, bookmark, delete only existing test bookings, verify
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/purge-test-bookings-20261129.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: via-booking-cleanup-report
+          path: purge-report.json
+          if-no-files-found: ignore
+          retention-days: 7
