@@ -1,0 +1,55 @@
+name: V31.1 premium passenger profile production
+on:
+  push:
+    branches: [via-v31-passenger-prod-20261128]
+    paths: ['.github/workflows/via-v311-production.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Read-only profile eligibility diagnostics
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          sql="""SELECT COUNT(*) AS active, SUM(CASE WHEN a.driver_id IS NOT NULL THEN 1 ELSE 0 END) AS assigned, SUM(CASE WHEN p.review_state='approved' THEN 1 ELSE 0 END) AS approved, SUM(CASE WHEN p.review_state='approved' AND REPLACE(REPLACE(UPPER(v.license_plate),' ',''),'-','')=p.plate AND v.make=p.make AND v.model=p.model AND u.status='approved' THEN 1 ELSE 0 END) AS eligible FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN driver_identity_profiles p ON p.staff_id=a.driver_id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=a.driver_id LEFT JOIN staff_users u ON u.id=a.driver_id WHERE b.status IN ('confirmed','en_route','arrived','in_progress')"""
+          req=urllib.request.Request(url,data=json.dumps({'sql':sql}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+          with urllib.request.urlopen(req) as r:j=json.load(r)
+          assert j['success'];print('V311_ELIGIBILITY_COUNTS',j['result'][0]['results'])
+          PY
+      - name: Package active web
+        run: |
+          git worktree add --detach /tmp/v311-live 00611bbde4333203e1b2809863099293c572ce83
+          cp scripts/v311* /tmp/v311-live/
+          cp -r home-return-prod /tmp/v311-live/
+          cd /tmp/v311-live
+          python3 v311-release.py prepare
+          npx --yes wrangler@4.160.1 versions upload --config v311/wrangler.jsonc
+          python3 v311-release.py activate
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/v311-live/v311/state.json ]; then
+            cd /tmp/v311-live
+            python3 v311-release.py rollback
+          fi
