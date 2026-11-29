@@ -30,8 +30,7 @@ public final class RequestMonitorService extends Service {
     private TextView overlayTitle,tabTitle,arrow;
     private boolean signalActive=false;
     private int navBottom=0;
-    private LinearLayout overlayPanel;
-    private boolean replaying=false;
+        private boolean replaying=false;
     private final Runnable repeatSignal=()->repeatExternalSignal();
     private LinearLayout overlayBody;
     private WindowManager.LayoutParams overlayParams;
@@ -227,7 +226,8 @@ public final class RequestMonitorService extends Service {
         ui.post(repeatSignal);
     }
     private void repeatExternalSignal(){
-        if(!signalActive||overlay==null||!canPresent(actor)){stopExternalRepeat();return;}
+        if(!signalActive||overlay==null||!valid(actor)||foreground){stopExternalRepeat();return;}
+        if(!canPresent(actor)){if(replaying){AlertSignal.stop(this);replaying=false;}ui.postDelayed(repeatSignal,AlertSignal.REPEAT_MS);return;}
         replaying=AlertSignal.replayExternal(this);
         if(signalActive)ui.postDelayed(repeatSignal,AlertSignal.REPEAT_MS);
     }
@@ -296,7 +296,7 @@ public final class RequestMonitorService extends Service {
     }
     private TextView medium(String value,int size,int color){TextView t=label(value,size,color,false);t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));return t;}
     private String shortDate(JSONObject r){String date=value(r,"date","");try{return java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("d MMM",new java.util.Locale("es","UY"))).replace(".","");}catch(Exception ignored){return date.isEmpty()?"Fecha pendiente":date;}}
-    private String neatAddress(String address){String s=address.trim().replaceFirst("(?i)^Cerca de\\s+","");String[] parts=s.split(",\\s*");List<String> out=new ArrayList<>();for(String part:parts){String v=part.trim();if(v.isEmpty())continue;if(!out.isEmpty()&&out.get(out.size()-1).equalsIgnoreCase(v))continue;out.add(v);}return String.join(", ",out);}
+    private String neatAddress(String address){String s=address.trim();String[] parts=s.split(",\\s*");List<String> out=new ArrayList<>();for(String part:parts){String v=part.trim();if(v.isEmpty())continue;if(!out.isEmpty()&&out.get(out.size()-1).equalsIgnoreCase(v))continue;out.add(v);}return String.join(", ",out);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private void gap(LinearLayout l,int h){l.addView(new View(this),new LinearLayout.LayoutParams(-1,dp(h)));}
     private String value(JSONObject r,String key,String fallback){String s=r.isNull(key)?"":r.optString(key,"").trim();return s.isEmpty()?fallback:s;}
@@ -404,11 +404,11 @@ public final class RequestMonitorService extends Service {
             lp.setFitInsetsTypes(WindowInsets.Type.statusBars()|WindowInsets.Type.displayCutout());lp.setFitInsetsSides(WindowInsets.Side.all());lp.setFitInsetsIgnoringVisibility(true);
             box.setPadding(dp(14),dp(5),dp(14),dp(10)+navBottom);
         }else navBottom=0;
-        overlay=box;overlayPanel=box;overlayParams=lp;populateDetails();body.setVisibility(View.GONE);fullBody.setVisibility(View.GONE);updateOverlay(count);
+        overlay=box;overlayParams=lp;populateDetails();body.setVisibility(View.GONE);fullBody.setVisibility(View.GONE);updateOverlay(count);
         try{lp.height=measureOverlayHeight(box,wm);wm.addView(box,lp);startExternalRepeat();}catch(RuntimeException e){removeOverlay();}
     }
     private void removeOverlay(){
-        stopExternalRepeat();View old=overlay;overlay=null;overlayTitle=null;tabTitle=null;arrow=null;overlayBody=null;overlayParams=null;summaryBody=null;fullBody=null;detailScroll=null;openButton=null;overlayPanel=null;navBottom=0;stage=0;
+        stopExternalRepeat();View old=overlay;overlay=null;overlayTitle=null;tabTitle=null;arrow=null;overlayBody=null;overlayParams=null;summaryBody=null;fullBody=null;detailScroll=null;openButton=null;navBottom=0;stage=0;
         if(old!=null){try{WindowManager wm=getSystemService(WindowManager.class);if(wm!=null)wm.removeViewImmediate(old);}catch(RuntimeException ignored){}}
     }
     @Override public void onTaskRemoved(Intent rootIntent){removeOverlay();latestPending=0;super.onTaskRemoved(rootIntent);}
