@@ -1,0 +1,26 @@
+/* via-brand-v312: home-only visual layer, no dimensions or functionality altered */
+body[data-page="passenger"] .premium-brand .new-brand-emblem{color:#00a78b!important;background:linear-gradient(145deg,#b9fff1 0%,#18d5b0 28%,#007a63 56%,#52edce 83%,#00866d 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 2px #006b5940);font-weight:950}
+body[data-page="passenger"] .premium-brand .wordmark{color:#074f45!important;font-weight:800;text-shadow:0 1px 1px #ffffff30}
+body[data-page="passenger"] .premium-brand .wordmark small{color:#287b6c!important}
+body[data-page="passenger"] .home-intro .intro-line{background:linear-gradient(90deg,#00967c,#44e5c1,#007d68)!important;box-shadow:0 1px 7px #00b89b45}
+body[data-page="passenger"] .home-highlights .highlight svg{color:#008c77!important}
+body[data-page="passenger"] .reference-action{background:linear-gradient(145deg,#18b89a 0%,#007d68 43%,#005144 100%)!important;color:white!important;border-color:#00a98c!important;box-shadow:inset 0 1px 1px #ffffff65,0 4px 12px #006b5233!important}
+@media(prefers-color-scheme:dark){
+body[data-page="passenger"] .premium-header{background:radial-gradient(ellipse at 50% 120%,#09634f80,transparent 68%),#062c29!important;border-bottom-color:#22b59a60!important}
+body[data-page="passenger"] .premium-brand .wordmark{color:#f5fffd!important;text-shadow:0 1px 6px #3ae9c64d}
+body[data-page="passenger"] .premium-brand .wordmark small{color:#b8e8de!important}
+body[data-page="passenger"] .premium-brand .new-brand-emblem{filter:drop-shadow(0 0 5px #00e8ba55)}
+body[data-page="passenger"] .reference-home{background:radial-gradient(ellipse at 90% 12%,#097b6040,transparent 55%),radial-gradient(ellipse at 10% 75%,#087d6240,transparent 55%),#062925!important}
+body[data-page="passenger"] .home-intro h1{color:#f4fffc!important}
+body[data-page="passenger"] .home-intro p{color:#a9ded5!important}
+body[data-page="passenger"] .home-highlights .highlight{background:linear-gradient(145deg,#18534e,#092b28)!important;border-color:#59b7a66e!important;color:#f0fffb!important;box-shadow:inset 0 1px 1px #c2fff42e,0 2px 10px #002b2833}
+body[data-page="passenger"] .home-highlights .highlight svg,body[data-page="passenger"] .reference-option svg{color:#49efd2!important}
+body[data-page="passenger"] .reference-booking{background:linear-gradient(135deg,#27534d,#0b302e 40%,#16433d)!important;border-color:#75c5b68c!important;box-shadow:inset 0 1px 4px #b7fff52b,0 4px 18px #00282355}
+body[data-page="passenger"] .reference-route-fields,body[data-page="passenger"] .reference-option,body[data-page="passenger"] .reference-reservations{background:linear-gradient(145deg,#133d39,#092b28)!important;border-color:#6aaea380!important;color:#e0f9f3!important}
+body[data-page="passenger"] .reference-field strong,body[data-page="passenger"] .reference-option strong{color:#f0fffb!important}
+body[data-page="passenger"] .reference-field input,body[data-page="passenger"] .reference-option input,body[data-page="passenger"] .reference-option select{color:#eefef9!important}
+body[data-page="passenger"] .reference-field input::placeholder{color:#afd3cb!important}
+body[data-page="passenger"] .reference-tabs{background:linear-gradient(145deg,#123e39,#082e2b)!important;border-color:#4a988b!important}
+body[data-page="passenger"] .reference-tabs a{color:#b7dcd5!important}
+body[data-page="passenger"] .reference-tabs a.selected{color:#50f4d7!important;background:#075348!important}
+}
