@@ -14,6 +14,9 @@ final class AlertGlyph extends View {
         case "calendar":c.drawRoundRect(3,5,21,21,2,2,p);c.drawLine(3,10,21,10,p);c.drawLine(8,3,8,7,p);c.drawLine(16,3,16,7,p);break;
         case "clock":c.drawCircle(12,12,9,p);c.drawLine(12,6,12,12,p);c.drawLine(12,12,16,14,p);break;
         case "route":c.drawCircle(5,18,3,p);c.drawCircle(19,5,3,p);a.moveTo(8,18);a.cubicTo(20,18,6,5,16,5);c.drawPath(a,p);break;
+        case "stopwatch":c.drawCircle(12,14,8,p);c.drawLine(12,6,12,2,p);c.drawLine(9,2,15,2,p);c.drawLine(18,6,20,4,p);c.drawLine(12,14,12,9,p);break;
+        case "person":c.drawCircle(12,7,4,p);a.moveTo(4,21);a.lineTo(4,18);a.cubicTo(4,12,20,12,20,18);a.lineTo(20,21);a.close();c.drawPath(a,p);break;
+        case "bag":c.drawRoundRect(3,8,21,21,2,2,p);c.drawRoundRect(8,3,16,8,2,2,p);break;
         case "car":c.drawRoundRect(3,11,21,19,2,2,p);a.moveTo(5,11);a.lineTo(7,6);a.lineTo(17,6);a.lineTo(19,11);c.drawPath(a,p);c.drawLine(6,19,6,22,p);c.drawLine(18,19,18,22,p);c.drawLine(6,15,8,15,p);c.drawLine(16,15,18,15,p);break;
         default:c.drawCircle(9,7,3,p);c.drawCircle(17,8,2.5f,p);a.moveTo(3,20);a.lineTo(3,17);a.cubicTo(3,11,15,11,15,17);a.lineTo(15,20);c.drawPath(a,p);a.reset();a.moveTo(16,13);a.cubicTo(20,13,22,15,22,19);c.drawPath(a,p);break;
         }c.restore();
