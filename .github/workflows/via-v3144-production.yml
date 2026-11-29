@@ -1,4 +1,4 @@
-name: V31.4.4 premium hour picker production
+name: V31.4.5 hour picker and driver card production
 on:
   push:
     branches: [via-v314-route-refinement-prod-20261129]
@@ -35,6 +35,23 @@ jobs:
           cd /tmp/v3144-live
           python3 v3144-release.py prepare
           node --check v3144/assets/via-hour-v3144.js
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+          const render=new Function('esc',fs.readFileSync('v3144/driver-card.js','utf8')+';return viaDriverCard;')(esc);
+          const profile={reviewed:true,name:'Conductor de prueba',plate:'TEST123',make:'Marca',model:'Modelo',photos:{driver:'AAAA',front:'BBBB',rear:'CCCC'}};
+          const html=render({status:'confirmed',driverProfile:profile});
+          assert.equal((html.match(/<img /g)||[]).length,2);
+          assert.match(html,/via-profile-driver/);assert.match(html,/via-profile-front/);
+          assert.doesNotMatch(html,/via-profile-rear|Conductor verificado/i);
+          assert.match(html,/TEST123/);assert.match(html,/Marca Modelo/);
+          assert.doesNotMatch(render({status:'confirmed',driverProfile:{...profile,reviewed:false}}),/<img /);
+          assert.equal(render({status:'requested',driverProfile:profile}),'');
+          const fallback=render({status:'confirmed',driverProfile:{...profile,photos:{driver:'AAAA',rear:'CCCC'}}});
+          assert.match(fallback,/via-profile-rear/);assert.equal((fallback.match(/<img /g)||[]).length,2);
+          console.log('Driver card: single vehicle photo, fallback, verified gate, booking status and metadata passed');
+          JS
           npm install --no-save --ignore-scripts playwright-core@1.56.1
           # Package from the verified production manifest, not stale HTML references.
           python3 -m http.server 8765 --directory v3144/assets >/tmp/v3144-http.log 2>&1 &
@@ -54,12 +71,14 @@ jobs:
                 await dialog.locator('[data-part=m] button').last().click();
                 console.log(id,'wheel values',await dialog.locator('[data-part=h]').evaluate(e=>e.value),await dialog.locator('[data-part=m]').evaluate(e=>e.value),'input constraints',await input.evaluate(e=>({min:e.min,max:e.max,step:e.step,value:e.value}))); 
                 assert.equal(await dialog.locator('[data-part=m]').evaluate(e=>e.value),'01');
-                await dialog.locator('[data-action=confirm]').click();console.log(id,'confirmed',await input.inputValue(),'dialog open',await dialog.evaluate(e=>e.open),'error',await dialog.locator('.via-hour-error').textContent());assert.equal(await input.inputValue(),'19:01');
+                await dialog.locator('[data-action=confirm]').click();console.log(id,'confirmed',await input.inputValue(),'dialog open',await dialog.evaluate(e=>e.open),'error',await dialog.locator('.via-hour-error').textContent());assert.equal(await input.inputValue(),'19:01');assert.equal(await dialog.evaluate(e=>e.open),false);
                 await input.evaluate(e=>e.click());
                 await dialog.locator('[data-part=h] button').last().click();
                 await dialog.locator('[data-action=cancel]').last().click();assert.equal(await input.inputValue(),'19:01');
               }
-              await page.locator('#home-time').evaluate(e=>e.click());await page.screenshot({path:'v3144/'+colorScheme+'.png'});
+              await page.locator('#home-time').evaluate(e=>e.click());
+              const bounds=await page.locator('.via-hour-dialog').boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=360);
+              await page.screenshot({path:'v3144/'+colorScheme+'.png'});
               await ctx.close();
             }
           }finally{await browser.close();}
