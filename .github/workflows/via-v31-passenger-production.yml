@@ -1,0 +1,52 @@
+name: V31 passenger tracking production
+on:
+  push:
+    branches: [via-v31-passenger-prod-20261128]
+    paths: ['.github/workflows/via-v31-passenger-production.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Preserve live source and patch tracking
+        run: |
+          git worktree add --detach /tmp/v31-live 00611bbde4333203e1b2809863099293c572ce83
+          cp scripts/v31-* /tmp/v31-live/
+          cp -r home-return-prod /tmp/v31-live/
+          cd /tmp/v31-live
+          python3 v31-passenger-release.py prepare
+      - name: Upload inactive candidates
+        run: |
+          cd /tmp/v31-live
+          npx --yes wrangler@4.160.1 versions upload --config v31-release/api.jsonc
+          npx --yes wrangler@4.160.1 versions upload --config v31-release/web.jsonc
+      - name: Activate and verify
+        run: |
+          cd /tmp/v31-live
+          python3 v31-passenger-release.py activate
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/v31-live/v31-release/state.json ]; then
+            cd /tmp/v31-live
+            python3 v31-passenger-release.py rollback
+          fi
