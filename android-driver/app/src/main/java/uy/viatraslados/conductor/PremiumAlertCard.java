@@ -23,6 +23,33 @@ final class PremiumAlertCard {
     void gap(LinearLayout parent,int n){parent.addView(new View(c),new LinearLayout.LayoutParams(1,dp(n)));}
     void rule(LinearLayout parent){View v=new View(c);v.setBackgroundColor(0xffd9e9e3);parent.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
     FrameLayout bell(){FrameLayout f=new FrameLayout(c);f.setBackground(gradient(0xff00b78d,DARK,13,0));f.addView(new AlertGlyph(c,"bell",Color.WHITE),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));return f;}
+    FrameLayout peekBell(){
+        FrameLayout f=new FrameLayout(c);f.setBackground(gradient(0xff14bc8a,0xff006344,12,0));f.setElevation(dp(2));f.addView(new AlertGlyph(c,"premiumBell",Color.WHITE),new FrameLayout.LayoutParams(dp(25),dp(25),Gravity.CENTER));return f;
+    }
+    static String firstName(String name){String n=name==null?"":name.trim();return n.isEmpty()?"":n.split("\\s+")[0];}
+    CharSequence peekSubtitle(String name,boolean accepted,int count){
+        String first=firstName(name);String status=accepted?(count==1?"reserva por confirmar":count+" reservas por confirmar"):(count==1?"nueva solicitud":count+" nuevas solicitudes");
+        String prefix=first.isEmpty()?"":""+first+"  ·  ";String all=prefix+"●  "+status;
+        android.text.SpannableString span=new android.text.SpannableString(all);
+        if(!first.isEmpty()){span.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,first.length(),33);span.setSpan(new android.text.style.ForegroundColorSpan(INK),0,first.length(),33);}
+        span.setSpan(new android.text.style.ForegroundColorSpan(0xff00a66c),prefix.length(),prefix.length()+1,33);return span;
+    }
+    TextView peekHint(boolean accepted){TextView t=text(accepted?"Deslizá hacia arriba para ver la reserva":"Deslizá hacia arriba para ver el traslado",11,MUTED,false);t.setTypeface(Typeface.create("sans-serif",Typeface.ITALIC));t.setGravity(Gravity.CENTER);t.setPadding(0,dp(5),0,dp(4));return t;}
+    android.graphics.drawable.Drawable peekSheet(){
+        return new android.graphics.drawable.Drawable(){
+            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(Canvas canvas){Rect b=getBounds();float w=b.width(),h=b.height();if(w<=0||h<=0)return;canvas.save();canvas.translate(b.left,b.top);
+                Path outline=new Path();float r=dp(24);outline.addRoundRect(new RectF(0,0,w,h),new float[]{r,r,r,r,0,0,0,0},Path.Direction.CW);canvas.clipPath(outline);
+                p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,0,h,new int[]{Color.WHITE,0xfff7fcfa,0xffd3eee3},null,Shader.TileMode.CLAMP));canvas.drawRect(0,0,w,h,p);p.setShader(null);
+                Path wave=new Path();wave.moveTo(0,h*.64f);wave.cubicTo(w*.22f,h*.93f,w*.51f,h*.95f,w*.77f,h*.78f);wave.quadTo(w*.91f,h*.68f,w,h*.57f);wave.lineTo(w,h);wave.lineTo(0,h);wave.close();p.setColor(0x2552c6a0);canvas.drawPath(wave,p);
+                Path lower=new Path();lower.moveTo(0,h*.87f);lower.cubicTo(w*.4f,h*1.04f,w*.72f,h*.89f,w,h*.71f);lower.lineTo(w,h);lower.lineTo(0,h);lower.close();p.setColor(0x2350c7a1);canvas.drawPath(lower,p);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(BORDER);canvas.drawPath(outline,p);canvas.restore();
+            }
+            @Override public void setAlpha(int a){}
+            @Override public void setColorFilter(ColorFilter f){}
+            @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+        };
+    }
     View grip(){LinearLayout zone=row();zone.setGravity(Gravity.CENTER);View v=new View(c);v.setBackground(gradient(0xff8fa89f,0xff78938a,3,0));zone.addView(v,new LinearLayout.LayoutParams(dp(32),dp(4)));return zone;}
     TextView action(String title,boolean primary){TextView t=text(title,16,primary?Color.WHITE:INK,true);t.setGravity(Gravity.CENTER);t.setBackground(primary?gradient(0xff00b78d,DARK,14,0):gradient(Color.WHITE,0xfff7fcfa,14,GREEN));t.setMinHeight(dp(50));t.setFocusable(true);return t;}
     LinearLayout actions(TextView seen,TextView open){LinearLayout r=row();r.addView(seen,new LinearLayout.LayoutParams(0,-2,2));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,3);p.leftMargin=dp(8);r.addView(open,p);return r;}
