@@ -48,7 +48,9 @@ public final class RequestMonitorService extends Service {
     private void refreshOverlayData(String a,boolean accepted,List<JSONObject> rows,boolean fresh){
         if(!valid(a)||foreground)return;
         if(acceptanceBatch!=accepted){removeOverlay();dismissedKey="";}
-        acceptanceBatch=accepted;pendingRows=rows;latestPending=rows.size();
+        acceptanceBatch=accepted;
+        List<JSONObject> unseen=new ArrayList<>();for(JSONObject r:rows){String id=r.optString("id");if(accepted?!AcceptanceNotice.seen(this,a,id):!getSharedPreferences(SEEN,MODE_PRIVATE).getBoolean(RequestAlertQueue.key(a,id),false))unseen.add(r);}rows=unseen;
+        pendingRows=rows;latestPending=rows.size();
         if(rows.isEmpty()||!canPresent(a)){removeOverlay();return;}
         int index=0;
         for(int i=0;i<rows.size();i++)if(eventKey(rows.get(i),accepted).equals(selectedKey)){index=i;break;}
@@ -62,7 +64,7 @@ public final class RequestMonitorService extends Service {
         boolean contentChanged=selected==null||!selected.toString().equals(next.toString());
         selected=next;selectedKey=key;
         if(overlay==null){if(fresh)presentBatch(a,rows.size());else showOverlay(a,rows.size());}
-        else {updateOverlay(rows.size());if(contentChanged||changed)populateDetails();if(changed&&fresh)startExternalRepeat();}
+        else {updateOverlay(rows.size());if(contentChanged||changed){populateDetails();if(stage>0)setStage(stage);}if(changed&&fresh)startExternalRepeat();}
     }
     private static final String REVIEW="uy.viatraslados.REVIEW_REQUESTS";
     static boolean reviewIntent(Intent i){return i!=null&&REVIEW.equals(i.getAction());}
@@ -269,7 +271,7 @@ public final class RequestMonitorService extends Service {
         try{
             WindowManager wm=getSystemService(WindowManager.class);if(wm==null){removeOverlay();return;}
             int cap=OverlayStages.maxHeight(usableHeight(wm),stage);
-            if(detailScroll!=null)detailScroll.getLayoutParams().height=Math.max(dp(80),cap-dp(122));
+            if(detailScroll!=null){View content=detailScroll.getChildAt(0);int width=Math.max(dp(120),overlay.getWidth()-dp(28));content.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));detailScroll.getLayoutParams().height=Math.min(content.getMeasuredHeight(),Math.max(dp(60),cap-dp(122)));}
             overlay.requestLayout();overlayParams.height=measureOverlayHeight(overlay,wm);wm.updateViewLayout(overlay,overlayParams);
         }catch(RuntimeException e){removeOverlay();}
     }
@@ -332,7 +334,7 @@ public final class RequestMonitorService extends Service {
         String notes=value(r,"notes","");if(!notes.isEmpty())metric(fullBody,"Observaciones",notes);
         if(acceptanceBatch)metric(fullBody,"Estado","Pendiente de tu confirmación definitiva");
         if(pendingRows.size()>1){
-            TextView next=label("Siguiente aviso  ›",13,0xff08745d,true);next.setGravity(Gravity.CENTER);next.setMinHeight(dp(44));next.setOnClickListener(v->{if(pendingRows.isEmpty())return;selectedIndex=(selectedIndex+1)%pendingRows.size();selected=pendingRows.get(selectedIndex);selectedKey=eventKey(selected,acceptanceBatch);populateDetails();updateOverlay(latestPending);});fullBody.addView(next);
+            TextView next=label("Siguiente aviso  ›",13,0xff08745d,true);next.setGravity(Gravity.CENTER);next.setMinHeight(dp(44));next.setOnClickListener(v->{if(pendingRows.isEmpty())return;selectedIndex=(selectedIndex+1)%pendingRows.size();selected=pendingRows.get(selectedIndex);selectedKey=eventKey(selected,acceptanceBatch);populateDetails();updateOverlay(latestPending);setStage(stage);});fullBody.addView(next);
         }
     }
     private void metric(LinearLayout parent,String title,String body){parent.addView(label(title,11,0xff59776e,false));parent.addView(label(body,13,0xff193d35,false));gap(parent,7);}
