@@ -1,0 +1,204 @@
+name: V37.6 premium alerts - signed validation candidate
+on:
+  push:
+    branches: [via-v376-alert-layout-fix-20261129]
+    paths: ['.github/workflows/via-v376-validation-apk.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: via-production-apk-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Queue regression and exact rollback baseline
+        run: |
+          mkdir -p /tmp/alert-tests
+          javac -d /tmp/alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/RequestAlertQueue.java tests/RequestAlertQueueTest.java
+          java -cp /tmp/alert-tests uy.viatraslados.conductor.RequestAlertQueueTest
+          javac -d /tmp/alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/OverlayGesture.java tests/OverlayGestureTest.java
+          java -cp /tmp/alert-tests uy.viatraslados.conductor.OverlayGestureTest
+          javac -d /tmp/alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/LiveTripGuard.java tests/LiveTripGuardTest.java
+          java -cp /tmp/alert-tests uy.viatraslados.conductor.LiveTripGuardTest
+          javac -d /tmp/alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/RequestAlertQueue.java android-driver/app/src/main/java/uy/viatraslados/conductor/AcceptanceAlertPolicy.java tests/AcceptanceAlertPolicyTest.java
+          java -cp /tmp/alert-tests uy.viatraslados.conductor.AcceptanceAlertPolicyTest
+          javac -d /tmp/alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/OverlayGesture.java android-driver/app/src/main/java/uy/viatraslados/conductor/OverlayStages.java tests/OverlayStagesTest.java
+          java -cp /tmp/alert-tests uy.viatraslados.conductor.OverlayStagesTest
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path('android-driver/app/src/main/java/uy/viatraslados/conductor')
+          signal=(root/'AlertSignal.java').read_text()
+          service=(root/'RequestMonitorService.java').read_text()
+          main=(root/'MainActivity.java').read_text()
+          wave=[int(x) for x in re.search(r'PULSE=\{([0-9,]+)\}',signal).group(1).split(',')]
+          assert sum(wave)>=5000 and sum(wave[1::2])>=4800
+          start=service.split('private void startExternalRepeat(){',1)[1].split('private void repeatExternalSignal',1)[0]
+          assert 'ui.post(repeatSignal)' in start
+          stage=service.split('private void setStage(int value){',1)[1].split('private void attachTabGesture',1)[0]
+          assert 'stopExternalRepeat' not in stage
+          assert 'VibrationAttributes.USAGE_NOTIFICATION' in signal and 'R.raw.via_alert' in signal
+          assert 'Probar aviso' in main and 'AlertSignal.REPEAT_MS' in main
+          card=(root/'PremiumAlertCard.java').read_text()
+          assert 'PremiumAlertCard' in main and 'PremiumAlertCard' in service
+          assert '"route","stopwatch","person","bag"' in card
+          assert 'passengerPhotoAuthorized' in main and 'passengerPhotoAuthorized' in service
+          assert 'OverlayStages.next' in main and 'OverlayStages.next' in service
+          print('Shared alert source contracts passed')
+          print('Signal source contracts: immediate start, five-second pulse, resize continuity, diagnostics')
+          PY
+          git worktree add --detach /tmp/via-rollback 16a56c693c3eed0bb9d0f862d31740d0f3458a6b
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('/tmp/via-rollback/android-driver/app/build.gradle')
+          s=p.read_text();assert "viaProductionRelease ? 3740" in s
+          p.write_text(s.replace("viaProductionRelease ? 3740","viaProductionRelease ? 3761").replace("viaProductionRelease ? '0.37.4'","viaProductionRelease ? '0.37.4-rollback'"))
+          PY
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build isolated Android layout instrumentation
+        run: gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - name: Real Android layout measurement regression
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-layout-test.txt
+            grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-layout-test.txt
+      - name: Build production package and rollback package
+        run: |
+          gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true --no-daemon
+          gradle -p /tmp/via-rollback/android-driver :app:assembleRelease -PviaProductionRelease=true --no-daemon
+      - uses: actions/download-artifact@v4
+        with:
+          name: VIA_V35_PROD_APK_SIGNED
+          run-id: 44217589953
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: VIA_V35_PROD_SIGNING_KEY_PRIVATE_BACKUP
+          run-id: 44217589953
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-signing
+      - name: Sign with original certificate, verify both binaries
+        env:
+          SIGN_DIR: ${{ runner.temp }}/original-signing
+          ORIGINAL: ${{ runner.temp }}/original-apk/via-traslados-conductor-v35.apk
+        run: |
+          set -euo pipefail
+          trap 'rm -rf "$SIGN_DIR"' EXIT
+          chmod -R go-rwx "$SIGN_DIR"
+          echo '324c1c5b8ed997ec12e51ba37afe665854d226d4a5dd995a4cc0a531651d65e3  '"$ORIGINAL" | sha256sum -c -
+          echo 'PHASE: Android Build Tools 35.0.0 (original signing baseline)'
+          tool="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -x "$tool/apksigner" ] || [ ! -x "$tool/aapt" ] || [ ! -x "$tool/zipalign" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;35.0.0'
+          fi
+          for bin in apksigner aapt zipalign; do
+            test -x "$tool/$bin" || { echo "::error::Missing Android tool $bin"; exit 1; }
+          done
+          "$tool/apksigner" version
+          cert() {
+            local report digest
+            if ! report="$("$tool/apksigner" verify --verbose --print-certs "$1" 2>&1)"; then
+              printf '%s\n' "$report" >&2
+              echo "::error::APK signature verification failed" >&2
+              return 1
+            fi
+            digest="$(printf '%s\n' "$report" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')"
+            if [[ ! "$digest" =~ ^[[:xdigit:]]{64}$ ]]; then
+              printf '%s\n' "$report" >&2
+              echo "::error::Cannot extract original certificate SHA-256" >&2
+              return 1
+            fi
+            printf '%s\n' "$digest"
+          }
+          echo 'PHASE: Verify original APK certificate'
+          expected="$(cert "$ORIGINAL")"
+          echo "Original public certificate SHA-256: $expected"
+          mkdir -p direct-apk/assets
+          echo 'PHASE: Validate signing backup files'
+          test -s "$SIGN_DIR/CLAVE-DE-FIRMA-GUARDAR.txt" || { echo '::error::Missing signing password file'; exit 1; }
+          test -s "$SIGN_DIR/via-traslados-produccion-guardar.p12" || { echo '::error::Missing original keystore'; exit 1; }
+          export SIGNPASS="$(cat "$SIGN_DIR/CLAVE-DE-FIRMA-GUARDAR.txt")"
+          test -n "$SIGNPASS" || { echo '::error::Empty signing password'; exit 1; }
+          echo "::add-mask::$SIGNPASS"
+          for mode in pilot rollback; do
+            if [ "$mode" = pilot ]; then
+              src=android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
+              dest=direct-apk/assets/via-traslados-conductor-v376.apk
+              code=3760
+              version=0.37.6
+              root=android-driver
+            else
+              src=/tmp/via-rollback/android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
+              dest=direct-apk/assets/via-traslados-conductor-v374-rollback.apk
+              code=3761
+              version=0.37.4-rollback
+              root=/tmp/via-rollback/android-driver
+            fi
+            echo "PHASE: $mode generated production build flags"
+            cfg="$root/app/build/generated/source/buildConfig/release/uy/viatraslados/conductor/BuildConfig.java"
+            test -s "$cfg"
+            grep -Eq 'VIA_PRODUCTION = true;' "$cfg"
+            for flag in VIA_PREVIEW VIA_DENSE_PREVIEW VIA_BUSINESS_PREVIEW VIA_LAYOUT_PREVIEW VIA_OPERATION_PREVIEW VIA_ONLINE_QA VIA_ONBOARD_QA; do
+              grep -Eq "$flag = false;" "$cfg"
+            done
+            if [ "$mode" = pilot ]; then grep -Eq 'VIA_DRIVER_PROFILE_QA = false;' "$cfg"; fi
+            echo "PHASE: $mode align"
+            "$tool/zipalign" -P 16 -f 4 "$src" /tmp/via-aligned.apk
+            echo "PHASE: $mode sign with original certificate"
+            "$tool/apksigner" sign --ks "$SIGN_DIR/via-traslados-produccion-guardar.p12" --ks-type PKCS12 --ks-key-alias via-traslados-prod --ks-pass env:SIGNPASS --key-pass env:SIGNPASS --out "$dest" /tmp/via-aligned.apk
+            echo "PHASE: $mode verify certificate"
+            actual="$(cert "$dest")"
+            test "$actual" = "$expected" || { echo '::error::Certificate mismatch'; exit 1; }
+            echo "PHASE: $mode verify manifest"
+            "$tool/aapt" dump badging "$dest" > /tmp/via-badging.txt
+            grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$code'" /tmp/via-badging.txt
+            grep -F "versionName='$version'" /tmp/via-badging.txt
+            "$tool/aapt" dump xmltree "$dest" AndroidManifest.xml > /tmp/via-manifest.txt
+            if grep -F 'android:debuggable(0x0101000f)' /tmp/via-manifest.txt; then
+              echo '::error::Debuggable attribute present'; exit 1
+            fi
+            "$tool/zipalign" -c -P 16 4 "$dest"
+          done
+          unset SIGNPASS
+          sha256sum direct-apk/assets/*.apk
+          echo VIA_PROD_SIGNED_ORIGINAL_CERT_AND_ROLLBACK_OK
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VIA_V376_SIGNED_VALIDATION
+          path: direct-apk/assets/*.apk
+          if-no-files-found: error
+      - name: Publish verified candidate and rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd direct-apk/assets
+          tag=via-v376-validation-candidate
+          gh release create "$tag" via-traslados-conductor-v374-rollback.apk via-traslados-conductor-v376.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Vía Traslados V37.6 - corrección de layout" --notes "Candidata con pruebas de medición Android y firma original. Validación visual y física Samsung pendiente. Rollback V37.4 código 3761." --prerelease --latest=false
+          for apk in *.apk; do
+            curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk" -o "/tmp/$apk"
+            cmp "$apk" "/tmp/$apk"
+          done
