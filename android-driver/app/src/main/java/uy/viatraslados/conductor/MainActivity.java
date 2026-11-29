@@ -1312,44 +1312,15 @@ public final class MainActivity extends Activity {
     private void showAcceptedBottomSheet(JSONObject booking) {
         if(!visible||isFinishing()||!AcceptanceNotice.eligible(booking,staffUserId))return;
         final String account=staffUserId,id=booking.optString("id");
-        final int pale=0xff55766d,accent=0xff08745d;
         Dialog dialog=new Dialog(this);
-        LinearLayout sheet=column();sheet.setPadding(dp(14),dp(12),dp(14),dp(12));
-        sheet.setBackground(requestAlertSatin(Color.WHITE,0xffe8f6ef,20,0xffa9cfc0));
         Runnable acknowledge=()->{if(account.equals(staffUserId)){AcceptanceNotice.acknowledge(this,account,id);RequestMonitorService.cancelAcceptance(this,account);AlertSignal.stop(this);}};
-        LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
-        AlertGlyph bell=new AlertGlyph(this,"bell",accent);header.addView(bell,new LinearLayout.LayoutParams(dp(18),dp(18)));
-        TextView label=text("COTIZACIÓN ACEPTADA",11,accent,false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(7);header.addView(label,lp);
-        TextView expand=text("⌄",20,pale,false);expand.setGravity(Gravity.CENTER);expand.setContentDescription("Minimizar o expandir aviso");header.addView(expand,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        TextView close=text("×",21,pale,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Marcar aviso como visto");close.setOnClickListener(v->{acknowledge.run();dialog.dismiss();});header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));sheet.addView(header);
-        LinearLayout body=column();
-        expand.setOnClickListener(v->{boolean open=body.getVisibility()==View.VISIBLE;body.setVisibility(open?View.GONE:View.VISIBLE);expand.setText(open?"⌃":"⌄");});
-        String name=booking.isNull("name")?"":booking.optString("name","").trim();boolean named=!name.isEmpty();if(!named)name="Pasajero";
-        LinearLayout person=row();person.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout avatar=new FrameLayout(this);avatar.setBackground(bg(0xffdcefe7,24,0xffa9cfc0));avatar.setClipToOutline(true);
-        TextView initials=text(named?passengerInitials(name):"P",14,accent,false);initials.setGravity(Gravity.CENTER);avatar.addView(initials,new FrameLayout.LayoutParams(-1,-1));
-        Bitmap photo=named?authorizedPassengerPhoto(booking):null;if(photo!=null){ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);img.setImageBitmap(photo);avatar.addView(img,new FrameLayout.LayoutParams(-1,-1));}
-        person.addView(avatar,new LinearLayout.LayoutParams(dp(40),dp(40)));
-        LinearLayout words=column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(9);person.addView(words,wp);
-        addLine(words,name,15,0xff193d35,false,2);addLine(words,"Aceptó tu propuesta",11,pale,false,0);
-        int price=booking.optInt("price",0);if(price>0)person.addView(text(String.format(new java.util.Locale("es","UY"),"$ %,d",price),17,accent,false));
-        body.addView(person);spacer(body,10);
-        LinearLayout trip=column();trip.setPadding(dp(10),dp(8),dp(10),dp(8));trip.setBackground(bg(0xffeaf5ef,12,0xffc9dad3));
-        addLine(trip,"●  "+prettyAddress(booking.optString("origin")),13,0xff193d35,false,4);
-        addLine(trip,"○  "+prettyAddress(booking.optString("destination")),13,0xff193d35,false,0);
-        body.addView(trip);spacer(body,8);
-        addLine(body,compactDate(booking.optString("date"))+" · "+booking.optString("time")+"  ·  "+booking.optInt("passengers",1)+" pax · "+booking.optInt("bags",0)+" val.",11,pale,false,6);
-        JSONObject route=booking.optJSONObject("route");if(route!=null){double km=route.optDouble("distanceKm",0);int minutes=route.optInt("durationMinutes",0);if(km>0&&minutes>0)addLine(body,String.format(new java.util.Locale("es","UY"),"%.1f km · %d min",km,minutes),11,pale,false,4);}
-        addLine(body,"Pendiente de tu confirmación definitiva.",11,pale,false,9);
-        LinearLayout actions=row();
-        Button seen=button("Visto",false,v->{acknowledge.run();dialog.dismiss();});seen.setTextColor(pale);seen.setBackground(bg(Color.WHITE,10,0xff9ec7b7));actions.addView(seen,new LinearLayout.LayoutParams(0,dp(44),1));
-        Button view=button("Ver reserva",true,v->{acknowledge.run();dialog.dismiss();tab="viajes";dashboard();details(booking);});view.setTextColor(Color.WHITE);view.setBackground(requestAlertSatin(0xff25ad8c,0xff08755e,10,0xff65c4ad));LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,dp(44),1);vp.leftMargin=dp(8);actions.addView(view,vp);body.addView(actions);sheet.addView(body);
+        LinearLayout sheet=buildPremiumDialog(booking,true,1,booking.optJSONObject("route"),()->{acknowledge.run();dialog.dismiss();},()->{acknowledge.run();dialog.dismiss();tab="viajes";dashboard();details(booking);});
         acceptanceDialog=dialog;acceptanceDialogId=id;dialog.setCanceledOnTouchOutside(false);
         Runnable pulse=new Runnable(){public void run(){if(acceptanceDialog==dialog&&visible&&dialog.isShowing()&&account.equals(staffUserId)){AlertSignal.replayExternal(MainActivity.this);handler.postDelayed(this,AlertSignal.REPEAT_MS);}}};
         dialog.setOnCancelListener(d->acknowledge.run());
         dialog.setOnDismissListener(d->{handler.removeCallbacks(pulse);AlertSignal.stop(this);if(acceptanceDialog==dialog){acceptanceDialog=null;acceptanceDialogId="";}scheduleRequestAlerts();});
         dialog.setContentView(sheet);dialog.show();
-        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);WindowManager.LayoutParams params=w.getAttributes();params.width=Math.min(dp(430),getResources().getDisplayMetrics().widthPixels-dp(20));params.height=WindowManager.LayoutParams.WRAP_CONTENT;params.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;params.dimAmount=.18f;params.y=dp(8);w.setAttributes(params);}
+        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);WindowManager.LayoutParams params=w.getAttributes();params.width=WindowManager.LayoutParams.MATCH_PARENT;params.height=WindowManager.LayoutParams.WRAP_CONTENT;params.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;params.dimAmount=.18f;params.y=0;w.setAttributes(params);}
         handler.post(pulse);
     }
 
@@ -1408,8 +1379,6 @@ public final class MainActivity extends Activity {
         final String account=staffUserId,id=booking.optString("id",""),seenKey=newRequestKey(id);
         if(seenKey.isEmpty())return;
         Dialog dialog=new Dialog(this);
-        LinearLayout sheet=column();sheet.setPadding(dp(15),dp(12),dp(15),dp(14));
-        sheet.setBackground(requestAlertSatin(Color.WHITE,0xfff9fcfa,24,BORDER));
         final boolean[] acknowledged={false};
         Runnable acknowledge=()->{
             if(acknowledged[0]||!account.equals(staffUserId))return;
@@ -1417,74 +1386,12 @@ public final class MainActivity extends Activity {
             newRequestPrefs().edit().putBoolean(seenKey,true).apply();
             RequestMonitorService.cancelAlert(this,account,id);AlertSignal.stop(this);
         };
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);
-        LinearLayout content=column();
-        LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout badge=new FrameLayout(this);badge.setBackground(requestAlertSatin(0xff087d75,0xff00564f,14,0xff08786f));
-        AlertGlyph bell=new AlertGlyph(this,"bell",Color.WHITE);
-        FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(29),dp(29),Gravity.CENTER);badge.addView(bell,bp);
-        header.addView(badge,new LinearLayout.LayoutParams(dp(47),dp(47)));
-        LinearLayout head=column();LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,-2,1);hp.leftMargin=dp(11);header.addView(head,hp);
-        addLine(head,"Nueva solicitud",20,INK,true,2);
-        int position=alertSequenceReviewed+1,total=alertSequenceReviewed+pending;
-        addLine(head,total==1?"1 solicitud pendiente":"Solicitud "+position+" de "+total+" · "+pending+" pendientes",12,MUTED,false,0);
-        TextView close=text("×",25,MUTED,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso visto");close.setOnClickListener(v->{acknowledge.run();dialog.dismiss();});
-        header.addView(close,new LinearLayout.LayoutParams(dp(36),dp(44)));content.addView(header);
-        if(total>1){
-            LinearLayout progress=row();progress.setGravity(Gravity.CENTER);int shown=Math.min(5,total);
-            for(int i=0;i<shown;i++){
-                View dot=new View(this);dot.setBackground(bg(i==Math.min(shown-1,position-1)?TEAL_DARK:i<position-1?0xff7ab8ad:0xffd1ddd8,8,0));
-                progress.addView(dot,new LinearLayout.LayoutParams(dp(8),dp(8)));
-                if(i<shown-1){View connector=new View(this);connector.setBackgroundColor(0xffd3e0db);progress.addView(connector,new LinearLayout.LayoutParams(dp(20),dp(1)));}
-            }
-            LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,dp(18));pp.topMargin=dp(4);content.addView(progress,pp);
-        }
-        spacer(content,10);
-        String name=booking.isNull("name")?"":booking.optString("name","").trim();
-        boolean named=!name.isEmpty();if(!named)name="Pasajero";
-        LinearLayout passenger=row();passenger.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout avatar=new FrameLayout(this);avatar.setBackground(bg(SOFT,28,BORDER));avatar.setClipToOutline(true);
-        TextView initials=text(named?passengerInitials(name):"P",16,TEAL_DARK,true);initials.setGravity(Gravity.CENTER);
-        avatar.addView(initials,new FrameLayout.LayoutParams(-1,-1));avatar.setContentDescription("Avatar del pasajero");
-        // Only consume an explicitly authorized inline passenger photo, never fetch from arbitrary URLs.
-        Bitmap photo=named?authorizedPassengerPhoto(booking):null;
-        if(photo!=null){ImageView portrait=new ImageView(this);portrait.setScaleType(ImageView.ScaleType.CENTER_CROP);portrait.setImageBitmap(photo);avatar.addView(portrait,new FrameLayout.LayoutParams(-1,-1));}
-        passenger.addView(avatar,new LinearLayout.LayoutParams(dp(43),dp(43)));
-        LinearLayout person=column();LinearLayout.LayoutParams personParams=new LinearLayout.LayoutParams(0,-2,1);personParams.leftMargin=dp(10);
-        TextView passengerName=text(name,15,INK,true);passengerName.setMaxLines(2);passengerName.setEllipsize(android.text.TextUtils.TruncateAt.END);person.addView(passengerName);
-        addLine(person,"Pasajero",11,MUTED,false,0);passenger.addView(person,personParams);content.addView(passenger);
-        spacer(content,10);
-        LinearLayout trip=column();trip.setPadding(dp(12),dp(11),dp(12),dp(11));
-        trip.setBackground(requestAlertSatin(0xfff9fcfa,0xffedf6f1,16,0xffc9dad3));
-        premiumAlertPoint(trip,"A","Origen",booking.optString("origin"),true);
-        LinearLayout link=row();link.setPadding(dp(11),0,0,0);View dashed=new View(this){
-            @Override protected void onDraw(android.graphics.Canvas c){android.graphics.Paint paint=new android.graphics.Paint(3);paint.setColor(0xff67a99e);paint.setStrokeWidth(dp(2));paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(3),dp(3)},0));c.drawLine(getWidth()/2f,0,getWidth()/2f,getHeight(),paint);}
-        };link.addView(dashed,new LinearLayout.LayoutParams(dp(2),dp(13)));trip.addView(link);
-        premiumAlertPoint(trip,"B","Destino",booking.optString("destination"),false);
-        content.addView(trip);spacer(content,8);
-        String date=compactDate(booking.optString("date"));try{if(java.time.LocalDate.parse(booking.optString("date")).equals(java.time.LocalDate.now(java.time.ZoneId.of("America/Montevideo"))))date="Hoy";}catch(Exception ignored){}
-        LinearLayout when=row();alertMetric(when,"calendar","Fecha",date.isEmpty()?"—":date,0);String time=booking.optString("time");alertMetric(when,"clock","Hora",time.isEmpty()?"—":time,7);content.addView(when);
-        spacer(content,7);
         JSONObject route=routeResults.get(id);if(route==null)route=booking.optJSONObject("route");
-        double km=route==null?Double.NaN:route.optDouble("distanceKm",Double.NaN);int minutes=route==null?-1:route.optInt("durationMinutes",-1);
-        String distance=Double.isFinite(km)&&km>0?String.format(new java.util.Locale("es","UY"),"%.1f km",km):"Pendiente";
-        String duration=minutes>0?(minutes>=60?(minutes/60)+" h "+(minutes%60)+" m":minutes+" min"):"Pendiente";
-        LinearLayout metrics=row();alertMetric(metrics,"route","Distancia",distance,0);alertMetric(metrics,"car","Duración",duration,6);
-        alertMetric(metrics,"people","Pasajeros",booking.optInt("passengers",1)+" pax · "+booking.optInt("bags",0)+" val.",6);content.addView(metrics);
-        scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
-        int width=Math.min(dp(460),getResources().getDisplayMetrics().widthPixels-dp(20));
-        int maxBody=Math.max(dp(130),Math.min(dp(600),(int)(getResources().getDisplayMetrics().heightPixels*.79)-dp(86)));
-        scroll.measure(View.MeasureSpec.makeMeasureSpec(Math.max(dp(120),width-dp(30)),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(maxBody,View.MeasureSpec.AT_MOST));
-        sheet.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(maxBody,scroll.getMeasuredHeight())));
-        spacer(sheet,12);LinearLayout actions=row();
-        Button later=button("Ahora no",false,v->{acknowledge.run();dialog.dismiss();});later.setContentDescription("Marcar aviso como visto y mostrar el siguiente");
-        later.setBackground(ripple(Color.WHITE,0xff8db7ad,13));actions.addView(later,new LinearLayout.LayoutParams(0,dp(50),1));
-        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,dp(50),1);ap.leftMargin=dp(8);
-        actions.addView(button("Ver solicitud  ›",true,v->{
+        LinearLayout sheet=buildPremiumDialog(booking,false,pending,route,()->{acknowledge.run();dialog.dismiss();},()->{
             JSONObject current=null;
             for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(newRequestEligible(r)&&id.equals(r.optString("id")))current=r;}
             acknowledge.run();dialog.dismiss();tab="solicitudes";subtab="nuevas";dashboard();if(current!=null)details(current);
-        }),ap);sheet.addView(actions);
+        });
         newRequestDialog=dialog;newRequestDialogId=id;
         dialog.setCancelable(true);dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->acknowledge.run());
         Runnable pulse=new Runnable(){public void run(){if(newRequestDialog==dialog&&visible&&dialog.isShowing()&&account.equals(staffUserId)){AlertSignal.playInside(MainActivity.this,seenKey);handler.postDelayed(this,AlertSignal.REPEAT_MS);}}};
@@ -1492,9 +1399,35 @@ public final class MainActivity extends Activity {
         dialog.setContentView(sheet);dialog.show();handler.post(pulse);
         Window w=dialog.getWindow();if(w!=null){
             w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            WindowManager.LayoutParams params=w.getAttributes();params.width=width;params.height=WindowManager.LayoutParams.WRAP_CONTENT;
-            params.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;params.dimAmount=.25f;params.y=dp(8);w.setAttributes(params);w.setWindowAnimations(android.R.style.Animation_InputMethod);
+            WindowManager.LayoutParams params=w.getAttributes();params.width=WindowManager.LayoutParams.MATCH_PARENT;params.height=WindowManager.LayoutParams.WRAP_CONTENT;
+            params.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;params.dimAmount=.25f;params.y=0;w.setAttributes(params);w.setWindowAnimations(android.R.style.Animation_InputMethod);
         }
+    }
+    private LinearLayout buildPremiumDialog(JSONObject booking,boolean accepted,int pending,JSONObject route,Runnable seen,Runnable open){
+        PremiumAlertCard card=new PremiumAlertCard(this);
+        LinearLayout sheet=card.column();sheet.setPadding(dp(14),dp(5),dp(14),dp(10));sheet.setBackground(card.sheet());
+        View grip=card.grip();sheet.addView(grip,new LinearLayout.LayoutParams(-1,dp(14)));
+        LinearLayout header=card.row();header.addView(card.bell(),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        LinearLayout words=card.column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(9);header.addView(words,wp);
+        words.addView(card.text(accepted?"Cotización aceptada":pending==1?"Nuevo traslado":"Nuevos traslados",18,PremiumAlertCard.INK,true));
+        words.addView(card.text(accepted?"1 reserva por confirmar":pending==1?"1 solicitud pendiente":pending+" solicitudes pendientes",12,PremiumAlertCard.MUTED,false));
+        TextView arrow=card.text("⌄",20,PremiumAlertCard.DARK,false);arrow.setGravity(Gravity.CENTER);arrow.setBackground(card.gradient(0xffe8f6f0,0xffd3eee3,22,0));header.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        TextView close=card.text("×",23,PremiumAlertCard.INK,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso");close.setOnClickListener(v->seen.run());header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));sheet.addView(header);
+        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout content=card.column(),summary=card.column(),full=card.column();card.gap(content,6);card.summary(summary,booking,accepted,authorizedPassengerPhoto(booking));content.addView(summary);card.gap(full,7);card.metrics(full,booking,route);content.addView(full);scroll.addView(content);
+        sheet.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+        TextView later=card.action("Visto",false),view=card.action(accepted?"Ver reserva  ›":"Ver solicitud  ›",true);later.setOnClickListener(v->seen.run());view.setOnClickListener(v->open.run());
+        LinearLayout actions=card.actions(later,view);actions.setPadding(0,dp(8),0,0);sheet.addView(actions);
+        final int[] stage={OverlayStages.FULL};
+        Runnable layout=()->{
+            scroll.setVisibility(stage[0]==OverlayStages.PEEK?View.GONE:View.VISIBLE);full.setVisibility(stage[0]==OverlayStages.FULL?View.VISIBLE:View.GONE);actions.setVisibility(stage[0]==OverlayStages.FULL?View.VISIBLE:View.GONE);
+            arrow.setText(stage[0]==OverlayStages.FULL?"⌄":"⌃");arrow.setContentDescription(stage[0]==OverlayStages.FULL?"Minimizar aviso":"Expandir aviso");
+            int width=Math.max(dp(120),getResources().getDisplayMetrics().widthPixels-dp(28)),cap=OverlayStages.maxHeight(getResources().getDisplayMetrics().heightPixels,stage[0]);
+            content.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+            scroll.getLayoutParams().height=Math.min(content.getMeasuredHeight(),Math.max(dp(60),cap-dp(stage[0]==OverlayStages.FULL?132:76)));scroll.requestLayout();
+        };
+        View.OnTouchListener touch=new View.OnTouchListener(){float x,y;public boolean onTouch(View v,android.view.MotionEvent e){switch(e.getActionMasked()){case android.view.MotionEvent.ACTION_DOWN:x=e.getRawX();y=e.getRawY();return true;case android.view.MotionEvent.ACTION_UP:int action=OverlayGesture.resolve(e.getRawY()-y,e.getRawX()-x,dp(14),true);if(action==OverlayGesture.TOGGLE)v.performClick();else{stage[0]=OverlayStages.next(stage[0],action);layout.run();}return true;default:return true;}}};
+        for(View v:new View[]{grip,header,words,arrow}){v.setOnClickListener(w->{stage[0]=OverlayStages.next(stage[0],OverlayGesture.TOGGLE);layout.run();});v.setOnTouchListener(touch);}
+        layout.run();return sheet;
     }
     private Bitmap authorizedPassengerPhoto(JSONObject booking){
         String value=booking.optString("passengerPhotoJpegBase64","");
