@@ -1407,18 +1407,19 @@ public final class MainActivity extends Activity {
         PremiumAlertCard card=new PremiumAlertCard(this);
         LinearLayout sheet=card.column();sheet.setPadding(dp(14),dp(5),dp(14),dp(10));sheet.setBackground(card.sheet());
         View grip=card.grip();sheet.addView(grip,new LinearLayout.LayoutParams(-1,dp(14)));
-        LinearLayout header=card.row();header.addView(card.bell(),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        LinearLayout header=card.row();FrameLayout bells=new FrameLayout(this);View normalBell=card.bell(),peekBell=card.peekBell();bells.addView(normalBell,new FrameLayout.LayoutParams(-1,-1));bells.addView(peekBell,new FrameLayout.LayoutParams(dp(40),dp(40),Gravity.CENTER));header.addView(bells,new LinearLayout.LayoutParams(dp(44),dp(44)));View peekDivider=new View(this);peekDivider.setBackgroundColor(0xff9dd5c3);LinearLayout.LayoutParams sep=new LinearLayout.LayoutParams(dp(1),dp(30));sep.leftMargin=dp(7);header.addView(peekDivider,sep);
         LinearLayout words=card.column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(9);header.addView(words,wp);
         words.addView(card.text(accepted?"Cotización aceptada":pending==1?"Nuevo traslado":"Nuevos traslados",18,PremiumAlertCard.INK,true));
-        words.addView(card.text(accepted?"1 reserva por confirmar":pending==1?"1 solicitud pendiente":pending+" solicitudes pendientes",12,PremiumAlertCard.MUTED,false));
+        String regularSubtitle=accepted?"1 reserva por confirmar":pending==1?"1 solicitud pendiente":pending+" solicitudes pendientes";TextView subtitle=card.text(regularSubtitle,12,PremiumAlertCard.MUTED,false);words.addView(subtitle);
         TextView arrow=card.text("⌄",20,PremiumAlertCard.DARK,false);arrow.setGravity(Gravity.CENTER);arrow.setBackground(card.gradient(0xffe8f6f0,0xffd3eee3,22,0));header.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        TextView close=card.text("×",23,PremiumAlertCard.INK,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso");close.setOnClickListener(v->seen.run());header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));sheet.addView(header);
+        TextView close=card.text("×",23,PremiumAlertCard.INK,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso");close.setOnClickListener(v->seen.run());header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));sheet.addView(header);TextView peekHint=card.peekHint(accepted);sheet.addView(peekHint,new LinearLayout.LayoutParams(-1,-2));
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout content=card.column(),summary=card.column(),full=card.column();card.gap(content,6);card.summary(summary,booking,accepted,authorizedPassengerPhoto(booking));content.addView(summary,new LinearLayout.LayoutParams(-1,-2));card.gap(full,7);card.metrics(full,booking,route);content.addView(full,new LinearLayout.LayoutParams(-1,-2));scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         sheet.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
         TextView later=card.action("Visto",false),view=card.action(accepted?"Ver reserva  ›":"Ver solicitud  ›",true);later.setOnClickListener(v->seen.run());view.setOnClickListener(v->open.run());
         LinearLayout actions=card.actions(later,view);actions.setPadding(0,dp(8),0,0);sheet.addView(actions);
         final int[] stage={OverlayStages.FULL};
         Runnable layout=()->{
+            boolean peek=stage[0]==OverlayStages.PEEK;peekHint.setVisibility(peek?View.VISIBLE:View.GONE);peekBell.setVisibility(peek?View.VISIBLE:View.GONE);normalBell.setVisibility(peek?View.GONE:View.VISIBLE);peekDivider.setVisibility(peek?View.VISIBLE:View.GONE);sheet.setBackground(peek?card.peekSheet():card.sheet());subtitle.setText(peek?card.peekSubtitle(staffName,accepted,pending):regularSubtitle);
             scroll.setVisibility(stage[0]==OverlayStages.PEEK?View.GONE:View.VISIBLE);full.setVisibility(stage[0]==OverlayStages.FULL?View.VISIBLE:View.GONE);actions.setVisibility(stage[0]==OverlayStages.FULL?View.VISIBLE:View.GONE);
             arrow.setText(stage[0]==OverlayStages.FULL?"⌄":"⌃");arrow.setContentDescription(stage[0]==OverlayStages.FULL?"Minimizar aviso":"Expandir aviso");
             int width=Math.max(dp(120),getResources().getDisplayMetrics().widthPixels-dp(28)),cap=OverlayStages.maxHeight(getResources().getDisplayMetrics().heightPixels,stage[0]);
@@ -1426,7 +1427,7 @@ public final class MainActivity extends Activity {
             ViewGroup.LayoutParams scrollParams=scroll.getLayoutParams();scrollParams.height=Math.min(content.getMeasuredHeight(),Math.max(dp(60),cap-dp(stage[0]==OverlayStages.FULL?132:76)));scroll.setLayoutParams(scrollParams);scroll.scrollTo(0,0);scroll.post(()->scroll.scrollTo(0,0));
         };
         View.OnTouchListener touch=new View.OnTouchListener(){float x,y;public boolean onTouch(View v,android.view.MotionEvent e){switch(e.getActionMasked()){case android.view.MotionEvent.ACTION_DOWN:x=e.getRawX();y=e.getRawY();return true;case android.view.MotionEvent.ACTION_UP:int action=OverlayGesture.resolve(e.getRawY()-y,e.getRawX()-x,dp(14),true);if(action==OverlayGesture.TOGGLE)v.performClick();else{stage[0]=OverlayStages.next(stage[0],action);layout.run();}return true;default:return true;}}};
-        for(View v:new View[]{grip,header,words,arrow}){v.setOnClickListener(w->{stage[0]=OverlayStages.next(stage[0],OverlayGesture.TOGGLE);layout.run();});v.setOnTouchListener(touch);}
+        for(View v:new View[]{grip,header,words,arrow,peekHint}){v.setOnClickListener(w->{stage[0]=OverlayStages.next(stage[0],OverlayGesture.TOGGLE);layout.run();});v.setOnTouchListener(touch);}
         layout.run();return sheet;
     }
     private Bitmap authorizedPassengerPhoto(JSONObject booking){
@@ -1477,6 +1478,7 @@ public final class MainActivity extends Activity {
     }
     private void startRequestMonitor(){
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||!visible||staffToken==null||staffUserId.isEmpty()||!requestNotificationPermission())return;
+        RequestMonitorService.setDriverName(staffUserId,staffName);
         if(RequestMonitorService.runningFor(staffUserId)){RequestMonitorService.updateToken(staffUserId,staffToken);return;}
         long now=android.os.SystemClock.elapsedRealtime();
         if(lastMonitorAttempt!=0&&now-lastMonitorAttempt<10000)return;
