@@ -29,6 +29,14 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         PremiumAlertCard card=new PremiumAlertCard(c);
         JSONObject r=new JSONObject().put("name","Nombre de prueba muy largo").put("date","2026-12-20").put("time","10:00").put("origin","Cerca de Calle de prueba 1234, Localidad, Departamento").put("destination","Aeropuerto de prueba internacional, Localidad, Departamento").put("passengers",1).put("bags",1).put("price",1320);
         JSONObject route=new JSONObject().put("distanceKm",19.6).put("durationMinutes",22);
+        require(card.peekSubtitle("Marcelo Fernández",accepted,2).toString().startsWith("Marcelo"),"personalized first name");
+        require(!card.peekSubtitle("",accepted,1).toString().contains("Marcelo"),"missing name fallback");
+        TextView hint=card.peekHint(accepted);measure(hint,card,width);
+        require(hint.getHeight()>0&&hint.getHeight()<card.dp(60),"compact swipe hint");
+        LinearLayout peek=card.column();peek.setBackground(card.peekSheet());peek.addView(card.grip(),new LinearLayout.LayoutParams(-1,card.dp(12)));
+        LinearLayout header=card.row();header.addView(card.peekBell(),new LinearLayout.LayoutParams(card.dp(40),card.dp(40)));
+        LinearLayout words=card.column();words.addView(card.text(accepted?"Cotización aceptada":"Nuevo traslado",18,PremiumAlertCard.INK,true));TextView sub=card.text("",12,PremiumAlertCard.MUTED,false);sub.setText(card.peekSubtitle("Marcelo Fernández",accepted,2));words.addView(sub);header.addView(words,new LinearLayout.LayoutParams(0,-2,1));peek.addView(header);peek.addView(hint,new LinearLayout.LayoutParams(-1,-2));measure(peek,card,width);
+        require(peek.getHeight()<card.dp(155),"collapsed header overflow");
         LinearLayout summary=card.column();card.summary(summary,r,accepted,null);measure(summary,card,width);
         TextView name=find(summary,"Nombre de prueba muy largo"),date=find(summary,PremiumAlertCard.date(r));
         require(name!=null&&name.getWidth()>=card.dp(70)&&name.getHeight()>0,"name lost at "+width+" / "+font);
