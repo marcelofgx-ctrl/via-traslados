@@ -1,4 +1,4 @@
-name: V37.1 production operational profile release
+name: V37.1 production operational profile release (Java fix)
 on:
   push:
     branches: [via-v371-prod-20261129]
