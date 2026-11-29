@@ -12,3 +12,5 @@
 .via-hour-dialog .via-hour-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .via-hour-dialog [data-action=confirm]{background:linear-gradient(135deg,#159d80,#08715f);border-color:#75c3ac;font-size:14px}
 .via-hour-dialog button:focus-visible,.via-hour-dialog select:focus-visible{outline:2px solid #baffea;outline-offset:2px}
+
+.via-hour-wheel{display:grid;gap:3px;justify-items:stretch;touch-action:pan-x}.via-hour-wheel output{display:block;background:linear-gradient(145deg,#2a8070,#14574c);border:1px solid #72b6a4;border-radius:10px;font:500 26px/1.4 system-ui;color:#f5fff9;padding:5px}.via-hour-wheel button{min-height:44px;border:none;font-size:20px;color:#a5ddcd}.via-hour-wheel:focus-visible{outline:2px solid #baffea;outline-offset:2px}
