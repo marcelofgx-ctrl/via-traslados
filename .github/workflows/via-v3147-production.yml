@@ -1,0 +1,134 @@
+name: V31.4.7 primary vehicle photo framing production
+on:
+  push:
+    branches: [via-v314-route-refinement-prod-20261129]
+    paths: ['.github/workflows/via-v3147-production.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Package active web
+        run: |
+          git worktree add --detach /tmp/v3147-live 00611bbde4333203e1b2809863099293c572ce83
+          cp scripts/v314* /tmp/v3147-live/
+          cp -r home-return-prod /tmp/v3147-live/
+          cd /tmp/v3147-live
+          python3 v3147-release.py prepare
+          node --check v3147/assets/via-hour-v3144.js
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+          const render=new Function('esc',fs.readFileSync('v3147/driver-card.js','utf8')+';return viaDriverCard;')(esc);
+          const profile={reviewed:true,name:'Conductor de prueba',plate:'TEST123',make:'Marca',model:'Modelo',photos:{driver:'AAAA',front:'BBBB',rear:'CCCC'}};
+          const html=render({status:'confirmed',driverProfile:profile});
+          assert.equal((html.match(/<img /g)||[]).length,2);
+          assert.match(html,/via-profile-driver/);assert.match(html,/via-profile-front/);
+          assert.match(html,/base64,BBBB/);assert.doesNotMatch(html,/base64,CCCC/);
+          assert.doesNotMatch(html,/via-profile-rear|Conductor verificado/i);
+          assert.match(html,/TEST123/);assert.match(html,/Marca Modelo/);
+          assert.doesNotMatch(render({status:'confirmed',driverProfile:{...profile,reviewed:false}}),/<img /);
+          assert.equal(render({status:'requested',driverProfile:profile}),'');
+          const fallback=render({status:'confirmed',driverProfile:{...profile,photos:{driver:'AAAA',rear:'CCCC'}}});
+          assert.match(fallback,/via-profile-rear/);assert.equal((fallback.match(/<img /g)||[]).length,2);
+          console.log('Driver card: single vehicle photo, fallback, verified gate, booking status and metadata passed');
+          JS
+          npm install --no-save --ignore-scripts playwright-core@1.56.1
+          # Package from the verified production manifest, not stale HTML references.
+          python3 -m http.server 8765 --directory v3147/assets >/tmp/v3144-http.log 2>&1 &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright-core';
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || '/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+          try{
+            for(const colorScheme of ['light','dark']){
+              const ctx=await browser.newContext({viewport:{width:360,height:740},colorScheme,serviceWorkers:'block',isMobile:true,hasTouch:true});
+              await ctx.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8765/')&&!r.request().url().includes('/api/')?r.continue():r.abort());
+              const page=await ctx.newPage();
+              await page.goto('http://127.0.0.1:8765/',{waitUntil:'load'});
+              const dialog=page.locator('.via-hour-dialog');
+              for(const id of ['home-time','time']){
+                const input=page.locator('#'+id),trigger=page.locator('[data-time-for="'+id+'"]');
+                await input.evaluate(e=>e.value='19:00');
+                assert.equal(await trigger.count(),1);
+                if(await trigger.isVisible()){
+                  await trigger.tap();
+                  console.log(id,'visible clock touch opened');
+                }else{
+                  // The assistant is initially hidden; test its original field and explicit trigger without creating a reservation.
+                  assert.equal(id,'time');
+                  await trigger.evaluate(e=>e.click());
+                  console.log(id,'hidden assistant trigger exercised in isolation');
+                }
+                assert(await dialog.isVisible());assert.equal(await dialog.locator('.via-clock-number').count(),24);
+                await dialog.locator('[data-value="19"]').tap();
+                assert.equal(await dialog.locator('[data-part=m]').getAttribute('aria-pressed'),'true');
+                await dialog.locator('[data-value="0"]').tap();
+                await dialog.locator('[data-adjust="1"]').tap();
+                assert.equal(await dialog.locator('[data-part=m]').textContent(),'01');
+                await dialog.locator('[data-action=confirm]').tap();
+                assert.equal(await input.inputValue(),'19:01');assert.equal(await dialog.evaluate(e=>e.open),false);
+                await trigger.evaluate(e=>e.click());await dialog.locator('[data-value="23"]').tap();
+                await dialog.locator('[data-action=cancel]').last().tap();assert.equal(await input.inputValue(),'19:01');
+              }
+              await page.locator('[data-time-for="home-time"]').tap();
+              const bounds=await dialog.boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=360);
+              await page.screenshot({path:'v3147/'+colorScheme+'.png'});
+              await dialog.locator('[data-value="0"]').tap();await dialog.locator('[data-value="55"]').tap();await dialog.locator('[data-adjust="1"]').tap();await dialog.locator('[data-action=confirm]').tap();
+              assert.equal(await page.locator('#home-time').inputValue(),'00:56');
+              console.log(colorScheme,'circular selection, touch, exact minutes, cancellation and bounds passed');
+              const fixture=await ctx.newPage();
+              const tracking=fs.readFileSync('v3147/assets/v31-tracking.css','utf8');
+              const render=new Function('esc',fs.readFileSync('v3147/driver-card.js','utf8')+';return viaDriverCard;')(v=>String(v??''));
+              const jpg=await fixture.evaluate(()=>{const c=document.createElement('canvas');c.width=180;c.height=320;const x=c.getContext('2d');x.fillStyle='#123b35';x.fillRect(0,0,180,320);x.fillStyle='#88c7b4';x.fillRect(10,110,160,100);return c.toDataURL('image/jpeg').split(',')[1]});
+              const html=render({status:'confirmed',driverProfile:{reviewed:true,name:'Conductor QA',plate:'TEST123',make:'Marca',model:'Modelo',photos:{driver:jpg,front:jpg,rear:'CCCC'}}});
+              await fixture.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>'+tracking+'</style><main style="max-width:340px;margin:auto">'+html+'</main>');
+              const photo=fixture.locator('.via-car-photos .via-profile-front');
+              assert.equal(await fixture.locator('.via-car-photos img').count(),1);
+              const sizes=await photo.evaluate(e=>{const im=e.querySelector('img');return {box:e.getBoundingClientRect().toJSON(),image:im.getBoundingClientRect().toJSON(),fit:getComputedStyle(im).objectFit,position:getComputedStyle(im).objectPosition,overflow:getComputedStyle(e).overflow};});
+              assert.equal(sizes.fit,'cover');assert.equal(sizes.position,'50% 50%');assert.equal(sizes.overflow,'hidden');
+              assert(Math.abs(sizes.box.width-sizes.image.width)<1&&Math.abs(sizes.box.height-sizes.image.height)<1);
+              assert(Math.abs(sizes.box.width/sizes.box.height-1.6)<.1);
+              await fixture.screenshot({path:'v3147/driver-card-'+colorScheme+'.png'});
+              console.log(colorScheme,'primary front photo: full box, cover, 16:10, no duplicate');
+              await ctx.close();
+            }
+          }finally{await browser.close();}
+          JS
+          npx --yes wrangler@4.160.1 versions upload --config v3147/wrangler.jsonc
+          python3 v3147-release.py activate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: via-v3147-visual-verification
+          path: /tmp/v3147-live/v3147/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          if [ -f /tmp/v3147-live/v3147/state.json ]; then
+            cd /tmp/v3147-live
+            python3 v3147-release.py rollback
+          fi
