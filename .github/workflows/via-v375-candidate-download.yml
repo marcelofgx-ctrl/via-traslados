@@ -1,0 +1,39 @@
+name: V37.5 signed candidate direct downloads
+on:
+  push:
+    branches: [via-v375-premium-alerts-20261129]
+    paths: ['.github/workflows/via-v375-candidate-download.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  distribute:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VIA_V375_SIGNED_VALIDATION
+          run-id: 46288333639
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Verify and publish candidate only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tool="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -x "$tool/apksigner" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;35.0.0'; fi
+          cd candidate
+          for apk in via-traslados-conductor-v375.apk via-traslados-conductor-v374-rollback.apk; do
+            test -s "$apk"
+            "$tool/apksigner" verify --print-certs "$apk" | grep -F bfe8351c4304725482551fafa1eef7257a1e6565bd316c59b0ee51c1b24c485d
+            code=3750; version=0.37.5
+            if [[ "$apk" == *rollback* ]]; then code=3751; version=0.37.4-rollback; fi
+            "$tool/aapt" dump badging "$apk" | grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$code' versionName='$version'"
+          done
+          tag=via-v375-validation-candidate
+          gh release create "$tag" via-traslados-conductor-v374-rollback.apk via-traslados-conductor-v375.apk --repo "$GITHUB_REPOSITORY" --target 6bcdc24613c3f1f82ad73176cac7d35653676d35 --title "Vía Traslados V37.5 - candidata de validación" --notes "Pruebas automatizadas y firma verificadas. Pendiente validación visual y física Samsung. No es promoción definitiva a producción. Rollback V37.4 code 3751." --prerelease --latest=false
+          for apk in *.apk; do
+            curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk" -o "/tmp/$apk"
+            cmp "$apk" "/tmp/$apk"
+          done
