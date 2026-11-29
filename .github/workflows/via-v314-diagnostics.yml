@@ -1,0 +1,42 @@
+name: V31.4 read-only production diagnostics
+on:
+  push:
+    branches: [via-v314-route-refinement-prod-20261129]
+    paths: ['.github/workflows/via-v314-diagnostics.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Read active versions
+        run: |
+          git worktree add --detach /tmp/v314-inspect 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/v314-inspect
+          python3 - <<'PY'
+          import runpy
+          m=runpy.run_path('scripts/via-resilience-api-build.py')
+          for key in ('WEB','API'):
+              print(key, m['M']['version'](m[key]))
+          PY
+      - name: Retrieve public assets
+        run: |
+          mkdir -p diagnostics
+          curl -fsSL https://viatraslados.com/ -o diagnostics/index.html
+          curl -fsSL https://viatraslados.com/via-brand-v313.css -o diagnostics/v313.css
+          curl -fsSL https://viatraslados.com/app.js?v=31.1 -o diagnostics/app.js
+          curl -fsSL https://viatraslados.com/sw.js -o diagnostics/sw.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: via-v314-public-diagnostics
+          path: diagnostics/
+          retention-days: 1
