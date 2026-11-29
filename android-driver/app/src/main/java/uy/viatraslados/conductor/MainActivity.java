@@ -1312,10 +1312,10 @@ public final class MainActivity extends Activity {
     private void showAcceptedBottomSheet(JSONObject booking) {
         if(!visible||isFinishing()||!AcceptanceNotice.eligible(booking,staffUserId))return;
         final String account=staffUserId,id=booking.optString("id");
-        final int pale=0xffd4eee6,accent=0xffa2f3d9;
+        final int pale=0xff55766d,accent=0xff08745d;
         Dialog dialog=new Dialog(this);
         LinearLayout sheet=column();sheet.setPadding(dp(14),dp(12),dp(14),dp(12));
-        sheet.setBackground(requestAlertSatin(0xff237d68,0xff092e29,20,0xff63ae9a));
+        sheet.setBackground(requestAlertSatin(Color.WHITE,0xffe8f6ef,20,0xffa9cfc0));
         Runnable acknowledge=()->{if(account.equals(staffUserId)){AcceptanceNotice.acknowledge(this,account,id);RequestMonitorService.cancelAcceptance(this,account);AlertSignal.stop(this);}};
         LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
         AlertGlyph bell=new AlertGlyph(this,"bell",accent);header.addView(bell,new LinearLayout.LayoutParams(dp(18),dp(18)));
@@ -1326,23 +1326,23 @@ public final class MainActivity extends Activity {
         expand.setOnClickListener(v->{boolean open=body.getVisibility()==View.VISIBLE;body.setVisibility(open?View.GONE:View.VISIBLE);expand.setText(open?"⌃":"⌄");});
         String name=booking.isNull("name")?"":booking.optString("name","").trim();boolean named=!name.isEmpty();if(!named)name="Pasajero";
         LinearLayout person=row();person.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout avatar=new FrameLayout(this);avatar.setBackground(bg(0xff376c60,24,0xff79b8a8));avatar.setClipToOutline(true);
-        TextView initials=text(named?passengerInitials(name):"P",14,Color.WHITE,false);initials.setGravity(Gravity.CENTER);avatar.addView(initials,new FrameLayout.LayoutParams(-1,-1));
+        FrameLayout avatar=new FrameLayout(this);avatar.setBackground(bg(0xffdcefe7,24,0xffa9cfc0));avatar.setClipToOutline(true);
+        TextView initials=text(named?passengerInitials(name):"P",14,accent,false);initials.setGravity(Gravity.CENTER);avatar.addView(initials,new FrameLayout.LayoutParams(-1,-1));
         Bitmap photo=named?authorizedPassengerPhoto(booking):null;if(photo!=null){ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);img.setImageBitmap(photo);avatar.addView(img,new FrameLayout.LayoutParams(-1,-1));}
         person.addView(avatar,new LinearLayout.LayoutParams(dp(40),dp(40)));
         LinearLayout words=column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(9);person.addView(words,wp);
-        addLine(words,name,15,Color.WHITE,false,2);addLine(words,"Aceptó tu propuesta",11,pale,false,0);
+        addLine(words,name,15,0xff193d35,false,2);addLine(words,"Aceptó tu propuesta",11,pale,false,0);
         int price=booking.optInt("price",0);if(price>0)person.addView(text(String.format(new java.util.Locale("es","UY"),"$ %,d",price),17,accent,false));
         body.addView(person);spacer(body,10);
-        LinearLayout trip=column();trip.setPadding(dp(10),dp(8),dp(10),dp(8));trip.setBackground(bg(0xff164e44,12,0xff427e6f));
-        addLine(trip,"●  "+prettyAddress(booking.optString("origin")),13,Color.WHITE,false,4);
-        addLine(trip,"○  "+prettyAddress(booking.optString("destination")),13,Color.WHITE,false,0);
+        LinearLayout trip=column();trip.setPadding(dp(10),dp(8),dp(10),dp(8));trip.setBackground(bg(0xffeaf5ef,12,0xffc9dad3));
+        addLine(trip,"●  "+prettyAddress(booking.optString("origin")),13,0xff193d35,false,4);
+        addLine(trip,"○  "+prettyAddress(booking.optString("destination")),13,0xff193d35,false,0);
         body.addView(trip);spacer(body,8);
         addLine(body,compactDate(booking.optString("date"))+" · "+booking.optString("time")+"  ·  "+booking.optInt("passengers",1)+" pax · "+booking.optInt("bags",0)+" val.",11,pale,false,6);
         JSONObject route=booking.optJSONObject("route");if(route!=null){double km=route.optDouble("distanceKm",0);int minutes=route.optInt("durationMinutes",0);if(km>0&&minutes>0)addLine(body,String.format(new java.util.Locale("es","UY"),"%.1f km · %d min",km,minutes),11,pale,false,4);}
         addLine(body,"Pendiente de tu confirmación definitiva.",11,pale,false,9);
         LinearLayout actions=row();
-        Button seen=button("Visto",false,v->{acknowledge.run();dialog.dismiss();});seen.setTextColor(pale);seen.setBackground(bg(0xff23594d,10,0xff73a998));actions.addView(seen,new LinearLayout.LayoutParams(0,dp(44),1));
+        Button seen=button("Visto",false,v->{acknowledge.run();dialog.dismiss();});seen.setTextColor(pale);seen.setBackground(bg(Color.WHITE,10,0xff9ec7b7));actions.addView(seen,new LinearLayout.LayoutParams(0,dp(44),1));
         Button view=button("Ver reserva",true,v->{acknowledge.run();dialog.dismiss();tab="viajes";dashboard();details(booking);});view.setTextColor(Color.WHITE);view.setBackground(requestAlertSatin(0xff25ad8c,0xff08755e,10,0xff65c4ad));LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,dp(44),1);vp.leftMargin=dp(8);actions.addView(view,vp);body.addView(actions);sheet.addView(body);
         acceptanceDialog=dialog;acceptanceDialogId=id;dialog.setCanceledOnTouchOutside(false);
         Runnable pulse=new Runnable(){public void run(){if(acceptanceDialog==dialog&&visible&&dialog.isShowing()&&account.equals(staffUserId)){AlertSignal.replayExternal(MainActivity.this);handler.postDelayed(this,6000);}}};
