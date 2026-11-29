@@ -1,0 +1,14 @@
+/* via-hour-premium-v3144 */
+.via-hour-dialog{box-sizing:border-box;width:min(340px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:18px;border:1px solid #6bb5a3;border-radius:19px;background:radial-gradient(ellipse at 10% 0%,#267866,#154b40 45%,#102e2a);color:#f3fff9;box-shadow:0 18px 64px #002e2b66;font:inherit;z-index:100000}
+.via-hour-dialog::backdrop{background:#032f2b80}
+.via-hour-dialog .via-hour-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.via-hour-dialog h2{font-size:17px;font-weight:600;margin:0 0 3px;color:#f5fff9}
+.via-hour-dialog p{font-size:12px;margin:0;color:#c5e2d9}
+.via-hour-dialog button{font:inherit;cursor:pointer;color:#ecfff7;border:1px solid #669f8e;background:transparent;border-radius:10px;min-height:44px}
+.via-hour-dialog .via-hour-head button{font-size:20px;min-width:44px;border:0}
+.via-hour-dialog .via-hour-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0}
+.via-hour-dialog .via-hour-column{display:grid;gap:6px;text-align:center;font-size:12px;color:#c5e2d9}
+.via-hour-dialog select{width:100%;min-height:54px;color:#f5fff9;background:linear-gradient(145deg,#2a8070,#14574c);border:1px solid #72b6a4;border-radius:12px;text-align:center;font:500 26px/1.2 system-ui;color-scheme:dark}
+.via-hour-dialog .via-hour-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.via-hour-dialog [data-action=confirm]{background:linear-gradient(135deg,#159d80,#08715f);border-color:#75c3ac;font-size:14px}
+.via-hour-dialog button:focus-visible,.via-hour-dialog select:focus-visible{outline:2px solid #baffea;outline-offset:2px}
