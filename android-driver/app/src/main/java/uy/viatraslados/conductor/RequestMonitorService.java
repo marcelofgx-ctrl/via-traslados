@@ -34,6 +34,8 @@ public final class RequestMonitorService extends Service {
     private LinearLayout overlayBody;
     private WindowManager.LayoutParams overlayParams;
     private int latestPending=0;
+    private boolean acceptanceBatch=false;
+    private String acceptanceSignature="";
     private boolean collapsed=false;
     private static final String REVIEW="uy.viatraslados.REVIEW_REQUESTS";
     static boolean reviewIntent(Intent i){return i!=null&&REVIEW.equals(i.getAction());}
@@ -66,6 +68,7 @@ public final class RequestMonitorService extends Service {
     static void stopIfOther(Context c,String id){if(running&&!activeActor.equals(id)){stop(c);clearAlerts(c);}}
     static String tag(String actor,String id){return "via_req_"+actor+"_"+id;}
     static void cancelAlert(Context c,String actor,String id){NotificationManager n=c.getSystemService(NotificationManager.class);if(n!=null)n.cancel(tag(actor,id),ALERT_ID);}
+    static void cancelAcceptance(Context c,String actor){NotificationManager n=c.getSystemService(NotificationManager.class);if(n!=null)n.cancel("via_accepted_"+actor,ALERT_ID);}
     static void clearAlerts(Context c){NotificationManager n=c.getSystemService(NotificationManager.class);if(n!=null)for(android.service.notification.StatusBarNotification a:n.getActiveNotifications())if(a.getId()==ALERT_ID)n.cancel(a.getTag(),ALERT_ID);}
     @Override public void onCreate(){super.onCreate();instance=this;}
     @Override public IBinder onBind(Intent intent){return null;}
@@ -103,6 +106,35 @@ public final class RequestMonitorService extends Service {
             android.content.SharedPreferences seen=getSharedPreferences(SEEN,MODE_PRIVATE),posted=getSharedPreferences("via_alert_posted_v1",MODE_PRIVATE);
             NotificationManager nm=getSystemService(NotificationManager.class);if(nm==null||!nm.areNotificationsEnabled())return;
             if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+            // An accepted quote is a different event from a new request.
+            List<String> accepted=new ArrayList<>();
+            for(int i=0;i<rows.length();i++){
+                JSONObject x=rows.optJSONObject(i);
+                if(AcceptanceNotice.eligible(x,a)&&!AcceptanceNotice.seen(this,a,x.optString("id")))accepted.add(x.optString("id"));
+            }
+            if(!valid(a)||foreground)return;
+            if(!accepted.isEmpty()){
+                Collections.sort(accepted);String signature=String.join("|",accepted);
+                String tag="via_accepted_"+a;
+                boolean active=false;
+                for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())if(n.getId()==ALERT_ID&&tag.equals(n.getTag()))active=true;
+                boolean fresh=!signature.equals(acceptanceSignature);
+                if(fresh||!active){
+                    NotificationChannel channel=nm.getNotificationChannel(ALERTS);
+                    if(channel!=null&&channel.getImportance()!=NotificationManager.IMPORTANCE_NONE){
+                        Notification note=new Notification.Builder(this,fresh?ALERTS:"via_requests_quiet_v2").setSmallIcon(R.drawable.driver_icon)
+                            .setContentTitle("Vía Traslados · Cotización aceptada").setContentText(accepted.size()==1?"El pasajero aceptó tu cotización. Abrí la reserva.":accepted.size()+" cotizaciones aceptadas pendientes.")
+                            .setCategory(Notification.CATEGORY_EVENT).setContentIntent(open()).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
+                        if(fresh)nm.cancel(tag,ALERT_ID);
+                        nm.notify(tag,ALERT_ID,note);
+                    }
+                }
+                acceptanceSignature=signature;nm.cancel(batchTag(a),ALERT_ID);
+                ui.post(()->{if(valid(a)&&!foreground){if(!acceptanceBatch)removeOverlay();acceptanceBatch=true;latestPending=accepted.size();if(!canPresent(a)){removeOverlay();return;}if(fresh)presentBatch(a,accepted.size());else updateOverlay(accepted.size());}});
+                return;
+            }
+            cancelAcceptance(this,a);acceptanceSignature="";
+            ui.post(()->{if(acceptanceBatch){removeOverlay();acceptanceBatch=false;}});
             List<RequestAlertQueue.Entry> entries=new ArrayList<>();
             for(int i=0;i<rows.length();i++){
                 JSONObject x=rows.optJSONObject(i);
@@ -152,8 +184,8 @@ public final class RequestMonitorService extends Service {
     private void updateOverlay(int count){
         if(overlay==null)return;
         if(count<=0){removeOverlay();return;}
-        overlayTitle.setText(count==1?"Nuevo traslado":"Nuevos traslados");
-        tabTitle.setText(count==1?"1 solicitud pendiente":count+" solicitudes pendientes");
+        overlayTitle.setText(acceptanceBatch?(count==1?"Cotización aceptada":"Cotizaciones aceptadas"):(count==1?"Nuevo traslado":"Nuevos traslados"));
+        tabTitle.setText(acceptanceBatch?(count==1?"1 reserva por confirmar":count+" reservas por confirmar"):(count==1?"1 solicitud pendiente":count+" solicitudes pendientes"));
         arrow.setText(collapsed?"⌃":"⌄");
         arrow.setContentDescription(collapsed?"Expandir aviso":"Minimizar aviso");
     }
@@ -164,7 +196,7 @@ public final class RequestMonitorService extends Service {
         ui.postDelayed(repeatSignal,6200);
     }
     private void repeatExternalSignal(){
-        if(overlay==null||collapsed||!canPresent(actor)||SystemClock.elapsedRealtime()>=repeatUntil){stopExternalRepeat();return;}
+        if(overlay==null||collapsed||!canPresent(actor)||(!acceptanceBatch&&SystemClock.elapsedRealtime()>=repeatUntil)){stopExternalRepeat();return;}
         replaying=AlertSignal.replayExternal(this);
         if(replaying)ui.postDelayed(repeatSignal,6200);
     }
@@ -245,7 +277,7 @@ public final class RequestMonitorService extends Service {
         if(overlay!=null){setCollapsed(false);startExternalRepeat();return;}
         collapsed=false;
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),dp(5),dp(12),dp(9));
-        GradientDrawable satin=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{Color.WHITE,0xfff5faf7});
+        GradientDrawable satin=new GradientDrawable(GradientDrawable.Orientation.TL_BR,acceptanceBatch?new int[]{0xff237d68,0xff092e29}:new int[]{Color.WHITE,0xfff5faf7});
         satin.setCornerRadii(new float[]{dp(19),dp(19),dp(19),dp(19),0,0,0,0});satin.setStroke(dp(1),0xffd9e3df);
         box.setBackground(satin);box.setElevation(dp(5));
         LinearLayout gripZone=new LinearLayout(this);gripZone.setGravity(Gravity.CENTER);
@@ -257,10 +289,10 @@ public final class RequestMonitorService extends Service {
         header.addView(bellBox,new LinearLayout.LayoutParams(dp(35),dp(35)));
         LinearLayout words=new LinearLayout(this);words.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(9);header.addView(words,wp);
-        overlayTitle=label("",16,0xff193334,true);words.addView(overlayTitle);
-        tabTitle=label("",12,0xff59776e,false);words.addView(tabTitle);
-        arrow=label("⌄",24,0xff086361,true);arrow.setGravity(Gravity.CENTER);header.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        TextView close=label("×",24,0xff778b81,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso sin marcar solicitud como vista");
+        overlayTitle=label("",14,acceptanceBatch?Color.WHITE:0xff193334,false);words.addView(overlayTitle);
+        tabTitle=label("",11,acceptanceBatch?0xffd4eee6:0xff59776e,false);words.addView(tabTitle);
+        arrow=label("⌄",21,acceptanceBatch?0xffb5e8d8:0xff086361,false);arrow.setGravity(Gravity.CENTER);header.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        TextView close=label("×",21,acceptanceBatch?0xffb5e8d8:0xff778b81,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso sin marcar solicitud como vista");
         header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));close.setOnClickListener(v->removeOverlay());
         box.addView(header,new LinearLayout.LayoutParams(-1,-2));
         attachTabGesture(gripZone,header,bellBox,words,overlayTitle,tabTitle,arrow);
@@ -269,7 +301,7 @@ public final class RequestMonitorService extends Service {
         TextView later=label("Ahora no",14,0xff086361,true);later.setGravity(Gravity.CENTER);
         GradientDrawable secondary=shape(Color.WHITE,11);secondary.setStroke(dp(1),0xffc6d9cf);later.setBackground(secondary);
         actions.addView(later,new LinearLayout.LayoutParams(0,dp(46),1));
-        TextView open=label("Ver solicitudes  ›",14,Color.WHITE,true);open.setGravity(Gravity.CENTER);open.setBackground(shape(0xff086361,11));
+        TextView open=label(acceptanceBatch?"Ver reserva  ›":"Ver solicitudes  ›",14,Color.WHITE,true);open.setGravity(Gravity.CENTER);open.setBackground(shape(0xff086361,11));
         LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(0,dp(46),2);op.leftMargin=dp(8);actions.addView(open,op);
         body.addView(actions);box.addView(body,new LinearLayout.LayoutParams(-1,-2));
         later.setOnClickListener(v->setCollapsed(true));
