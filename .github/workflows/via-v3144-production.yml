@@ -36,6 +36,7 @@ jobs:
           python3 v3144-release.py prepare
           node --check v3144/assets/via-hour-v3144.js
           npm install --no-save --ignore-scripts playwright-core@1.56.1
+          # Package from the verified production manifest, not stale HTML references.
           python3 -m http.server 8765 --directory v3144/assets >/tmp/v3144-http.log 2>&1 &
           node --input-type=module <<'JS'
           import {chromium} from 'playwright-core';
