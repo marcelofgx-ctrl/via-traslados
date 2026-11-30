@@ -39,7 +39,7 @@ final class AppUpdateFlow {
  void account(String id){String next=id==null?"":id;if(!next.equals(account)){account=next;lastReport=0;check(false);}report();}
  private void schedule(){ui.removeCallbacks(tick);if(visible&&!closed)ui.postDelayed(tick,300000);}
  private void report(){if(account.isEmpty()||System.currentTimeMillis()-lastReport<300000)return;lastReport=System.currentTimeMillis();try{api.call("POST","/api/app/version/report",new JSONObject().put("code",installed()).put("version",installedName()),(c,b,e)->{if(c!=200)lastReport=0;});}catch(Exception ignored){}}
- private boolean valid(JSONObject r){return r!=null&&r.optInt("code")>installed()&&r.optString("sha256").matches("(?i)[a-f0-9]{64}")&&r.optString("version").matches("0\\.\\d+\\.\\d+")&&r.optString("url").matches("https://github\\.com/marcelofgx-ctrl/via-traslados/releases/download/[a-zA-Z0-9._-]+/via-traslados-conductor-v[0-9]+(-rollback)?\\.apk");}
+ private boolean valid(JSONObject r){return r!=null&&r.optInt("code")>installed()&&r.optString("sha256").matches("(?i)[a-f0-9]{64}")&&r.optString("version").matches("0\\.\\d+\\.\\d+(-rollback)?")&&r.optString("url").matches("https://github\\.com/marcelofgx-ctrl/via-traslados/releases/download/[a-zA-Z0-9._-]+/via-traslados-conductor-v[0-9]+(-rollback)?\\.apk");}
  void check(boolean manual){
   if(closed||checking)return;checking=true;report();
   api.call("GET","/api/app/version",null,(code,body,error)->{checking=false;if(closed||!visible)return;
@@ -47,7 +47,7 @@ final class AppUpdateFlow {
    try{JSONObject r=new JSONObject(body).optJSONObject("release");active=valid(r)?r:null;if(active==null){if(manual)notice("Estás al día","No hay una actualización autorizada para tu versión.");return;}
     if(downloading||busy.busy()||(dialog!=null&&dialog.isShowing())){if(manual&&busy.busy())notice("Traslado en curso","Podrás actualizar cuando termines el traslado.");return;}
     int v=r.optInt("code");long next=prefs.getLong("remind_"+v,0);
-    if(manual||System.currentTimeMillis()>=next)offer(r);
+    if(manual||System.currentTimeMillis()>=next){if(ready!=null&&verified!=null&&verified.isFile()&&ready.optInt("code")==v&&ready.optString("sha256").equalsIgnoreCase(r.optString("sha256")))guide();else offer(r);}
    }catch(Exception e){if(manual)notice("No se pudo comprobar","Respuesta de versión inválida.");}
   });
  }
@@ -97,16 +97,19 @@ final class AppUpdateFlow {
   if(ready==null||verified==null||!visible||busy.busy())return;
   LinearLayout panel=new LinearLayout(a);panel.setOrientation(1);panel.setPadding(dp(20),dp(6),dp(20),dp(4));
   TextView intro=new TextView(a);intro.setText("Descarga verificada. Seguí los pasos de Android:");panel.addView(intro);
-  addExample(panel,"¿Quieres actualizar esta app?","Cancelar","Actualizar");
-  addExample(panel,"Se actualizó la app","Listo","Abrir");
+  addExample(panel,"1. ¿Quieres actualizar esta app?","Cancelar","Actualizar","update_confirm.b64");
+  addExample(panel,"2. Se actualizó la app","Listo","Abrir","update_open.b64");
   TextView note=new TextView(a);note.setPadding(0,dp(10),0,0);note.setText("Si Android solicita permiso, autorizá la instalación desde Vía Traslados y regresá. Si aparece una advertencia de seguridad, revisala antes de continuar.");panel.addView(note);
-  AlertDialog d=new AlertDialog.Builder(a).setTitle("Todo listo para actualizar").setView(panel).setPositiveButton("Instalar actualización",(x,w)->authorizeInstall()).setNegativeButton("Más tarde",(x,w)->snooze(ready)).create();dialog=d;d.show();
+  AlertDialog d=new AlertDialog.Builder(a).setTitle("Todo listo para actualizar").setView(scrollGuide(panel)).setPositiveButton("Instalar actualización",(x,w)->authorizeInstall()).setNegativeButton("Más tarde",(x,w)->snooze(ready)).create();dialog=d;d.show();
  }
- private void addExample(LinearLayout panel,String title,String left,String right){
+ private View scrollGuide(LinearLayout panel){ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(panel,new ScrollView.LayoutParams(-1,-2));return scroll;}
+ private void addExample(LinearLayout panel,String title,String left,String right,String asset){
   LinearLayout sample=new LinearLayout(a);sample.setOrientation(1);sample.setPadding(dp(12),dp(12),dp(12),dp(10));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xff242424);bg.setCornerRadius(dp(16));sample.setBackground(bg);
   TextView t=new TextView(a);t.setText(title);t.setTextColor(-1);t.setTextSize(14);t.setTypeface(null,android.graphics.Typeface.BOLD);sample.addView(t);
   TextView brand=new TextView(a);brand.setText("Vía Traslados");brand.setTextColor(-1);brand.setPadding(0,dp(8),0,dp(8));sample.addView(brand);
-  LinearLayout row=new LinearLayout(a);for(String label:new String[]{left,right}){TextView b=new TextView(a);b.setText(label);b.setTextColor(-1);b.setGravity(Gravity.CENTER);b.setTypeface(null,android.graphics.Typeface.BOLD);row.addView(b,new LinearLayout.LayoutParams(0,dp(32),1));}sample.addView(row);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);panel.addView(sample,p);
+  boolean shown=false;
+  try(InputStream in=a.getAssets().open(asset)){ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] data=new byte[2048];int n;while((n=in.read(data))!=-1)bytes.write(data,0,n);byte[] jpeg=android.util.Base64.decode(bytes.toByteArray(),android.util.Base64.DEFAULT);android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeByteArray(jpeg,0,jpeg.length);if(bitmap!=null){ImageView img=new ImageView(a);img.setImageBitmap(bitmap);img.setAdjustViewBounds(true);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setContentDescription(left+" / "+right+" (captura de ejemplo de Android)");sample.addView(img,new LinearLayout.LayoutParams(-1,dp(44)));shown=true;}}catch(Exception ignored){}
+  LinearLayout row=new LinearLayout(a);for(String label:new String[]{left,right}){TextView b=new TextView(a);b.setText(label);b.setTextColor(-1);b.setGravity(Gravity.CENTER);b.setTypeface(null,android.graphics.Typeface.BOLD);row.addView(b,new LinearLayout.LayoutParams(0,dp(32),1));}if(!shown)sample.addView(row);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);panel.addView(sample,p);
  }
  private void authorizeInstall(){
   if(ready==null||verified==null||busy.busy())return;
