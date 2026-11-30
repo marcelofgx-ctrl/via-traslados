@@ -1,0 +1,72 @@
+name: V38.0 guarded additive API release after APK validation
+on:
+  push:
+    branches: [via-v380-admin-updates-20261130]
+    paths: ['.github/workflows/via-v380-api-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-production-apk-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Require exact signed APK validation and unchanged tested sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46516111985" --jq '.conclusion')" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46516111985" --jq '.head_sha')" = 826e373f359291abfa5b4a5db89404a40fba336d
+          git diff --exit-code 826e373f359291abfa5b4a5db89404a40fba336d HEAD -- android-driver backend/staff.js backend/admin-v38.js tests/admin-v38.test.mjs
+          node --test tests/admin-v38.test.mjs tests/staff.test.mjs tests/staff-phone.test.mjs
+          git worktree add --detach /tmp/v38-tools 00611bbde4333203e1b2809863099293c572ce83
+      - name: Prepare exact active API and read-only D1 schema check
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          cd /tmp/v38-tools
+          python3 "$GITHUB_WORKSPACE/scripts/v380-live-api.py" prepare
+      - name: Upload API candidate without live traffic
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.160.1 versions upload --config /tmp/via-v380-api/wrangler.jsonc --keep-vars
+      - name: Verify exact binding contract and preview permissions
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          cd /tmp/v38-tools
+          python3 "$GITHUB_WORKSPACE/scripts/v380-live-api.py" verify
+      - name: Activate backward-compatible API only and smoke test
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          cd /tmp/v38-tools
+          python3 "$GITHUB_WORKSPACE/scripts/v380-live-api.py" activate
+      - name: Roll back API only if activation failed
+        if: failure()
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if test -d /tmp/v38-tools; then
+            cd /tmp/v38-tools
+            python3 "$GITHUB_WORKSPACE/scripts/v380-live-api.py" rollback
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: via-v380-api-version-metadata
+          path: /tmp/via-v380-api/state.json
+          if-no-files-found: ignore
