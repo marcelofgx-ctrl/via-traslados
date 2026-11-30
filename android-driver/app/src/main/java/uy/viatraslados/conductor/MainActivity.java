@@ -4194,22 +4194,17 @@ public final class MainActivity extends Activity {
                 if(releases!=null)for(int i=0;i<releases.length();i++){JSONObject r=releases.optJSONObject(i);if(r==null)continue;int versionCode=r.optInt("code");LinearLayout item=card();addLine(item,r.optString("version")+" · "+versionCode,17,INK,true,7);addLine(item,r.optString("notes"),13,MUTED,false,10);item.addView(button(current!=null&&current.optInt("code")==versionCode?"Cambiar modalidad":"Autorizar distribución",true,v->new AlertDialog.Builder(this).setTitle("Autorizar "+r.optString("version")).setItems(new String[]{"Opcional","Recomendada (recordatorio cada hora)"},(x,w)->new AlertDialog.Builder(this).setTitle("Confirmar distribución").setMessage("Los conductores con una versión anterior podrán recibir el aviso.").setNegativeButton("Cancelar",null).setPositiveButton("Autorizar",(y,z)->versionChange(d,"activate",versionCode,w==0?"optional":"recommended")).show()).setNegativeButton("Cancelar",null).show()),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(content,item,10);}
                 addLine(content,"Últimas versiones informadas",17,INK,true,8);
                 if(devices!=null)for(int i=0;i<managedDrivers.length();i++){JSONObject driver=managedDrivers.optJSONObject(i);if(driver==null)continue;String name=driver.optString("name");String seen="Sin informe";for(int j=0;j<devices.length();j++){JSONObject dev=devices.optJSONObject(j);if(dev!=null&&driver.optString("id").equals(dev.optString("id"))){seen=dev.optString("version")+" · "+dev.optInt("code");break;}}addLine(content,name+" · "+seen,13,MUTED,false,6);}
-                footer.addView(button("Registrar compilación",true,v->registerVersion(d)),new LinearLayout.LayoutParams(-1,dp(48)));
+                addLine(content,"Compilaciones disponibles para registrar",17,INK,true,8);
+                JSONArray candidates=data.optJSONArray("candidates");
+                if(!data.optBoolean("catalogAvailable",true))addLine(content,"Catálogo de GitHub no disponible. Volvé a consultar.",13,ORANGE,false,8);
+                else if(candidates==null||candidates.length()==0)addLine(content,"No hay compilaciones nuevas verificadas.",13,MUTED,false,8);
+                else for(int i=0;i<candidates.length();i++){JSONObject r=candidates.optJSONObject(i);if(r==null)continue;int next=r.optInt("code");LinearLayout candidate=card();addLine(candidate,r.optString("version")+" · "+next,16,INK,true,6);addLine(candidate,r.optString("notes"),12,MUTED,false,8);candidate.addView(button("Registrar sin distribuir",false,v->new AlertDialog.Builder(this).setTitle("Registrar "+r.optString("version")).setMessage("No se avisará a los conductores hasta autorizar la distribución.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar",(x,w)->versionChange(d,"register",next,"")).show()),new LinearLayout.LayoutParams(-1,dp(44)));appendCard(content,candidate,10);}
+                footer.addView(button("Actualizar catálogo",true,v->{d.dismiss();openAppVersions();}),new LinearLayout.LayoutParams(-1,dp(48)));
             }catch(Exception e){message("Respuesta de versiones inválida");}
         });
     }
     private void versionChange(Dialog d,String action,int code,String mode){
         try{api("PATCH","/api/admin/app-versions",new JSONObject().put("action",action).put("code",code).put("mode",mode),(status,body,error)->{if(status==200){d.dismiss();openAppVersions();}else message(error.isEmpty()?"No se pudo modificar la distribución":error);});}catch(Exception e){message("No se pudo preparar la operación.");}
-    }
-    private void registerVersion(Dialog parent){
-        LinearLayout form=formContainer();
-        EditText version=formInput(form,"VersionName (ej. 0.38.1)",InputType.TYPE_CLASS_TEXT);
-        EditText code=formInput(form,"VersionCode (ej. 3810)",InputType.TYPE_CLASS_NUMBER);
-        EditText url=formInput(form,"URL directa APK GitHub",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        EditText sha=formInput(form,"SHA-256 del binario",InputType.TYPE_CLASS_TEXT);
-        EditText notes=formInput(form,"Novedades de la versión",InputType.TYPE_CLASS_TEXT);
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("Registrar sin distribuir").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Registrar",null).create();
-        d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{try{JSONObject p=new JSONObject().put("action","register").put("version",version.getText().toString().trim()).put("code",Integer.parseInt(code.getText().toString().trim())).put("url",url.getText().toString().trim()).put("sha256",sha.getText().toString().trim()).put("notes",notes.getText().toString().trim());d.getButton(-1).setEnabled(false);api("PATCH","/api/admin/app-versions",p,(status,body,error)->{d.getButton(-1).setEnabled(true);if(status==200){d.dismiss();parent.dismiss();openAppVersions();}else message(error.isEmpty()?"No se pudo registrar":error);});}catch(Exception e){message("Revisá los campos.");}}));d.show();
     }
     private void confirmDriverStatus(String id,String name,String target) {
         boolean block="blocked".equals(target);
