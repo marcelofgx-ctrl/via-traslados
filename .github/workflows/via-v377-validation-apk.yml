@@ -202,3 +202,4 @@ jobs:
             curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk" -o "/tmp/$apk"
             cmp "$apk" "/tmp/$apk"
           done
+# V37.7 - Recompilar APK con la correccion del icono premium y validar firma original.
