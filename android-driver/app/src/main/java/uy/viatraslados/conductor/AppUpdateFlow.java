@@ -1,0 +1,124 @@
+package uy.viatraslados.conductor;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+import androidx.core.content.FileProvider;
+import org.json.*;
+import java.io.*;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.concurrent.*;
+import okhttp3.*;
+
+/** Private, verified APK downloads. Android always owns the final installation consent. */
+final class AppUpdateFlow {
+ interface Reply{void call(int code,String body,String error);}
+ interface Api{void call(String method,String path,JSONObject payload,Reply reply);}
+ interface Busy{boolean busy();}
+ private final Activity a; private final Api api; private final Busy busy;
+ private final Handler ui=new Handler(Looper.getMainLooper());
+ private final ExecutorService io=Executors.newSingleThreadExecutor();
+ private final android.content.SharedPreferences prefs;
+ private boolean checking,downloading,visible,closed;private Dialog dialog;
+ private JSONObject active,ready; private File verified;private String account="";
+ private long lastReport;
+ private final Runnable tick=()->{check(false);schedule();};
+ AppUpdateFlow(Activity a,Api api,Busy busy){this.a=a;this.api=api;this.busy=busy;prefs=a.getSharedPreferences("via_updates_v38",0);}
+ private int dp(int n){return Math.round(n*a.getResources().getDisplayMetrics().density);}
+ private int installed(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionCode;}catch(Exception e){return Integer.MAX_VALUE;}}
+ private String installedName(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}catch(Exception e){return "";}}
+ void resume(){visible=true;check(false);schedule();int attempted=prefs.getInt("install_attempt",0);if(attempted>0&&installed()>=attempted){prefs.edit().remove("install_attempt").apply();new AlertDialog.Builder(a).setTitle("¡Estás al día!").setMessage("Vía Traslados "+installedName()+" se actualizó correctamente.").setPositiveButton("Continuar",null).show();io.execute(()->{File dir=new File(a.getCacheDir(),"updates");File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();});}}
+ void pause(){visible=false;ui.removeCallbacks(tick);}
+ void close(){closed=true;pause();io.shutdownNow();if(dialog!=null)dialog.dismiss();}
+ void account(String id){String next=id==null?"":id;if(!next.equals(account)){account=next;lastReport=0;check(false);}report();}
+ private void schedule(){ui.removeCallbacks(tick);if(visible&&!closed)ui.postDelayed(tick,300000);}
+ private void report(){if(account.isEmpty()||System.currentTimeMillis()-lastReport<300000)return;lastReport=System.currentTimeMillis();try{api.call("POST","/api/app/version/report",new JSONObject().put("code",installed()).put("version",installedName()),(c,b,e)->{if(c!=200)lastReport=0;});}catch(Exception ignored){}}
+ private boolean valid(JSONObject r){return r!=null&&r.optInt("code")>installed()&&r.optString("sha256").matches("(?i)[a-f0-9]{64}")&&r.optString("version").matches("0\\.\\d+\\.\\d+")&&r.optString("url").matches("https://github\\.com/marcelofgx-ctrl/via-traslados/releases/download/[a-zA-Z0-9._-]+/via-traslados-conductor-v[0-9]+(-rollback)?\\.apk");}
+ void check(boolean manual){
+  if(closed||checking)return;checking=true;report();
+  api.call("GET","/api/app/version",null,(code,body,error)->{checking=false;if(closed||!visible)return;
+   if(code!=200){if(manual)notice("No se pudo comprobar","Intentá nuevamente cuando tengas conexión.");return;}
+   try{JSONObject r=new JSONObject(body).optJSONObject("release");active=valid(r)?r:null;if(active==null){if(manual)notice("Estás al día","No hay una actualización autorizada para tu versión.");return;}
+    if(downloading||busy.busy()||(dialog!=null&&dialog.isShowing())){if(manual&&busy.busy())notice("Traslado en curso","Podrás actualizar cuando termines el traslado.");return;}
+    int v=r.optInt("code");long next=prefs.getLong("remind_"+v,0);
+    if(manual||System.currentTimeMillis()>=next)offer(r);
+   }catch(Exception e){if(manual)notice("No se pudo comprobar","Respuesta de versión inválida.");}
+  });
+ }
+ private void notice(String title,String text){if(visible&&!closed)new AlertDialog.Builder(a).setTitle(title).setMessage(text).setPositiveButton("Entendido",null).show();}
+ private void snooze(JSONObject r){prefs.edit().putLong("remind_"+r.optInt("code"),System.currentTimeMillis()+("recommended".equals(r.optString("mode"))?3600000:86400000)).apply();}
+ private void offer(JSONObject r){
+  AlertDialog d=new AlertDialog.Builder(a).setTitle("Nueva versión disponible").setMessage("Vía Traslados "+installedName()+" → "+r.optString("version")+"\n\n"+r.optString("notes")+"\n\nTus datos se mantienen.").setPositiveButton("Descargar actualización",(x,w)->download(r)).setNegativeButton("Más tarde",(x,w)->snooze(r)).create();dialog=d;d.setOnCancelListener(x->snooze(r));d.show();
+ }
+ private static String hex(byte[] d){StringBuilder s=new StringBuilder();for(byte b:d)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
+ private static boolean allowedHost(HttpUrl u){return u.isHttps()&&(u.host().equals("github.com")||u.host().equals("release-assets.githubusercontent.com")||u.host().equals("objects.githubusercontent.com"));}
+ private static String digest(File f)throws Exception{MessageDigest m=MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(f)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)m.update(b,0,n);}return hex(m.digest());}
+ private void verify(File f,JSONObject r)throws Exception{
+  if(!digest(f).equalsIgnoreCase(r.getString("sha256")))throw new IOException("SHA-256 incorrecto");
+  PackageManager pm=a.getPackageManager();int flags=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
+  PackageInfo candidate=pm.getPackageArchiveInfo(f.getPath(),flags),local=pm.getPackageInfo(a.getPackageName(),flags);
+  if(candidate==null||!a.getPackageName().equals(candidate.packageName)||candidate.versionCode!=r.getInt("code")||!r.getString("version").equals(candidate.versionName)||candidate.versionCode<=local.versionCode)throw new IOException("Identidad o versión incorrecta");
+  Signature[] one=Build.VERSION.SDK_INT>=28?candidate.signingInfo.getApkContentsSigners():candidate.signatures;
+  Signature[] two=Build.VERSION.SDK_INT>=28?local.signingInfo.getApkContentsSigners():local.signatures;
+  if(one==null||two==null||one.length!=1||two.length!=1||!one[0].equals(two[0]))throw new IOException("Firma incorrecta");
+ }
+ private void download(JSONObject r){
+  if(downloading||!valid(r)||busy.busy())return;downloading=true;
+  LinearLayout box=new LinearLayout(a);box.setOrientation(1);box.setPadding(dp(24),dp(18),dp(24),dp(12));ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setIndeterminate(true);box.addView(bar,new LinearLayout.LayoutParams(-1,dp(16)));TextView progress=new TextView(a);progress.setText("Descargando y verificando…");box.addView(progress);
+  AlertDialog d=new AlertDialog.Builder(a).setTitle("Actualización de Vía Traslados").setView(box).setCancelable(false).create();dialog=d;d.show();
+  io.execute(()->{File tmp=null;try{
+   File dir=new File(a.getCacheDir(),"updates");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Sin espacio de almacenamiento");
+   File out=new File(dir,"via-"+r.getInt("code")+".apk");tmp=new File(dir,out.getName()+".part");
+   if(out.isFile()){try{verify(out,r);}catch(Exception bad){out.delete();}}
+   if(!out.isFile()){
+    OkHttpClient client=new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).connectTimeout(20,TimeUnit.SECONDS).readTimeout(45,TimeUnit.SECONDS).build();
+    HttpUrl url=HttpUrl.get(r.getString("url"));boolean done=false;
+    for(int hop=0;hop<6&&!done;hop++){if(!allowedHost(url))throw new IOException("Origen no autorizado");
+     try(Response response=client.newCall(new Request.Builder().url(url).get().build()).execute()){
+      if(response.isRedirect()){String location=response.header("Location");url=location==null?null:url.resolve(location);if(url==null)throw new IOException("Redirección inválida");continue;}
+      ResponseBody body=response.body();if(!response.isSuccessful()||body==null)throw new IOException("Descarga no disponible");
+      long size=body.contentLength(),read=0;if(size>300000000L)throw new IOException("Archivo demasiado grande");
+      try(InputStream in=body.byteStream();FileOutputStream stream=new FileOutputStream(tmp)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();read+=n;if(read>300000000L)throw new IOException("Archivo demasiado grande");stream.write(b,0,n);if(size>0){int percent=(int)Math.min(100,read*100/size);ui.post(()->{bar.setIndeterminate(false);bar.setProgress(percent);progress.setText(percent+" %");});}}}
+      done=true;
+     }
+    }
+    if(!done)throw new IOException("Demasiadas redirecciones");verify(tmp,r);if(!tmp.renameTo(out))throw new IOException("No se pudo guardar la actualización");
+   }
+   verify(out,r);ui.post(()->{downloading=false;if(closed)return;d.dismiss();ready=r;verified=out;if(visible)guide();});
+  }catch(Exception e){if(tmp!=null)tmp.delete();ui.post(()->{downloading=false;if(closed)return;d.dismiss();notice("No se pudo actualizar","La descarga no pudo completarse o verificarse. No se modificó tu app. Volvé a intentarlo.");});}});
+ }
+ private void guide(){
+  if(ready==null||verified==null||!visible||busy.busy())return;
+  LinearLayout panel=new LinearLayout(a);panel.setOrientation(1);panel.setPadding(dp(20),dp(6),dp(20),dp(4));
+  TextView intro=new TextView(a);intro.setText("Descarga verificada. Seguí los pasos de Android:");panel.addView(intro);
+  addExample(panel,"¿Quieres actualizar esta app?","Cancelar","Actualizar");
+  addExample(panel,"Se actualizó la app","Listo","Abrir");
+  TextView note=new TextView(a);note.setPadding(0,dp(10),0,0);note.setText("Si Android solicita permiso, autorizá la instalación desde Vía Traslados y regresá. Si aparece una advertencia de seguridad, revisala antes de continuar.");panel.addView(note);
+  AlertDialog d=new AlertDialog.Builder(a).setTitle("Todo listo para actualizar").setView(panel).setPositiveButton("Instalar actualización",(x,w)->authorizeInstall()).setNegativeButton("Más tarde",(x,w)->snooze(ready)).create();dialog=d;d.show();
+ }
+ private void addExample(LinearLayout panel,String title,String left,String right){
+  LinearLayout sample=new LinearLayout(a);sample.setOrientation(1);sample.setPadding(dp(12),dp(12),dp(12),dp(10));android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xff242424);bg.setCornerRadius(dp(16));sample.setBackground(bg);
+  TextView t=new TextView(a);t.setText(title);t.setTextColor(-1);t.setTextSize(14);t.setTypeface(null,android.graphics.Typeface.BOLD);sample.addView(t);
+  TextView brand=new TextView(a);brand.setText("Vía Traslados");brand.setTextColor(-1);brand.setPadding(0,dp(8),0,dp(8));sample.addView(brand);
+  LinearLayout row=new LinearLayout(a);for(String label:new String[]{left,right}){TextView b=new TextView(a);b.setText(label);b.setTextColor(-1);b.setGravity(Gravity.CENTER);b.setTypeface(null,android.graphics.Typeface.BOLD);row.addView(b,new LinearLayout.LayoutParams(0,dp(32),1));}sample.addView(row);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);panel.addView(sample,p);
+ }
+ private void authorizeInstall(){
+  if(ready==null||verified==null||busy.busy())return;
+  if(!a.getPackageManager().canRequestPackageInstalls()){
+   new AlertDialog.Builder(a).setTitle("Permiso de Android").setMessage("Activá «Permitir desde esta fuente» para Vía Traslados. Volvé a la app y tocá Instalar actualización nuevamente.").setPositiveButton("Configurar permiso",(x,w)->{try{a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));}catch(Exception e){notice("Permiso no disponible","Revisá los ajustes de instalación de Android.");}}).setNegativeButton("Cancelar",null).show();return;
+  }
+  // Re-check authorization, file and signature immediately before launching the installer.
+  JSONObject target=ready;File file=verified;
+  api.call("GET","/api/app/version",null,(code,body,error)->{
+   try{JSONObject current=new JSONObject(body).optJSONObject("release");if(code!=200||!valid(current)||current.getInt("code")!=target.getInt("code")||!current.getString("sha256").equalsIgnoreCase(target.getString("sha256"))||busy.busy()){notice("Actualización no disponible","La autorización cambió. Volvé a comprobar la versión.");return;}
+    io.execute(()->{try{verify(file,target);ui.post(()->{if(!visible||closed||busy.busy())return;try{Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",file);Intent i=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);prefs.edit().putInt("install_attempt",target.optInt("code")).apply();a.startActivity(i);}catch(Exception e){notice("No se pudo abrir el instalador","Revisá los permisos y volvé a intentar.");}});}catch(Exception e){ui.post(()->notice("Archivo no válido","Descargá nuevamente la actualización."));}});
+   }catch(Exception e){notice("No se pudo verificar","Volvé a comprobar la versión.");}
+  });
+ }
+}
