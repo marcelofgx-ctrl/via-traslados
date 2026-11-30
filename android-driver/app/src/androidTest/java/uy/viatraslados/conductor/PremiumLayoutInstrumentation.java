@@ -16,11 +16,19 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     @Override public void onStart(){
         final Throwable[] error={null};
         runOnMainSync(()->{try{
+            for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
+                try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
+                    java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+                    byte[] image=android.util.Base64.decode(out.toByteArray(),android.util.Base64.DEFAULT);
+                    android.graphics.Bitmap bmp=android.graphics.BitmapFactory.decodeByteArray(image,0,image.length);
+                    require(bmp!=null&&bmp.getWidth()==300&&bmp.getHeight()>30,"Samsung guide asset "+asset);
+                }
+            }
             for(int width:new int[]{320,360,384,411})for(float font:new float[]{1f,1.3f})for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);
         }catch(Throwable t){error[0]=t;}});
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases and 2 Samsung guide crops\n");finish(-1,result);}
     }
     private void check(int width,float font,boolean accepted)throws Exception{
         Configuration cfg=new Configuration(getTargetContext().getResources().getConfiguration());
