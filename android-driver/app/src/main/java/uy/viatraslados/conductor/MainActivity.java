@@ -59,6 +59,7 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LinearLayout root;
     private DriverProfileFlow driverProfile;
+    private AppUpdateFlow appUpdates;
     private final Runnable profileCheck=()->checkDriverProfile();
     private static final int QA_IMAGE_CAMERA=9303;
     private static final int QA_IMAGE_GALLERY=9304;
@@ -134,6 +135,7 @@ public final class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(LIGHT);
         setContentView(root);
+        if(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)appUpdates=new AppUpdateFlow(this,(method,path,payload,done)->api(method,path,payload,done::call),this::updateBusy);
         if(BuildConfig.VIA_DRIVER_PROFILE_QA||BuildConfig.VIA_PRODUCTION)driverProfile=new DriverProfileFlow(this,(method,path,payload,done)->api(method,path,payload,done::call));
         // La variante productiva nunca puede iniciar una sesión QA pública.
         if(BuildConfig.VIA_PRODUCTION && (BuildConfig.VIA_ONLINE_QA || BuildConfig.VIA_PREVIEW))
@@ -171,6 +173,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
+        if(appUpdates!=null)appUpdates.resume();
         RequestMonitorService.setForeground(true);
         handler.removeCallbacks(monitorStatusTick);handler.post(monitorStatusTick);
         if(staffToken!=null&&!staffUserId.isEmpty()&&RequestMonitorService.desired(this,staffUserId))startRequestMonitor();
@@ -186,6 +189,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         visible = false;
+        if(appUpdates!=null)appUpdates.pause();
         handler.removeCallbacks(profileCheck);
         RequestMonitorService.setForeground(false);
         handler.removeCallbacks(monitorStatusTick);
@@ -198,6 +202,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if(appUpdates!=null)appUpdates.close();
         handler.removeCallbacks(profileCheck);if(driverProfile!=null)driverProfile.destroy();
         clearTripWatch();
         if(liveTripNotice!=null)liveTripNotice.dismiss();
@@ -1019,6 +1024,7 @@ public final class MainActivity extends Activity {
         staffRole = "driver";
         staffName = "";
         staffUserId = "";
+        if(appUpdates!=null)appUpdates.account("");
         routeResults.clear();
         routeStarted.clear();
         routeFailures.clear();
@@ -1630,6 +1636,7 @@ public final class MainActivity extends Activity {
     }
     private void dashboard() {
         if (operatorKey == null && staffToken == null) return;
+        if(appUpdates!=null)appUpdates.account(staffToken==null?"":staffUserId);
         authFlow = false;
         routeLabels.clear();
         routeSpinners.clear();
@@ -3512,6 +3519,7 @@ public final class MainActivity extends Activity {
         service.addView(toggle,new LinearLayout.LayoutParams(-1,dp(46)));
         appendCard(content,service,24);
 
+        if(canManageRoles&&appUpdates!=null){LinearLayout versions=card();addLine(versions,"VERSIONES Y ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(versions,"Distribución bajo tu control",16,INK,true,6);addLine(versions,"Registrá una compilación verificada y autorizá su distribución cuando esté lista.",12,MUTED,false,12);versions.addView(button("Centro de versiones",true,v->openAppVersions()),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(content,versions,16);}
         LinearLayout headerDrivers=row();
         TextView title=text("Conductores",21,INK,true);
         headerDrivers.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -3536,7 +3544,7 @@ public final class MainActivity extends Activity {
             TextView name=text(driver.optString("name","Sin nombre"),16,INK,true);
             upper.addView(name,new LinearLayout.LayoutParams(0,-2,1));
             TextView statusTag=text("pending".equals(status)?"PENDIENTE":
-                "approved".equals(status)?"ACTIVO":"BLOQUEADO",11,
+                "approved".equals(status)?"ACTIVO":"revoked".equals(driver.optString("lifecycle"))?"REVOCADO":"BLOQUEADO",11,
                 "approved".equals(status)?TEAL_DARK:ORANGE,true);
             statusTag.setPadding(dp(7),dp(5),dp(7),dp(5));
             statusTag.setBackground(bg("approved".equals(status)?SOFT:
@@ -3563,6 +3571,7 @@ public final class MainActivity extends Activity {
                 control.setAlpha(0.45f);
             }
             c.addView(control,new LinearLayout.LayoutParams(-1,dp(44)));
+            if(canManageRoles){spacer(c,8);c.addView(button("Revocar o eliminar conductor",false,v->driverLifecycleDialog(driver)),new LinearLayout.LayoutParams(-1,dp(44)));}
             if(canManageRoles && "approved".equals(status) && verified) {
                 spacer(c,8);
                 Button delegate=button("Nombrar administrador",false,
@@ -4151,6 +4160,57 @@ public final class MainActivity extends Activity {
         }catch(Exception e){message("No se pudo preparar la operación");}
     }
 
+    private boolean updateBusy(){
+        if(tripWatch!=null||authFlow||(newRequestDialog!=null&&newRequestDialog.isShowing())||(acceptanceDialog!=null&&acceptanceDialog.isShowing()))return true;
+        for(int i=0;i<bookings.length();i++){JSONObject b=bookings.optJSONObject(i);if(b==null)continue;String state=b.optString("status");if(("en_route".equals(state)||"arrived".equals(state)||"in_progress".equals(state))&&staffUserId.equals(b.optString("assignedDriverId")))return true;}
+        return false;
+    }
+    private void driverLifecycleDialog(JSONObject driver){
+        if(!canManageRoles)return;
+        String name=driver.optString("name"),id=driver.optString("id");
+        new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Revocar autorización","Eliminar cuenta"},(dialog,which)->{
+            boolean delete=which==1;String word=delete?"ELIMINAR":"REVOCAR";
+            LinearLayout form=formContainer();
+            addLine(form,delete?"La cuenta dejará de estar disponible. Se conservarán las referencias históricas necesarias.":"Se retirará la autorización y la aprobación del perfil. Requiere nueva habilitación.",13,INK,false,12);
+            EditText reason=formInput(form,"Motivo de la operación",InputType.TYPE_CLASS_TEXT);
+            EditText confirm=formInput(form,"Escribí "+word,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+            AlertDialog d=new AlertDialog.Builder(this).setTitle(delete?"Eliminar conductor":"Revocar autorización").setView(form).setNegativeButton("Cancelar",null).setPositiveButton(word,null).create();
+            d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{
+                if(reason.getText().toString().trim().isEmpty()||!word.equals(confirm.getText().toString().trim().toUpperCase(java.util.Locale.ROOT))){message("Completá el motivo y la confirmación.");return;}
+                try{JSONObject payload=new JSONObject().put("action",delete?"delete":"revoke").put("note",reason.getText().toString().trim()).put("confirmation",word);d.getButton(-1).setEnabled(false);api("PATCH","/api/admin/drivers/"+Uri.encode(id)+"/lifecycle",payload,(code,result,error)->{d.getButton(-1).setEnabled(true);if(code==200){d.dismiss();message(delete?"Cuenta eliminada":"Autorización revocada");loadAdmin();}else message(error.isEmpty()?"Operación no disponible":error);});}catch(Exception e){message("No se pudo preparar la operación.");}
+            }));d.show();
+        }).setNegativeButton("Cancelar",null).show();
+    }
+    private void openAppVersions(){
+        if(!canManageRoles)return;
+        api("GET","/api/admin/app-versions",null,(code,body,error)->{
+            if(code!=200){message(error.isEmpty()?"Centro de versiones no disponible":error);return;}
+            try{
+                JSONObject data=new JSONObject(body);JSONArray releases=data.optJSONArray("releases"),devices=data.optJSONArray("devices");JSONObject current=data.optJSONObject("active");
+                LinearLayout[] views=new LinearLayout[2];Dialog d=premiumPage("ADMINISTRACIÓN","Centro de versiones","Control de distribución","Versiones",views);LinearLayout content=views[0],footer=views[1];
+                LinearLayout status=card();addLine(status,"EN DISTRIBUCIÓN",11,TEAL_DARK,true,8);addLine(status,current==null?"Sin versión autorizada":current.optString("version")+" · "+current.optInt("code"),18,INK,true,8);
+                if(current!=null)status.addView(button("Suspender distribución",false,v->new AlertDialog.Builder(this).setTitle("Suspender avisos").setMessage("No modifica las APK instaladas.").setNegativeButton("Cancelar",null).setPositiveButton("Suspender",(x,w)->versionChange(d,"suspend",0,"")).show()),new LinearLayout.LayoutParams(-1,dp(46)));
+                appendCard(content,status,12);
+                if(releases!=null)for(int i=0;i<releases.length();i++){JSONObject r=releases.optJSONObject(i);if(r==null)continue;int versionCode=r.optInt("code");LinearLayout item=card();addLine(item,r.optString("version")+" · "+versionCode,17,INK,true,7);addLine(item,r.optString("notes"),13,MUTED,false,10);item.addView(button(current!=null&&current.optInt("code")==versionCode?"Cambiar modalidad":"Autorizar distribución",true,v->new AlertDialog.Builder(this).setTitle("Autorizar "+r.optString("version")).setItems(new String[]{"Opcional","Recomendada (recordatorio cada hora)"},(x,w)->new AlertDialog.Builder(this).setTitle("Confirmar distribución").setMessage("Los conductores con una versión anterior podrán recibir el aviso.").setNegativeButton("Cancelar",null).setPositiveButton("Autorizar",(y,z)->versionChange(d,"activate",versionCode,w==0?"optional":"recommended")).show()).setNegativeButton("Cancelar",null).show()),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(content,item,10);}
+                addLine(content,"Últimas versiones informadas",17,INK,true,8);
+                if(devices!=null)for(int i=0;i<managedDrivers.length();i++){JSONObject driver=managedDrivers.optJSONObject(i);if(driver==null)continue;String name=driver.optString("name");String seen="Sin informe";for(int j=0;j<devices.length();j++){JSONObject dev=devices.optJSONObject(j);if(dev!=null&&driver.optString("id").equals(dev.optString("id"))){seen=dev.optString("version")+" · "+dev.optInt("code");break;}}addLine(content,name+" · "+seen,13,MUTED,false,6);}
+                footer.addView(button("Registrar compilación",true,v->registerVersion(d)),new LinearLayout.LayoutParams(-1,dp(48)));
+            }catch(Exception e){message("Respuesta de versiones inválida");}
+        });
+    }
+    private void versionChange(Dialog d,String action,int code,String mode){
+        try{api("PATCH","/api/admin/app-versions",new JSONObject().put("action",action).put("code",code).put("mode",mode),(status,body,error)->{if(status==200){d.dismiss();openAppVersions();}else message(error.isEmpty()?"No se pudo modificar la distribución":error);});}catch(Exception e){message("No se pudo preparar la operación.");}
+    }
+    private void registerVersion(Dialog parent){
+        LinearLayout form=formContainer();
+        EditText version=formInput(form,"VersionName (ej. 0.38.1)",InputType.TYPE_CLASS_TEXT);
+        EditText code=formInput(form,"VersionCode (ej. 3810)",InputType.TYPE_CLASS_NUMBER);
+        EditText url=formInput(form,"URL directa APK GitHub",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        EditText sha=formInput(form,"SHA-256 del binario",InputType.TYPE_CLASS_TEXT);
+        EditText notes=formInput(form,"Novedades de la versión",InputType.TYPE_CLASS_TEXT);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Registrar sin distribuir").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Registrar",null).create();
+        d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{try{JSONObject p=new JSONObject().put("action","register").put("version",version.getText().toString().trim()).put("code",Integer.parseInt(code.getText().toString().trim())).put("url",url.getText().toString().trim()).put("sha256",sha.getText().toString().trim()).put("notes",notes.getText().toString().trim());d.getButton(-1).setEnabled(false);api("PATCH","/api/admin/app-versions",p,(status,body,error)->{d.getButton(-1).setEnabled(true);if(status==200){d.dismiss();parent.dismiss();openAppVersions();}else message(error.isEmpty()?"No se pudo registrar":error);});}catch(Exception e){message("Revisá los campos.");}}));d.show();
+    }
     private void confirmDriverStatus(String id,String name,String target) {
         boolean block="blocked".equals(target);
         new AlertDialog.Builder(this)
@@ -4516,6 +4576,7 @@ public final class MainActivity extends Activity {
             return;
         }
         addLine(body,"Cuenta, seguridad y aplicación",13,MUTED,false,19);
+        if(appUpdates!=null){LinearLayout update=card();addLine(update,"ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(update,"Versión "+BuildConfig.VERSION_NAME,15,INK,true,9);update.addView(button("Buscar actualizaciones",false,v->appUpdates.check(true)),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(body,update,14);}
 
         LinearLayout account=card();
         addLine(account,"MI CUENTA",11,MUTED,true,10);
