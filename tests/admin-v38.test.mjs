@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {staffRoutes} from '../backend/staff.js';
+import {versionRoutes,releaseCandidates,validRelease} from '../backend/admin-v38.js';
+const admin='11111111-1111-4111-8111-111111111111',driver='22222222-2222-4222-8222-222222222222',other='33333333-3333-4333-8333-333333333333';
+const adminToken='a'.repeat(64),driverToken='b'.repeat(64),otherToken='c'.repeat(64);
+const hash=t=>createHash('sha256').update(t).digest('hex');
+const send=(p,status=200)=>new Response(JSON.stringify(p),{status}),err=(m,status=400)=>send({error:m},status);
+function setup(){
+ const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON;');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));
+ db.exec(readFileSync(new URL('../backend/migrations/010_operational_gate.sql',import.meta.url),'utf8'));
+ const insert=db.prepare("INSERT INTO staff_users(id,email,display_name,password_salt,password_hash,iterations,role,status) VALUES(?,?,?,'s','h',100000,?,'approved')");
+ for(const [id,email,name,role,token,phone] of [[admin,'founder@example.test','Fundador','admin',adminToken,'099123456'],[driver,'driver@example.test','Conductor','driver',driverToken,'099123457'],[other,'other@example.test','Delegado','admin',otherToken,'099123458']]){
+  insert.run(id,email,name,role);db.prepare('INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES(?,?,unixepoch())').run(id,'+598'+phone.slice(1));db.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES(?,?,unixepoch()+3600)').run(hash(token),id);
+ }
+ const DB={prepare(sql){let args=[];const st={bind(...a){args=a;return st},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}};return st},async batch(stmts){db.exec('BEGIN');try{const out=[];for(const st of stmts)out.push(await st.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
+ return {db,env:{DB,VIA_FOUNDER_PHONE:'099123456',VIA_FOUNDER_EMAIL:'founder@example.test'}};
+}
+function request(path,method='GET',p=null,token=adminToken){return new Request('https://qa.invalid'+path,{method,headers:token?{'Authorization':'Bearer '+token,'Content-Type':'application/json'}:{},...(p?{body:JSON.stringify(p)}:{})})}
+async function handle(env,path,method,p,token){const req=request(path,method,p,token);return staffRoutes(req,env,path,send,err)}
+const lifecycle='/api/admin/drivers/'+driver+'/lifecycle';
+const remove={action:'delete',confirmation:'ELIMINAR',note:'Prueba aislada'};
+const revoke={action:'revoke',confirmation:'REVOCAR',note:'Prueba aislada'};
+function booking(db,state){db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES('QA-BOOK','QA','1','x','a','b','2030-01-01','12:00',1,0,'x',?)").run(state);db.prepare("INSERT INTO driver_assignments(booking_id,driver_id,assigned_by) VALUES('QA-BOOK',?,?)").run(driver,admin)}
+test('founder only; typed confirmation required; no active assignment deletion',async()=>{
+ const {db,env}=setup();assert.equal((await handle(env,lifecycle,'PATCH',remove,driverToken)).status,403);assert.equal((await handle(env,lifecycle,'PATCH',remove,otherToken)).status,403);
+ assert.equal((await handle(env,lifecycle,'PATCH',{...remove,confirmation:'NO'})).status,400);
+ booking(db,'confirmed');assert.equal((await handle(env,lifecycle,'PATCH',remove)).status,409);
+ assert.equal(db.prepare('SELECT status FROM staff_users WHERE id=?').get(driver).status,'approved');
+});
+test('deletion anonymizes account, removes contacts, sessions and photos, retains completed booking FK',async()=>{
+ const {db,env}=setup();booking(db,'completed');
+ db.prepare("INSERT INTO driver_identity_profiles(staff_id,revision,review_state,plate,make,model,color,driver_jpeg,front_jpeg,rear_jpeg,recognition_json,consent_at) VALUES(?,?,'approved','ABC1234','QA','QA','QA','AAAA','BBBB','CCCC','{}',unixepoch())").run(driver,crypto.randomUUID());
+ assert.equal((await handle(env,lifecycle,'PATCH',remove)).status,200);
+ const u=db.prepare('SELECT * FROM staff_users WHERE id=?').get(driver);assert.equal(u.status,'blocked');assert.equal(u.email,driver+'@deleted.invalid');assert.equal(u.display_name,'Conductor eliminado');
+ for(const t of ['staff_sessions','staff_contacts','driver_identity_profiles'])assert.equal(db.prepare('SELECT COUNT(*) AS n FROM '+t+' WHERE staff_id=?').get(driver).n,0);
+ assert.equal(db.prepare('SELECT driver_id FROM driver_assignments').get().driver_id,driver);
+ assert.equal((await handle(env,'/api/admin/drivers/'+driver,'PATCH',{status:'approved'})).status,404);
+ const list=await (await handle(env,'/api/admin/drivers')).json();assert.ok(!list.drivers.some(x=>x.id===driver));
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE action='driver-delete'").get().n,1);
+});
+test('revocation disables account and operational override, keeps identity and historical profile',async()=>{
+ const {db,env}=setup();db.prepare('INSERT INTO driver_operational_overrides(staff_id,enabled,note,actor_id) VALUES(?,1,?,?)').run(driver,'QA',admin);
+ assert.equal((await handle(env,lifecycle,'PATCH',revoke)).status,200);
+ assert.equal(db.prepare('SELECT status FROM staff_users WHERE id=?').get(driver).status,'blocked');
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM driver_operational_overrides WHERE staff_id=?').get(driver).n,0);
+ assert.ok(db.prepare('SELECT revoked_at FROM staff_sessions WHERE staff_id=?').get(driver).revoked_at);
+ const list=await (await handle(env,'/api/admin/drivers')).json();assert.equal(list.drivers.find(x=>x.id===driver).lifecycle,'revoked');
+});
+const release={code:3800,version:'0.38.0',url:'https://github.com/marcelofgx-ctrl/via-traslados/releases/download/via-v380-validation-candidate/via-traslados-conductor-v380.apk',sha256:'d'.repeat(64),notes:'QA'};
+const manifest=[{tag_name:'via-v380-validation-candidate',draft:false,body:'VIA_UPDATE_MANIFEST:'+JSON.stringify([release]),assets:[{state:'uploaded',browser_download_url:release.url,digest:'sha256:'+release.sha256,size:12345}]}];
+test('release catalog requires exact repository, asset digest and manifest',()=>{
+ assert.equal(validRelease(release),true);assert.equal(validRelease({...release,url:'https://evil.invalid/app.apk'}),false);assert.equal(releaseCandidates(manifest).length,1);
+ assert.equal(releaseCandidates([{...manifest[0],assets:[{...manifest[0].assets[0],digest:'sha256:'+'e'.repeat(64)}]}]).length,0);
+});
+test('register is not publish; founder explicitly activates, driver reports and suspend disables notices',async()=>{
+ const {env}=setup(),original=globalThis.fetch;globalThis.fetch=async()=>new Response(JSON.stringify(manifest));
+ try{
+  const adminPath='/api/admin/app-versions',appPath='/api/app/version';
+  assert.equal((await handle(env,adminPath,'PATCH',{action:'register',code:3800},otherToken)).status,403);
+  assert.equal((await handle(env,adminPath,'PATCH',{action:'register',code:3800})).status,200);
+  assert.equal((await (await handle(env,appPath,'GET',null,null)).json()).release,null);
+  assert.equal((await handle(env,adminPath,'PATCH',{action:'activate',code:3800,mode:'recommended'})).status,200);
+  assert.equal((await (await handle(env,appPath,'GET',null,null)).json()).release.code,3800);
+  assert.equal((await handle(env,'/api/app/version/report','POST',{code:3800,version:'0.38.0'},driverToken)).status,200);
+  const data=await (await handle(env,adminPath)).json();assert.equal(data.devices.find(x=>x.id===driver).code,3800);
+  assert.equal((await handle(env,adminPath,'PATCH',{action:'suspend'})).status,200);
+  assert.equal((await (await handle(env,appPath,'GET',null,null)).json()).release,null);
+ }finally{globalThis.fetch=original}
+});
