@@ -1,7 +1,7 @@
 // V38: founder-controlled lifecycle and release distribution; existing D1 settings table.
 const prefix='driver_app_release:';
 const active='driver_app_active';
-const versionRE=/^0\.\d+\.\d+$/;
+const versionRE=/^0\.\d+\.\d+(?:-rollback)?$/;
 const shaRE=/^[a-f0-9]{64}$/i;
 const safeId=/^[a-f0-9-]{36}$/i;
 const select=(env,k)=>env.DB.prepare('SELECT setting_value FROM service_settings WHERE setting_key=?').bind(k).first();
@@ -12,6 +12,28 @@ export function validRelease(p){
  if(!p||!Number.isSafeInteger(p.code)||p.code<3800||!versionRE.test(p.version)||!shaRE.test(p.sha256)||typeof p.url!=='string')return false;
  const match=p.url.match(/^https:\/\/github\.com\/marcelofgx-ctrl\/via-traslados\/releases\/download\/([a-zA-Z0-9._-]+)\/(via-traslados-conductor-v[0-9]+(?:-rollback)?\.apk)$/);
  return !!match&&p.url.length<350&&typeof p.notes==='string'&&p.notes.length<=800;
+}
+export function releaseCandidates(rows){
+ const candidates=[];
+ for(const release of rows){
+  if(release.draft||!/^via-v[0-9]+-validation-candidate$/.test(release.tag_name||''))continue;
+  const line=String(release.body||'').split('\n').find(x=>x.startsWith('VIA_UPDATE_MANIFEST:'));
+  if(!line)continue;
+  let manifest;try{manifest=JSON.parse(line.slice('VIA_UPDATE_MANIFEST:'.length))}catch{continue}
+  if(!Array.isArray(manifest))continue;
+  for(const p of manifest){
+   if(!validRelease(p))continue;
+   const asset=(release.assets||[]).find(a=>a.state==='uploaded'&&a.browser_download_url===p.url&&a.digest==='sha256:'+p.sha256.toLowerCase()&&a.size>0&&a.size<300000000);
+   if(!asset||!p.url.includes('/download/'+release.tag_name+'/'))continue;
+   candidates.push({code:p.code,version:p.version,url:p.url,sha256:p.sha256.toLowerCase(),notes:p.notes});
+  }
+ }
+ return candidates.sort((a,b)=>b.code-a.code);
+}
+async function githubCandidates(){
+ const response=await fetch('https://api.github.com/repos/marcelofgx-ctrl/via-traslados/releases?per_page=30',{headers:{'User-Agent':'Via-Traslados-Version-Registry','Accept':'application/vnd.github+json'},redirect:'error'});
+ if(!response.ok)throw Error('GitHub no disponible');
+ return releaseCandidates(await response.json());
 }
 async function readBody(req){const raw=await req.text();if(raw.length>5000)throw Error('Datos demasiado extensos');return JSON.parse(raw)}
 export async function versionRoutes(req,env,path,send,err,actor=null,founder=false){
@@ -31,13 +53,16 @@ export async function versionRoutes(req,env,path,send,err,actor=null,founder=fal
    const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM service_settings WHERE setting_key LIKE 'driver_app_release:%' OR setting_key LIKE 'driver_app_seen:%' ORDER BY updated_at DESC LIMIT 500").all();
    const releases=[],devices=[];
    for(const row of rows.results){const v=parsed(row);if(!v)continue;if(row.setting_key.startsWith(prefix)&&validRelease(v))releases.push(v);else if(row.setting_key.startsWith('driver_app_seen:'))devices.push({id:row.setting_key.slice(16),...v});}
-   return send({active:parsed(await select(env,active)),releases,devices});
+   let candidates=[],catalogAvailable=true;
+   try{candidates=(await githubCandidates()).filter(v=>!releases.some(r=>r.code===v.code));}catch{catalogAvailable=false;}
+   return send({active:parsed(await select(env,active)),releases,devices,candidates,catalogAvailable});
  }
  if(req.method!=='PATCH')return err('Método inválido',405);
  let p;try{p=await readBody(req)}catch{return err('Datos inválidos',400)}
  if(p.action==='register'){
-   if(!validRelease(p))return err('Versión, enlace o SHA-256 inválidos',400);
-   const value={code:p.code,version:p.version,url:p.url,sha256:p.sha256.toLowerCase(),notes:p.notes};
+   let value;
+   try{value=(await githubCandidates()).find(r=>r.code===p.code);}catch{return err('No se pudo verificar el catálogo de GitHub',503)}
+   if(!value)return err('No se encontró una compilación firmada con manifiesto y digest verificados',404);
    const key=prefix+p.code;
    const result=await env.DB.prepare("INSERT OR IGNORE INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES (?,?,unixepoch(),?)").bind(key,JSON.stringify(value),actor.id).run();
    if(result.meta.changes!==1)return err('Ese VersionCode ya está registrado; no se puede sustituir su binario',409);
@@ -81,6 +106,7 @@ export async function driverLifecycle(req,env,id,actor,send,err){
  if(p.action==='delete'){
    // Keep the non-authenticating tombstone for foreign-key/accounting history.
    for(const table of ['staff_contacts','staff_email_codes','staff_password_resets','staff_sessions','staff_refresh_tokens','driver_identity_profiles','driver_vehicle_profiles','driver_vehicle_prefill','driver_commercial_profiles'])add('DELETE FROM '+table+' WHERE staff_id=?',id);
+   add("DELETE FROM service_settings WHERE setting_key=?", 'driver_app_seen:'+id);
    add("UPDATE staff_users SET email=?,display_name='Conductor eliminado',password_salt=?,password_hash=?,updated_at=unixepoch() WHERE id=?",archived,crypto.randomUUID().replaceAll('-',''),crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),id);
  }
  qs.push(env.DB.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) SELECT ?,?,?,? WHERE "+condition).bind(actor.id,'driver-'+p.action,id,note,marker,value));
