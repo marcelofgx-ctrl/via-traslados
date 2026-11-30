@@ -1,6 +1,7 @@
 // Vía Traslados — auth de equipo y controles administrativos para D1.
 // La contraseña maestra legacy solo sirve como recuperación/arranque del administrador.
 // Nunca se devuelve un hash, sal ni token de otras personas.
+import {versionRoutes,driverLifecycle} from './admin-v38.js';
 import {normalizeEmail} from './auth.js';
 import {normalizeStaffPhone as normalizeFounderPhone} from './staff-phone.js';
 import {ASSIGNABLE_STATUSES,assignmentError,occupiedInterval,scheduleConflicts} from './assignment-rules.js';
@@ -40,7 +41,7 @@ async function throttle(env,scope,limit,seconds) {
  const row=await env.DB.prepare('INSERT INTO otp_rate_limits (rate_key,window_started,attempts) VALUES (?,unixepoch(),1) ON CONFLICT(rate_key) DO UPDATE SET window_started=CASE WHEN unixepoch()-window_started>=? THEN unixepoch() ELSE window_started END,attempts=CASE WHEN unixepoch()-window_started>=? THEN 1 ELSE attempts+1 END RETURNING attempts').bind(k,seconds,seconds).first();
  return Number(row?.attempts||0)<=limit;
 }
-const publicStaff=x=>({id:x.id,name:x.display_name,email:x.email,phone:x.phone||null,emailVerified:Boolean(x.email_verified_at),role:x.role,status:x.status,createdAt:x.created_at,updatedAt:x.updated_at,vehicle:x.license_plate!==undefined?{plate:x.license_plate||null,make:x.make||null,model:x.model||null,passengerCapacity:x.passenger_capacity??null,luggageCapacity:x.luggage_capacity??null}:null});
+const publicStaff=x=>({id:x.id,name:x.display_name,email:x.email,phone:x.phone||null,emailVerified:Boolean(x.email_verified_at),role:x.role,status:x.status,lifecycle:x.lifecycle||null,createdAt:x.created_at,updatedAt:x.updated_at,vehicle:x.license_plate!==undefined?{plate:x.license_plate||null,make:x.make||null,model:x.model||null,passengerCapacity:x.passenger_capacity??null,luggageCapacity:x.luggage_capacity??null}:null});
 const ip=req=>(req.headers.get('CF-Connecting-IP')||'unknown').slice(0,72);
 
 export async function identity(req,env){
@@ -126,6 +127,8 @@ export async function staffRoutes(req,env,path,send,err){
    if(bearer)await env.DB.prepare('UPDATE staff_sessions SET revoked_at=unixepoch() WHERE token_hash=?').bind(await sha(bearer[1])).run();
    return send({ok:true});
  }
+ if(path==='/api/app/version')return versionRoutes(req,env,path,send,err);
+ if(path==='/api/app/version/report')return versionRoutes(req,env,path,send,err,await identity(req,env));
  if(!path.startsWith('/api/admin/'))return null;
  const actor=await identity(req,env);
  if(actor?.role!=='admin')return err('Solo el administrador puede realizar esta operación',403);
@@ -139,6 +142,9 @@ export async function staffRoutes(req,env,path,send,err){
     &&actor.email===normalizeEmail(env.VIA_FOUNDER_EMAIL);
   }catch{return false}
  }
+ if(path==='/api/admin/app-versions')return versionRoutes(req,env,path,send,err,actor,await founderAuthorized());
+ const lifecycle=path.match(/^\/api\/admin\/drivers\/([a-f0-9-]{36})\/lifecycle$/i);
+ if(lifecycle&&req.method==='PATCH'){if(!await founderAuthorized())return err('Solo el administrador fundador puede revocar o eliminar cuentas',403);return driverLifecycle(req,env,lifecycle[1],actor,send,err);}
  if(path==='/api/admin/team'&&req.method==='GET'){
   if(!await founderAuthorized())return err('Solo el administrador fundador puede gestionar otros administradores',403);
   const result=await env.DB.prepare("SELECT u.id,u.email,u.display_name,u.role,u.status,u.created_at,u.updated_at,c.phone,c.email_verified_at FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id WHERE u.role='admin' ORDER BY u.created_at ASC LIMIT 50").all();
@@ -216,7 +222,7 @@ export async function staffRoutes(req,env,path,send,err){
   const data=await env.DB.prepare(
     "SELECT u.id,u.display_name,u.status,p.mode,p.can_quote_all,p.can_release,p.commission_bps "+
     "FROM staff_users u LEFT JOIN driver_commercial_profiles p ON p.staff_id=u.id "+
-    "WHERE u.role='driver' ORDER BY u.display_name COLLATE NOCASE"
+    "WHERE u.role='driver' AND u.email NOT LIKE '%@deleted.invalid' ORDER BY u.display_name COLLATE NOCASE"
   ).all();
   return send({drivers:data.results.map(x=>({
     id:x.id,name:x.display_name,status:x.status,
@@ -252,13 +258,13 @@ export async function staffRoutes(req,env,path,send,err){
   return send({id:target.id,updated:true});
  }
  if(path==='/api/admin/drivers'&&req.method==='GET'){
-   const users=await env.DB.prepare("SELECT u.id,u.email,u.display_name,u.role,u.status,u.created_at,u.updated_at,c.phone,c.email_verified_at,v.license_plate,v.make,v.model,v.passenger_capacity,v.luggage_capacity FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id WHERE u.role='driver' ORDER BY CASE u.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,u.created_at DESC LIMIT 250").all();
+   const users=await env.DB.prepare("SELECT u.id,u.email,u.display_name,u.role,u.status,u.created_at,u.updated_at,c.phone,c.email_verified_at,v.license_plate,v.make,v.model,v.passenger_capacity,v.luggage_capacity,CASE WHEN u.status='blocked' THEN json_extract((SELECT setting_value FROM service_settings WHERE setting_key='driver_lifecycle:'||u.id),'$.state') END AS lifecycle FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id WHERE u.role='driver' AND u.email NOT LIKE '%@deleted.invalid' ORDER BY CASE u.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,u.created_at DESC LIMIT 250").all();
    return send({drivers:users.results.map(publicStaff)});
  }
  const vehiclePath=path.match(/^\/api\/admin\/drivers\/([a-f0-9-]{36})\/vehicle$/i);
  if(vehiclePath&&req.method==='PATCH'){
    let p;try{p=await bodyLimit(req)}catch{return err('Datos de vehículo inválidos',400)}
-   const staff=await env.DB.prepare("SELECT id FROM staff_users WHERE id=? AND role='driver'").bind(vehiclePath[1]).first();
+   const staff=await env.DB.prepare("SELECT id FROM staff_users WHERE id=? AND role='driver' AND email NOT LIKE '%@deleted.invalid'").bind(vehiclePath[1]).first();
    if(!staff)return err('Conductor no encontrado',404);
    if(typeof p.plate!=='string'||typeof p.make!=='string'||typeof p.model!=='string')
      return err('Completá matrícula, marca y modelo con texto válido',400);
@@ -281,23 +287,24 @@ export async function staffRoutes(req,env,path,send,err){
  if(driver&&req.method==='PATCH'){
    let p;try{p=await bodyLimit(req)}catch{return err('Datos inválidos')}
    if(!allowedStatus.has(p.status))return err('Estado inválido');
-   const row=await env.DB.prepare("SELECT id,status FROM staff_users WHERE id=? AND role='driver'").bind(driver[1]).first();
+   const row=await env.DB.prepare("SELECT id,status FROM staff_users WHERE id=? AND role='driver' AND email NOT LIKE '%@deleted.invalid'").bind(driver[1]).first();
    if(!row)return err('Conductor no encontrado',404);
    if(p.status==='approved'){
      const check=await env.DB.prepare('SELECT email_verified_at FROM staff_contacts WHERE staff_id=?').bind(driver[1]).first();
      if(check && !check.email_verified_at)return err('El conductor debe verificar primero su correo electrónico',409);
    }
-   await env.DB.prepare("UPDATE staff_users SET status=?,updated_at=unixepoch(),approved_at=CASE WHEN ?='approved' THEN unixepoch() ELSE approved_at END WHERE id=? AND role='driver'").bind(p.status,p.status,driver[1]).run();
+   await env.DB.prepare("UPDATE staff_users SET status=?,updated_at=unixepoch(),approved_at=CASE WHEN ?='approved' THEN unixepoch() ELSE approved_at END WHERE id=? AND role='driver' AND email NOT LIKE '%@deleted.invalid'").bind(p.status,p.status,driver[1]).run();
    if(p.status==='blocked'){
      await env.DB.prepare('UPDATE staff_sessions SET revoked_at=unixepoch() WHERE staff_id=?').bind(driver[1]).run();
      await env.DB.prepare('UPDATE staff_refresh_tokens SET revoked_at=unixepoch() WHERE staff_id=?').bind(driver[1]).run();
    }
+   if(p.status==='approved')await env.DB.prepare("DELETE FROM service_settings WHERE setting_key=?").bind('driver_lifecycle:'+driver[1]).run();
    await audit(env,actor,'driver-status',driver[1],row.status+' -> '+p.status);
    return send({id:driver[1],status:p.status});
  }
  if(path==='/api/admin/settings'&&req.method==='GET'){
    const enabled=await webEnabled(env);
-   const counts=await env.DB.prepare("SELECT status,COUNT(*) as total FROM staff_users WHERE role='driver' GROUP BY status").all();
+   const counts=await env.DB.prepare("SELECT status,COUNT(*) as total FROM staff_users WHERE role='driver' AND email NOT LIKE '%@deleted.invalid' GROUP BY status").all();
    return send({publicEnabled:enabled,drivers:counts.results});
  }
  if(path==='/api/admin/settings'&&req.method==='PATCH'){
