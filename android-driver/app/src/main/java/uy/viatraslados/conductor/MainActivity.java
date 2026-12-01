@@ -3554,7 +3554,7 @@ public final class MainActivity extends Activity {
         appendCard(content,service,24);
 
         if(canManageRoles&&appUpdates!=null){LinearLayout versions=card();addLine(versions,"VERSIONES Y ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(versions,"Distribución bajo tu control",16,INK,true,6);addLine(versions,"Registrá una compilación verificada y autorizá su distribución cuando esté lista.",12,MUTED,false,12);versions.addView(button("Centro de versiones",true,v->openAppVersions()),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(content,versions,16);}
-        if(canManageRoles||BuildConfig.VIA_DRIVER_PROFILE_QA){
+        if("admin".equals(staffRole)||BuildConfig.VIA_DRIVER_PROFILE_QA){
             LinearLayout commercial=card();
             addLine(commercial,"DESARROLLO COMERCIAL",11,TEAL_DARK,true,8);
             addLine(commercial,"Presentación a hoteles",16,INK,true,5);
@@ -4224,50 +4224,33 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("Cancelar",null).show();
     }
     private Runnable commercialStatusRefresh;
+    private Button commercialPrimary(String label,View.OnClickListener action){
+        Button b=button(label,true,action);GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.rgb(0,84,75),Color.rgb(0,128,105)});g.setCornerRadius(dp(14));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),g,null));
+        return b;
+    }
     private void openCommercialMail(){
-        if(!canManageRoles&&!(BuildConfig.VIA_DRIVER_PROFILE_QA&&"admin".equals(staffRole)))return;
-        final String session=staffToken;
-        if(session==null)return;
+        if(!"admin".equals(staffRole))return;
+        final String session=staffToken;if(session==null)return;
         LinearLayout[] views=new LinearLayout[2];
-        Dialog d=premiumPage("DESARROLLO COMERCIAL","Presentación a hoteles","Correo institucional · Vista previa","",views);
+        Dialog d=premiumPage("DESARROLLO COMERCIAL","Presentación a hoteles","Propuestas institucionales","",views);
         LinearLayout content=views[0],footer=views[1];
-        LinearLayout status=card();
-        addLine(status,"GMAIL INSTITUCIONAL",11,TEAL_DARK,true,6);
-        TextView connection=text("Consultando conexión…",13,MUTED,false);
-        status.addView(connection);spacer(status,8);
-        Button auth=button("Conectar cuenta institucional",false,v->{
-            if(!session.equals(staffToken)||BuildConfig.VIA_DRIVER_PROFILE_QA)return;
-            new AlertDialog.Builder(this).setTitle("Autorizar Gmail")
-                .setMessage("Google abrirá el navegador. Seleccioná únicamente la cuenta institucional de Vía Traslados. No se enviará ningún mensaje.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(x,w)->{
-                    if(!session.equals(staffToken))return;
-                    api("POST","/api/admin/commercial-mail/authorize",new JSONObject(),(code,body,error)->{
-                        if(!d.isShowing()||!session.equals(staffToken))return;
-                        if(code!=200){message(error.isEmpty()?"Autorización no disponible":error);return;}
-                        try{
-                            Uri url=Uri.parse(new JSONObject(body).getString("url"));
-                            if(!"https".equals(url.getScheme())||!"accounts.google.com".equals(url.getAuthority())||!"/o/oauth2/v2/auth".equals(url.getPath()))throw new Exception();
-                            startActivity(new Intent(Intent.ACTION_VIEW,url));
-                        }catch(Exception e){message("No se pudo abrir la autorización segura.");}
-                    });
-                }).show();
-        });
-        auth.setEnabled(false);
-        if(!BuildConfig.VIA_DRIVER_PROFILE_QA)status.addView(auth,new LinearLayout.LayoutParams(-1,dp(48)));
-        Button refresh=button("Actualizar estado",false,v->{});
-        refresh.setOnClickListener(v->loadCommercialStatus(d,session,connection,auth,refresh,true));
-        status.addView(refresh,new LinearLayout.LayoutParams(-1,dp(44)));
-        appendCard(content,status,12);
+        LinearLayout intro=card();intro.setPadding(dp(16),dp(13),dp(16),dp(13));intro.setBackground(bg(SOFT,16,0));
+        addLine(intro,"VÍA TRASLADOS",10,TEAL_DARK,true,5);
+        addLine(intro,"Una propuesta a medida",18,INK,true,5);
+        addLine(intro,"Personalizá la presentación, revisala y enviala directamente.",13,MUTED,false,8);
+        TextView connection=text("Consultando disponibilidad…",12,TEAL_DARK,true);intro.addView(connection);
+        appendCard(content,intro,12);
         LinearLayout form=card();
-        addLine(form,"DESTINATARIO",11,TEAL_DARK,true,8);
+        addLine(form,"01 · DESTINATARIO",11,TEAL_DARK,true,10);
         EditText hotel=formInput(form,"Nombre del hotel",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText email=formInput(form,"Correo electrónico",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        addLine(form,"Solo destinatarios que solicitaron o aceptaron recibir la propuesta. El envío se realiza desde Vía Traslados con confirmación previa.",12,MUTED,false,0);
+        addLine(form,"Un establecimiento por propuesta. Revisá los datos antes de enviar.",12,MUTED,false,0);
         appendCard(content,form,12);
-        Button preview=button("Ver propuesta",true,v->{});
-        footer.addView(preview,new LinearLayout.LayoutParams(-1,dp(50)));
+        Button preview=commercialPrimary("Revisar propuesta  ›",v->{});
+        footer.addView(preview,new LinearLayout.LayoutParams(-1,dp(52)));
         preview.setOnClickListener(v->{
-            if(!session.equals(staffToken))return;
+            if(!session.equals(staffToken)||!"admin".equals(staffRole))return;
             String h=hotel.getText().toString().trim(),e=email.getText().toString().trim();
             if(h.isEmpty()||e.isEmpty()){message("Completá el nombre y correo del hotel.");return;}
             try{
@@ -4288,24 +4271,74 @@ public final class MainActivity extends Activity {
                 });
             }catch(Exception ex){preview.setEnabled(true);message("No se pudo preparar la propuesta.");}
         });
-        commercialStatusRefresh=()->loadCommercialStatus(d,session,connection,auth,refresh,false);
-        d.setOnDismissListener(x->commercialStatusRefresh=null);
-        commercialStatusRefresh.run();
+
+        LinearLayout included=card();included.setPadding(dp(16),dp(12),dp(16),dp(12));
+        addLine(included,"02 · PRESENTACIÓN INCLUIDA",11,TEAL_DARK,true,6);
+        addLine(included,"Flota eléctrica · Servicios · Código QR",13,INK,true,4);
+        addLine(included,"Dos tarjetas de contacto en PDF",12,MUTED,false,0);
+        appendCard(content,included,12);
+        // Technical configuration is a separate page, and requires a server-verified founder capability.
+        Button tech=button("Configuración del correo institucional  ›",false,v->{if(canManageRoles&&session.equals(staffToken))openCommercialTechnical();});
+        tech.setVisibility(View.GONE);if(canManageRoles&&!BuildConfig.VIA_DRIVER_PROFILE_QA)content.addView(tech,new LinearLayout.LayoutParams(-1,dp(48)));
+        Runnable refresh=()->{
+            if(!d.isShowing()||!session.equals(staffToken))return;
+            api("GET","/api/admin/commercial-mail/status",null,(code,body,error)->{
+                if(!d.isShowing()||!session.equals(staffToken))return;
+                if(code!=200){connection.setText("Vista previa disponible · Envío no disponible");tech.setVisibility(View.GONE);return;}
+                try{JSONObject data=new JSONObject(body);connection.setText(data.optBoolean("canSend")?"✓  Envíos habilitados":"Vista previa disponible · Consultá al fundador");tech.setVisibility(canManageRoles&&data.optBoolean("canManageGmail")?View.VISIBLE:View.GONE);}
+                catch(Exception ex){connection.setText("No se pudo consultar el servicio");tech.setVisibility(View.GONE);}
+            });
+        };
+        commercialStatusRefresh=refresh;d.setOnDismissListener(x->{if(commercialStatusRefresh==refresh)commercialStatusRefresh=null;});refresh.run();
+    }
+    private void openCommercialTechnical(){
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null||BuildConfig.VIA_DRIVER_PROFILE_QA)return;
+        final String session=staffToken;final Runnable previous=commercialStatusRefresh;
+        LinearLayout[] views=new LinearLayout[2];Dialog d=premiumPage("CONFIGURACIÓN TÉCNICA","Correo institucional","Acceso exclusivo del fundador","",views);
+        LinearLayout content=views[0],status=card();addLine(status,"GMAIL INSTITUCIONAL",11,TEAL_DARK,true,8);
+        addLine(status,"Conexión segura",17,INK,true,5);TextView connection=text("Consultando conexión…",13,MUTED,false);status.addView(connection);spacer(status,12);
+        Button auth=button("Conectar cuenta institucional",false,v->{
+            if(!session.equals(staffToken)||!canManageRoles||BuildConfig.VIA_DRIVER_PROFILE_QA)return;
+            new AlertDialog.Builder(this).setTitle("Autorizar Gmail")
+                .setMessage("Google abrirá el navegador. Seleccioná únicamente la cuenta institucional de Vía Traslados. No se enviará ningún mensaje.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(x,w)->{
+                    if(!session.equals(staffToken)||!canManageRoles)return;
+                    api("POST","/api/admin/commercial-mail/authorize",new JSONObject(),(code,body,error)->{
+                        if(!d.isShowing()||!session.equals(staffToken))return;
+                        if(code!=200){message(error.isEmpty()?"Autorización no disponible":error);return;}
+                        try{
+                            Uri url=Uri.parse(new JSONObject(body).getString("url"));
+                            if(!"https".equals(url.getScheme())||!"accounts.google.com".equals(url.getAuthority())||!"/o/oauth2/v2/auth".equals(url.getPath()))throw new Exception();
+                            startActivity(new Intent(Intent.ACTION_VIEW,url));
+                        }catch(Exception e){message("No se pudo abrir la autorización segura.");}
+                    });
+                }).show();
+        });
+        auth.setEnabled(false);
+        status.addView(auth,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button refresh=button("Actualizar estado",false,v->{});
+        refresh.setOnClickListener(v->loadCommercialStatus(d,session,connection,auth,refresh,true));
+        spacer(status,8);status.addView(refresh,new LinearLayout.LayoutParams(-1,dp(44)));
+
+        appendCard(content,status,12);addLine(content,"La cuenta institucional se autoriza una sola vez mientras el permiso de Google siga vigente. No se comparten credenciales con administradores.",12,MUTED,false,0);
+        Runnable refreshTask=()->loadCommercialStatus(d,session,connection,auth,refresh,false);
+        commercialStatusRefresh=refreshTask;d.setOnDismissListener(x->{if(commercialStatusRefresh==refreshTask)commercialStatusRefresh=previous;if(previous!=null)previous.run();});
+        views[1].addView(button("Volver",false,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(48)));refreshTask.run();
     }
     private void loadCommercialStatus(Dialog d,String session,TextView connection,Button auth,Button refresh,boolean notify){
-        if(!d.isShowing()||!session.equals(staffToken)||!refresh.isEnabled())return;
+        if(!canManageRoles||!d.isShowing()||!session.equals(staffToken)||!refresh.isEnabled())return;
         refresh.setEnabled(false);refresh.setText("Consultando…");connection.setText("Consultando conexión…");
         api("GET","/api/admin/commercial-mail/status",null,(code,body,error)->{
             if(!d.isShowing()||!session.equals(staffToken))return;
             refresh.setEnabled(true);refresh.setText("Actualizar estado");
-            if(code!=200){connection.setText("No se pudo consultar Gmail · Vista previa disponible");auth.setEnabled(false);if(notify)message(error.isEmpty()?"Estado no disponible":error);return;}
-            try{
-                JSONObject data=new JSONObject(body);
+            if(code!=200){connection.setText("Estado no disponible");auth.setEnabled(false);return;}
+            try{JSONObject data=new JSONObject(body);boolean authorized=canManageRoles&&data.optBoolean("canManageGmail");
+                if(!authorized){d.dismiss();return;}
                 boolean connected=data.optBoolean("connected"),configured=data.optBoolean("configured");
-                connection.setText(BuildConfig.VIA_DRIVER_PROFILE_QA?"QA aislada · Sin envíos reales":connected?(data.optBoolean("canSend")?"Gmail conectado · Envío directo habilitado":"Gmail conectado · Envío no habilitado"):configured?"Cuenta pendiente de autorización":"Autorización pendiente de habilitación");
-                auth.setEnabled(configured&&!BuildConfig.VIA_DRIVER_PROFILE_QA);auth.setText(connected?"Reconectar cuenta institucional":"Conectar cuenta institucional");
+                connection.setText(connected?(data.optBoolean("canSend")?"Gmail conectado · Envío directo habilitado":"Gmail conectado · Envío no habilitado"):configured?"Cuenta pendiente de autorización":"Autorización pendiente de habilitación");
+                auth.setEnabled(configured&&authorized);auth.setText(connected?"Reconectar cuenta institucional":"Conectar cuenta institucional");
                 if(notify)message(connection.getText().toString());
-            }catch(Exception e){auth.setEnabled(false);connection.setText("Estado no disponible");if(notify)message("Estado no disponible");}
+            }catch(Exception e){auth.setEnabled(false);connection.setText("Estado no disponible");}
         });
     }
     private JSONObject localCommercialPreview(String hotel,String email)throws Exception{
@@ -4329,9 +4362,9 @@ public final class MainActivity extends Activity {
         LinearLayout meta=card();
         addLine(meta,"Para: "+data.getString("email"),13,INK,true,6);
         addLine(meta,"Asunto: "+data.getString("subject"),13,MUTED,false,8);
-        addLine(meta,data.optString("notice","Envío deshabilitado."),12,ORANGE,false,0);
+        addLine(meta,data.optBoolean("canSend")?"Listo para revisar · Envío con confirmación":"Vista previa · Envío no disponible",12,data.optBoolean("canSend")?TEAL_DARK:MUTED,true,7);
         JSONArray cards=data.optJSONArray("attachments");
-        if(cards!=null)for(int i=0;i<cards.length();i++)addLine(meta,"Adjunto PDF: "+cards.optString(i),12,MUTED,false,4);
+        if(cards!=null)addLine(meta,"Adjuntos · "+cards.length()+" tarjetas de contacto PDF",12,MUTED,false,0);
         appendCard(views[0],meta,10);
         android.webkit.WebView web=new android.webkit.WebView(this);
         web.getSettings().setJavaScriptEnabled(false);
@@ -4346,14 +4379,14 @@ public final class MainActivity extends Activity {
         d.setOnDismissListener(x->{web.stopLoading();web.destroy();});
         final String session=staffToken;
         if(data.optBoolean("canSend")&&session!=null&&BuildConfig.VIA_PRODUCTION&&!BuildConfig.VIA_DRIVER_PROFILE_QA){
-            Button sendButton=button("Enviar propuesta",true,v->{});
-            views[1].addView(sendButton,new LinearLayout.LayoutParams(-1,dp(50)));
+            Button sendButton=commercialPrimary("Enviar propuesta",v->{});
+            views[1].addView(sendButton,new LinearLayout.LayoutParams(-1,dp(52)));spacer(views[1],8);
             sendButton.setOnClickListener(v->{
-                if(!session.equals(staffToken)||!canManageRoles||!sendButton.isEnabled())return;
+                if(!session.equals(staffToken)||!"admin".equals(staffRole)||!sendButton.isEnabled())return;
                 new AlertDialog.Builder(this).setTitle("Enviar propuesta comercial")
                     .setMessage("Se enviará directamente desde la cuenta institucional a "+data.optString("email")+". Incluye fotografías, QR y dos tarjetas PDF. Confirmá que el destinatario solicitó o aceptó recibirla.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Enviar ahora",(x,w)->{
-                        if(!session.equals(staffToken)||!canManageRoles||!sendButton.isEnabled())return;
+                        if(!session.equals(staffToken)||!"admin".equals(staffRole)||!sendButton.isEnabled())return;
                         try{
                             JSONObject p=new JSONObject().put("hotel",data.getString("hotel")).put("email",data.getString("email")).put("previewId",data.getString("previewId")).put("confirmation","ENVIAR").put("consent",true);
                             sendButton.setEnabled(false);sendButton.setText("Enviando…");
@@ -4367,12 +4400,12 @@ public final class MainActivity extends Activity {
                                             new AlertDialog.Builder(this).setTitle("Propuesta enviada").setMessage("Gmail confirmó el envío a "+data.optString("email")+".").setPositiveButton("Entendido",null).show();
                                             return;
                                         }
-                                        if(result.optBoolean("drafted")){sendButton.setText("Borrador anterior detectado");message("Ya existe un borrador de esta propuesta. No se realizó otro envío.");return;}
+                                        if(result.optBoolean("drafted")){sendButton.setText("Borrador anterior detectado");message("Esta vista previa ya se utilizó. No se realizó otro envío.");return;}
                                     }catch(Exception ignored){}
-                                    sendButton.setText("Envío sin confirmar");message("Resultado no confirmado. Revisá Gmail Enviados antes de repetir.");
+                                    sendButton.setText("Envío sin confirmar");message("Resultado no confirmado. Consultá al fundador antes de repetir.");
                                 }else{
                                     sendButton.setText(code==409?"Operación bloqueada":"Envío sin confirmar");
-                                    message(error.isEmpty()?"Envío no confirmado. Revisá Gmail Enviados antes de repetir.":error);
+                                    message(error.isEmpty()?"Envío no confirmado. Consultá al fundador antes de repetir.":error);
                                 }
                             });
                         }catch(Exception ex){sendButton.setEnabled(true);sendButton.setText("Enviar propuesta");message("No se pudo preparar el envío.");}

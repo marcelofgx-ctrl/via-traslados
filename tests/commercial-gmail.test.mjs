@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {commercialPreview,commercialRoutes,authorizationUrl,seal,unseal,gmailCallback,TEMPLATE_READY} from '../backend/commercial-gmail.js';
 const send=(data,status=200)=>({data,status}),err=(error,status=400)=>send({error},status);
-const actor={id:'qa',role:'admin',master:false};
+const actor={id:'qa',role:'admin',status:'approved',master:false};
 test('preview escapes untrusted hotel name and remains blocked',()=>{
  const p=commercialPreview({hotel:'Hotel <script>',email:'Frontdesk@hotel.example'});
  assert.equal(p.email,'frontdesk@hotel.example');assert.ok(p.html.includes('&lt;script&gt;'));assert.ok(!p.html.includes('<script>'));assert.equal(p.canSend,false);assert.equal(TEMPLATE_READY,true);assert.equal(p.attachments.length,2);
@@ -11,14 +11,15 @@ test('single recipient, reject header injection and malformed data',()=>{
  for(const email of ['a@b.com\r\nBcc:x@y.com','a@b.com,b@c.com','a@b','a..b@c.com','a @b.com','a@b.com;foo@bar.com'])assert.throws(()=>commercialPreview({hotel:'Hotel',email}));
  assert.throws(()=>commercialPreview({hotel:'Hotel\nTest',email:'a@b.com'}));
 });
-test('QA and nonfounders cannot authorize or send, even with environment flags',async()=>{
+test('QA cannot send; normal administrators cannot authorize; drivers cannot access commercial panel',async()=>{
  const env={GMAIL_OAUTH_ENABLED:'true',GMAIL_COMMERCIAL_SEND_ENABLED:'true'};
  const path='/api/admin/commercial-mail/';
  const req=new Request('https://qa.invalid',{method:'POST',body:'{}'});
  assert.equal((await commercialRoutes(req,env,path+'authorize',send,err,actor,true,true)).status,503);
  assert.equal((await commercialRoutes(req,env,path+'send',send,err,actor,true,true)).status,403);
  assert.equal((await commercialRoutes(req,env,path+'send',send,err,actor,true,false)).status,403);
- assert.equal((await commercialRoutes(req,env,path+'preview',send,err,actor,false,false)).status,403);
+ assert.equal((await commercialRoutes(req,env,path+'authorize',send,err,actor,false,false)).status,403);
+ assert.equal((await commercialRoutes(req,env,path+'preview',send,err,{...actor,role:'driver'},false,false)).status,403);
  const cb=await gmailCallback(new Request('https://qa.invalid/oauth/gmail/callback?state=bad'),env);
  assert.equal(cb.status,400);assert.equal(cb.headers.get('Cache-Control'),'no-store');
 });
