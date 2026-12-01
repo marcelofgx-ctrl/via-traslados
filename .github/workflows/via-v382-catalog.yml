@@ -1,0 +1,57 @@
+name: V38.2 production release catalog compatibility
+on:
+  push:
+    branches: [via-v382-commercial-integral-20261201]
+    paths: ['.github/workflows/via-v382-catalog.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: via-v382-release-catalog
+  cancel-in-progress: false
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - name: Verify signed production release and expose it to the existing founder catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run watch 46704736255 --repo "$GITHUB_REPOSITORY" --exit-status --interval 10
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46704736255" --jq '.head_sha')" = 2cdd8fb8d1115b6133cbe3ca213f8f21640b3995
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/via-v382-production" > /tmp/original.json
+          python3 - <<'PY'
+          import json,pathlib,os
+          p=json.loads(pathlib.Path('/tmp/original.json').read_text())
+          assert not p['draft'] and p['tag_name']=='via-v382-production'
+          line=next(x for x in p['body'].splitlines() if x.startswith('VIA_UPDATE_MANIFEST:'))
+          items=json.loads(line.split(':',1)[1])
+          assert {i['code'] for i in items}=={3820,3821}
+          for i in items:
+              a=next(a for a in p['assets'] if a['browser_download_url']==i['url'])
+              assert a['state']=='uploaded' and a['digest']=='sha256:'+i['sha256']
+              assert 0<a['size']<300000000
+          body=p['body'].replace('/download/via-v382-production/','/download/via-v382-validation-candidate/')
+          pathlib.Path('/tmp/update.json').write_text(json.dumps({'tag_name':'via-v382-validation-candidate','target_commitish':'2cdd8fb8d1115b6133cbe3ca213f8f21640b3995','body':body,'prerelease':False,'make_latest':'false'}))
+          pathlib.Path('/tmp/release-id').write_text(str(p['id']))
+          PY
+          # Existing release registry recognizes this tag format. No duplicate APK,
+          # no new binary, no change to signing/package or founder distribution setting.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/via-v382-validation-candidate" > /tmp/tag.json 2>/dev/null; then
+            test "$(jq -r .object.sha /tmp/tag.json)" = 2cdd8fb8d1115b6133cbe3ca213f8f21640b3995
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST -f ref=refs/tags/via-v382-validation-candidate -f sha=2cdd8fb8d1115b6133cbe3ca213f8f21640b3995 >/dev/null
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/$(cat /tmp/release-id)" --method PATCH --input /tmp/update.json > /tmp/new.json
+          python3 - <<'PY'
+          import json,pathlib
+          p=json.loads(pathlib.Path('/tmp/new.json').read_text())
+          assert p['tag_name']=='via-v382-validation-candidate' and not p['draft'] and not p['prerelease']
+          items=json.loads(next(x for x in p['body'].splitlines() if x.startswith('VIA_UPDATE_MANIFEST:')).split(':',1)[1])
+          for i in items:
+              a=next(a for a in p['assets'] if a['browser_download_url']==i['url'])
+              assert a['digest']=='sha256:'+i['sha256'] and a['state']=='uploaded'
+          print('V38.2 compatible with existing version center; no automatic distribution activated')
+          PY
