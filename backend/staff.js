@@ -2,6 +2,7 @@
 // La contraseña maestra legacy solo sirve como recuperación/arranque del administrador.
 // Nunca se devuelve un hash, sal ni token de otras personas.
 import {versionRoutes,driverLifecycle} from './admin-v38.js';
+import {commercialRoutes} from './commercial-gmail.js';
 import {normalizeEmail} from './auth.js';
 import {normalizeStaffPhone as normalizeFounderPhone} from './staff-phone.js';
 import {ASSIGNABLE_STATUSES,assignmentError,occupiedInterval,scheduleConflicts} from './assignment-rules.js';
@@ -142,6 +143,7 @@ export async function staffRoutes(req,env,path,send,err){
     &&actor.email===normalizeEmail(env.VIA_FOUNDER_EMAIL);
   }catch{return false}
  }
+ if(path.startsWith('/api/admin/commercial-mail/'))return commercialRoutes(req,env,path,send,err,actor,await founderAuthorized());
  if(path==='/api/admin/app-versions')return versionRoutes(req,env,path,send,err,actor,await founderAuthorized());
  const lifecycle=path.match(/^\/api\/admin\/drivers\/([a-f0-9-]{36})\/lifecycle$/i);
  if(lifecycle&&req.method==='PATCH'){if(!await founderAuthorized())return err('Solo el administrador fundador puede revocar o eliminar cuentas',403);return driverLifecycle(req,env,lifecycle[1],actor,send,err);}

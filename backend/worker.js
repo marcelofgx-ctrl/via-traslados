@@ -1,6 +1,7 @@
 import {driverIdentityRoutes,confirmedDriverProfile,identityProfileEnabled} from './driver-identity.js';
 import {beginOtp,checkOtp,consumeVerifiedSession,normalizeEmail,emailOtpAvailable} from './auth.js';
 import {staffRoutes,identity,webEnabled} from './staff.js';
+import {gmailCallback} from './commercial-gmail.js';
 import {staffPhoneRoutes} from './staff-phone.js';
 import {routeEstimateRoutes,precalculateBookingRoute} from './route-estimate.js';
 import {customerSession,customerRoutes} from './customer-auth.js';
@@ -95,6 +96,7 @@ async function transition(env,id,from,to,actor,price){
 }
 export default {async fetch(req,env,ctx){
  const url=new URL(req.url),origin=req.headers.get('Origin');
+ if(url.pathname==='/oauth/gmail/callback')return gmailCallback(req,env);
   const allowed=allowedOriginsFor(env,url.pathname);
  const cors={'Access-Control-Allow-Origin':origin&&allowed.includes(origin)?origin:'null','Access-Control-Allow-Methods':'GET,POST,PATCH,OPTIONS','Access-Control-Allow-Headers':'Content-Type,X-Booking-Token,X-Operator-Key,X-Verification-Token,Authorization','Vary':'Origin'};
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});

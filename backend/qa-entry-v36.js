@@ -1,6 +1,7 @@
 // Dedicated profile sandbox. No shared administrator; each install owns one synthetic account.
 import worker from './worker.js';
 import {identity} from './staff.js';
+import {commercialRoutes} from './commercial-gmail.js';
 const HOST='via-traslados-api-v36-qa.marcelof-gx.workers.dev';
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
 const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(v=>v.toString(16).padStart(2,'0')).join('');
@@ -61,6 +62,7 @@ export default {async fetch(req,env,ctx){
   if(method!=='GET'&&!await limited(env,'mutate:'+actor.id,50,86400))return reply({error:'Límite de cambios QA'},429);
   const driverId=actor.role==='admin'?(await env.DB.prepare('SELECT driver_id FROM qa_profile_pair WHERE admin_id=?').bind(actor.id).first())?.driver_id:actor.id;
   if(!driverId)return reply({error:'Cuenta QA sin ámbito'},403);
+  if(path.startsWith('/api/admin/commercial-mail/'))return commercialRoutes(req,env,path,reply,(error,status=400)=>reply({error},status),actor,actor.role==='admin',true);
   async function seed(){
    const id='VIA-QA-'+driverId.replaceAll('-','').toUpperCase(),token=await sha('qa-booking:'+driverId);
    await env.DB.batch([
