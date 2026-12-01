@@ -1,0 +1,49 @@
+name: V38.4 direct signed APK download on isolated worker
+on:
+  push:
+    branches: [via-v384-trip-pickup-20261201]
+    paths: ['.github/workflows/via-v384-direct-download.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  distribute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: VIA_V384_PRODUCTION_SIGNED
+          run-id: 46748320706
+          github-token: ${{ github.token }}
+          path: signed
+      - name: Verify signatures by exact published hashes and split for asset limit
+        run: |
+          python3 scripts/v384-download-prepare.py
+          cp scripts/v384-download-worker.mjs apk384-download/worker.mjs
+          node --check apk384-download/worker.mjs
+      - name: Publish isolated download worker (no production web or API changes)
+        run: npx --yes wrangler@4.160.1 deploy --config apk384-download/wrangler.jsonc
+      - name: Verify complete direct downloads and byte range
+        run: |
+          set -euo pipefail
+          for apk in via-traslados-conductor-v384.apk via-traslados-conductor-v383-rollback.apk; do
+            url="https://via-traslados-apk-v384.marcelof-gx.workers.dev/$apk"
+            curl -fLsS --retry 4 --max-time 180 "$url" -o "/tmp/$apk"
+            cmp "signed/$apk" "/tmp/$apk"
+            curl -fLsS --retry 3 -H 'Range: bytes=16777210-16777230' "$url" -o /tmp/range.bin
+            python3 - "$apk" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path('signed')/sys.argv[1]
+          with p.open('rb') as f:
+           f.seek(16777210);assert pathlib.Path('/tmp/range.bin').read_bytes()==f.read(21)
+          PY
+            echo "VERIFIED_DIRECT_APK $url"
+          done
