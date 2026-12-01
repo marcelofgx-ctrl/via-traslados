@@ -1,4 +1,4 @@
-name: V38.2 OAuth runtime compatibility fix
+name: V38.2 OAuth runtime compatibility fix - isolated wrapper
 on:
   push:
     branches: [via-v382-commercial-integral-20261201]

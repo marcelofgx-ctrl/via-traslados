@@ -114,7 +114,7 @@ def prepare():
  code=runpy.run_path(str(root/'scripts/v371-api-source.py'))['active_source']()
  assert all(x in code for x in ['/api/health','/api/operator/requests','/api/admin/app-versions','/api/admin/commercial-mail/'])
  shutil.copytree(root/'backend',out/'backend',dirs_exist_ok=True)
- (out/'api.mjs').write_text(tools['split'](code,'__viaV382DiagBase')+'\n'+(root/'backend/v382-diagnostics-addon.mjs').read_text())
+ (out/'api.mjs').write_text(tools['split'](code,'__viaV382OAuthBase')+'\n'+(root/'backend/v382-oauth-addon.mjs').read_text())
  subprocess.run(['node','--check',str(out/'api.mjs')],check=True)
  rt=meta(s['previous'])['resources']['script_runtime']
  cfg={'name':API,'main':'./api.mjs','compatibility_date':rt['compatibility_date'],'compatibility_flags':rt.get('compatibility_flags') or [],'workers_dev':True,'keep_vars':True,'d1_databases':databases}
