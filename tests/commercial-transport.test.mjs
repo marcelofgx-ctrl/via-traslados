@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildCommercialMime,sendCommercialViaGmail} from '../backend/commercial-transport.js';
+import {commercialPreview} from '../backend/commercial-gmail.js';
+const message={email:'contact@example.invalid',subject:'Vía Traslados | Propuesta',text:'Hola',html:'<p>Hola<img src="cid:qr"></p>',assets:[{mime:'image/png',filename:'qr.png',cid:'qr',data:'YWJjZA=='},{mime:'application/pdf',filename:'card.pdf',data:'YWJjZA=='}]};
+test('recovers verified reference QR without the example hotel or actual vehicle photos',()=>{
+ const p=commercialPreview({hotel:'Hotel QA',email:'qa@example.invalid'});
+ assert.ok(p.html.includes('Hola, equipo de Hotel QA:'));assert.ok(p.html.includes('Escaneá para cotizar'));
+ assert.equal((p.html.match(/data:image\//g)||[]).length,2);assert.ok(!/sofitel/i.test(p.html));assert.equal(p.canSend,false);
+});
+test('MIME has related inline assets and separate attachments',()=>{
+ const raw=buildCommercialMime(message);const decoded=Buffer.from(raw,'base64url').toString();
+ assert.match(decoded,/multipart\/mixed/);assert.match(decoded,/multipart\/related/);assert.match(decoded,/multipart\/alternative/);assert.match(decoded,/Content-ID: <qr>/);assert.match(decoded,/attachment; filename="card.pdf"/);assert.match(decoded,/To: contact@example.invalid/);
+ assert.throws(()=>buildCommercialMime({...message,email:'a@b.com\r\nBcc: x@y.com'}));
+ assert.throws(()=>buildCommercialMime({...message,assets:[]}));
+ assert.throws(()=>buildCommercialMime({...message,html:'<img src="https://example.invalid/tracker.png">'}));
+});
+test('Gmail transport mocked end-to-end: exact sender checked, one submission',async()=>{
+ const calls=[];const mock=async(url,opts)=>{calls.push({url,opts});const j=url.includes('oauth2.googleapis.com')?{access_token:'synthetic'}:url.includes('openidconnect')?{email:'via.traslados.uy@gmail.com',email_verified:true}:{id:'mock-msg'};return new Response(JSON.stringify(j),{status:200});};
+ const env={GMAIL_SENDER_EMAIL:'via.traslados.uy@gmail.com',GMAIL_CLIENT_ID:'mock',GMAIL_CLIENT_SECRET:'mock'};
+ const raw=buildCommercialMime(message);
+ assert.deepEqual(await sendCommercialViaGmail(env,'mock-refresh',raw,mock),{id:'mock-msg'});assert.equal(calls.length,3);assert.equal(JSON.parse(calls[2].opts.body).raw,raw);
+ let attempts=0;
+ await assert.rejects(sendCommercialViaGmail(env,'mock-refresh',raw,async(url)=>{attempts++;return new Response(JSON.stringify(url.includes('oauth2')?{access_token:'synthetic'}:{email:'other@example.invalid',email_verified:true}));}));
+ assert.equal(attempts,2);
+});

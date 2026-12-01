@@ -1,0 +1,65 @@
+// Isolated Gmail MIME transport. No route calls this module yet.
+// Only server-owned, validated assets can be passed by a future confirmation route.
+const enc=new TextEncoder();
+const EMAIL='via.traslados.uy@gmail.com';
+const TOKEN='https://oauth2.googleapis.com/token';
+const USERINFO='https://openidconnect.googleapis.com/v1/userinfo';
+const SEND='https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+const EOL='\r\n';
+function base64(bytes){
+ let s='';for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return btoa(s);
+}
+const b64text=s=>base64(enc.encode(s));
+const fold=s=>s.match(/.{1,76}/g)?.join(EOL)||'';
+const encodedWord=s=>{
+ const chunks=[];let c='';
+ for(const char of s){if(enc.encode(c+char).length>42){chunks.push(c);c='';}c+=char;}
+ if(c)chunks.push(c);
+ return chunks.map(x=>'=?UTF-8?B?'+b64text(x)+'?=').join(EOL+' ');
+};
+function boundary(){return 'via_'+crypto.randomUUID().replaceAll('-','');}
+function validAddress(s){return typeof s==='string'&&s.length<=254&&/^[a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(s)&&!s.includes('..')&&!s.startsWith('.')&&!s.includes('.@');}
+function validateAsset(a){
+ if(!a||!['image/jpeg','image/png','application/pdf'].includes(a.mime)||typeof a.filename!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(a.filename)||typeof a.data!=='string'||a.data.length<4||a.data.length>3000000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(a.data))throw Error('Invalid commercial asset');
+ if(a.cid!==undefined&&(!/^[A-Za-z0-9_.-]{1,60}$/.test(a.cid)||!a.mime.startsWith('image/')))throw Error('Invalid CID');
+}
+const part=(mime,value)=>['Content-Type: '+mime+'; charset=UTF-8','Content-Transfer-Encoding: base64','',fold(b64text(value))].join(EOL);
+const assetPart=a=>['Content-Type: '+a.mime+'; name="'+a.filename+'"','Content-Transfer-Encoding: base64','Content-Disposition: '+(a.cid?'inline':'attachment')+'; filename="'+a.filename+'"',...(a.cid?['Content-ID: <'+a.cid+'>']:[]),'',fold(a.data)].join(EOL);
+export function buildCommercialMime({email,subject,text,html,assets=[]}){
+ if(!validAddress(email)||typeof subject!=='string'||!subject||subject.length>240||/[\x00-\x1f\x7f]/.test(subject)||typeof text!=='string'||text.length>20000||typeof html!=='string'||html.length>500000||!Array.isArray(assets)||assets.length>10)throw Error('Invalid commercial message');
+ assets.forEach(validateAsset);
+ if(assets.reduce((n,a)=>n+a.data.length,0)>7000000)throw Error('Commercial assets too large');
+ const inline=assets.filter(a=>a.cid),attached=assets.filter(a=>!a.cid);
+ const ids=new Set(inline.map(a=>a.cid));
+ if(ids.size!==inline.length)throw Error('Duplicate CID');
+ for(const id of html.matchAll(/cid:([A-Za-z0-9_.-]+)/g))if(!ids.has(id[1]))throw Error('Missing inline asset');
+ if(/<img\b[^>]*\bsrc\s*=\s*["'](?:https?:|data:)/i.test(html))throw Error('Use verified inline CID images');
+ const mix=boundary(),rel=boundary(),alt=boundary();
+ const raw=[
+   'From: '+encodedWord('Equipo de Vía Traslados')+' <'+EMAIL+'>','To: '+email,
+   'Subject: '+encodedWord(subject),'MIME-Version: 1.0',
+   'Content-Type: multipart/mixed; boundary="'+mix+'"','',
+   '--'+mix,'Content-Type: multipart/related; boundary="'+rel+'"','',
+   '--'+rel,'Content-Type: multipart/alternative; boundary="'+alt+'"','',
+   '--'+alt,part('text/plain',text),'--'+alt,part('text/html',html),'--'+alt+'--',
+   ...inline.flatMap(a=>['--'+rel,assetPart(a)]),'--'+rel+'--',
+   ...attached.flatMap(a=>['--'+mix,assetPart(a)]),'--'+mix+'--',''
+ ].join(EOL);
+ return base64(enc.encode(raw)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+}
+export async function sendCommercialViaGmail(env,refreshToken,raw,fetcher=fetch){
+ // The caller must authorize one explicit reviewed proposal. No retry after an
+ // ambiguous submission; reconciliation must be manual, avoiding duplicates.
+ if(env.GMAIL_SENDER_EMAIL!==EMAIL||typeof refreshToken!=='string'||!refreshToken||typeof raw!=='string'||!raw||!/^[A-Za-z0-9_-]+$/.test(raw))throw Error('Gmail not configured');
+ const tok=await fetcher(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,client_secret:env.GMAIL_CLIENT_SECRET,refresh_token:refreshToken,grant_type:'refresh_token'}),redirect:'error'});
+ if(!tok.ok)throw Error('Gmail reauthorization required');
+ const token=await tok.json();if(typeof token.access_token!=='string'||!token.access_token)throw Error('Gmail token unavailable');
+ const user=await fetcher(USERINFO,{headers:{Authorization:'Bearer '+token.access_token},redirect:'error'});
+ if(!user.ok)throw Error('Could not validate sender');
+ const u=await user.json();if(u.email!==EMAIL||u.email_verified!==true)throw Error('Sender mismatch');
+ const sent=await fetcher(SEND,{method:'POST',headers:{Authorization:'Bearer '+token.access_token,'Content-Type':'application/json'},body:JSON.stringify({raw}),redirect:'error'});
+ if(!sent.ok)throw Error('Gmail did not confirm delivery; do not retry automatically');
+ const result=await sent.json();if(typeof result.id!=='string'||!result.id)throw Error('Gmail result unconfirmed');
+ return {id:result.id};
+}

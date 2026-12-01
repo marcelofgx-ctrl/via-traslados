@@ -18,11 +18,12 @@ jobs:
       - name: Validate syntax and commercial security
         run: |
           node --check backend/commercial-gmail.js
+          node --check backend/commercial-transport.js
           node --check backend/staff.js
           node --check backend/worker.js
           node --check backend/qa-entry-v36.js
           node --check backend/v38-live-addon.mjs
-          node --test tests/commercial-gmail.test.mjs tests/admin-v38.test.mjs tests/staff.test.mjs tests/staff-phone.test.mjs
+          node --test tests/commercial-gmail.test.mjs tests/commercial-transport.test.mjs tests/admin-v38.test.mjs tests/staff.test.mjs tests/staff-phone.test.mjs
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

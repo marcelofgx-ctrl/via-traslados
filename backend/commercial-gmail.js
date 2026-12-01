@@ -1,5 +1,6 @@
 // Commercial Gmail integration: independent of OTP/Resend. No automatic sends.
 import {normalizeStaffPhone} from './staff-phone.js';
+import {previewTemplate} from './commercial-template.js';
 const encoder=new TextEncoder(), decoder=new TextDecoder();
 const EMAIL='via.traslados.uy@gmail.com';
 const SCOPE='https://www.googleapis.com/auth/gmail.send';
@@ -26,8 +27,8 @@ export function commercialPreview(p){
  if(email.length>254||!/^[a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(email)||email.includes('..')||email.startsWith('.')||email.includes('.@'))throw Error('Correo inválido.');
  const subject='Vía Traslados | Propuesta para '+hotel;
  const text='Estimado equipo de '+hotel+',\n\nDesde Vía Traslados nos ponemos a disposición para coordinar traslados privados programados para sus huéspedes, con cotización y reserva anticipadas.\n\nOfrecemos coordinación personalizada, vehículos eléctricos, agua, bebidas refrigeradas y Wi-Fi, sujetos a disponibilidad.\n\nMás información: https://viatraslados.com\n\nEquipo de Vía Traslados\n'+EMAIL;
- const html='<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f1f5f3;color:#153d38;font:16px Arial,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:16px"><table role="presentation" width="100%" style="max-width:600px;background:white;border-radius:14px;overflow:hidden"><tr><td style="padding:30px;background:#103e39;color:white"><div style="font-size:13px;color:#e5c782;letter-spacing:2px">VÍA TRASLADOS</div><h1 style="font-size:26px;line-height:1.2;margin-bottom:0">Traslados programados para sus huéspedes</h1></td></tr><tr><td style="padding:26px;line-height:1.6"><p>Estimado equipo de '+esc(hotel)+',</p><p>Nos ponemos a disposición para coordinar traslados privados programados, con cotización y reserva anticipadas.</p><p>Coordinación personalizada, vehículos eléctricos, agua, bebidas refrigeradas y Wi-Fi, sujetos a disponibilidad.</p><p><a style="display:inline-block;padding:13px 22px;background:#126c58;color:white;text-decoration:none;border-radius:8px" href="https://viatraslados.com">Conocer Vía Traslados</a></p><p>Equipo de Vía Traslados<br>'+EMAIL+'</p></td></tr></table></td></tr></table></body></html>';
- return {hotel,email,subject,text,html,templateReady:TEMPLATE_READY,canSend:false,attachments:[],notice:'Vista previa preliminar: faltan fotografías, QR y tarjetas aprobadas. Envío deshabilitado.'};
+ const html=previewTemplate.replace('__VIA_HOTEL__',()=>esc(hotel));
+ return {hotel,email,subject,text,html,templateReady:TEMPLATE_READY,canSend:false,attachments:[],notice:'Vista previa preliminar: QR incorporado; faltan fotografías definitivas y tarjetas aprobadas. Envío deshabilitado.'};
 }
 function configured(env){return env.GMAIL_OAUTH_ENABLED==='true'&&env.GMAIL_SENDER_EMAIL===EMAIL&&env.GMAIL_REDIRECT_URI===CALLBACK&&typeof env.GMAIL_CLIENT_ID==='string'&&env.GMAIL_CLIENT_ID.endsWith('.apps.googleusercontent.com')&&typeof env.GMAIL_CLIENT_SECRET==='string'&&env.GMAIL_CLIENT_SECRET.length>=16&&HEX.test(env.GMAIL_TOKEN_KEY||'')&&!!env.DB;}
 async function key(env){return crypto.subtle.importKey('raw',Uint8Array.from(env.GMAIL_TOKEN_KEY.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);}

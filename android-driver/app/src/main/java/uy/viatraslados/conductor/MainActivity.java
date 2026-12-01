@@ -4261,7 +4261,7 @@ public final class MainActivity extends Activity {
     }
     private void showCommercialPreview(JSONObject data)throws Exception{
         String html=data.getString("html");
-        if(html.length()>100000)throw new Exception("Preview exceeds limit");
+        if(html.length()>500000)throw new Exception("Preview exceeds limit");
         LinearLayout[] views=new LinearLayout[2];
         Dialog d=premiumPage("PROPUESTA INSTITUCIONAL","Vista previa","No se ha enviado ningún correo","",views);
         LinearLayout meta=card();
@@ -4277,7 +4277,7 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new android.webkit.WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView v,android.webkit.WebResourceRequest r){return true;}
         });
-        views[0].addView(web,new LinearLayout.LayoutParams(-1,dp(590)));
+        views[0].addView(web,new LinearLayout.LayoutParams(-1,dp(1000)));
         web.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);
         d.setOnDismissListener(x->{web.stopLoading();web.destroy();});
         views[1].addView(button("Volver a editar",true,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(50)));

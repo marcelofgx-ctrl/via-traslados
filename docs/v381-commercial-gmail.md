@@ -5,7 +5,7 @@ Base exacta: V38.0, 57e86328e9e2b6b388da0aee61cba7c0bbd476d8. No cambios en OTP,
 ## Estado
 - El módulo permite consultar estado, iniciar OAuth solo como fundador y generar una vista previa de un destinatario. El retorno verifica la cuenta Gmail institucional y consume un estado de 10 minutos, ligado a la sesión y a PKCE. El refresh token queda cifrado mediante AES-GCM.
 - Los endpoints de QA solo permiten vista previa y estado, no autorización real ni envío. La APK QA utiliza datos sintéticos y no reemplaza producción.
-- La plantilla es preliminar. Faltan las fotos autorizadas de los vehículos, imagen hotelera y rambla, QR real y dos tarjetas adjuntas. No se habilita una comparación de tarifas sin evidencia. El servidor rechaza TODO intento de envío incluso con flags; no se incorpora aún la llamada a Gmail messages.send.
+- La plantilla es preliminar. La referencia visual original fue recuperada, con encabezado Rambla y QR verificado. Faltan las fotos definitivas de vehículos con fondo limpio, imagen hotelera y dos tarjetas adjuntas. No se habilita una comparación de tarifas sin evidencia. El servidor rechaza TODO intento de envío incluso con flags; el transporte MIME/Gmail está aislado y probado solo con respuestas simuladas, sin conectarlo a la ruta de envío.
 - La conexión OAuth real queda apagada por defecto. No se ha desplegado ni aplicado la migración a D1.
 
 ## Pasos antes de conexión real
@@ -16,4 +16,4 @@ Base exacta: V38.0, 57e86328e9e2b6b388da0aee61cba7c0bbd476d8. No cambios en OTP,
 5. Aplicar exclusivamente la migración 012 en la D1 de destino aprobada, con rollback y backup. No copiar datos o tokens reales a QA.
 6. Configurar la ruta exacta https://viatraslados.com/oauth/gmail/callback hacia el backend correcto, sin reenviar otras rutas de la web. Desactivar registros de parámetros OAuth sensibles. Verificar HTTPS, callback y estado antes de activar GMAIL_OAUTH_ENABLED=true.
 7. Autorizar manualmente la cuenta institucional desde la APK. Confirmar estado sin enviar correos. La activación de OAuth no habilita el envío.
-8. Incorporar y verificar recursos visuales y tarjetas. Implementar MIME multipart, confirmación manual, auditoría sin contenido sensible, límites y prevención de duplicados. Solo entonces considerar habilitación de envío.
+8. Incorporar y verificar recursos visuales y tarjetas. Conectar el transporte MIME multipart a la confirmación manual con auditoría sin contenido sensible, límites y prevención de duplicados. Solo entonces considerar habilitación de envío.
