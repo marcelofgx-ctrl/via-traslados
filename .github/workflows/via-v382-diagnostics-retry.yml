@@ -1,0 +1,52 @@
+name: V38.2 verify and activate existing diagnostic candidate
+on:
+  push:
+    branches: [via-v382-commercial-integral-20261201]
+    paths: ['.github/workflows/via-v382-diagnostics-retry.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-production-apk-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Check unchanged tested code and exact uploaded candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code a73a7fcbba4b4d2836465c23f065a7b990ca613c HEAD -- backend tests
+          node --test tests/commercial-diagnostics.test.mjs tests/commercial-gmail.test.mjs tests/commercial-transport.test.mjs tests/admin-v38.test.mjs tests/staff.test.mjs tests/staff-phone.test.mjs
+          git worktree add --detach /tmp/v382diag-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/v382diag-tools
+          python3 - <<'PY'
+          import os,runpy,json
+          m=runpy.run_path(os.environ['GITHUB_WORKSPACE']+'/scripts/v382-diagnostics.py')
+          s={'previous':m['version'](m['API']),'web':m['version'](m['WEB'])}
+          assert s['previous']=='48271c67-e5fa-49f5-8984-141bd28afdfc'
+          assert m['P']['latest_uploaded_version'](m['API'])=='c73f5a1c-a945-4f9e-a652-8c8ea0127e94'
+          m['state'].write_text(json.dumps(s))
+          m['verify']()
+          PY
+      - name: Activate and verify domain callback
+        run: |
+          cd /tmp/v382diag-tools
+          python3 "$GITHUB_WORKSPACE/scripts/v382-diagnostics.py" activate
+      - name: Restore previous API on failure
+        if: failure()
+        run: |
+          if test -d /tmp/v382diag-tools; then
+            cd /tmp/v382diag-tools
+            python3 "$GITHUB_WORKSPACE/scripts/v382-diagnostics.py" rollback
+          fi

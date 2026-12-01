@@ -128,7 +128,7 @@ def verify():
  assert all(meta(target)['resources']['script_runtime'].get(k)==meta(s['previous'])['resources']['script_runtime'].get(k) for k in ('compatibility_date','compatibility_flags'))
  preview='https://'+target[:8]+'-via-traslados-api.marcelof-gx.workers.dev'
  retry(lambda:smoke(preview,True));baseline(s)
- req=urllib.request.Request(preview+'/oauth/gmail/callback?state=invalid')
+ req=urllib.request.Request(preview+'/oauth/gmail/callback?state=invalid',headers={'User-Agent':'Via-V382-Safe-Callback/1','Cache-Control':'no-cache'})
  try:
   urllib.request.urlopen(req,timeout=20);raise AssertionError('Expected rejection')
  except urllib.error.HTTPError as e:assert e.code==400 and b'Referencia de diagn' in e.read()
@@ -147,7 +147,7 @@ def activate():
  retry(lambda:smoke('https://via-traslados-api.marcelof-gx.workers.dev',True))
  assert version(API)==s['candidate'] and version(WEB)==s['web']
  def check_callback():
-  req=urllib.request.Request('https://viatraslados.com/oauth/gmail/callback?state=invalid',headers={'Cache-Control':'no-cache'})
+  req=urllib.request.Request('https://viatraslados.com/oauth/gmail/callback?state=invalid',headers={'User-Agent':'Via-V382-Safe-Callback/1','Cache-Control':'no-cache'})
   try:
    urllib.request.urlopen(req,timeout=20);raise AssertionError('Expected rejection')
   except urllib.error.HTTPError as e:
