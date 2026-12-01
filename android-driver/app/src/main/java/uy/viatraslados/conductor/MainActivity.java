@@ -3520,6 +3520,14 @@ public final class MainActivity extends Activity {
         appendCard(content,service,24);
 
         if(canManageRoles&&appUpdates!=null){LinearLayout versions=card();addLine(versions,"VERSIONES Y ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(versions,"Distribución bajo tu control",16,INK,true,6);addLine(versions,"Registrá una compilación verificada y autorizá su distribución cuando esté lista.",12,MUTED,false,12);versions.addView(button("Centro de versiones",true,v->openAppVersions()),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(content,versions,16);}
+        if(canManageRoles||BuildConfig.VIA_DRIVER_PROFILE_QA){
+            LinearLayout commercial=card();
+            addLine(commercial,"DESARROLLO COMERCIAL",11,TEAL_DARK,true,8);
+            addLine(commercial,"Presentación a hoteles",16,INK,true,5);
+            addLine(commercial,"Personalizá una propuesta institucional y revisá su contenido.",12,MUTED,false,10);
+            commercial.addView(button("Propuesta comercial",true,v->openCommercialMail()),new LinearLayout.LayoutParams(-1,dp(48)));
+            appendCard(content,commercial,16);
+        }
         LinearLayout headerDrivers=row();
         TextView title=text("Conductores",21,INK,true);
         headerDrivers.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -4180,6 +4188,99 @@ public final class MainActivity extends Activity {
                 try{JSONObject payload=new JSONObject().put("action",delete?"delete":"revoke").put("note",reason.getText().toString().trim()).put("confirmation",word);d.getButton(-1).setEnabled(false);api("PATCH","/api/admin/drivers/"+Uri.encode(id)+"/lifecycle",payload,(code,result,error)->{d.getButton(-1).setEnabled(true);if(code==200){d.dismiss();message(delete?"Cuenta eliminada":"Autorización revocada");loadAdmin();}else message(error.isEmpty()?"Operación no disponible":error);});}catch(Exception e){message("No se pudo preparar la operación.");}
             }));d.show();
         }).setNegativeButton("Cancelar",null).show();
+    }
+    private void openCommercialMail(){
+        if(!canManageRoles&&!(BuildConfig.VIA_DRIVER_PROFILE_QA&&"admin".equals(staffRole)))return;
+        final String session=staffToken;
+        if(session==null)return;
+        LinearLayout[] views=new LinearLayout[2];
+        Dialog d=premiumPage("DESARROLLO COMERCIAL","Presentación a hoteles","Correo institucional · Vista previa","",views);
+        LinearLayout content=views[0],footer=views[1];
+        LinearLayout status=card();
+        addLine(status,"GMAIL INSTITUCIONAL",11,TEAL_DARK,true,6);
+        TextView connection=text("Consultando conexión…",13,MUTED,false);
+        status.addView(connection);spacer(status,8);
+        Button auth=button("Conectar cuenta institucional",false,v->{
+            if(!session.equals(staffToken)||BuildConfig.VIA_DRIVER_PROFILE_QA)return;
+            new AlertDialog.Builder(this).setTitle("Autorizar Gmail")
+                .setMessage("Google abrirá el navegador. Seleccioná únicamente la cuenta institucional de Vía Traslados. No se enviará ningún mensaje.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(x,w)->{
+                    if(!session.equals(staffToken))return;
+                    api("POST","/api/admin/commercial-mail/authorize",new JSONObject(),(code,body,error)->{
+                        if(!d.isShowing()||!session.equals(staffToken))return;
+                        if(code!=200){message(error.isEmpty()?"Autorización no disponible":error);return;}
+                        try{
+                            Uri url=Uri.parse(new JSONObject(body).getString("url"));
+                            if(!"https".equals(url.getScheme())||!"accounts.google.com".equals(url.getAuthority())||!"/o/oauth2/v2/auth".equals(url.getPath()))throw new Exception();
+                            startActivity(new Intent(Intent.ACTION_VIEW,url));
+                        }catch(Exception e){message("No se pudo abrir la autorización segura.");}
+                    });
+                }).show();
+        });
+        auth.setEnabled(false);
+        if(!BuildConfig.VIA_DRIVER_PROFILE_QA)status.addView(auth,new LinearLayout.LayoutParams(-1,dp(48)));
+        Button refresh=button("Actualizar estado",false,v->loadCommercialStatus(d,session,connection,auth));
+        status.addView(refresh,new LinearLayout.LayoutParams(-1,dp(44)));
+        appendCard(content,status,12);
+        LinearLayout form=card();
+        addLine(form,"DESTINATARIO",11,TEAL_DARK,true,8);
+        EditText hotel=formInput(form,"Nombre del hotel",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        EditText email=formInput(form,"Correo electrónico",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        addLine(form,"Un destinatario por propuesta. La vista previa no envía correos.",12,MUTED,false,0);
+        appendCard(content,form,12);
+        Button preview=button("Ver propuesta",true,v->{});
+        footer.addView(preview,new LinearLayout.LayoutParams(-1,dp(50)));
+        preview.setOnClickListener(v->{
+            if(!session.equals(staffToken))return;
+            String h=hotel.getText().toString().trim(),e=email.getText().toString().trim();
+            if(h.isEmpty()||e.isEmpty()){message("Completá el nombre y correo del hotel.");return;}
+            try{
+                JSONObject payload=new JSONObject().put("hotel",h).put("email",e);
+                preview.setEnabled(false);
+                api("POST","/api/admin/commercial-mail/preview",payload,(code,body,error)->{
+                    if(!d.isShowing()||!session.equals(staffToken))return;
+                    preview.setEnabled(true);
+                    if(code!=200){message(error.isEmpty()?"Vista previa no disponible":error);return;}
+                    try{showCommercialPreview(new JSONObject(body));}catch(Exception ex){message("Respuesta de vista previa inválida.");}
+                });
+            }catch(Exception ex){preview.setEnabled(true);message("No se pudo preparar la propuesta.");}
+        });
+        loadCommercialStatus(d,session,connection,auth);
+    }
+    private void loadCommercialStatus(Dialog d,String session,TextView connection,Button auth){
+        api("GET","/api/admin/commercial-mail/status",null,(code,body,error)->{
+            if(!d.isShowing()||!session.equals(staffToken))return;
+            if(code!=200){connection.setText("Conexión no disponible");auth.setEnabled(false);return;}
+            try{
+                JSONObject data=new JSONObject(body);
+                boolean connected=data.optBoolean("connected"),configured=data.optBoolean("configured");
+                connection.setText(BuildConfig.VIA_DRIVER_PROFILE_QA?"QA aislada · Sin envíos reales":connected?"Cuenta registrada · Envío bloqueado":configured?"Cuenta pendiente de autorización":"Autorización pendiente de habilitación");
+                auth.setEnabled(configured&&!BuildConfig.VIA_DRIVER_PROFILE_QA);
+            }catch(Exception e){auth.setEnabled(false);connection.setText("Estado no disponible");}
+        });
+    }
+    private void showCommercialPreview(JSONObject data)throws Exception{
+        String html=data.getString("html");
+        if(html.length()>100000)throw new Exception("Preview exceeds limit");
+        LinearLayout[] views=new LinearLayout[2];
+        Dialog d=premiumPage("PROPUESTA INSTITUCIONAL","Vista previa","No se ha enviado ningún correo","",views);
+        LinearLayout meta=card();
+        addLine(meta,"Para: "+data.getString("email"),13,INK,true,6);
+        addLine(meta,"Asunto: "+data.getString("subject"),13,MUTED,false,8);
+        addLine(meta,data.optString("notice","Envío deshabilitado."),12,ORANGE,false,0);
+        appendCard(views[0],meta,10);
+        android.webkit.WebView web=new android.webkit.WebView(this);
+        web.getSettings().setJavaScriptEnabled(false);
+        web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setAllowContentAccess(false);
+        web.getSettings().setBlockNetworkLoads(true);
+        web.setWebViewClient(new android.webkit.WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView v,android.webkit.WebResourceRequest r){return true;}
+        });
+        views[0].addView(web,new LinearLayout.LayoutParams(-1,dp(590)));
+        web.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);
+        d.setOnDismissListener(x->{web.stopLoading();web.destroy();});
+        views[1].addView(button("Volver a editar",true,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(50)));
     }
     private void openAppVersions(){
         if(!canManageRoles)return;
