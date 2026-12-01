@@ -28,7 +28,7 @@ export function commercialPreview(p){
  const subject='Vía Traslados | Propuesta para '+hotel;
  const text='Estimado equipo de '+hotel+',\n\nDesde Vía Traslados nos ponemos a disposición para coordinar traslados privados programados para sus huéspedes, con cotización y reserva anticipadas.\n\nOfrecemos coordinación personalizada, vehículos eléctricos, agua, bebidas refrigeradas y Wi-Fi, sujetos a disponibilidad.\n\nMás información: https://viatraslados.com\n\nEquipo de Vía Traslados\n'+EMAIL;
  const html=previewTemplate.replace('__VIA_HOTEL__',()=>esc(hotel));
- return {hotel,email,subject,text,html,templateReady:TEMPLATE_READY,canSend:false,attachments:[],notice:'Vista previa preliminar: QR incorporado; faltan fotografías definitivas y tarjetas aprobadas. Envío deshabilitado.'};
+ return {hotel,email,subject,text,html,templateReady:TEMPLATE_READY,canSend:false,attachments:[],notice:'Fotografías reales y QR incorporados. Envío deshabilitado hasta autorizar Gmail y validar las tarjetas adjuntas.'};
 }
 function configured(env){return env.GMAIL_OAUTH_ENABLED==='true'&&env.GMAIL_SENDER_EMAIL===EMAIL&&env.GMAIL_REDIRECT_URI===CALLBACK&&typeof env.GMAIL_CLIENT_ID==='string'&&env.GMAIL_CLIENT_ID.endsWith('.apps.googleusercontent.com')&&typeof env.GMAIL_CLIENT_SECRET==='string'&&env.GMAIL_CLIENT_SECRET.length>=16&&HEX.test(env.GMAIL_TOKEN_KEY||'')&&!!env.DB;}
 async function key(env){return crypto.subtle.importKey('raw',Uint8Array.from(env.GMAIL_TOKEN_KEY.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);}

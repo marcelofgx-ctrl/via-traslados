@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {buildCommercialMime,sendCommercialViaGmail} from '../backend/commercial-transport.js';
 import {commercialPreview} from '../backend/commercial-gmail.js';
 const message={email:'contact@example.invalid',subject:'Vía Traslados | Propuesta',text:'Hola',html:'<p>Hola<img src="cid:qr"></p>',assets:[{mime:'image/png',filename:'qr.png',cid:'qr',data:'YWJjZA=='},{mime:'application/pdf',filename:'card.pdf',data:'YWJjZA=='}]};
-test('recovers verified reference QR without the example hotel or actual vehicle photos',()=>{
+test('recovers reference QR and sanitized real vehicle photos without example hotel',()=>{
  const p=commercialPreview({hotel:'Hotel QA',email:'qa@example.invalid'});
  assert.ok(p.html.includes('Hola, equipo de Hotel QA:'));assert.ok(p.html.includes('Escaneá para cotizar'));
- assert.equal((p.html.match(/data:image\//g)||[]).length,2);assert.ok(!/sofitel/i.test(p.html));assert.equal(p.canSend,false);
+ assert.equal((p.html.match(/data:image\//g)||[]).length,4);assert.ok(!p.html.includes('Fotografía por validar'));assert.ok(!/sofitel/i.test(p.html));assert.equal(p.canSend,false);
 });
 test('MIME has related inline assets and separate attachments',()=>{
  const raw=buildCommercialMime(message);const decoded=Buffer.from(raw,'base64url').toString();

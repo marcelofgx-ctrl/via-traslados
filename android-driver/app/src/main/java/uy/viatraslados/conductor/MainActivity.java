@@ -3444,7 +3444,7 @@ public final class MainActivity extends Activity {
             addLine(content,"Acceso restringido",19,ORANGE,true,0);
             return;
         }
-        if(BuildConfig.VIA_DRIVER_PROFILE_QA){addLine(content,"Administración",23,INK,true,8);content.addView(button("Gestionar fichas de conductores",true,v->driverProfile.reviewList()),new LinearLayout.LayoutParams(-1,dp(50)));spacer(content,10);content.addView(button("Solicitudes",false,v->{tab="solicitudes";dashboard();}),new LinearLayout.LayoutParams(-1,dp(50)));return;}
+        if(BuildConfig.VIA_DRIVER_PROFILE_QA){addLine(content,"Administración",23,INK,true,8);content.addView(button("Gestionar fichas de conductores",true,v->driverProfile.reviewList()),new LinearLayout.LayoutParams(-1,dp(50)));spacer(content,10);content.addView(button("Propuesta comercial",true,v->openCommercialMail()),new LinearLayout.LayoutParams(-1,dp(50)));spacer(content,10);content.addView(button("Solicitudes",false,v->{tab="solicitudes";dashboard();}),new LinearLayout.LayoutParams(-1,dp(50)));return;}
         addLine(content,"Gestión de traslados",25,INK,true,4);
         addLine(content,"Servicio, conductores y autorizaciones",13,MUTED,false,19);
         if(!adminLoaded){
@@ -4240,7 +4240,14 @@ public final class MainActivity extends Activity {
                 api("POST","/api/admin/commercial-mail/preview",payload,(code,body,error)->{
                     if(!d.isShowing()||!session.equals(staffToken))return;
                     preview.setEnabled(true);
-                    if(code!=200){message(error.isEmpty()?"Vista previa no disponible":error);return;}
+                    if(code!=200){
+                        // The bundled identical commercial artwork provides a real local preview
+                        // while the institutional mailbox is not connected. No message is sent.
+                        if(code==404||code==0||code==503){
+                            try{showCommercialPreview(localCommercialPreview(h,e));}catch(Exception ex){message("Comprobá el nombre y el correo del hotel.");}
+                        }else message(error.isEmpty()?"Vista previa no disponible":error);
+                        return;
+                    }
                     try{showCommercialPreview(new JSONObject(body));}catch(Exception ex){message("Respuesta de vista previa inválida.");}
                 });
             }catch(Exception ex){preview.setEnabled(true);message("No se pudo preparar la propuesta.");}
@@ -4250,7 +4257,7 @@ public final class MainActivity extends Activity {
     private void loadCommercialStatus(Dialog d,String session,TextView connection,Button auth){
         api("GET","/api/admin/commercial-mail/status",null,(code,body,error)->{
             if(!d.isShowing()||!session.equals(staffToken))return;
-            if(code!=200){connection.setText("Conexión no disponible");auth.setEnabled(false);return;}
+            if(code!=200){connection.setText("Gmail pendiente de conexión · Vista previa disponible");auth.setEnabled(false);return;}
             try{
                 JSONObject data=new JSONObject(body);
                 boolean connected=data.optBoolean("connected"),configured=data.optBoolean("configured");
@@ -4258,6 +4265,19 @@ public final class MainActivity extends Activity {
                 auth.setEnabled(configured&&!BuildConfig.VIA_DRIVER_PROFILE_QA);
             }catch(Exception e){auth.setEnabled(false);connection.setText("Estado no disponible");}
         });
+    }
+    private JSONObject localCommercialPreview(String hotel,String email)throws Exception{
+        if(hotel.length()<2||hotel.length()>120||email.length()>254||!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches())throw new Exception("Datos inválidos");
+        for(int i=0;i<hotel.length();i++)if(Character.isISOControl(hotel.charAt(i)))throw new Exception("Nombre inválido");
+        for(int i=0;i<email.length();i++)if(Character.isISOControl(email.charAt(i)))throw new Exception("Correo inválido");
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        try(InputStream in=getAssets().open("commercial-preview.html")){
+            byte[] buffer=new byte[8192];int n;
+            while((n=in.read(buffer))!=-1){bytes.write(buffer,0,n);if(bytes.size()>500000)throw new Exception("Preview limit");}
+        }
+        String html=new String(bytes.toByteArray(),StandardCharsets.UTF_8).replace("__VIA_HOTEL__",android.text.TextUtils.htmlEncode(hotel));
+        return new JSONObject().put("html",html).put("email",email).put("subject","Vía Traslados | Propuesta para "+hotel)
+            .put("notice","Vista previa local. Gmail todavía no está habilitado para enviar.").put("canSend",false);
     }
     private void showCommercialPreview(JSONObject data)throws Exception{
         String html=data.getString("html");
