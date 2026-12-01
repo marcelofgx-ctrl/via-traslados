@@ -4261,7 +4261,7 @@ public final class MainActivity extends Activity {
             try{
                 JSONObject data=new JSONObject(body);
                 boolean connected=data.optBoolean("connected"),configured=data.optBoolean("configured");
-                connection.setText(BuildConfig.VIA_DRIVER_PROFILE_QA?"QA aislada · Sin envíos reales":connected?"Cuenta registrada · Envío bloqueado":configured?"Cuenta pendiente de autorización":"Autorización pendiente de habilitación");
+                connection.setText(BuildConfig.VIA_DRIVER_PROFILE_QA?"QA aislada · Sin envíos reales":connected?(data.optBoolean("canSend")?"Gmail conectado · Envío manual habilitado":"Gmail conectado · Envío deshabilitado"):configured?"Cuenta pendiente de autorización":"Autorización pendiente de habilitación");
                 auth.setEnabled(configured&&!BuildConfig.VIA_DRIVER_PROFILE_QA);
             }catch(Exception e){auth.setEnabled(false);connection.setText("Estado no disponible");}
         });
@@ -4288,6 +4288,8 @@ public final class MainActivity extends Activity {
         addLine(meta,"Para: "+data.getString("email"),13,INK,true,6);
         addLine(meta,"Asunto: "+data.getString("subject"),13,MUTED,false,8);
         addLine(meta,data.optString("notice","Envío deshabilitado."),12,ORANGE,false,0);
+        JSONArray cards=data.optJSONArray("attachments");
+        if(cards!=null)for(int i=0;i<cards.length();i++)addLine(meta,"Adjunto PDF: "+cards.optString(i),12,MUTED,false,4);
         appendCard(views[0],meta,10);
         android.webkit.WebView web=new android.webkit.WebView(this);
         web.getSettings().setJavaScriptEnabled(false);
@@ -4300,7 +4302,29 @@ public final class MainActivity extends Activity {
         views[0].addView(web,new LinearLayout.LayoutParams(-1,dp(1000)));
         web.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);
         d.setOnDismissListener(x->{web.stopLoading();web.destroy();});
-        views[1].addView(button("Volver a editar",true,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(50)));
+        final String session=staffToken;
+        if(data.optBoolean("canSend")&&session!=null&&!BuildConfig.VIA_DRIVER_PROFILE_QA){
+            Button sendButton=button("Enviar correo",true,v->{});
+            views[1].addView(sendButton,new LinearLayout.LayoutParams(-1,dp(50)));
+            sendButton.setOnClickListener(v->{
+                if(!session.equals(staffToken)||!canManageRoles)return;
+                new AlertDialog.Builder(this).setTitle("Confirmar envío")
+                    .setMessage("Enviar esta propuesta y sus dos tarjetas PDF a "+data.optString("email")+" desde via.traslados.uy@gmail.com?")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Enviar",(x,w)->{
+                        if(!session.equals(staffToken)||!canManageRoles)return;
+                        try{
+                            JSONObject p=new JSONObject().put("hotel",data.getString("hotel")).put("email",data.getString("email")).put("previewId",data.getString("previewId")).put("confirmation","ENVIAR");
+                            sendButton.setEnabled(false);
+                            api("POST","/api/admin/commercial-mail/send",p,(code,body,error)->{
+                                if(!session.equals(staffToken))return;
+                                if(code==200){d.dismiss();message("Correo aceptado por Gmail.");}
+                                else{message(error.isEmpty()?"Envío no confirmado. Revisá Gmail Enviados.":error);}
+                            });
+                        }catch(Exception ex){message("No se pudo preparar el envío.");}
+                    }).show();
+            });
+        }
+        views[1].addView(button("Volver a editar",false,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(48)));
     }
     private void openAppVersions(){
         if(!canManageRoles)return;

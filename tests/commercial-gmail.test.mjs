@@ -5,7 +5,7 @@ const send=(data,status=200)=>({data,status}),err=(error,status=400)=>send({erro
 const actor={id:'qa',role:'admin',master:false};
 test('preview escapes untrusted hotel name and remains blocked',()=>{
  const p=commercialPreview({hotel:'Hotel <script>',email:'Frontdesk@hotel.example'});
- assert.equal(p.email,'frontdesk@hotel.example');assert.ok(p.html.includes('&lt;script&gt;'));assert.ok(!p.html.includes('<script>'));assert.equal(p.canSend,false);assert.equal(TEMPLATE_READY,false);assert.equal(p.attachments.length,0);
+ assert.equal(p.email,'frontdesk@hotel.example');assert.ok(p.html.includes('&lt;script&gt;'));assert.ok(!p.html.includes('<script>'));assert.equal(p.canSend,false);assert.equal(TEMPLATE_READY,true);assert.equal(p.attachments.length,2);
 });
 test('single recipient, reject header injection and malformed data',()=>{
  for(const email of ['a@b.com\r\nBcc:x@y.com','a@b.com,b@c.com','a@b','a..b@c.com','a @b.com','a@b.com;foo@bar.com'])assert.throws(()=>commercialPreview({hotel:'Hotel',email}));

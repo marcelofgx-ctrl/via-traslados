@@ -24,3 +24,6 @@ test('Gmail transport mocked end-to-end: exact sender checked, one submission',a
  await assert.rejects(sendCommercialViaGmail(env,'mock-refresh',raw,async(url)=>{attempts++;return new Response(JSON.stringify(url.includes('oauth2')?{access_token:'synthetic'}:{email:'other@example.invalid',email_verified:true}));}));
  assert.equal(attempts,2);
 });
+
+import {commercialCards,commercialMessage} from '../backend/commercial-cards.js';
+test('real template creates four CID images and two PDF cards',()=>{const p=commercialPreview({hotel:'Hotel QA',email:'qa@example.invalid'});const m=commercialMessage(p);assert.equal(m.assets.length,6);assert.equal(m.assets.filter(a=>a.cid).length,4);assert.equal(m.assets.filter(a=>a.mime==='application/pdf').length,2);assert.ok(!m.html.includes('data:image'));for(const c of commercialCards()){const pdf=Buffer.from(c.data,'base64').toString('ascii');assert.ok(pdf.startsWith('%PDF-1.4'));assert.ok(pdf.includes('via.traslados.uy@gmail.com'));}assert.ok(buildCommercialMime(m).length>10000);});

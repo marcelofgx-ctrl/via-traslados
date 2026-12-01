@@ -1,6 +1,8 @@
 // Commercial Gmail integration: independent of OTP/Resend. No automatic sends.
 import {normalizeStaffPhone} from './staff-phone.js';
 import {previewTemplate} from './commercial-template.js';
+import {commercialCards,commercialMessage} from './commercial-cards.js';
+import {buildCommercialMime,sendCommercialViaGmail} from './commercial-transport.js';
 const encoder=new TextEncoder(), decoder=new TextDecoder();
 const EMAIL='via.traslados.uy@gmail.com';
 const SCOPE='https://www.googleapis.com/auth/gmail.send';
@@ -19,16 +21,16 @@ const from64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Asset approval is a compile-time gate. Do not change until real approved artwork and
 // individual business-card attachments are integrated and previewed.
-export const TEMPLATE_READY=false;
+export const TEMPLATE_READY=true;
 export function commercialPreview(p){
  if(typeof p?.hotel!=='string'||typeof p?.email!=='string')throw Error('Ingresá el hotel y su correo.');
  const hotel=p.hotel.trim(),email=p.email.trim().toLowerCase();
  if(hotel.length<2||hotel.length>120||/[\x00-\x1f\x7f]/.test(hotel))throw Error('Nombre de hotel inválido.');
  if(email.length>254||!/^[a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(email)||email.includes('..')||email.startsWith('.')||email.includes('.@'))throw Error('Correo inválido.');
  const subject='Vía Traslados | Propuesta para '+hotel;
- const text='Estimado equipo de '+hotel+',\n\nDesde Vía Traslados nos ponemos a disposición para coordinar traslados privados programados para sus huéspedes, con cotización y reserva anticipadas.\n\nOfrecemos coordinación personalizada, vehículos eléctricos, agua, bebidas refrigeradas y Wi-Fi, sujetos a disponibilidad.\n\nMás información: https://viatraslados.com\n\nEquipo de Vía Traslados\n'+EMAIL;
- const html=previewTemplate.replace('__VIA_HOTEL__',()=>esc(hotel));
- return {hotel,email,subject,text,html,templateReady:TEMPLATE_READY,canSend:false,attachments:[],notice:'Fotografías reales y QR incorporados. Envío deshabilitado hasta autorizar Gmail y validar las tarjetas adjuntas.'};
+ const text='Estimado equipo de '+hotel+',\n\nDesde Vía Traslados nos ponemos a disposición para coordinar traslados privados programados para sus huéspedes, con cotización y reserva anticipadas.\n\nOfrecemos coordinación personalizada, vehículos eléctricos, agua, bebidas refrigeradas y Wi-Fi, sujetos a disponibilidad.\n\nMás información: https://viatraslados.com\n\nEquipo de Vía Traslados\n'+EMAIL+'\nSi prefieren no recibir nuevas propuestas, pueden indicarlo respondiendo a este correo.';
+ const html=previewTemplate.replace('__VIA_HOTEL__',()=>esc(hotel)).replace('</body>','</body>');
+ return {hotel,email,subject,text,html,templateReady:TEMPLATE_READY,canSend:false,attachments:commercialCards().map(x=>x.filename),notice:'Incluye dos tarjetas personales con contacto institucional. No se envía sin confirmación.'};
 }
 function configured(env){return env.GMAIL_OAUTH_ENABLED==='true'&&env.GMAIL_SENDER_EMAIL===EMAIL&&env.GMAIL_REDIRECT_URI===CALLBACK&&typeof env.GMAIL_CLIENT_ID==='string'&&env.GMAIL_CLIENT_ID.endsWith('.apps.googleusercontent.com')&&typeof env.GMAIL_CLIENT_SECRET==='string'&&env.GMAIL_CLIENT_SECRET.length>=16&&HEX.test(env.GMAIL_TOKEN_KEY||'')&&!!env.DB;}
 async function key(env){return crypto.subtle.importKey('raw',Uint8Array.from(env.GMAIL_TOKEN_KEY.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['encrypt','decrypt']);}
@@ -63,10 +65,24 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
  if(action==='status'&&req.method==='GET'){
    if(qa||!configured(env))return send({configured:false,connected:false,canSend:false,qa,templateReady:TEMPLATE_READY});
    const token=await env.DB.prepare('SELECT sender FROM commercial_gmail_token WHERE id=1').first();
-   return send({configured:true,connected:token?.sender===EMAIL,canSend:false,templateReady:TEMPLATE_READY});
+   const connected=token?.sender===EMAIL;
+   return send({configured:true,connected,canSend:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',templateReady:TEMPLATE_READY});
  }
  if(action==='preview'&&req.method==='POST'){
-   try{if(Number(req.headers.get('Content-Length')||0)>1500)return err('Datos demasiado extensos',413);const raw=await req.text();if(raw.length>1500)return err('Datos demasiado extensos',413);return send(commercialPreview(JSON.parse(raw)));}
+   try{if(Number(req.headers.get('Content-Length')||0)>1500)return err('Datos demasiado extensos',413);const raw=await req.text();if(raw.length>1500)return err('Datos demasiado extensos',413);const p=commercialPreview(JSON.parse(raw));
+     if(!qa&&configured(env)&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true'){
+       const token=await env.DB.prepare('SELECT sender FROM commercial_gmail_token WHERE id=1').first();
+       const bearer=/^Bearer ([a-f0-9]{64})$/i.exec(req.headers.get('Authorization')||'');
+       if(token?.sender===EMAIL&&bearer){
+         const id=random(),sessionHash=await sha(bearer[1]),contentHash=await sha(JSON.stringify([p.hotel,p.email,p.subject,p.html,p.text,p.attachments]));
+         await env.DB.batch([
+           env.DB.prepare("DELETE FROM commercial_gmail_outbox WHERE state='preview' AND expires_at<=unixepoch()"),
+           env.DB.prepare("INSERT INTO commercial_gmail_outbox(id,actor_id,session_hash,recipient_hash,content_hash,expires_at,state,created_at) VALUES(?,?,?,?,?,unixepoch()+600,'preview',unixepoch())").bind(id,actor.id,sessionHash,await sha(p.email),contentHash)
+         ]);
+         p.canSend=true;p.previewId=id;
+       }
+     }
+     return send(p);}
    catch(e){return err(e instanceof SyntaxError?'Datos inválidos':e.message,400);}
  }
  if(action==='authorize'&&req.method==='POST'){
@@ -81,8 +97,33 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
    ]);
    return send({url:await authorizationUrl(env,state,verifier),expiresIn:600});
  }
- // No outbound mail in this increment, regardless of environment or request.
- if(action==='send'&&req.method==='POST')return err('Envío deshabilitado hasta validar la plantilla y autorizar la publicación',403);
+ if(action==='send'&&req.method==='POST'){
+   if(qa||!configured(env)||env.GMAIL_COMMERCIAL_SEND_ENABLED!=='true')return err('Envío no habilitado',403);
+   const bearer=/^Bearer ([a-f0-9]{64})$/i.exec(req.headers.get('Authorization')||'');
+   if(!bearer)return err('Sesión requerida',401);
+   let payload,p;
+   try{if(Number(req.headers.get('Content-Length')||0)>1500)return err('Solicitud demasiado extensa',413);const raw=await req.text();if(raw.length>1500)return err('Solicitud demasiado extensa',413);payload=JSON.parse(raw);p=commercialPreview(payload);}
+   catch{return err('Datos inválidos',400);}
+   if(payload.confirmation!=='ENVIAR'||!HEX.test(payload.previewId||''))return err('Confirmación y vista previa requeridas',400);
+   const sessionHash=await sha(bearer[1]),contentHash=await sha(JSON.stringify([p.hotel,p.email,p.subject,p.html,p.text,p.attachments]));
+   const token=await env.DB.prepare('SELECT encrypted_refresh,sender FROM commercial_gmail_token WHERE id=1').first();
+   if(token?.sender!==EMAIL)return err('Conectá Gmail primero',409);
+   let refresh,rawMime;
+   try{refresh=await unseal(env,token.encrypted_refresh);rawMime=buildCommercialMime(commercialMessage(p));}
+   catch{return err('No se pudo preparar el correo; revisá la autorización',409);}
+   // Atomic one-time claim; no automatic retries. Maximum five manual attempts per rolling day;
+   // suppress repeated proposals to the same recipient for 30 days, including uncertain outcomes.
+   const claim=await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sending',claimed_at=unixepoch() WHERE id=? AND actor_id=? AND session_hash=? AND content_hash=? AND state='preview' AND expires_at>unixepoch() AND (SELECT count(*) FROM commercial_gmail_outbox WHERE claimed_at>unixepoch()-86400)<5 AND NOT EXISTS(SELECT 1 FROM commercial_gmail_outbox o WHERE o.recipient_hash=? AND o.claimed_at>unixepoch()-2592000) RETURNING id").bind(payload.previewId,actor.id,sessionHash,contentHash,await sha(p.email)).first();
+   if(!claim)return err('Vista previa vencida, ya utilizada, contacto reciente o límite diario alcanzado',409);
+   try{
+     const result=await sendCommercialViaGmail(env,refresh,rawMime);
+     await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sent',gmail_id=? WHERE id=? AND state='sending'").bind(result.id,claim.id).run();
+     return send({sent:true,id:result.id});
+   }catch{
+     await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='uncertain' WHERE id=? AND state='sending'").bind(claim.id).run().catch(()=>{});
+     return err('Envío no confirmado. Revisá Gmail Enviados y la autorización; no se repetirá automáticamente.',502);
+   }
+ }
  return err('Ruta comercial no disponible',404);
 }
 function callbackPage(ok){
