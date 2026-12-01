@@ -1,0 +1,29 @@
+name: Verify V38.4 public direct APK after propagation
+on:
+  push:
+    branches: [via-v384-trip-pickup-20261201]
+    paths: ['.github/workflows/via-v384-direct-verify.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify exact signed public downloads
+        run: |
+          set -euo pipefail
+          for apk in via-traslados-conductor-v384.apk via-traslados-conductor-v383-rollback.apk; do
+            url="https://via-traslados-apk-v384.marcelof-gx.workers.dev/$apk"
+            curl -fLsS --retry 4 --retry-all-errors --retry-delay 3 --max-time 120 "$url" -o "/tmp/$apk"
+            expected=47505e132191b8b58f0a2adce128cd0bab1ed43a98e7d98ba8ee927c8f8b44f5
+            if [[ "$apk" == *rollback* ]]; then expected=8cf9d5aa83263a6a5750a2d15ee0a28060b9ad4adb7199966236c907e8d71980; fi
+            echo "$expected  /tmp/$apk" | sha256sum -c -
+            curl -fLsS -H 'Range: bytes=16777210-16777230' "$url" -o /tmp/range.bin
+            python3 - "$apk" <<'PY'
+          import pathlib,sys
+          with (pathlib.Path('/tmp')/sys.argv[1]).open('rb') as f:
+           f.seek(16777210);assert pathlib.Path('/tmp/range.bin').read_bytes()==f.read(21)
+          PY
+            echo "VERIFIED_DIRECT_APK $url"
+          done
