@@ -141,6 +141,15 @@ public final class RequestMonitorService extends Service {
             android.content.SharedPreferences seen=getSharedPreferences(SEEN,MODE_PRIVATE),posted=getSharedPreferences("via_alert_posted_v1",MODE_PRIVATE);
             NotificationManager nm=getSystemService(NotificationManager.class);if(nm==null||!nm.areNotificationsEnabled())return;
             if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+            // Reminder is independent of the new request and acceptance queues.
+            JSONObject reminder=TripReminderNotice.next(this,rows,a);
+            if(reminder!=null){
+                String key="reminder:"+a+":"+TripReminderNotice.key(reminder);
+                if(!posted.getBoolean(key,false)){
+                    Notification notice=new Notification.Builder(this,ALERTS).setSmallIcon(R.drawable.driver_icon).setContentTitle("Vía Traslados · Traslado próximo").setContentText(PremiumAlertCard.date(reminder)+" · "+PremiumAlertCard.time(reminder)+" · Revisá tu reserva.").setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open()).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
+                    if(valid(a)&&!foreground){nm.notify("via_reminder_"+a,ALERT_ID,notice);posted.edit().putBoolean(key,true).apply();}
+                }
+            }
             // An accepted quote is a different event from a new request.
             List<String> accepted=new ArrayList<>();List<JSONObject> acceptedRows=new ArrayList<>();
             for(int i=0;i<rows.length();i++){

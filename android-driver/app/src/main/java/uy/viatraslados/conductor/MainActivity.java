@@ -110,11 +110,12 @@ public final class MainActivity extends Activity {
     private boolean permissionsGuideActive=false;
     private final Runnable initialPermissionsGuide=()->maybeGuideAlertPermissions();
     private final Runnable monitorStatusTick=new Runnable(){ public void run(){ if(!visible)return; if(monitorStatusLabel!=null)monitorStatusLabel.setText(monitorStatusText());if(externalPermissionLabel!=null)externalPermissionLabel.setText(externalPermissionText()); handler.postDelayed(this,1500); }};
-    private final Runnable advanceRequestAlerts=()->{notifyAcceptedProposals(bookings);notifyNewRequests(bookings);};
+    private final Runnable advanceRequestAlerts=()->{notifyAcceptedProposals(bookings);notifyTripReminder(bookings);notifyNewRequests(bookings);};
     private void scheduleRequestAlerts(){
         handler.removeCallbacks(advanceRequestAlerts);
         if(visible&&!isFinishing()&&!isDestroyed())handler.postDelayed(advanceRequestAlerts,220);
     }
+    private Dialog tripReminderDialog;
     private Dialog acceptanceDialog;
     private String acceptanceDialogId = "";
     private final Runnable poll = new Runnable() {
@@ -197,6 +198,7 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(initialPermissionsGuide);
         handler.removeCallbacks(advanceRequestAlerts);
         handler.removeCallbacks(poll);
+        if(tripReminderDialog!=null)tripReminderDialog.dismiss();
         if (acceptanceDialog != null) acceptanceDialog.dismiss();
         if(newRequestDialog!=null)newRequestDialog.dismiss();
         super.onPause();
@@ -544,6 +546,7 @@ public final class MainActivity extends Activity {
 
     private void startQaSession(String persona){
         if(!BuildConfig.VIA_ONLINE_QA)return;
+        if(tripReminderDialog!=null)tripReminderDialog.dismiss();
         if(driverProfile!=null)driverProfile.clearAccount();
         if(BuildConfig.VIA_DRIVER_PROFILE_QA)stopService(new Intent(this,RequestMonitorService.class));
         staffToken=null;
@@ -1265,6 +1268,7 @@ public final class MainActivity extends Activity {
                         if(RequestMonitorService.desired(this,staffUserId))startRequestMonitor();
                     }
                     notifyAcceptedProposals(next);
+                    notifyTripReminder(next);
                     notifyNewRequests(next);
                 } catch (Exception e) {
                     message("El servidor devolvió un formato incorrecto.");
@@ -1303,6 +1307,7 @@ public final class MainActivity extends Activity {
     // Acceptance is a separate event, scoped to the assigned driver and acknowledged by action.
     private void notifyAcceptedProposals(JSONArray rows) {
         if(BuildConfig.VIA_PREVIEW||!visible||rows==null||staffToken==null||staffUserId.isEmpty()||tripWatch!=null||liveTripNotice!=null||newRequestDialog!=null)return;
+        if(tripReminderDialog!=null)return;
         if(acceptanceDialog!=null){
             boolean valid=false;
             for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(AcceptanceNotice.eligible(r,staffUserId)&&acceptanceDialogId.equals(r.optString("id")))valid=true;}
@@ -1331,6 +1336,19 @@ public final class MainActivity extends Activity {
         handler.post(pulse);
     }
 
+    private void notifyTripReminder(JSONArray rows){
+        if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||!visible||isFinishing()||authFlow||permissionsGuideActive||staffToken==null||staffUserId.isEmpty()||!hasWindowFocus()||tripWatch!=null||liveTripNotice!=null||newRequestDialog!=null||acceptanceDialog!=null||tripReminderDialog!=null)return;
+        JSONObject trip=TripReminderNotice.next(this,rows,staffUserId);if(trip==null)return;
+        final String account=staffUserId,id=trip.optString("id");
+        Dialog dialog=new Dialog(this);PremiumAlertCard card=new PremiumAlertCard(this);LinearLayout sheet=card.column();sheet.setPadding(dp(14),dp(5),dp(14),dp(12));sheet.setBackground(card.sheet());
+        sheet.addView(card.grip(),new LinearLayout.LayoutParams(-1,dp(14)));LinearLayout header=card.row();header.addView(card.bell(),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        LinearLayout words=card.column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(10);header.addView(words,wp);words.addView(card.text("Traslado próximo",18,PremiumAlertCard.INK,true));words.addView(card.text("Recordatorio de servicio confirmado",12,PremiumAlertCard.MUTED,false));sheet.addView(header);
+        card.gap(sheet,8);card.summary(sheet,trip,false,authorizedPassengerPhoto(trip));card.gap(sheet,8);
+        TextView seen=card.action("Visto",false),open=card.action("Ver reserva  ›",true);Runnable ack=()->{if(account.equals(staffUserId))TripReminderNotice.acknowledge(this,account,trip);};seen.setOnClickListener(v->{ack.run();dialog.dismiss();});open.setOnClickListener(v->{ack.run();dialog.dismiss();JSONObject current=findTrip(bookings,id);if(TripReminderNotice.eligible(current,account,System.currentTimeMillis()/1000)){tab="viajes";dashboard();details(current);}else fetchBookings(false);});sheet.addView(card.actions(seen,open));
+        dialog.setContentView(sheet);tripReminderDialog=dialog;dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->ack.run());dialog.setOnDismissListener(d->{if(tripReminderDialog==dialog)tripReminderDialog=null;AlertSignal.stop(this);scheduleRequestAlerts();});dialog.show();
+        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);WindowManager.LayoutParams lp=w.getAttributes();lp.width=-1;lp.height=-2;lp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;lp.dimAmount=.18f;w.setAttributes(lp);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);}AlertSignal.playInside(this,"reminder:"+account+":"+id);
+    }
+
     private boolean newRequestEligible(JSONObject r){
         return r!=null && "requested".equals(r.optString("status")) &&
             r.optBoolean("canQuote",false) && !r.optString("id","").isEmpty();
@@ -1356,7 +1374,7 @@ public final class MainActivity extends Activity {
             }
             if(!stillOpen)newRequestDialog.dismiss();
         }
-        if(newRequestDialog!=null||acceptanceDialog!=null||!hasWindowFocus())return;
+        if(newRequestDialog!=null||acceptanceDialog!=null||tripReminderDialog!=null||!hasWindowFocus())return;
         java.util.ArrayList<RequestAlertQueue.Entry> entries=new java.util.ArrayList<>();
         java.util.HashMap<String,JSONObject> byId=new java.util.HashMap<>();
         for(int i=0;i<rows.length();i++){
@@ -2364,7 +2382,7 @@ public final class MainActivity extends Activity {
         final String state=item.optString("status","");
         LinearLayout[] views=new LinearLayout[2];
         Dialog panel=premiumPage("","Detalle del traslado",id,statusName(state),views);
-        watchTrip(panel,item,false);
+        TripWatch pickupWatch=watchTrip(panel,item,false);
         LinearLayout body=views[0],footer=views[1];
 
         LinearLayout facts=row();
@@ -2632,8 +2650,8 @@ public final class MainActivity extends Activity {
         String next="",nextTitle="";
         switch(state){
             case "accepted": next="confirmed";nextTitle="Confirmar servicio";break;
-            case "confirmed": next="en_route";nextTitle="Salir hacia el pasajero";break;
-            case "en_route": next="arrived";nextTitle="Marcar llegada";break;
+            case "confirmed": next="en_route";nextTitle="Ir a recoger";break;
+            case "en_route": next="arrived";nextTitle="Llegué";break;
             case "arrived": next="in_progress";nextTitle="Iniciar traslado";break;
             case "in_progress": next="completed";nextTitle="Finalizar traslado";break;
         }
@@ -2647,7 +2665,22 @@ public final class MainActivity extends Activity {
             }),new LinearLayout.LayoutParams(-1,dp(46)));
         }else if(!next.isEmpty()){
             final String finalState=next,finalTitle=nextTitle;
-            footer.addView(button(finalTitle+"   →",true,v->{
+            if("en_route".equals(finalState)||"arrived".equals(finalState)){
+                addLine(footer,"Deslizá para confirmar · "+("arrived".equals(finalState)?"Ya estoy en el punto de recogida":"Voy hacia el punto de recogida"),11,MUTED,false,5);
+                SlideConfirmButton slider=new SlideConfirmButton(this,finalTitle,()->withFreshTrip(pickupWatch,()->{
+                    if(!panel.isShowing())return;
+                    try{
+                        JSONObject patch=new JSONObject().put("status",finalState);
+                        api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,(code,result,error)->{
+                            if(!pickupWatch.account.equals(staffUserId))return;
+                            if(code==200){panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"Recogida iniciada.");fetchBookings(true);}
+                            else{pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message(error.isEmpty()?"No se confirmó el cambio. Actualizá el viaje.":error);fetchBookings(false);}
+                        });
+                    }catch(Exception ex){pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message("No se pudo registrar el cambio.");}
+                }));
+                pickupWatch.submit=slider;
+                footer.addView(slider,new LinearLayout.LayoutParams(-1,dp(56)));
+            }else footer.addView(button(finalTitle+"   →",true,v->{
                 panel.dismiss();confirmStatus(item,finalState,finalTitle);
             }),new LinearLayout.LayoutParams(-1,dp(46)));
         }else{

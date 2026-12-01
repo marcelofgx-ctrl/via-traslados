@@ -1,0 +1,31 @@
+name: V38.4 pickup and reminder validation
+on:
+  push:
+    branches: [via-v384-trip-pickup-20261201]
+    paths: ['.github/workflows/via-v384-pickup-qa.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Transactional and commercial regression tests
+        run: |
+          node --test tests/trip-notices.test.mjs tests/commercial-draft-route.test.mjs tests/admin-v38.test.mjs tests/staff.test.mjs
+          python3 tests/trip-notice-sql.py
+          mkdir -p /tmp/trip-test
+          javac -d /tmp/trip-test android-driver/app/src/main/java/uy/viatraslados/conductor/TripReminderPolicy.java tests/TripReminderPolicyTest.java
+          java -cp /tmp/trip-test uy.viatraslados.conductor.TripReminderPolicyTest
+          javac -d /tmp/trip-test android-driver/app/src/main/java/uy/viatraslados/conductor/LiveTripGuard.java tests/LiveTripGuardTest.java
+          java -cp /tmp/trip-test uy.viatraslados.conductor.LiveTripGuardTest
+      - name: Compile Android without production deployment
+        run: gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
