@@ -1,0 +1,50 @@
+name: V38.1 commercial Gmail - isolated validation
+on:
+  push:
+    branches: [via-v381-gmail-commercial-qa-20261201]
+    paths: ['.github/workflows/via-v381-commercial-qa.yml','backend/**','android-driver/**','tests/commercial-gmail.test.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate syntax and commercial security
+        run: |
+          node --check backend/commercial-gmail.js
+          node --check backend/staff.js
+          node --check backend/worker.js
+          node --check backend/qa-entry-v36.js
+          node --check backend/v38-live-addon.mjs
+          node --test tests/commercial-gmail.test.mjs tests/admin-v38.test.mjs tests/staff.test.mjs tests/staff-phone.test.mjs
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Build QA package without production credentials
+        run: |
+          gradle -p android-driver :app:assembleDebug -PviaDriverProfileQa=true --no-daemon
+          cfg=android-driver/app/build/generated/source/buildConfig/debug/uy/viatraslados/conductor/BuildConfig.java
+          grep -Eq 'VIA_PRODUCTION = false;' "$cfg"
+          grep -Eq 'VIA_DRIVER_PROFILE_QA = true;' "$cfg"
+          grep -F 'uy.viatraslados.conductor.qa' "$cfg"
+          mkdir -p dist
+          cp android-driver/app/build/outputs/apk/debug/app-debug.apk dist/via-traslados-v381-commercial-qa-debug.apk
+          cd dist && sha256sum *.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: via-v381-commercial-qa-build
+          path: dist/
+          retention-days: 14
