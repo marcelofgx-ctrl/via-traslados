@@ -54,10 +54,14 @@ async function stillFounder(env,row){
  return !!actor?.email_verified_at&&actor.email===env.VIA_FOUNDER_EMAIL.trim().toLowerCase()&&actor.phone===normalizeStaffPhone(env.VIA_FOUNDER_PHONE);
 }
 async function exchange(env,params){
- const r=await fetch(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,client_secret:env.GMAIL_CLIENT_SECRET,...params}),redirect:'error'});
+ // Manual redirect mode is supported on older Workers runtimes. Never follow any redirect.
+ let r;
+ try{r=await fetch(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,client_secret:env.GMAIL_CLIENT_SECRET,...params}).toString(),redirect:'manual'});}
+ catch{throw new Error('GOOGLE_NETWORK');}
+ if(r.status>=300&&r.status<400)throw new Error('GOOGLE_REDIRECT');
  if(!r.ok){
-   let reason='GOOGLE_TOKEN';
-   try{const p=await r.json();if(p.error==='invalid_client')reason='GOOGLE_CLIENT';else if(p.error==='invalid_grant')reason='GOOGLE_GRANT';else if(p.error==='unauthorized_client')reason='GOOGLE_CLIENT';}catch{}
+   let reason=r.status===429?'GOOGLE_LIMIT':r.status>=500?'GOOGLE_UPSTREAM':'GOOGLE_HTTP_'+r.status;
+   try{const p=await r.json();if(p.error==='invalid_client')reason='GOOGLE_CLIENT';else if(p.error==='invalid_grant')reason='GOOGLE_GRANT';else if(p.error==='unauthorized_client')reason='GOOGLE_CLIENT';else if(p.error==='invalid_request')reason='GOOGLE_REQUEST';else if(p.error==='redirect_uri_mismatch')reason='GOOGLE_REDIRECT_URI';}catch{}
    throw new Error(reason);
  }
  return r.json();
@@ -70,7 +74,7 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
    if(qa||!configured(env))return send({configured:false,connected:false,canSend:false,qa,templateReady:TEMPLATE_READY});
    const token=await env.DB.prepare('SELECT sender FROM commercial_gmail_token WHERE id=1').first();
    const connected=token?.sender===EMAIL;
-   return send({configured:true,connected,canSend:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',templateReady:TEMPLATE_READY,diagnosticVersion:'382.1'});
+   return send({configured:true,connected,canSend:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',templateReady:TEMPLATE_READY,diagnosticVersion:'382.2'});
  }
  if(action==='preview'&&req.method==='POST'){
    try{if(Number(req.headers.get('Content-Length')||0)>1500)return err('Datos demasiado extensos',413);const raw=await req.text();if(raw.length>1500)return err('Datos demasiado extensos',413);const p=commercialPreview(JSON.parse(raw));
@@ -141,6 +145,12 @@ const CALLBACK_MESSAGES={
  GOOGLE_CLIENT:'Google rechazó las credenciales del cliente OAuth. Revisá el ID y el secreto en Google Cloud y Cloudflare.',
  GOOGLE_GRANT:'Google rechazó el código de autorización. Iniciá una conexión nueva, sin reutilizar esta página.',
  GOOGLE_TOKEN:'Google no pudo completar el intercambio de autorización.',
+ GOOGLE_NETWORK:'No se pudo establecer la solicitud al servidor de tokens de Google.',
+ GOOGLE_REDIRECT:'Google devolvió una redirección inesperada; se bloqueó por seguridad.',
+ GOOGLE_REQUEST:'Google rechazó los parámetros de intercambio OAuth.',
+ GOOGLE_REDIRECT_URI:'Google no acepta la dirección de retorno configurada.',
+ GOOGLE_LIMIT:'Google limitó temporalmente las solicitudes.',
+ GOOGLE_UPSTREAM:'Google devolvió un error temporal de servidor.',
  REFRESH:'Google no entregó un token de renovación. Revisá el consentimiento de la cuenta institucional.',
  SCOPE:'No se concedió el permiso de envío de Gmail. Volvé a autorizarlo.',
  IDENTITY:'No se pudo verificar la identidad de la cuenta con Google.',
@@ -167,12 +177,12 @@ export async function gmailCallback(req,env){
    if(url.searchParams.has('error')||!code||code.length>2048)return callbackPage(false,'DENIED');
    let tokens;
    try{tokens=await exchange(env,{code,code_verifier:row.verifier,redirect_uri:CALLBACK,grant_type:'authorization_code'});}
-   catch(e){return callbackPage(false,['GOOGLE_CLIENT','GOOGLE_GRANT','GOOGLE_TOKEN'].includes(e?.message)?e.message:'GOOGLE_TOKEN');}
+   catch(e){return callbackPage(false,(Object.hasOwn(CALLBACK_MESSAGES,e?.message)||/^GOOGLE_HTTP_[45][0-9]{2}$/.test(e?.message||''))?e.message:'GOOGLE_TOKEN');}
    if(typeof tokens.access_token!=='string')return callbackPage(false,'GOOGLE_TOKEN');
    if(typeof tokens.refresh_token!=='string'||!tokens.refresh_token)return callbackPage(false,'REFRESH');
    if(!String(tokens.scope||'').split(/\s+/).includes(SCOPE))return callbackPage(false,'SCOPE');
    let identity;
-   try{const response=await fetch(USERINFO,{headers:{Authorization:'Bearer '+tokens.access_token},redirect:'error'});if(!response.ok)return callbackPage(false,'IDENTITY');identity=await response.json();}
+   try{const response=await fetch(USERINFO,{headers:{Authorization:'Bearer '+tokens.access_token},redirect:'manual'});if(!response.ok)return callbackPage(false,'IDENTITY');identity=await response.json();}
    catch{return callbackPage(false,'IDENTITY');}
    if(identity.email_verified!==true||identity.email!==EMAIL||typeof identity.sub!=='string')return callbackPage(false,'ACCOUNT');
    if(!await stillFounder(env,row))return callbackPage(false,'SESSION');

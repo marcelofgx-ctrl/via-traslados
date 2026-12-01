@@ -17,3 +17,5 @@ test('fixed Google error codes, no secret leakage, successful authorization mock
   r=await gmailCallback(req(),env());assert.equal(r.status,200);assert.match(await r.text(),/Cuenta institucional autorizada/);
  }finally{globalThis.fetch=original;}
 });
+
+test('manual redirect mode preserves compatibility and never follows upstream redirect',async()=>{const original=globalThis.fetch;let calls=0;try{globalThis.fetch=async(url,init)=>{calls++;assert.equal(init.redirect,'manual');assert.equal(typeof init.body,'string');return new Response(null,{status:302,headers:{Location:'https://example.invalid'}});};let r=await gmailCallback(req(),env());assert.match(await r.text(),/GOOGLE_REDIRECT/);assert.equal(calls,1);globalThis.fetch=async()=>{throw new TypeError('mock network failure')};r=await gmailCallback(req(),env());assert.match(await r.text(),/GOOGLE_NETWORK/);}finally{globalThis.fetch=original}});

@@ -1,0 +1,47 @@
+name: V38.2 OAuth runtime compatibility fix
+on:
+  push:
+    branches: [via-v382-commercial-integral-20261201]
+    paths: ['.github/workflows/via-v382-oauth-fix.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-production-apk-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Test callback and existing regression suite
+        run: |
+          node --test tests/commercial-gmail.test.mjs tests/commercial-transport.test.mjs tests/commercial-diagnostics.test.mjs tests/admin-v38.test.mjs tests/staff.test.mjs tests/staff-phone.test.mjs
+          git worktree add --detach /tmp/v382oauth-tools 00611bbde4333203e1b2809863099293c572ce83
+      - name: Prepare exact active API; no D1 writes or secrets changes
+        run: |
+          cd /tmp/v382oauth-tools
+          python3 "$GITHUB_WORKSPACE/scripts/v382-oauth-fix.py" prepare
+      - name: Upload inactive diagnostic candidate
+        run: npx --yes wrangler@4.160.1 versions upload --config /tmp/via-v382oauth-api/wrangler.jsonc --keep-vars
+      - name: Verify inactive candidate and identical bindings
+        run: |
+          cd /tmp/v382oauth-tools
+          python3 "$GITHUB_WORKSPACE/scripts/v382-oauth-fix.py" verify
+      - name: Activate and verify real public callback with invalid state
+        run: |
+          cd /tmp/v382oauth-tools
+          python3 "$GITHUB_WORKSPACE/scripts/v382-oauth-fix.py" activate
+      - name: Roll back on failure
+        if: failure()
+        run: |
+          if test -d /tmp/v382oauth-tools; then
+            cd /tmp/v382oauth-tools
+            python3 "$GITHUB_WORKSPACE/scripts/v382-oauth-fix.py" rollback
+          fi
