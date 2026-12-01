@@ -2,10 +2,13 @@
 import {normalizeStaffPhone} from './staff-phone.js';
 import {previewTemplate} from './commercial-template.js';
 import {commercialCards,commercialMessage} from './commercial-cards.js';
-import {buildCommercialMime,sendCommercialViaGmail} from './commercial-transport.js';
+import {buildCommercialMime,sendCommercialViaGmail,createCommercialDraft} from './commercial-transport.js';
 const encoder=new TextEncoder(), decoder=new TextDecoder();
 const EMAIL='via.traslados.uy@gmail.com';
 const SCOPE='https://www.googleapis.com/auth/gmail.send';
+const COMPOSE='https://www.googleapis.com/auth/gmail.compose';
+const DRAFT_MARKER='draft-test-confirmation-v1';
+const TEST_RECIPIENT='marcelof.gx@gmail.com';
 const CALLBACK='https://viatraslados.com/oauth/gmail/callback';
 const AUTH='https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN='https://oauth2.googleapis.com/token';
@@ -43,9 +46,9 @@ export async function unseal(env,value){
  const [iv,data]=value.split('.');
  return decoder.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:from64(iv),additionalData:encoder.encode(EMAIL)},await key(env),from64(data)));
 }
-export async function authorizationUrl(env,state,verifier){
+export async function authorizationUrl(env,state,verifier,withDraft=false){
  const url=new URL(AUTH);
- url.search=new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,redirect_uri:CALLBACK,response_type:'code',scope:'openid email '+SCOPE,access_type:'offline',prompt:'consent select_account',login_hint:EMAIL,state,code_challenge:b64url(await digest(verifier)),code_challenge_method:'S256'}).toString();
+ url.search=new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,redirect_uri:CALLBACK,response_type:'code',scope:'openid email '+SCOPE+(withDraft?' '+COMPOSE:''),access_type:'offline',prompt:'consent select_account',login_hint:EMAIL,state,code_challenge:b64url(await digest(verifier)),code_challenge_method:'S256'}).toString();
  return url.toString();
 }
 async function stillFounder(env,row){
@@ -74,7 +77,7 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
    if(qa||!configured(env))return send({configured:false,connected:false,canSend:false,qa,templateReady:TEMPLATE_READY});
    const token=await env.DB.prepare('SELECT sender FROM commercial_gmail_token WHERE id=1').first();
    const connected=token?.sender===EMAIL;
-   return send({configured:true,connected,canSend:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',templateReady:TEMPLATE_READY,diagnosticVersion:'382.2'});
+   return send({configured:true,connected,canSend:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',templateReady:TEMPLATE_READY,diagnosticVersion:'382.3'});
  }
  if(action==='preview'&&req.method==='POST'){
    try{if(Number(req.headers.get('Content-Length')||0)>1500)return err('Datos demasiado extensos',413);const raw=await req.text();if(raw.length>1500)return err('Datos demasiado extensos',413);const p=commercialPreview(JSON.parse(raw));
@@ -103,7 +106,7 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
      env.DB.prepare('DELETE FROM commercial_gmail_state WHERE actor_id=? OR expires_at<=unixepoch()').bind(actor.id),
      env.DB.prepare('INSERT INTO commercial_gmail_state(state_hash,actor_id,session_hash,verifier,expires_at) VALUES(?,?,?,?,unixepoch()+600)').bind(stateHash,actor.id,sessionHash,verifier)
    ]);
-   return send({url:await authorizationUrl(env,state,verifier),expiresIn:600});
+   return send({url:await authorizationUrl(env,state,verifier,true),expiresIn:600});
  }
  if(action==='send'&&req.method==='POST'){
    if(qa||!configured(env)||env.GMAIL_COMMERCIAL_SEND_ENABLED!=='true')return err('Envío no habilitado',403);
@@ -163,15 +166,42 @@ function callbackPage(ok,reason='INVALID'){
  const detail=ok?'':'<p>Referencia de diagnóstico: '+esc(reason)+'</p>';
  return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vía Traslados</title><body><h1>Vía Traslados</h1><p>'+msg+'</p>'+detail+'</body></html>',{status:ok?200:400,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}});
 }
+function draftPage(message,state=null,created=false,status=200){
+ const form=state?'<p>Destinatario de prueba: '+TEST_RECIPIENT+'</p><p>Se conservarán las cuatro imágenes y los dos PDF. No se enviará ningún correo.</p><form method="post" action="/oauth/gmail/callback"><input type="hidden" name="draft_state" value="'+esc(state)+'"><button type="submit">Crear borrador de prueba</button></form>':'';
+ const link=created?'<p><a href="https://mail.google.com/mail/u/via.traslados.uy@gmail.com/#drafts">Abrir borradores de Gmail</a></p>':'';
+ return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vía Traslados</title><body><h1>Vía Traslados</h1><p>'+esc(message)+'</p>'+form+link+'</body></html>',{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
+}
+async function confirmTestDraft(req,env){
+ if(!configured(env))return draftPage('Servicio no disponible.',null,false,503);
+ const origin=req.headers.get('Origin');
+ if(origin&&origin!=='null'&&origin!==new URL(CALLBACK).origin)return draftPage('Origen no autorizado.',null,false,403);
+ if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers.get('Content-Type')||'')||Number(req.headers.get('Content-Length')||0)>512)return draftPage('Solicitud inválida.',null,false,400);
+ const raw=await req.text();
+ if(raw.length>512)return draftPage('Solicitud inválida.',null,false,400);
+ const state=new URLSearchParams(raw).get('draft_state')||'';
+ if(!HEX.test(state))return draftPage('Confirmación inválida.',null,false,400);
+ const row=await env.DB.prepare('DELETE FROM commercial_gmail_state WHERE state_hash=? AND verifier=? AND expires_at>unixepoch() RETURNING actor_id,session_hash,verifier').bind(await sha(state),DRAFT_MARKER).first();
+ if(!row||row.verifier!==DRAFT_MARKER||!await stillFounder(env,row))return draftPage('La confirmación venció o ya fue utilizada. Revisá Gmail Borradores antes de repetir.',null,false,409);
+ const token=await env.DB.prepare('SELECT encrypted_refresh,sender FROM commercial_gmail_token WHERE id=1').first();
+ if(token?.sender!==EMAIL)return draftPage('La cuenta no está conectada.',null,false,409);
+ try{
+   const p=commercialPreview({hotel:'Hotel Prueba',email:TEST_RECIPIENT});
+   const mime=buildCommercialMime(commercialMessage(p));
+   await createCommercialDraft(env,await unseal(env,token.encrypted_refresh),mime);
+   return draftPage('Borrador comercial completo creado. No se ha enviado ningún correo. Abrilo en Gmail y revisalo antes de pulsar Enviar.',null,true);
+ }catch{return draftPage('No se pudo confirmar la creación. Revisá la carpeta Borradores antes de repetir. No se enviará ni reintentará automáticamente.',null,false,502);}
+}
 export async function gmailCallback(req,env){
  try{
    const url=new URL(req.url);
-   if(req.method!=='GET'||url.origin+url.pathname!==CALLBACK)return callbackPage(false,'INVALID');
+   if(url.origin+url.pathname!==CALLBACK)return callbackPage(false,'INVALID');
+   if(req.method==='POST')return await confirmTestDraft(req,env);
+   if(req.method!=='GET')return callbackPage(false,'INVALID');
    const state=url.searchParams.get('state')||'',code=url.searchParams.get('code')||'';
    if(!HEX.test(state))return callbackPage(false,'INVALID');
    if(!configured(env))return callbackPage(false,'CONFIG');
    // Consume once before contacting Google; no replay or privilege relaxation.
-   const row=await env.DB.prepare('DELETE FROM commercial_gmail_state WHERE state_hash=? AND expires_at>unixepoch() RETURNING actor_id,session_hash,verifier').bind(await sha(state)).first();
+   const row=await env.DB.prepare('DELETE FROM commercial_gmail_state WHERE state_hash=? AND verifier<>? AND expires_at>unixepoch() RETURNING actor_id,session_hash,verifier').bind(await sha(state),DRAFT_MARKER).first();
    if(!row)return callbackPage(false,'STATE');
    if(!await stillFounder(env,row))return callbackPage(false,'SESSION');
    if(url.searchParams.has('error')||!code||code.length>2048)return callbackPage(false,'DENIED');
@@ -180,7 +210,8 @@ export async function gmailCallback(req,env){
    catch(e){return callbackPage(false,(Object.hasOwn(CALLBACK_MESSAGES,e?.message)||/^GOOGLE_HTTP_[45][0-9]{2}$/.test(e?.message||''))?e.message:'GOOGLE_TOKEN');}
    if(typeof tokens.access_token!=='string')return callbackPage(false,'GOOGLE_TOKEN');
    if(typeof tokens.refresh_token!=='string'||!tokens.refresh_token)return callbackPage(false,'REFRESH');
-   if(!String(tokens.scope||'').split(/\s+/).includes(SCOPE))return callbackPage(false,'SCOPE');
+   const scopes=String(tokens.scope||'').split(/\s+/),canDraft=scopes.includes(COMPOSE);
+   if(!scopes.includes(SCOPE)&&!canDraft)return callbackPage(false,'SCOPE');
    let identity;
    try{const response=await fetch(USERINFO,{headers:{Authorization:'Bearer '+tokens.access_token},redirect:'manual'});if(!response.ok)return callbackPage(false,'IDENTITY');identity=await response.json();}
    catch{return callbackPage(false,'IDENTITY');}
@@ -190,6 +221,12 @@ export async function gmailCallback(req,env){
      const encrypted=await seal(env,tokens.refresh_token);
      await env.DB.prepare('INSERT INTO commercial_gmail_token(id,sender,subject,encrypted_refresh,updated_at) VALUES(1,?,?,?,unixepoch()) ON CONFLICT(id) DO UPDATE SET sender=excluded.sender,subject=excluded.subject,encrypted_refresh=excluded.encrypted_refresh,updated_at=excluded.updated_at').bind(EMAIL,identity.sub,encrypted).run();
    }catch{return callbackPage(false,'STORAGE');}
+   if(canDraft){
+     const draftState=random();
+     try{await env.DB.prepare('INSERT INTO commercial_gmail_state(state_hash,actor_id,session_hash,verifier,expires_at) VALUES(?,?,?,?,unixepoch()+600)').bind(await sha(draftState),row.actor_id,row.session_hash,DRAFT_MARKER).run();}
+     catch{return callbackPage(true);}
+     return draftPage('Cuenta institucional autorizada. Podés crear un borrador comercial de prueba, sin envío automático.',draftState);
+   }
    return callbackPage(true);
  }catch{return callbackPage(false,'INTERNAL');}
 }

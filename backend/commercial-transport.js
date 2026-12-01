@@ -5,6 +5,7 @@ const EMAIL='via.traslados.uy@gmail.com';
 const TOKEN='https://oauth2.googleapis.com/token';
 const USERINFO='https://openidconnect.googleapis.com/v1/userinfo';
 const SEND='https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+const DRAFT='https://gmail.googleapis.com/gmail/v1/users/me/drafts';
 const EOL='\r\n';
 function base64(bytes){
  let s='';for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));
@@ -48,7 +49,7 @@ export function buildCommercialMime({email,subject,text,html,assets=[]}){
  ].join(EOL);
  return base64(enc.encode(raw)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 }
-export async function sendCommercialViaGmail(env,refreshToken,raw,fetcher=fetch){
+async function commercialTransport(env,refreshToken,raw,fetcher,asDraft){
  // The caller must authorize one explicit reviewed proposal. No retry after an
  // ambiguous submission; reconciliation must be manual, avoiding duplicates.
  if(env.GMAIL_SENDER_EMAIL!==EMAIL||typeof refreshToken!=='string'||!refreshToken||typeof raw!=='string'||!raw||!/^[A-Za-z0-9_-]+$/.test(raw))throw Error('Gmail not configured');
@@ -58,8 +59,11 @@ export async function sendCommercialViaGmail(env,refreshToken,raw,fetcher=fetch)
  const user=await fetcher(USERINFO,{headers:{Authorization:'Bearer '+token.access_token},redirect:'manual'});
  if(!user.ok)throw Error('Could not validate sender');
  const u=await user.json();if(u.email!==EMAIL||u.email_verified!==true)throw Error('Sender mismatch');
- const sent=await fetcher(SEND,{method:'POST',headers:{Authorization:'Bearer '+token.access_token,'Content-Type':'application/json'},body:JSON.stringify({raw}),redirect:'manual'});
+ const sent=await fetcher(asDraft?DRAFT:SEND,{method:'POST',headers:{Authorization:'Bearer '+token.access_token,'Content-Type':'application/json'},body:JSON.stringify(asDraft?{message:{raw}}:{raw}),redirect:'manual'});
  if(!sent.ok)throw Error('Gmail did not confirm delivery; do not retry automatically');
  const result=await sent.json();if(typeof result.id!=='string'||!result.id)throw Error('Gmail result unconfirmed');
  return {id:result.id};
 }
+
+export async function sendCommercialViaGmail(env,refreshToken,raw,fetcher=fetch){return commercialTransport(env,refreshToken,raw,fetcher,false);}
+export async function createCommercialDraft(env,refreshToken,raw,fetcher=fetch){return commercialTransport(env,refreshToken,raw,fetcher,true);}
