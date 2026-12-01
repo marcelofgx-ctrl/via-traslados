@@ -1,0 +1,45 @@
+name: V38.4 publish already verified signed APKs
+on:
+  push:
+    branches: [via-v384-trip-pickup-20261201]
+    paths: ['.github/workflows/via-v384-publish-only.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VIA_V384_PRODUCTION_SIGNED
+          run-id: 46748320706
+          github-token: ${{ github.token }}
+          path: direct-apk/assets
+      - name: Verify signed output hashes from original run
+        run: |
+          sha256sum direct-apk/assets/*.apk
+          echo '8cf9d5aa83263a6a5750a2d15ee0a28060b9ad4adb7199966236c907e8d71980  direct-apk/assets/via-traslados-conductor-v383-rollback.apk' | sha256sum -c -
+          echo '47505e132191b8b58f0a2adce128cd0bab1ed43a98e7d98ba8ee927c8f8b44f5  direct-apk/assets/via-traslados-conductor-v384.apk' | sha256sum -c -
+      - name: Publish verified candidate and rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd direct-apk/assets
+          tag=via-v384-validation-candidate
+          python3 - <<'PY'
+          import hashlib,json,pathlib,os
+          base='https://github.com/'+os.environ['GITHUB_REPOSITORY']+'/releases/download/via-v384-validation-candidate/'
+          items=[]
+          for file,code,version,notes in [('via-traslados-conductor-v384.apk',3840,'0.38.4','Deslizadores de recogida y llegada, recordatorio anticipado y texto comercial aprobado.'),('via-traslados-conductor-v383-rollback.apk',3841,'0.38.3-rollback','Recuperación de la base productiva V38.3.')]:
+              p=pathlib.Path(file)
+              items.append(dict(code=code,version=version,url=base+file,sha256=hashlib.file_digest(p.open('rb'),'sha256').hexdigest(),notes=notes))
+          pathlib.Path('/tmp/via-release-notes.txt').write_text('APK productiva firmada con certificado original. Recogida y llegada por deslizamiento, recordatorio del conductor y propuesta comercial revisada. Distribución manual; sin avisos automáticos.\n\nVIA_UPDATE_MANIFEST:'+json.dumps(items,ensure_ascii=False,separators=(',',':'))+'\n')
+          PY
+          gh release create "$tag" via-traslados-conductor-v383-rollback.apk via-traslados-conductor-v384.apk --repo "$GITHUB_REPOSITORY" --target "638fd83c5b0bd7be7eeaec6b3703ca2710904a15" --title "Vía Traslados V38.4 - producción" --notes-file /tmp/via-release-notes.txt --latest=false
+          for apk in *.apk; do
+            curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk" -o "/tmp/$apk"
+            cmp "$apk" "/tmp/$apk"
+          done
