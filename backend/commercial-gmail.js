@@ -74,10 +74,10 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
  if(!founder||!actor||actor.master)return err('Solo administración autorizada',403);
  const action=path.slice('/api/admin/commercial-mail/'.length);
  if(action==='status'&&req.method==='GET'){
-   if(qa||!configured(env))return send({configured:false,connected:false,canSend:false,qa,templateReady:TEMPLATE_READY});
+   if(qa||!configured(env))return send({configured:false,connected:false,canSend:false,canDraft:false,qa,templateReady:TEMPLATE_READY});
    const token=await env.DB.prepare('SELECT sender FROM commercial_gmail_token WHERE id=1').first();
    const connected=token?.sender===EMAIL;
-   return send({configured:true,connected,canSend:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',templateReady:TEMPLATE_READY,diagnosticVersion:'382.3'});
+   return send({configured:true,connected,canSend:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',canDraft:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',templateReady:TEMPLATE_READY,diagnosticVersion:'383.0'});
  }
  if(action==='preview'&&req.method==='POST'){
    try{if(Number(req.headers.get('Content-Length')||0)>1500)return err('Datos demasiado extensos',413);const raw=await req.text();if(raw.length>1500)return err('Datos demasiado extensos',413);const p=commercialPreview(JSON.parse(raw));
@@ -90,7 +90,7 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
            env.DB.prepare("DELETE FROM commercial_gmail_outbox WHERE state='preview' AND expires_at<=unixepoch()"),
            env.DB.prepare("INSERT INTO commercial_gmail_outbox(id,actor_id,session_hash,recipient_hash,content_hash,expires_at,state,created_at) VALUES(?,?,?,?,?,unixepoch()+600,'preview',unixepoch())").bind(id,actor.id,sessionHash,await sha(p.email),contentHash)
          ]);
-         p.canSend=true;p.previewId=id;
+         p.canSend=true;p.canDraft=true;p.previewId=id;
        }
      }
      return send(p);}
@@ -108,14 +108,16 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
    ]);
    return send({url:await authorizationUrl(env,state,verifier,true),expiresIn:600});
  }
- if(action==='send'&&req.method==='POST'){
+ if((action==='send'||action==='draft')&&req.method==='POST'){
+   const asDraft=action==='draft';
    if(qa||!configured(env)||env.GMAIL_COMMERCIAL_SEND_ENABLED!=='true')return err('Envío no habilitado',403);
    const bearer=/^Bearer ([a-f0-9]{64})$/i.exec(req.headers.get('Authorization')||'');
    if(!bearer)return err('Sesión requerida',401);
    let payload,p;
    try{if(Number(req.headers.get('Content-Length')||0)>1500)return err('Solicitud demasiado extensa',413);const raw=await req.text();if(raw.length>1500)return err('Solicitud demasiado extensa',413);payload=JSON.parse(raw);p=commercialPreview(payload);}
    catch{return err('Datos inválidos',400);}
-   if(payload.confirmation!=='ENVIAR'||!HEX.test(payload.previewId||''))return err('Confirmación y vista previa requeridas',400);
+   if(payload.confirmation!==(asDraft?'BORRADOR':'ENVIAR')||!HEX.test(payload.previewId||''))return err('Confirmación y vista previa requeridas',400);
+   if(asDraft&&payload.consent!==true)return err('Confirmá que el destinatario solicitó o aceptó recibir esta propuesta.',400);
    const sessionHash=await sha(bearer[1]),contentHash=await sha(JSON.stringify([p.hotel,p.email,p.subject,p.html,p.text,p.attachments]));
    const token=await env.DB.prepare('SELECT encrypted_refresh,sender FROM commercial_gmail_token WHERE id=1').first();
    if(token?.sender!==EMAIL)return err('Conectá Gmail primero',409);
@@ -124,15 +126,24 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
    catch{return err('No se pudo preparar el correo; revisá la autorización',409);}
    // Atomic one-time claim; no automatic retries. Maximum five manual attempts per rolling day;
    // suppress repeated proposals to the same recipient for 30 days, including uncertain outcomes.
-   const claim=await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sending',claimed_at=unixepoch() WHERE id=? AND actor_id=? AND session_hash=? AND content_hash=? AND state='preview' AND expires_at>unixepoch() AND (SELECT count(*) FROM commercial_gmail_outbox WHERE claimed_at>unixepoch()-86400)<5 AND NOT EXISTS(SELECT 1 FROM commercial_gmail_outbox o WHERE o.recipient_hash=? AND o.claimed_at>unixepoch()-2592000) RETURNING id").bind(payload.previewId,actor.id,sessionHash,contentHash,await sha(p.email)).first();
-   if(!claim)return err('Vista previa vencida, ya utilizada, contacto reciente o límite diario alcanzado',409);
+   const claim=await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sending',gmail_id=?,claimed_at=unixepoch() WHERE id=? AND actor_id=? AND session_hash=? AND content_hash=? AND state='preview' AND expires_at>unixepoch() AND (SELECT count(*) FROM commercial_gmail_outbox WHERE claimed_at>unixepoch()-86400)<5 AND NOT EXISTS(SELECT 1 FROM commercial_gmail_outbox o WHERE o.recipient_hash=? AND o.claimed_at>unixepoch()-2592000) RETURNING id").bind(asDraft?'draft:pending':null,payload.previewId,actor.id,sessionHash,contentHash,await sha(p.email)).first();
+   if(!claim){
+     const current=await env.DB.prepare('SELECT state,gmail_id,expires_at<=unixepoch() AS expired FROM commercial_gmail_outbox WHERE id=? AND actor_id=? AND session_hash=? AND content_hash=?').bind(payload.previewId,actor.id,sessionHash,contentHash).first();
+     if(current?.state==='sent'&&String(current.gmail_id||'').startsWith('draft:'))return send({drafted:true,alreadyCreated:true,openUrl:'https://mail.google.com/mail/u/via.traslados.uy@gmail.com/#drafts'});
+     if(current?.state==='sent')return err('Esta propuesta ya fue enviada.',409);
+     if(current?.state==='sending'||current?.state==='uncertain')return err('Operación pendiente o sin confirmar. Revisá Gmail antes de repetir.',409);
+     if(!current||current.expired)return err('Vista previa vencida. Volvé a generar la propuesta.',409);
+     const recent=await env.DB.prepare('SELECT 1 AS found FROM commercial_gmail_outbox WHERE recipient_hash=? AND claimed_at>unixepoch()-2592000 LIMIT 1').bind(await sha(p.email)).first();
+     return err(recent?'Ya se preparó o envió una propuesta a este contacto en los últimos 30 días. Revisá Gmail.':'Límite diario de propuestas alcanzado. No se creó otro borrador.',409);
+   }
    try{
-     const result=await sendCommercialViaGmail(env,refresh,rawMime);
-     await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sent',gmail_id=? WHERE id=? AND state='sending'").bind(result.id,claim.id).run();
-     return send({sent:true,id:result.id});
+     const result=asDraft?await createCommercialDraft(env,refresh,rawMime):await sendCommercialViaGmail(env,refresh,rawMime);
+     await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sent',gmail_id=? WHERE id=? AND state='sending'").bind(asDraft?'draft:'+result.id:result.id,claim.id).run();
+     // Legacy outbox 'sent' is a completed submission; draft: prefix distinguishes it from a real send.
+     return asDraft?send({drafted:true,id:result.id,openUrl:'https://mail.google.com/mail/u/via.traslados.uy@gmail.com/#drafts'}):send({sent:true,id:result.id});
    }catch{
      await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='uncertain' WHERE id=? AND state='sending'").bind(claim.id).run().catch(()=>{});
-     return err('Envío no confirmado. Revisá Gmail Enviados y la autorización; no se repetirá automáticamente.',502);
+     return err(asDraft?'Borrador no confirmado. Revisá Gmail Borradores y, si falta permiso, reconectá la cuenta. No se repetirá automáticamente.':'Envío no confirmado. Revisá Gmail Enviados y la autorización; no se repetirá automáticamente.',502);
    }
  }
  return err('Ruta comercial no disponible',404);
@@ -221,12 +232,7 @@ export async function gmailCallback(req,env){
      const encrypted=await seal(env,tokens.refresh_token);
      await env.DB.prepare('INSERT INTO commercial_gmail_token(id,sender,subject,encrypted_refresh,updated_at) VALUES(1,?,?,?,unixepoch()) ON CONFLICT(id) DO UPDATE SET sender=excluded.sender,subject=excluded.subject,encrypted_refresh=excluded.encrypted_refresh,updated_at=excluded.updated_at').bind(EMAIL,identity.sub,encrypted).run();
    }catch{return callbackPage(false,'STORAGE');}
-   if(canDraft){
-     const draftState=random();
-     try{await env.DB.prepare('INSERT INTO commercial_gmail_state(state_hash,actor_id,session_hash,verifier,expires_at) VALUES(?,?,?,?,unixepoch()+600)').bind(await sha(draftState),row.actor_id,row.session_hash,DRAFT_MARKER).run();}
-     catch{return callbackPage(true);}
-     return draftPage('Cuenta institucional autorizada. Podés crear un borrador comercial de prueba, sin envío automático.',draftState);
-   }
+   // Final workflow creates drafts from authenticated APK previews. No new fixed test link on reauthorization.
    return callbackPage(true);
  }catch{return callbackPage(false,'INTERNAL');}
 }

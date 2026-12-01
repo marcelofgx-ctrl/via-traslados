@@ -60,7 +60,7 @@ async function commercialTransport(env,refreshToken,raw,fetcher,asDraft){
  if(!user.ok)throw Error('Could not validate sender');
  const u=await user.json();if(u.email!==EMAIL||u.email_verified!==true)throw Error('Sender mismatch');
  const sent=await fetcher(asDraft?DRAFT:SEND,{method:'POST',headers:{Authorization:'Bearer '+token.access_token,'Content-Type':'application/json'},body:JSON.stringify(asDraft?{message:{raw}}:{raw}),redirect:'manual'});
- if(!sent.ok)throw Error('Gmail did not confirm delivery; do not retry automatically');
+ if(!sent.ok)throw Error(asDraft?'Gmail did not confirm draft creation; do not retry automatically':'Gmail did not confirm delivery; do not retry automatically');
  const result=await sent.json();if(typeof result.id!=='string'||!result.id)throw Error('Gmail result unconfirmed');
  return {id:result.id};
 }
