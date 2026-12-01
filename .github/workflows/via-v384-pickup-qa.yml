@@ -20,7 +20,7 @@ jobs:
         with: {gradle-version: '8.9'}
       - name: Transactional and commercial regression tests
         run: |
-          node --test tests/trip-notices.test.mjs tests/commercial-draft-route.test.mjs tests/admin-v38.test.mjs tests/staff.test.mjs
+          node --test tests/trip-notices.test.mjs tests/commercial-transport.test.mjs tests/commercial-gmail.test.mjs tests/commercial-draft-route.test.mjs tests/admin-v38.test.mjs tests/staff.test.mjs
           python3 tests/trip-notice-sql.py
           mkdir -p /tmp/trip-test
           javac -d /tmp/trip-test android-driver/app/src/main/java/uy/viatraslados/conductor/TripReminderPolicy.java tests/TripReminderPolicyTest.java
