@@ -1,4 +1,4 @@
-name: V31.2 passenger pickup notice
+name: V31.4.8 passenger pickup notice
 on:
   push:
     branches: [via-v384-trip-pickup-20261201]
