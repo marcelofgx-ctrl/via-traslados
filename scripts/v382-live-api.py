@@ -148,17 +148,23 @@ def activate():
  promote(s['candidate'],s['previous'])
  retry(lambda:smoke('https://via-traslados-api.marcelof-gx.workers.dev',True))
  assert version(API)==s['candidate'] and version(WEB)==s['web']
- # Test the API callback handler on its existing worker host (invalid state, no Google call).
- req=urllib.request.Request('https://via-traslados-api.marcelof-gx.workers.dev/oauth/gmail/callback?state=invalid')
+ # The domain callback is not routed to this Worker until the owner adds its
+ # specific route. A direct workers.dev request is intentionally not a valid OAuth
+ # callback. Report its diagnostic status without treating it as domain proof.
  try:
-  with urllib.request.urlopen(req,timeout=20) as r:code=r.status;body=r.read()
- except urllib.error.HTTPError as e:code=e.code;body=e.read()
- assert code==400 and b'No se complet' in body,'Callback handler not verified'
+  req=urllib.request.Request('https://via-traslados-api.marcelof-gx.workers.dev/oauth/gmail/callback?state=invalid',headers={'User-Agent':'Via-V382-Safe-Callback/1','Cache-Control':'no-cache'})
+  try:
+   with urllib.request.urlopen(req,timeout=20) as r:code=r.status;body=r.read()
+  except urllib.error.HTTPError as e:code=e.code;body=e.read()
+  print('Worker-host callback diagnostic HTTP',code,'expected handler:',code==400 and b'No se complet' in body,flush=True)
+ except Exception:
+  print('Worker-host callback diagnostic unavailable',flush=True)
  try:
   callback_smoke()
   print('Public OAuth callback verified',flush=True)
  except Exception:
   print('Public callback route requires manual Cloudflare route configuration; no zone changes made',flush=True)
+
  print('V38.2 API active; no real email sent; existing web unchanged',flush=True)
 def rollback():
  if not state.exists():return

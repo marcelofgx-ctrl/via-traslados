@@ -1,0 +1,64 @@
+name: V38.2 activate verified existing API candidate
+on:
+  push:
+    branches: [via-v382-commercial-integral-20261201]
+    paths: ['.github/workflows/via-v382-activate-existing.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-production-apk-release
+  cancel-in-progress: false
+jobs:
+  activate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate exact signed release, isolated tests and existing candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46704736255" --jq '.conclusion')" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/46705876795" --jq '.conclusion')" = failure
+          git diff --exit-code 2cdd8fb8d1115b6133cbe3ca213f8f21640b3995 HEAD -- android-driver backend/commercial-gmail.js backend/commercial-cards.js backend/commercial-template.js backend/commercial-transport.js backend/staff.js backend/migrations/012_commercial_gmail.sql
+          node --test tests/commercial-gmail.test.mjs tests/commercial-transport.test.mjs tests/admin-v38.test.mjs tests/staff.test.mjs tests/staff-phone.test.mjs
+          git worktree add --detach /tmp/v382-tools 00611bbde4333203e1b2809863099293c572ce83
+          mkdir -p /tmp/via-v382-api
+          printf '%s' '{"previous":"68e85da4-b0dd-424a-b3fb-7586998bfb9d","web":"2713b64f-552a-463c-8966-c10c7455a66f","candidate":"48271c67-e5fa-49f5-8984-141bd28afdfc"}' > /tmp/via-v382-api/state.json
+          cd /tmp/v382-tools
+          python3 - <<'PY'
+          import os,runpy,json
+          m=runpy.run_path(os.environ['GITHUB_WORKSPACE']+'/scripts/v382-live-api.py')
+          s=json.loads(m['state'].read_text())
+          m['baseline'](s)
+          assert m['P']['latest_uploaded_version'](m['API'])==s['candidate']
+          assert m['same_contract'](s['candidate'],s['previous'])
+          m['read_schema']()
+          m['retry'](lambda:m['smoke']('https://'+s['candidate'][:8]+'-via-traslados-api.marcelof-gx.workers.dev',True))
+          print('Exact previously verified inactive candidate; no secret regenerated and no D1 writes')
+          PY
+      - name: Activate already verified commercial API; preserve web and all prior bindings
+        run: |
+          cd /tmp/v382-tools
+          python3 "$GITHUB_WORKSPACE/scripts/v382-live-api.py" activate
+      - name: Roll back if core production smoke checks fail
+        if: failure()
+        run: |
+          if test -d /tmp/v382-tools; then
+            cd /tmp/v382-tools
+            python3 "$GITHUB_WORKSPACE/scripts/v382-live-api.py" rollback
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: via-v382-api-active-metadata
+          path: /tmp/via-v382-api/state.json
+          if-no-files-found: ignore
