@@ -105,7 +105,7 @@ def prepare():
  assert b.get('GMAIL_CLIENT_SECRET',{}).get('type')=='secret_text','Gmail secret is not protected'
  assert all(b.get(k,{}).get('type')=='plain_text' for k in ('GMAIL_CLIENT_ID','GMAIL_REDIRECT_URI','GMAIL_SENDER_EMAIL')),'Gmail bindings missing'
  assert not NEW.intersection(b),'Existing OAuth setup needs review; do not overwrite keys'
- s['zone'],s['existing_route']=route_preflight()
+ # Zone route management requires a separate permission; leave all zone routes untouched.
  assert all(x.get('type') in ('d1','plain_text','secret_text') for x in b.values()),'Unexpected binding type; do not change runtime'
  databases=[]
  for name,binding in b.items():
@@ -148,20 +148,21 @@ def activate():
  promote(s['candidate'],s['previous'])
  retry(lambda:smoke('https://via-traslados-api.marcelof-gx.workers.dev',True))
  assert version(API)==s['candidate'] and version(WEB)==s['web']
- zone,existing=route_preflight()
- assert zone==s['zone'] and existing==s['existing_route'],'Concurrent route change'
- if not existing:
-  r=cfreq('/zones/'+zone+'/workers/routes','POST',{'pattern':PATTERN,'script':API})
-  s['created_route']=r['id'];state.write_text(json.dumps(s))
- retry(callback_smoke)
- print('V38.2 API and OAuth callback verified; no real email sent; existing web unchanged',flush=True)
+ # Test the API callback handler on its existing worker host (invalid state, no Google call).
+ req=urllib.request.Request('https://via-traslados-api.marcelof-gx.workers.dev/oauth/gmail/callback?state=invalid')
+ try:
+  with urllib.request.urlopen(req,timeout=20) as r:code=r.status;body=r.read()
+ except urllib.error.HTTPError as e:code=e.code;body=e.read()
+ assert code==400 and b'No se complet' in body,'Callback handler not verified'
+ try:
+  callback_smoke()
+  print('Public OAuth callback verified',flush=True)
+ except Exception:
+  print('Public callback route requires manual Cloudflare route configuration; no zone changes made',flush=True)
+ print('V38.2 API active; no real email sent; existing web unchanged',flush=True)
 def rollback():
  if not state.exists():return
  s=json.loads(state.read_text())
- if s.get('created_route'):
-  r=cfreq('/zones/'+s['zone']+'/workers/routes/'+s['created_route'])
-  assert r['pattern']==PATTERN and r.get('script')==API
-  cfreq('/zones/'+s['zone']+'/workers/routes/'+s['created_route'],'DELETE')
  if s.get('candidate') and version(API)==s['candidate']:
   promote(s['previous'],s['candidate']);retry(lambda:smoke('https://via-traslados-api.marcelof-gx.workers.dev',False))
   print('V38.2 API rollback verified',flush=True)
