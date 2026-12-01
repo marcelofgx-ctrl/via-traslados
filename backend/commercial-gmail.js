@@ -55,7 +55,11 @@ async function stillFounder(env,row){
 }
 async function exchange(env,params){
  const r=await fetch(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,client_secret:env.GMAIL_CLIENT_SECRET,...params}),redirect:'error'});
- if(!r.ok)throw Error('OAuth exchange failed');
+ if(!r.ok){
+   let reason='GOOGLE_TOKEN';
+   try{const p=await r.json();if(p.error==='invalid_client')reason='GOOGLE_CLIENT';else if(p.error==='invalid_grant')reason='GOOGLE_GRANT';else if(p.error==='unauthorized_client')reason='GOOGLE_CLIENT';}catch{}
+   throw new Error(reason);
+ }
  return r.json();
 }
 export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=false){
@@ -66,7 +70,7 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
    if(qa||!configured(env))return send({configured:false,connected:false,canSend:false,qa,templateReady:TEMPLATE_READY});
    const token=await env.DB.prepare('SELECT sender FROM commercial_gmail_token WHERE id=1').first();
    const connected=token?.sender===EMAIL;
-   return send({configured:true,connected,canSend:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',templateReady:TEMPLATE_READY});
+   return send({configured:true,connected,canSend:connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true',templateReady:TEMPLATE_READY,diagnosticVersion:'382.1'});
  }
  if(action==='preview'&&req.method==='POST'){
    try{if(Number(req.headers.get('Content-Length')||0)>1500)return err('Datos demasiado extensos',413);const raw=await req.text();if(raw.length>1500)return err('Datos demasiado extensos',413);const p=commercialPreview(JSON.parse(raw));
@@ -126,27 +130,56 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
  }
  return err('Ruta comercial no disponible',404);
 }
-function callbackPage(ok){
- const msg=ok?'Cuenta institucional autorizada. Volvé a la aplicación de Vía Traslados.':'No se completó la autorización. Volvé a la aplicación y solicitá una conexión nueva.';
- return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vía Traslados</title><body><h1>Vía Traslados</h1><p>'+msg+'</p></body></html>',{status:ok?200:400,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}});
+// Fixed diagnostic messages only: never echo Google error descriptions, URL,
+ // account identifiers, authorization codes, state, token or credentials.
+const CALLBACK_MESSAGES={
+ INVALID:'Solicitá una conexión nueva desde la APK. El enlace no es válido.',
+ CONFIG:'La configuración institucional no está habilitada en el servidor.',
+ STATE:'La solicitud venció o ya fue utilizada. Iniciá una nueva conexión desde la APK.',
+ DENIED:'Google no concedió la autorización. Revisá los permisos solicitados.',
+ SESSION:'La sesión administrativa cambió o venció. Iniciá sesión nuevamente en la APK.',
+ GOOGLE_CLIENT:'Google rechazó las credenciales del cliente OAuth. Revisá el ID y el secreto en Google Cloud y Cloudflare.',
+ GOOGLE_GRANT:'Google rechazó el código de autorización. Iniciá una conexión nueva, sin reutilizar esta página.',
+ GOOGLE_TOKEN:'Google no pudo completar el intercambio de autorización.',
+ REFRESH:'Google no entregó un token de renovación. Revisá el consentimiento de la cuenta institucional.',
+ SCOPE:'No se concedió el permiso de envío de Gmail. Volvé a autorizarlo.',
+ IDENTITY:'No se pudo verificar la identidad de la cuenta con Google.',
+ ACCOUNT:'La cuenta autorizada no coincide con la cuenta institucional verificada.',
+ STORAGE:'No se pudo guardar la autorización de forma segura.',
+ INTERNAL:'No se pudo finalizar el proceso en el servidor.'
+};
+function callbackPage(ok,reason='INVALID'){
+ const msg=ok?'Cuenta institucional autorizada. Volvé a la aplicación de Vía Traslados.':'No se completó la autorización. '+(CALLBACK_MESSAGES[reason]||CALLBACK_MESSAGES.INTERNAL);
+ const detail=ok?'':'<p>Referencia de diagnóstico: '+esc(reason)+'</p>';
+ return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vía Traslados</title><body><h1>Vía Traslados</h1><p>'+msg+'</p>'+detail+'</body></html>',{status:ok?200:400,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}});
 }
 export async function gmailCallback(req,env){
  try{
    const url=new URL(req.url);
-   if(req.method!=='GET'||url.origin+url.pathname!==CALLBACK||!configured(env))return callbackPage(false);
+   if(req.method!=='GET'||url.origin+url.pathname!==CALLBACK)return callbackPage(false,'INVALID');
    const state=url.searchParams.get('state')||'',code=url.searchParams.get('code')||'';
-   if(!HEX.test(state))return callbackPage(false);
-   // Consume before any network call; replay is impossible even if exchange fails.
+   if(!HEX.test(state))return callbackPage(false,'INVALID');
+   if(!configured(env))return callbackPage(false,'CONFIG');
+   // Consume once before contacting Google; no replay or privilege relaxation.
    const row=await env.DB.prepare('DELETE FROM commercial_gmail_state WHERE state_hash=? AND expires_at>unixepoch() RETURNING actor_id,session_hash,verifier').bind(await sha(state)).first();
-   if(!row||url.searchParams.has('error')||!code||code.length>2048||!await stillFounder(env,row))return callbackPage(false);
-   const tokens=await exchange(env,{code,code_verifier:row.verifier,redirect_uri:CALLBACK,grant_type:'authorization_code'});
-   if(typeof tokens.access_token!=='string'||typeof tokens.refresh_token!=='string'||!String(tokens.scope||'').split(/\s+/).includes(SCOPE))return callbackPage(false);
-   const response=await fetch(USERINFO,{headers:{Authorization:'Bearer '+tokens.access_token},redirect:'error'});
-   if(!response.ok)return callbackPage(false);
-   const identity=await response.json();
-   if(identity.email_verified!==true||identity.email!==EMAIL||typeof identity.sub!=='string'||!await stillFounder(env,row))return callbackPage(false);
-   const encrypted=await seal(env,tokens.refresh_token);
-   await env.DB.prepare('INSERT INTO commercial_gmail_token(id,sender,subject,encrypted_refresh,updated_at) VALUES(1,?,?,?,unixepoch()) ON CONFLICT(id) DO UPDATE SET sender=excluded.sender,subject=excluded.subject,encrypted_refresh=excluded.encrypted_refresh,updated_at=excluded.updated_at').bind(EMAIL,identity.sub,encrypted).run();
+   if(!row)return callbackPage(false,'STATE');
+   if(!await stillFounder(env,row))return callbackPage(false,'SESSION');
+   if(url.searchParams.has('error')||!code||code.length>2048)return callbackPage(false,'DENIED');
+   let tokens;
+   try{tokens=await exchange(env,{code,code_verifier:row.verifier,redirect_uri:CALLBACK,grant_type:'authorization_code'});}
+   catch(e){return callbackPage(false,['GOOGLE_CLIENT','GOOGLE_GRANT','GOOGLE_TOKEN'].includes(e?.message)?e.message:'GOOGLE_TOKEN');}
+   if(typeof tokens.access_token!=='string')return callbackPage(false,'GOOGLE_TOKEN');
+   if(typeof tokens.refresh_token!=='string'||!tokens.refresh_token)return callbackPage(false,'REFRESH');
+   if(!String(tokens.scope||'').split(/\s+/).includes(SCOPE))return callbackPage(false,'SCOPE');
+   let identity;
+   try{const response=await fetch(USERINFO,{headers:{Authorization:'Bearer '+tokens.access_token},redirect:'error'});if(!response.ok)return callbackPage(false,'IDENTITY');identity=await response.json();}
+   catch{return callbackPage(false,'IDENTITY');}
+   if(identity.email_verified!==true||identity.email!==EMAIL||typeof identity.sub!=='string')return callbackPage(false,'ACCOUNT');
+   if(!await stillFounder(env,row))return callbackPage(false,'SESSION');
+   try{
+     const encrypted=await seal(env,tokens.refresh_token);
+     await env.DB.prepare('INSERT INTO commercial_gmail_token(id,sender,subject,encrypted_refresh,updated_at) VALUES(1,?,?,?,unixepoch()) ON CONFLICT(id) DO UPDATE SET sender=excluded.sender,subject=excluded.subject,encrypted_refresh=excluded.encrypted_refresh,updated_at=excluded.updated_at').bind(EMAIL,identity.sub,encrypted).run();
+   }catch{return callbackPage(false,'STORAGE');}
    return callbackPage(true);
- }catch{return callbackPage(false);}
+ }catch{return callbackPage(false,'INTERNAL');}
 }
