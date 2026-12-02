@@ -61,6 +61,7 @@ test('sin secreto Geoapify no devuelve kilómetros inventados ni llama a proveed
 test('IDE Uruguay + Geoapify: kilómetros y minutos automáticos, con cacheo',async()=>{
  const DB=fakeDb(),env=await auth(DB),old=globalThis.fetch;
  let ideCalls=0,geoCalls=0;
+ DB.cache.set(ID,{distance_m:16000,duration_s:960,provider:'geoapify',updated_at:Math.floor(Date.now()/1000)});
  globalThis.fetch=async url=>{
   const u=new URL(url);
   if(u.hostname==='direcciones.ide.uy'){
@@ -71,6 +72,7 @@ test('IDE Uruguay + Geoapify: kilómetros y minutos automáticos, con cacheo',as
   geoCalls++;
   assert.equal(u.searchParams.get('apiKey'),env.VIA_GEOAPIFY_API_KEY);
   assert.equal(u.searchParams.get('mode'),'drive');
+  assert.equal(u.searchParams.get('traffic'),'approximated');
   assert.equal(u.searchParams.get('format'),'json');
   assert.equal(u.searchParams.get('waypoints'),'-34.831000,-56.031000|-34.896000,-56.141000');
   return new Response(JSON.stringify(realRoute),{status:200});
@@ -80,7 +82,7 @@ test('IDE Uruguay + Geoapify: kilómetros y minutos automáticos, con cacheo',as
   assert.equal(r.status,200);
   assert.deepEqual(await r.json(),{
    distanceKm:24.3,durationMinutes:34,source:'Geoapify',estimate:true,
-   trafficIncluded:false,cached:false,
+   trafficIncluded:false,trafficModel:'approximated',cached:false,
    attribution:'© OpenStreetMap contributors · Powered by Geoapify',
    attributionUrl:'https://www.geoapify.com/'
   });
@@ -88,7 +90,7 @@ test('IDE Uruguay + Geoapify: kilómetros y minutos automáticos, con cacheo',as
   assert.equal(cached.status,200);
   assert.equal((await cached.json()).cached,true);
   assert.equal(geoCalls,1);assert.equal(ideCalls,2);
-  assert.equal(DB.cache.get(ID).provider,'geoapify');
+  assert.equal(DB.cache.get(ID).provider,'geoapify-traffic-v2');
  }finally{globalThis.fetch=old}
 });
 test('lugares verificados usan coordenadas sin geocodificar nuevamente',async()=>{
