@@ -39,7 +39,13 @@ export default {...__viaCardHotfixBase,async fetch(req,env,ctx){
  catch(e){console.error('via-v393-card-hotfix',e?.name||'error');return send({error:'No se pudo completar la operación'},500)}
 }};
 """
- (out/'api.mjs').write_text(helper['split'](code,'__viaCardHotfixBase')+'\n'+addon.replace('__PROBE__',s['probe']))
+ # Active production bundles may already contain a previous card wrapper.
+ # Allocate fresh identifiers for the new wrapper and all imported aliases.
+ suffix=secrets.token_hex(8)
+ aliases=['__viaCardHotfixBase','hotfixPreview','hotfixMessage','hotfixMime','card393StaffRoutes','card393AllowedOrigins']
+ assert all(name+'_'+suffix not in code for name in aliases)
+ for name in aliases: addon=addon.replace(name,name+'_'+suffix)
+ (out/'api.mjs').write_text(helper['split'](code,'__viaCardHotfixBase_'+suffix)+'\n'+addon.replace('__PROBE__',s['probe']))
  subprocess.run(['node','--check',str(out/'api.mjs')],check=True)
  b=contract(s['previous']);rt=meta(s['previous'])['resources']['script_runtime'];db=[]
  assert all(x.get('type') in ('d1','plain_text','secret_text') for x in b.values())
