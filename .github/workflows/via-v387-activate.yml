@@ -1,0 +1,51 @@
+name: Activate verified V38.7 Gmail transport
+on:
+  push:
+    branches: [via-v387-gmail-delivery-20261201]
+    paths: ['.github/workflows/via-v387-activate.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-commercial-api-promotion
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Recheck immutable candidate and promote with rollback
+        run: |
+          git worktree add --detach /tmp/v386commercial-tools 00611bbde4333203e1b2809863099293c572ce83
+          git diff --exit-code 3fecf4aca3ffd313875f8a3acfd6c4ae3578bfd9 HEAD -- backend scripts/v386-commercial.py
+          cd /tmp/v386commercial-tools
+          python3 - <<'PY'
+          import json, os, runpy
+          from pathlib import Path
+          module = runpy.run_path(str(Path(os.environ['GITHUB_WORKSPACE']) / 'scripts/v386-commercial.py'))
+          candidate = '85b8690d-7ed1-4f3d-95f4-4f9ec3bf1b67'
+          previous = 'cd52bf45-8fbe-467c-8fef-e7cf0834dc82'
+          api, web = module['API'], module['WEB']
+          current = module['version'](api)
+          if current == candidate:
+              module['smoke']('https://via-traslados-api.marcelof-gx.workers.dev', True)
+              print('V38.7 already active', candidate)
+          else:
+              assert current == previous, 'Active production has changed'
+              assert module['P']['latest_uploaded_version'](api) == candidate, 'Latest upload has changed'
+              state = module['state']
+              state.write_text(json.dumps({'previous': previous, 'web': module['version'](web),
+                                           'schedules': module['schedules']()}))
+              module['verify']()
+              assert json.loads(state.read_text())['candidate'] == candidate
+              try:
+                  module['activate']()
+              except Exception:
+                  module['rollback']()
+                  raise
+              print('V38.7 ACTIVE', candidate, 'ROLLBACK', previous)
+          PY
