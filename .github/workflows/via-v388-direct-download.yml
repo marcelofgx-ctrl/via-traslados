@@ -1,0 +1,39 @@
+name: V38.8 direct validation download
+on:
+  push:
+    branches: [via-v388-trip-sliders-20261202]
+    paths: ['.github/workflows/via-v388-direct-download.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: via-v388-direct-download
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          repository: marcelofgx-ctrl/via-traslados
+          run-id: 46903041169
+          name: via-v388-and-recovery-signed
+          path: signed
+      - name: Verify exact approved signed binaries and publish direct downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: marcelofgx-ctrl/via-traslados
+        run: |
+          set -euo pipefail
+          cd signed
+          printf '%s\n' 'd39b05c822dd9156dd928a0d54de610754acef7d73e4e36c638b4795aff0709e  via-traslados-conductor-v388.apk' '00c6c092efbf7d8f8fc601f48eedf7a348c7b77b34ac8c26216f0087b67bce10  via-traslados-conductor-v387-rollback.apk' | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+          for apk in *.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > verify.txt
+            grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' verify.txt
+            grep -F '08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994' verify.txt
+          done
+          gh release create via-v388-validation-candidate --repo "$GH_REPO" --target 8fe9e2eb5e7f90d57d8948442396c01f27181655 --prerelease --title 'Vía Traslados V38.8 - validación de actualización' --notes 'APK de producción firmada con el nuevo certificado, Android 9+. Instalar sobre V38.7 sin desinstalar. Rollback 3881 solo para recuperación. Canal de actualización productivo sin cambios hasta validar instalación.' via-traslados-conductor-v388.apk via-traslados-conductor-v387-rollback.apk SHA256SUMS.txt
+          gh release view via-v388-validation-candidate --repo "$GH_REPO" --json assets --jq '.assets[] | {name,url,size}'
