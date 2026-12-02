@@ -13,20 +13,40 @@ final class SlideConfirmButton extends Button {
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); private final TextPaint label=new TextPaint(Paint.ANTI_ALIAS_FLAG);
  private float progress=0,start=0; private boolean dragging=false;
  SlideConfirmButton(Context c,String title,Runnable commit){super(c);this.title=title;this.commit=commit;
-  setBackground(null);setText("");setContentDescription(title+". Deslizá para confirmar; con accesibilidad, activá para revisar la confirmación.");setFocusable(true);
+  setBackground(null);setStateListAnimator(null);setElevation(0);setText("");setContentDescription(title+". Deslizá para confirmar; con accesibilidad, activá para revisar la confirmación.");setFocusable(true);
  }
  private float dp(float n){return n*getResources().getDisplayMetrics().density;}
  private float travel(){return Math.max(1,getWidth()-getHeight());}
  @Override protected void onDraw(Canvas c){
-  float w=getWidth(),h=getHeight(),pad=dp(4),r=dp(17);if(w<=h||h<=0)return;
-  p.setShader(new LinearGradient(0,0,w,h,new int[]{0xff005b49,0xff008d69},null,Shader.TileMode.CLAMP));c.drawRoundRect(0,0,w,h,r,r,p);p.setShader(null);
+  float w=getWidth(),h=getHeight(),pad=dp(4),r=h/2;if(w<=h||h<=0)return;
+  p.setStyle(Paint.Style.FILL);
+  p.setShader(new LinearGradient(0,0,w,h,new int[]{0xff087b60,0xff00534d},null,Shader.TileMode.CLAMP));
+  c.drawRoundRect(0,0,w,h,r,r,p);p.setShader(null);
+  p.setColor(0x4488dfbc);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));
+  c.drawRoundRect(dp(.5f),dp(.5f),w-dp(.5f),h-dp(.5f),r,r,p);p.setStyle(Paint.Style.FILL);
   if(!isEnabled()){p.setColor(0x880f2823);c.drawRoundRect(0,0,w,h,r,r,p);}
-  p.setColor(0x44ffffff);c.drawRoundRect(pad,pad,h+progress*travel()-pad,h-pad,r-dp(3),r-dp(3),p);
-  label.setColor(Color.WHITE);label.setTextSize(dp(16)*Math.min(1.2f,getResources().getConfiguration().fontScale));label.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));label.setTextAlign(Paint.Align.CENTER);
-  String t=isEnabled()?title:"Verificando…";float free=Math.max(dp(1),w-h-dp(24));CharSequence fit=TextUtils.ellipsize(t,label,free,TextUtils.TruncateAt.END);
-  if(progress<.32f)c.drawText(fit.toString(),(w+h)/2,h/2-(label.ascent()+label.descent())/2,label);
-  float x=pad+progress*travel(),size=h-2*pad;p.setColor(0xfff4fff9);c.drawRoundRect(x,pad,x+size,h-pad,dp(14),dp(14),p);
-  p.setColor(0xff006d55);p.setStrokeWidth(dp(2.5f));p.setStrokeCap(Paint.Cap.ROUND);float cx=x+size/2,cy=h/2;c.drawLine(cx-dp(6),cy,cx+dp(6),cy,p);c.drawLine(cx+dp(1),cy-dp(5),cx+dp(6),cy,p);c.drawLine(cx+dp(6),cy,cx+dp(1),cy+dp(5),p);
+  float cx=h/2+progress*travel(),cy=h/2,thumb=r-pad;
+  p.setColor(0x427cdbb8);c.drawRoundRect(h/2,cy-dp(2),Math.max(h/2+dp(24),cx),cy+dp(2),dp(2),dp(2),p);
+  if(progress>.01f){p.setColor(0x2277d7af);c.drawRoundRect(pad,pad,cx+thumb,h-pad,thumb,thumb,p);}
+  label.setColor(Color.WHITE);label.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));label.setTextAlign(Paint.Align.CENTER);
+  float fontScale=getResources().getConfiguration().fontScale;
+  label.setTextSize(dp(15)*Math.min(1.3f,fontScale));
+  String t=isEnabled()?title:"Verificando…";float free=Math.max(dp(1),w-h-dp(20));
+  if(progress<.24f){
+   if(label.measureText(t)>free&&t.startsWith("Deslizá para ")){
+    String first="Deslizá para",second=t.substring(first.length()).trim();
+    float lineHeight=label.descent()-label.ascent();
+    if(lineHeight*2<=h-dp(6)&&label.measureText(second)<=free){
+     c.drawText(first,(w+h)/2,cy-lineHeight/2-(label.ascent()+label.descent())/2,label);
+     c.drawText(second,(w+h)/2,cy+lineHeight/2-(label.ascent()+label.descent())/2,label);
+    }else c.drawText(TextUtils.ellipsize(t,label,free,TextUtils.TruncateAt.END).toString(),(w+h)/2,cy-(label.ascent()+label.descent())/2,label);
+   }else c.drawText(TextUtils.ellipsize(t,label,free,TextUtils.TruncateAt.END).toString(),(w+h)/2,cy-(label.ascent()+label.descent())/2,label);
+  }
+  p.setColor(0x28001f19);c.drawCircle(cx,cy+dp(1),thumb,p);
+  p.setShader(new LinearGradient(cx,cy-thumb,cx,cy+thumb,new int[]{0xffffffff,0xffe1f5eb},null,Shader.TileMode.CLAMP));
+  c.drawCircle(cx,cy,thumb-dp(1),p);p.setShader(null);
+  p.setColor(0xff006d55);p.setStrokeWidth(dp(2.5f));p.setStrokeCap(Paint.Cap.ROUND);
+  for(int i=0;i<2;i++){float x=cx-dp(6)+i*dp(7);c.drawLine(x,cy-dp(5),x+dp(5),cy,p);c.drawLine(x+dp(5),cy,x,cy+dp(5),p);}
  }
  @Override public boolean onTouchEvent(MotionEvent e){
   if(!isEnabled())return false;
