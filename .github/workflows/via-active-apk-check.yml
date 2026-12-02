@@ -1,0 +1,30 @@
+name: Read active APK distribution
+on:
+  push:
+    branches: [via-alert-delivery-audit-20261202]
+    paths: ['.github/workflows/via-active-apk-check.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Inspect public update endpoint without changing it
+        run: |
+          curl -fsS --max-time 25 https://via-traslados-api.marcelof-gx.workers.dev/api/app/version | python3 -c 'import sys,json; d=json.load(sys.stdin); r=d.get("release"); print("ACTIVE_PUBLIC_RELEASE",json.dumps({k:r.get(k) for k in ("code","version","url","mode")} if isinstance(r,dict) else None))'
+      - name: Inspect registered and active version metadata in D1
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          req=urllib.request.Request(url,data=json.dumps({'sql':"SELECT setting_key,setting_value FROM service_settings WHERE setting_key IN ('driver_app_active','driver_app_candidate:3960','driver_app_candidate:3961')"}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+          with urllib.request.urlopen(req,timeout=25) as r:j=json.load(r)
+          assert j['success'] and j['result'][0]['success']
+          for row in j['result'][0]['results']:
+              val=json.loads(row['setting_value'])
+              print('DISTRIBUTION',row['setting_key'],json.dumps({k:val.get(k) for k in ('code','version','url','mode')} if isinstance(val,dict) else val))
+          PY
