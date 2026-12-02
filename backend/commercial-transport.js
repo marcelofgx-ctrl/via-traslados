@@ -22,7 +22,7 @@ const encodedWord=s=>{
 function boundary(){return 'via_'+crypto.randomUUID().replaceAll('-','');}
 function validAddress(s){return typeof s==='string'&&s.length<=254&&/^[a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(s)&&!s.includes('..')&&!s.startsWith('.')&&!s.includes('.@');}
 function validateAsset(a){
- if(!a||!['image/jpeg','image/png','application/pdf'].includes(a.mime)||typeof a.filename!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(a.filename)||typeof a.data!=='string'||a.data.length<4||a.data.length>3000000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(a.data))throw Error('Invalid commercial asset');
+ if(!a||!['image/jpeg','image/png','application/pdf'].includes(a.mime)||typeof a.filename!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(a.filename)||typeof a.data!=='string'||a.data.length<4||a.data.length>(a.mime==='application/pdf'?5200000:3000000)||a.data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(a.data))throw Error('Invalid commercial asset');
  if(a.cid!==undefined&&(!/^[A-Za-z0-9_.-]{1,60}$/.test(a.cid)||!a.mime.startsWith('image/')))throw Error('Invalid CID');
 }
 const part=(mime,value)=>['Content-Type: '+mime+'; charset=UTF-8','Content-Transfer-Encoding: base64','',fold(b64text(value))].join(EOL);
@@ -30,7 +30,7 @@ const assetPart=a=>['Content-Type: '+a.mime+'; name="'+a.filename+'"','Content-T
 export function buildCommercialMime({email,subject,text,html,assets=[]}){
  if(!validAddress(email)||typeof subject!=='string'||!subject||subject.length>240||/[\x00-\x1f\x7f]/.test(subject)||typeof text!=='string'||text.length>20000||typeof html!=='string'||html.length>500000||!Array.isArray(assets)||assets.length>10)throw Error('Invalid commercial message');
  assets.forEach(validateAsset);
- if(assets.reduce((n,a)=>n+a.data.length,0)>7000000)throw Error('Commercial assets too large');
+ if(assets.reduce((n,a)=>n+a.data.length,0)>8000000)throw Error('Commercial assets too large');
  const inline=assets.filter(a=>a.cid),attached=assets.filter(a=>!a.cid);
  const ids=new Set(inline.map(a=>a.cid));
  if(ids.size!==inline.length)throw Error('Duplicate CID');
