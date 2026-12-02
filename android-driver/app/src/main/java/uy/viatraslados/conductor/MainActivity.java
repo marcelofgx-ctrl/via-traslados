@@ -4241,7 +4241,9 @@ public final class MainActivity extends Activity {
         LinearLayout[] views=new LinearLayout[2];
         Dialog d=premiumPage("DESARROLLO COMERCIAL","Presentación a hoteles","Propuestas institucionales","",views);
         LinearLayout content=views[0],footer=views[1];
-        LinearLayout intro=card();intro.setPadding(dp(16),dp(13),dp(16),dp(13));intro.setBackground(bg(SOFT,16,0));
+        content.setFocusableInTouchMode(true);content.requestFocus();
+        if(d.getWindow()!=null)d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        LinearLayout intro=card();intro.setPadding(dp(14),dp(12),dp(14),dp(12));GradientDrawable introBg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xfff3fbf8,0xffd5eee5});introBg.setCornerRadius(dp(16));intro.setBackground(introBg);
         addLine(intro,"VÍA TRASLADOS",10,TEAL_DARK,true,5);
         addLine(intro,"Una propuesta a medida",18,INK,true,5);
         addLine(intro,"Personalizá la presentación, revisala y enviala directamente.",13,MUTED,false,8);
@@ -4249,10 +4251,13 @@ public final class MainActivity extends Activity {
         appendCard(content,intro,12);
         LinearLayout form=card();
         addLine(form,"01 · DESTINATARIO",11,TEAL_DARK,true,10);
+        addLine(form,"Hotel",12,INK,true,4);
         EditText hotel=formInput(form,"Nombre del hotel",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        addLine(form,"Correo electrónico",12,INK,true,4);
         EditText email=formInput(form,"Correo electrónico",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         addLine(form,"Un establecimiento por propuesta. Revisá los datos antes de enviar.",12,MUTED,false,0);
         appendCard(content,form,12);
+        final Runnable clearForm=()->{hideCommercialKeyboard(d,content);hotel.setText("");email.setText("");content.requestFocus();};
         Button preview=commercialPrimary("Revisar propuesta  ›",v->{});
         footer.addView(preview,new LinearLayout.LayoutParams(-1,dp(52)));
         preview.setOnClickListener(v->{
@@ -4261,27 +4266,28 @@ public final class MainActivity extends Activity {
             if(h.isEmpty()||e.isEmpty()){message("Completá el nombre y correo del hotel.");return;}
             try{
                 JSONObject payload=new JSONObject().put("hotel",h).put("email",e);
-                preview.setEnabled(false);
+                hideCommercialKeyboard(d,content);
+                preview.setEnabled(false);preview.setText("Preparando…");
                 api("POST","/api/admin/commercial-mail/preview",payload,(code,body,error)->{
                     if(!d.isShowing()||!session.equals(staffToken))return;
-                    preview.setEnabled(true);
+                    preview.setEnabled(true);preview.setText("Revisar propuesta  ›");
                     if(code!=200){
                         // The bundled identical commercial artwork provides a real local preview
                         // while the institutional mailbox is not connected. No message is sent.
                         if(code==404||code==0||code==503){
-                            try{showCommercialPreview(localCommercialPreview(h,e));}catch(Exception ex){message("Comprobá el nombre y el correo del hotel.");}
+                            try{showCommercialPreview(localCommercialPreview(h,e),d,clearForm);}catch(Exception ex){message("Comprobá el nombre y el correo del hotel.");}
                         }else message(error.isEmpty()?"Vista previa no disponible":error);
                         return;
                     }
-                    try{showCommercialPreview(new JSONObject(body));}catch(Exception ex){message("Respuesta de vista previa inválida.");}
+                    try{showCommercialPreview(new JSONObject(body),d,clearForm);}catch(Exception ex){message("Respuesta de vista previa inválida.");}
                 });
-            }catch(Exception ex){preview.setEnabled(true);message("No se pudo preparar la propuesta.");}
+            }catch(Exception ex){preview.setEnabled(true);preview.setText("Revisar propuesta  ›");message("No se pudo preparar la propuesta.");}
         });
 
         LinearLayout included=card();included.setPadding(dp(16),dp(12),dp(16),dp(12));
         addLine(included,"02 · PRESENTACIÓN INCLUIDA",11,TEAL_DARK,true,6);
         addLine(included,"Flota eléctrica · Servicios · Código QR",13,INK,true,4);
-        addLine(included,"Dos tarjetas de contacto en PDF",12,MUTED,false,0);
+        TextView attachmentLabel=text("Material de contacto en PDF",12,MUTED,false);included.addView(attachmentLabel);
         appendCard(content,included,12);
         // Technical configuration is a separate page, and requires a server-verified founder capability.
         Button tech=button("Configuración del correo institucional  ›",false,v->{if(canManageRoles&&session.equals(staffToken))openCommercialTechnical();});
@@ -4360,7 +4366,25 @@ public final class MainActivity extends Activity {
         return new JSONObject().put("html",html).put("email",email).put("subject","Vía Traslados | Propuesta para "+hotel)
             .put("notice","Vista previa local. Gmail todavía no está habilitado para enviar.").put("canSend",false);
     }
-    private void showCommercialPreview(JSONObject data)throws Exception{
+    private String commercialAttachmentLabel(int n){return n==1?"1 tarjeta institucional PDF":n>1?n+" tarjetas de contacto PDF":"Material de contacto";}
+    private void hideCommercialKeyboard(Dialog d,View target){
+        try{View focus=d.getCurrentFocus();if(focus!=null){android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(focus.getWindowToken(),0);focus.clearFocus();}target.setFocusableInTouchMode(true);target.requestFocus();if(d.getWindow()!=null)d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}catch(Exception ignored){}
+    }
+    private void commercialDialog(boolean success,String title,String recipient,String details,String note,String action,Runnable callback){
+        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout panel=column();panel.setPadding(dp(18),dp(18),dp(18),dp(16));panel.setBackground(bg(Color.WHITE,20,0));
+        TextView symbol=text(success?"✓":"✉",30,TEAL_DARK,true);symbol.setGravity(Gravity.CENTER);symbol.setBackground(bg(SOFT,28,0));
+        LinearLayout.LayoutParams mark=new LinearLayout.LayoutParams(dp(54),dp(54));mark.gravity=Gravity.CENTER_HORIZONTAL;panel.addView(symbol,mark);spacer(panel,10);
+        TextView heading=text(title,19,INK,true);heading.setGravity(Gravity.CENTER);panel.addView(heading);spacer(panel,8);
+        TextView to=text(recipient,14,INK,true);to.setGravity(Gravity.CENTER);panel.addView(to);spacer(panel,10);
+        LinearLayout info=column();info.setPadding(dp(12),dp(10),dp(12),dp(10));info.setBackground(bg(SOFT,12,0));addLine(info,details,13,TEAL_DARK,true,0);panel.addView(info);spacer(panel,10);
+        TextView explanation=text(note,13,MUTED,false);explanation.setGravity(Gravity.CENTER);panel.addView(explanation);spacer(panel,14);
+        LinearLayout actions=row();if(!success){Button cancel=button("Cancelar",false,v->dialog.dismiss());actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(46),1));View gap=new View(this);actions.addView(gap,new LinearLayout.LayoutParams(dp(8),1));}
+        Button primary=commercialPrimary(action,v->{dialog.dismiss();callback.run();});actions.addView(primary,new LinearLayout.LayoutParams(0,dp(46),success?1:1.3f));panel.addView(actions);
+        dialog.setContentView(panel);dialog.setCancelable(!success);dialog.show();
+        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(32),dp(420)),WindowManager.LayoutParams.WRAP_CONTENT);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);}
+    }
+    private void showCommercialPreview(JSONObject data,Dialog form,Runnable clearForm)throws Exception{
         String html=data.getString("html");
         if(html.length()>500000)throw new Exception("Preview exceeds limit");
         LinearLayout[] views=new LinearLayout[2];
@@ -4370,7 +4394,7 @@ public final class MainActivity extends Activity {
         addLine(meta,"Asunto: "+data.getString("subject"),13,MUTED,false,8);
         addLine(meta,data.optBoolean("canSend")?"Listo para revisar · Envío con confirmación":"Vista previa · Envío no disponible",12,data.optBoolean("canSend")?TEAL_DARK:MUTED,true,7);
         JSONArray cards=data.optJSONArray("attachments");
-        if(cards!=null)addLine(meta,"Adjuntos · "+cards.length()+" tarjetas de contacto PDF",12,MUTED,false,0);
+        if(cards!=null)addLine(meta,"Adjuntos · "+commercialAttachmentLabel(cards.length()),12,MUTED,false,0);
         appendCard(views[0],meta,10);
         android.webkit.WebView web=new android.webkit.WebView(this);
         web.getSettings().setJavaScriptEnabled(false);
@@ -4386,24 +4410,27 @@ public final class MainActivity extends Activity {
         final String session=staffToken;
         if(data.optBoolean("canSend")&&session!=null&&BuildConfig.VIA_PRODUCTION&&!BuildConfig.VIA_DRIVER_PROFILE_QA){
             Button sendButton=commercialPrimary("Enviar propuesta",v->{});
-            views[1].addView(sendButton,new LinearLayout.LayoutParams(-1,dp(52)));spacer(views[1],8);
+            views[1].addView(sendButton,new LinearLayout.LayoutParams(-1,dp(48)));spacer(views[1],8);
+            final Button editButton=button("Volver a editar",false,v->d.dismiss());
+            views[1].addView(editButton,new LinearLayout.LayoutParams(-1,dp(44)));
             sendButton.setOnClickListener(v->{
                 if(!session.equals(staffToken)||!"admin".equals(staffRole)||!sendButton.isEnabled())return;
-                new AlertDialog.Builder(this).setTitle("Enviar propuesta comercial")
-                    .setMessage("Se enviará directamente desde la cuenta institucional a "+data.optString("email")+". Incluye fotografías, QR y dos tarjetas PDF. Confirmá que el destinatario solicitó o aceptó recibirla.")
-                    .setNegativeButton("Cancelar",null).setPositiveButton("Enviar ahora",(x,w)->{
+                commercialDialog(false,"Enviar propuesta comercial",data.optString("email"),
+                    "Fotografías · Código QR · "+commercialAttachmentLabel(cards==null?0:cards.length()),
+                    "Confirmá que el destinatario solicitó o aceptó recibir esta propuesta.","Enviar ahora",()->{
                         if(!session.equals(staffToken)||!"admin".equals(staffRole)||!sendButton.isEnabled())return;
                         try{
                             JSONObject p=new JSONObject().put("hotel",data.getString("hotel")).put("email",data.getString("email")).put("previewId",data.getString("previewId")).put("confirmation","ENVIAR").put("consent",true);
-                            sendButton.setEnabled(false);sendButton.setText("Enviando…");
+                            sendButton.setEnabled(false);editButton.setEnabled(false);d.setCancelable(false);sendButton.setText("Enviando propuesta…");
                             api("POST","/api/admin/commercial-mail/send",p,(code,body,error)->{
                                 if(!session.equals(staffToken))return;
+                                d.setCancelable(true);editButton.setEnabled(true);
                                 if(code==200){
                                     try{
                                         JSONObject result=new JSONObject(body);
                                         if(result.optBoolean("sent")&&!result.optString("id").isEmpty()){
                                             d.dismiss();
-                                            new AlertDialog.Builder(this).setTitle("Propuesta enviada").setMessage("Gmail aceptó la propuesta para "+data.optString("email")+". La ubicación en el buzón depende del destinatario.").setPositiveButton("Entendido",null).show();
+                                            if(form.isShowing()){clearForm.run();commercialDialog(true,"Propuesta enviada",data.optString("email"),"Gmail aceptó la propuesta.","La ubicación en el buzón depende del destinatario.","Entendido",clearForm);}
                                             return;
                                         }
                                         if(result.optBoolean("drafted")){sendButton.setText("Borrador anterior detectado");message("Esta vista previa ya se utilizó. No se realizó otro envío.");return;}
@@ -4414,11 +4441,10 @@ public final class MainActivity extends Activity {
                                     message(error.isEmpty()?"Envío no confirmado. Consultá al fundador antes de repetir.":error);
                                 }
                             });
-                        }catch(Exception ex){sendButton.setEnabled(true);sendButton.setText("Enviar propuesta");message("No se pudo preparar el envío.");}
-                    }).show();
+                        }catch(Exception ex){d.setCancelable(true);editButton.setEnabled(true);sendButton.setEnabled(true);sendButton.setText("Enviar propuesta");message("No se pudo preparar el envío.");}
+                    });
             });
-        }
-        views[1].addView(button("Volver a editar",false,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(48)));
+        }else views[1].addView(button("Volver a editar",false,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(44)));
     }
     private String versionDate(long epoch){
         if(epoch<=0)return "Fecha de compilación no registrada";
