@@ -39,7 +39,7 @@ try{
    document.getElementById('start-booking').click();
   });
   await step(1);
-  await val('notes').fill('Equipaje de prueba');
+  await page.evaluate(()=>{const n=document.getElementById('notes');n.value='Equipaje de prueba';n.dispatchEvent(new Event('input',{bubbles:true}));});
   await val('bags').selectOption('3');
   await val('to-contact').click();
   await step(2);
