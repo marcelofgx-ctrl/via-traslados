@@ -1,0 +1,20 @@
+name: Via route ETA QA
+on:
+  push:
+    branches: [via-route-eta-qa-20261202]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node --check backend/route-estimate.js && node --check backend/worker.js
+      - run: node --test tests/route-estimate.test.mjs tests/route-autoprecompute.test.mjs
