@@ -1,0 +1,29 @@
+name: Inspect passenger resume behavior
+on:
+  push:
+    branches: [via-web-resume-audit-20261202]
+    paths: ['.github/workflows/via-web-resume-audit.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Snapshot public web assets without touching production data
+        run: |
+          mkdir -p snapshot
+          for f in index.html app.js sw.js; do curl -fsSL --max-time 30 "https://viatraslados.com/$f?resume-audit=20261202" -o "snapshot/$f"; done
+          wc -c snapshot/*
+          python3 - <<'PY'
+          import re
+          s=open('snapshot/app.js').read()
+          for i,l in enumerate(s.splitlines(),1):
+              if re.search(r'sessionStorage|localStorage|visibilitychange|pageshow|pagehide|function.*(?:step|otp|verify|draft|restore|init|persist)|\b(?:step|currentStep)\s*[:=]',l,re.I):
+                  print(str(i)+': '+l[:400])
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: web-resume-source
+          path: snapshot
+          retention-days: 1
