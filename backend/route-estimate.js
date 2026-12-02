@@ -96,6 +96,7 @@ async function drivingRoute(origin,destination,key){
  const url=new URL('https://api.geoapify.com/v1/routing');
  url.searchParams.set('waypoints',neatCoords(origin)+'|'+neatCoords(destination));
  url.searchParams.set('mode','drive');
+ url.searchParams.set('traffic','approximated');
  url.searchParams.set('format','json');
  url.searchParams.set('units','metric');
  url.searchParams.set('apiKey',key);
@@ -117,7 +118,7 @@ async function drivingRoute(origin,destination,key){
 const toOutput=(r,cached)=>({
  distanceKm:Math.round(Number(r.distance_m)/100)/10,
  durationMinutes:Math.ceil(Number(r.duration_s)/60),
- source:'Geoapify',estimate:true,trafficIncluded:false,cached,
+ source:'Geoapify',estimate:true,trafficIncluded:false,trafficModel:'approximated',cached,
  attribution:'© OpenStreetMap contributors · Powered by Geoapify',
  attributionUrl:'https://www.geoapify.com/'
 });
@@ -128,7 +129,7 @@ export async function precalculateBookingRoute(env,booking,scope='system'){
  if(!booking?.id)return{status:422,data:{error:'Reserva inválida'}};
  const id=booking.id;
  const cached=await env.DB.prepare('SELECT distance_m,duration_s,provider,updated_at FROM booking_routes WHERE booking_id=?').bind(id).first();
- if(cached?.provider==='geoapify'&&now()-Number(cached.updated_at)<7*86400)
+ if(cached?.provider==='geoapify-traffic-v2'&&now()-Number(cached.updated_at)<7*86400)
   return{status:200,data:toOutput(cached,true)};
  const key=env.VIA_GEOAPIFY_API_KEY;
  if(typeof key!=='string'||key.trim().length<10)
@@ -149,14 +150,14 @@ export async function precalculateBookingRoute(env,booking,scope='system'){
  const result=await drivingRoute(origin,destination,key);
  if(result.error)return{status:result.status,data:{error:result.error}};
  await env.DB.prepare('INSERT INTO booking_routes(booking_id,distance_m,duration_s,provider,updated_at) VALUES (?,?,?,?,unixepoch()) ON CONFLICT(booking_id) DO UPDATE SET distance_m=excluded.distance_m,duration_s=excluded.duration_s,provider=excluded.provider,updated_at=excluded.updated_at')
-  .bind(id,result.distance,result.time,'geoapify').run();
+  .bind(id,result.distance,result.time,'geoapify-traffic-v2').run();
  return{status:200,data:toOutput({distance_m:result.distance,duration_s:result.time},false)};
 }
 
 // Cotización orientativa de km/min para el pasajero ANTES de reservar.
 // Se consulta Geoapify únicamente si el geocodificador confirma portales/lugares.
 const previewKey=async(env,origin,destination)=>{
- const payload='via-route-preview:'+fold(origin)+'|'+fold(destination);
+ const payload='via-route-preview:traffic-v2:'+fold(origin)+'|'+fold(destination);
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(String(env.OTP_PEPPER)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const sig=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(payload)));
  return Array.from(sig,v=>v.toString(16).padStart(2,'0')).join('');
