@@ -1,0 +1,40 @@
+name: Vía alert delivery audit (read only)
+on:
+  push:
+    branches: [via-alert-delivery-audit-20261202]
+    paths: ['.github/workflows/via-alert-delivery-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Read aggregate delivery eligibility without personal data or changes
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database'
+          headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'}
+          def get(url,body=None):
+              req=urllib.request.Request(url,data=json.dumps(body).encode() if body is not None else None,headers=headers)
+              with urllib.request.urlopen(req,timeout=30) as r: j=json.load(r)
+              assert j['success']
+              return j['result']
+          dbs=get(base+'?name=via-traslados-db')
+          prod=[d for d in dbs if d['name']=='via-traslados-db']
+          assert len(prod)==1 and prod[0]['uuid']=='dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'
+          def select(sql):
+              assert sql.strip().upper().startswith('SELECT ') and ';' not in sql
+              j=get(base+'/'+prod[0]['uuid']+'/query',{'sql':sql})
+              assert len(j)==1 and j[0]['success']
+              return j[0]['results']
+          summary=select("""SELECT b.status, CASE WHEN a.booking_id IS NULL THEN 0 ELSE 1 END AS assigned, CASE WHEN r.booking_id IS NULL THEN 0 ELSE 1 END AS released, COUNT(*) AS n FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN booking_dispatch_releases r ON r.booking_id=b.id WHERE datetime(b.created_at)>=datetime('now','-60 minutes') GROUP BY 1,2,3""")
+          accounts=select("""SELECT u.role, COALESCE(p.mode,'none') AS mode, COALESCE(p.can_quote_all,0) AS can_quote_all, COALESCE(p.can_release,0) AS can_release, COUNT(*) AS n FROM staff_users u LEFT JOIN driver_commercial_profiles p ON p.staff_id=u.id WHERE u.status='approved' GROUP BY 1,2,3,4""")
+          sessions=select("""SELECT u.role,COUNT(DISTINCT u.id) AS n FROM staff_users u JOIN staff_sessions s ON s.staff_id=u.id WHERE u.status='approved' AND s.expires_at>unixepoch() AND s.revoked_at IS NULL GROUP BY u.role""")
+          print(json.dumps({'recent_booking_states':summary,'approved_account_policy_counts':accounts,'valid_session_counts':sessions},ensure_ascii=False))
+          print('READ_ONLY_AUDIT_OK')
+          PY
