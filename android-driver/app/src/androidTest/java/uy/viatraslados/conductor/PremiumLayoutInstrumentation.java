@@ -24,11 +24,15 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     require(bmp!=null&&bmp.getWidth()==300&&bmp.getHeight()>30,"Samsung guide asset "+asset);
                 }
             }
-            for(int width:new int[]{320,360,384,411})for(float font:new float[]{1f,1.3f})for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);
+            for(int width:new int[]{320,360,384,411})for(float font:new float[]{1f,1.3f}){
+                for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);
+                checkSlider(width,font,"Deslizá para iniciar viaje");
+                checkSlider(width,font,"Deslizá para finalizar viaje");
+            }
         }catch(Throwable t){error[0]=t;}});
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases and 2 Samsung guide crops\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases, 16 slider gesture cases and 2 Samsung guide crops\n");finish(-1,result);}
     }
     private void check(int width,float font,boolean accepted)throws Exception{
         Configuration cfg=new Configuration(getTargetContext().getResources().getConfiguration());
@@ -55,6 +59,31 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         LinearLayout full=card.column();card.metrics(full,r,route);measure(full,card,width);
         require(find(full,"Distancia")!=null&&find(full,"Duración")!=null&&find(full,"Pasajero")!=null&&find(full,"Valija")!=null,"four metrics");
         require(full.getHeight()<card.dp(160),"metrics overflow");
+    }
+    private void checkSlider(int width,float font,String title){
+        Configuration cfg=new Configuration(getTargetContext().getResources().getConfiguration());
+        cfg.screenWidthDp=width;cfg.fontScale=font;
+        Context c=getTargetContext().createConfigurationContext(cfg);
+        float density=c.getResources().getDisplayMetrics().density;
+        int w=Math.round((width-28)*density),h=Math.round(56*density);
+        int[] count={0};SlideConfirmButton[] control={null};
+        SlideConfirmButton b=new SlideConfirmButton(c,title,()->{count[0]++;control[0].setEnabled(false);});
+        control[0]=b;LinearLayout parent=new LinearLayout(c);parent.addView(b,new LinearLayout.LayoutParams(w,h));
+        b.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));b.layout(0,0,w,h);
+        android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+        b.draw(new android.graphics.Canvas(bmp));bmp.recycle();
+        require(b.getContentDescription().toString().contains(title),"accessible action label");
+        require(!touch(b,android.view.MotionEvent.ACTION_DOWN,w*.7f,h*.5f),"tap outside thumb");
+        touch(b,0,h*.5f,h*.5f);touch(b,1,h*.5f,h*.5f);require(count[0]==0,"tap must not commit");
+        touch(b,0,h*.5f,h*.5f);touch(b,2,w*.5f,h*.5f);touch(b,1,w*.5f,h*.5f);require(count[0]==0,"partial slide must not commit");
+        touch(b,0,h*.5f,h*.5f);touch(b,2,w-h*.5f,h*.5f);touch(b,3,w-h*.5f,h*.5f);require(count[0]==0,"cancelled slide must not commit");
+        touch(b,0,h*.5f,h*.5f);touch(b,2,w-h*.5f,h*.5f);touch(b,1,w-h*.5f,h*.5f);require(count[0]==1,"full slide commits once");
+        require(!touch(b,0,h*.5f,h*.5f),"disabled slider blocks another action");
+    }
+    private boolean touch(View v,int action,float x,float y){
+        long now=android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent event=android.view.MotionEvent.obtain(now,now,action,x,y,0);
+        try{return v.onTouchEvent(event);}finally{event.recycle();}
     }
     private void measure(View v,PremiumAlertCard card,int width){
         v.measure(View.MeasureSpec.makeMeasureSpec(card.dp(width-28),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
