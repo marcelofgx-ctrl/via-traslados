@@ -13,8 +13,9 @@ jobs:
       - name: Snapshot public web assets without touching production data
         run: |
           mkdir -p snapshot
-          for f in index.html app.js sw.js; do curl -fsSL --max-time 30 "https://viatraslados.com/$f?resume-audit=20261202" -o "snapshot/$f"; done
+          for f in index.html app.js sw.js address-autocomplete.js wizard-ux.js reference.js store.js via-hour-v3144.js; do curl -fsSL --max-time 30 "https://viatraslados.com/$f?resume-audit=20261202" -o "snapshot/$f"; done
           wc -c snapshot/*
+          grep -nE 'ViaAddress|setLocation|restore|setPoint' snapshot/address-autocomplete.js | cut -c1-500 | tail -35
           python3 - <<'PY'
           import re
           s=open('snapshot/app.js').read()
