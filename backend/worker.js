@@ -30,22 +30,22 @@ export function validateBooking(p){
  return q
 }
 const publicRow=r=>({id:r.id,origin:r.origin,destination:r.destination,date:r.trip_date,time:r.trip_time,passengers:r.passengers,bags:r.bags,notes:r.notes,status:r.status,price:r.price_uyu,created_at:r.created_at,updated_at:r.updated_at,
- route:r.route_provider==='geoapify'&&Number(r.route_distance_m)>0&&Number(r.route_duration_s)>0?
+ route:r.route_provider==='geoapify-traffic-v2'&&Number(r.route_distance_m)>0&&Number(r.route_duration_s)>0?
  {distanceKm:Math.round(Number(r.route_distance_m)/100)/10,durationMinutes:Math.ceil(Number(r.route_duration_s)/60),
-  estimate:true,trafficIncluded:false,source:'Geoapify',attribution:'© OpenStreetMap contributors · Powered by Geoapify'}:null});
+  estimate:true,trafficIncluded:false,trafficModel:'approximated',source:'Geoapify',attribution:'© OpenStreetMap contributors · Powered by Geoapify'}:null});
 const operatorRow=r=>({...publicRow(r),name:r.customer_name,phone:r.phone,email:r.email,
  assignedDriverId:r.assigned_driver_id||null,assignedDriverName:r.assigned_driver_name||null,
- route:r.route_provider==='geoapify'&&Number(r.route_distance_m)>0&&Number(r.route_duration_s)>0?
+ route:r.route_provider==='geoapify-traffic-v2'&&Number(r.route_distance_m)>0&&Number(r.route_duration_s)>0?
   {distanceKm:Math.round(Number(r.route_distance_m)/100)/10,
    durationMinutes:Math.ceil(Number(r.route_duration_s)/60),
-   source:'Geoapify',estimate:true,trafficIncluded:false,
+   source:'Geoapify',estimate:true,trafficIncluded:false,trafficModel:'approximated',
    attribution:'© OpenStreetMap contributors · Powered by Geoapify',
    attributionUrl:'https://www.geoapify.com/'}:null
 });
 const routeSelect=alias=>
- "(SELECT distance_m FROM booking_routes WHERE booking_id="+alias+".id AND provider='geoapify') AS route_distance_m,"+
- "(SELECT duration_s FROM booking_routes WHERE booking_id="+alias+".id AND provider='geoapify') AS route_duration_s,"+
- "(SELECT provider FROM booking_routes WHERE booking_id="+alias+".id AND provider='geoapify') AS route_provider";
+ "(SELECT distance_m FROM booking_routes WHERE booking_id="+alias+".id AND provider='geoapify-traffic-v2') AS route_distance_m,"+
+ "(SELECT duration_s FROM booking_routes WHERE booking_id="+alias+".id AND provider='geoapify-traffic-v2') AS route_duration_s,"+
+ "(SELECT provider FROM booking_routes WHERE booking_id="+alias+".id AND provider='geoapify-traffic-v2') AS route_provider";
 function scheduleMissingRoutes(env,ctx,rows,max=2){
  if(!ctx?.waitUntil)return;
  const missing=rows.filter(x=>!x.route_distance_m&&
