@@ -1,0 +1,55 @@
+name: Via V38.8 trip slider QA
+on:
+  push:
+    branches: [via-v388-trip-sliders-20261202]
+permissions:
+  contents: read
+concurrency:
+  group: via-v388-trip-sliders-qa
+  cancel-in-progress: false
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compile production candidate without signing key
+        run: |
+          gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true --no-daemon
+          test -s android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
+          unzip -t android-driver/app/build/outputs/apk/release/app-release-unsigned.apk | tail -2
+      - name: Build isolated test package
+        run: gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify real Android slider gestures and layout
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-slider-tests.txt
+            grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-slider-tests.txt
+      - name: Preserve unsigned build for controlled signing later
+        uses: actions/upload-artifact@v4
+        with:
+          name: via-v388-unsigned-NOT-INSTALLABLE
+          path: android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
