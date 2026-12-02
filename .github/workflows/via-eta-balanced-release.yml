@@ -1,0 +1,37 @@
+name: Via balanced ETA verified release
+on:
+  push:
+    branches: [via-route-eta-qa-20261202]
+    paths: ['.github/workflows/via-eta-balanced-release.yml', 'scripts/via-eta-balanced.py']
+permissions:
+  contents: read
+concurrency:
+  group: via-eta-live-candidate
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Prepare balanced candidate from verified source
+        run: |
+          git worktree add --detach /tmp/via-eta-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/via-eta-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-eta-balanced.py" prepare
+      - name: Compile inactive candidate
+        run: npx --yes wrangler@4.160.1 versions upload --config /tmp/via-eta-balanced/wrangler.jsonc --keep-vars
+      - name: Compare actual provider results against production
+        run: |
+          cd /tmp/via-eta-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-eta-balanced.py" compare
+      - name: Activate only after successful comparisons and rollback on failure
+        run: |
+          cd /tmp/via-eta-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-eta-balanced.py" activate
