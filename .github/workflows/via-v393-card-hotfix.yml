@@ -1,4 +1,4 @@
-name: V39.3 commercial MIME collision repair and runtime verification
+name: V39.3 contacto.pdf attachment name verification
 on:
   push:
     branches: [via-v393-card-repair-20261202]
