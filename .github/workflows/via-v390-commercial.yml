@@ -1,0 +1,35 @@
+name: V39.0 institutional greeting API
+on:
+  push:
+    branches: [via-v388-trip-sliders-20261202]
+    paths: ['.github/workflows/via-v390-commercial.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-version-center-api
+  cancel-in-progress: false
+jobs:
+  verify-and-deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify institutional greeting and existing mail flows
+        run: node --check backend/commercial-gmail.js && node --test tests/commercial*.test.mjs tests/admin-v38.test.mjs
+      - name: Prepare isolated greeting change on active API
+        run: |
+          git worktree add --detach /tmp/via-v390-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/via-v390-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-v390-commercial.py" prepare
+      - name: Upload inactive API candidate
+        run: npx --yes wrangler@4.160.1 versions upload --config /tmp/via-v390-commercial/wrangler.jsonc --keep-vars
+      - name: Check preview and activate with rollback
+        run: |
+          cd /tmp/via-v390-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-v390-commercial.py" activate
