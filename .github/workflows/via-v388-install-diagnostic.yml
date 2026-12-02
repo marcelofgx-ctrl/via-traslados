@@ -1,0 +1,52 @@
+name: V38.8 real upgrade diagnostic
+on:
+  push:
+    branches: [via-v388-trip-sliders-20261202]
+    paths: ['.github/workflows/via-v388-install-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download exact production and validation APKs
+        run: |
+          set -euo pipefail
+          mkdir apks
+          cd apks
+          curl -fL --retry 3 'https://via-traslados-apk-v387.marcelof-gx.workers.dev/via-traslados-conductor-v387.apk' -o old.apk
+          curl -fL --retry 3 'https://github.com/marcelofgx-ctrl/via-traslados/releases/download/via-v388-validation-candidate/via-traslados-conductor-v388.apk' -o new.apk
+          curl -fL --retry 3 'https://github.com/marcelofgx-ctrl/via-traslados/releases/download/via-v388-validation-candidate/via-traslados-conductor-v387-rollback.apk' -o recovery.apk
+          printf '%s\n' '1b518859190b5b00dccdcdabb4041815787f325edab06c77b9233ee8ca3743b6  old.apk' 'd39b05c822dd9156dd928a0d54de610754acef7d73e4e36c638b4795aff0709e  new.apk' '00c6c092efbf7d8f8fc601f48eedf7a348c7b77b34ac8c26216f0087b67bce10  recovery.apk' | sha256sum -c -
+          for apk in old.apk new.apk recovery.apk; do
+            echo "===== $apk ====="
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$apk.badging"
+            grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:' "$apk.badging"
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" lineage --in new.apk --print-certs -v
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install exact public APK and upgrade without uninstalling
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install apks/old.apk
+            adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName=|firstInstallTime=|lastUpdateTime='
+            adb logcat -c
+            adb install -r apks/new.apk
+            adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName=|firstInstallTime=|lastUpdateTime='
+            adb install -r apks/recovery.apk
+            adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName=|firstInstallTime=|lastUpdateTime='
+            echo UPGRADE_AND_RECOVERY_OK
+      - name: Read installer errors
+        if: failure()
+        run: adb logcat -d -s PackageManager PackageInstaller PackageInstallerSession || true
