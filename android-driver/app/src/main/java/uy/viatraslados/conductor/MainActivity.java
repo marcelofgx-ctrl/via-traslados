@@ -4287,7 +4287,7 @@ public final class MainActivity extends Activity {
         LinearLayout included=card();included.setPadding(dp(16),dp(12),dp(16),dp(12));
         addLine(included,"02 · PRESENTACIÓN INCLUIDA",11,TEAL_DARK,true,6);
         addLine(included,"Flota eléctrica · Servicios · Código QR",13,INK,true,4);
-        TextView attachmentLabel=text("Material de contacto en PDF",12,MUTED,false);included.addView(attachmentLabel);
+        TextView attachmentLabel=text("Tarjeta institucional conjunta · 1 PDF",12,MUTED,false);included.addView(attachmentLabel);
         appendCard(content,included,12);
         // Technical configuration is a separate page, and requires a server-verified founder capability.
         Button tech=button("Configuración del correo institucional  ›",false,v->{if(canManageRoles&&session.equals(staffToken))openCommercialTechnical();});
@@ -4430,7 +4430,7 @@ public final class MainActivity extends Activity {
                                         JSONObject result=new JSONObject(body);
                                         if(result.optBoolean("sent")&&!result.optString("id").isEmpty()){
                                             d.dismiss();
-                                            if(form.isShowing()){clearForm.run();commercialDialog(true,"Propuesta enviada",data.optString("email"),"Gmail aceptó la propuesta.","La ubicación en el buzón depende del destinatario.","Entendido",clearForm);}
+                                            if(form.isShowing()){clearForm.run();commercialDialog(true,"Propuesta enviada",data.optString("email"),"Gmail aceptó la propuesta.","La ubicación en el buzón depende del destinatario.","Entendido",()->{clearForm.run();new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(form.isShowing())clearForm.run();},120);});}
                                             return;
                                         }
                                         if(result.optBoolean("drafted")){sendButton.setText("Borrador anterior detectado");message("Esta vista previa ya se utilizó. No se realizó otro envío.");return;}
