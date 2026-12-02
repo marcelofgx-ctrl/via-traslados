@@ -1,0 +1,56 @@
+name: Via ETA live candidate and Android compile
+on:
+  push:
+    branches: [via-route-eta-qa-20261202]
+    paths: ['.github/workflows/via-eta-live-candidate.yml', 'scripts/via-eta-live-candidate.py']
+permissions:
+  contents: read
+concurrency:
+  group: via-eta-live-candidate
+  cancel-in-progress: false
+jobs:
+  worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Prepare from exact active Worker
+        run: |
+          git worktree add --detach /tmp/via-eta-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/via-eta-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-eta-live-candidate.py" prepare
+      - name: Build and upload inactive candidate
+        run: npx --yes wrangler@4.160.1 versions upload --config /tmp/via-route-eta/wrangler.jsonc --keep-vars
+      - name: Verify live route estimates and service contracts
+        run: |
+          cd /tmp/via-eta-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-eta-live-candidate.py" verify
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Compile production Android source without signing
+        run: gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true --no-daemon
+      - name: Verify binary structure without using compromised signing key
+        run: |
+          test -s android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
+          unzip -t android-driver/app/build/outputs/apk/release/app-release-unsigned.apk | tail -2
+          sha256sum android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: via-eta-android-unsigned-NOT-FOR-INSTALLATION
+          path: android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 3
+          if-no-files-found: error
