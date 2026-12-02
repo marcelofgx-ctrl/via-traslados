@@ -1,0 +1,38 @@
+name: Check assigned passenger card eligibility
+on:
+  push:
+    branches: [via-driver-card-check-20261202]
+    paths: ['.github/workflows/driver-card-check.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Check card status without reading photos or contact details
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database'
+          headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'}
+          def get(url,body=None):
+              req=urllib.request.Request(url,data=json.dumps(body).encode() if body is not None else None,headers=headers)
+              with urllib.request.urlopen(req,timeout=30) as r: j=json.load(r)
+              assert j['success']
+              return j['result']
+          dbs=get(base+'?name=via-traslados-db')
+          prod=[d for d in dbs if d['name']=='via-traslados-db']
+          assert len(prod)==1 and prod[0]['uuid']=='dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'
+          def select(sql):
+              assert sql.strip().upper().startswith('SELECT ') and ';' not in sql
+              j=get(base+'/'+prod[0]['uuid']+'/query',{'sql':sql})
+              assert len(j)==1 and j[0]['success']
+              return j[0]['results']
+          print('CARD_STATUS',select("""SELECT b.status AS booking, u.role,u.status AS account, COALESCE(p.review_state,'missing') AS profile, CASE WHEN v.staff_id IS NULL THEN 'missing' WHEN p.staff_id IS NULL THEN 'no_profile' WHEN REPLACE(REPLACE(UPPER(v.license_plate),' ',''),'-','')=p.plate AND v.make=p.make AND v.model=p.model THEN 'match' ELSE 'mismatch' END AS vehicle FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN staff_users u ON u.id=a.driver_id LEFT JOIN driver_identity_profiles p ON p.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id WHERE b.id='VIA-E18F33F7-8AA'"""))
+          PY
