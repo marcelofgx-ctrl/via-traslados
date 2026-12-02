@@ -2373,7 +2373,10 @@ public final class MainActivity extends Activity {
         lp.leftMargin=dp(10);
         row.addView(content,lp);
         addLine(content,label,10,MUTED,true,5);
-        addLine(content,prettyAddress(address),14,INK,true,0);
+        TextView addressView=text(prettyAddress(address),14,INK,false);
+        addressView.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        addressView.setLineSpacing(dp(2),1f);
+        content.addView(addressView);
         parent.addView(row);
     }
 
@@ -2389,7 +2392,7 @@ public final class MainActivity extends Activity {
         LinearLayout date=column();
         date.setPadding(dp(12),dp(9),dp(10),dp(10));
         date.setBackground(bg(SOFT,12,0));
-        addLine(date,"FECHA Y HORA",10,MUTED,true,5);
+        addLine(date,"FECHA Y HORA",10,MUTED,true,4);
         addLine(date,compactDate(item.optString("date"))+" · "+item.optString("time"),14,INK,true,0);
         facts.addView(date,new LinearLayout.LayoutParams(0,-2,1));
         JSONObject route=routeResults.get(id);
@@ -2398,7 +2401,7 @@ public final class MainActivity extends Activity {
         LinearLayout metric=column();
         metric.setPadding(dp(12),dp(9),dp(10),dp(10));
         metric.setBackground(bg(SOFT,12,0));
-        addLine(metric,"DISTANCIA / TIEMPO",10,MUTED,true,5);
+        addLine(metric,"DISTANCIA / TIEMPO",10,MUTED,true,4);
         addLine(metric,measured==null?"Pendiente":routeMetrics(measured),14,
             measured==null?MUTED:TEAL_DARK,true,0);
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(0,-2,1);
@@ -2409,7 +2412,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout itinerary=card();
         itinerary.setPadding(dp(13),dp(13),dp(13),dp(11));
-        addLine(itinerary,"TU RECORRIDO",10,TEAL_DARK,true,12);
+        addLine(itinerary,"TU RECORRIDO",11,TEAL_DARK,true,10);
         routePoint(itinerary,"A","ORIGEN",item.optString("origin"),true);
         spacer(itinerary,10);
         routePoint(itinerary,"B","DESTINO",item.optString("destination"),false);
@@ -2453,7 +2456,7 @@ public final class MainActivity extends Activity {
                     fareSubtitle="Servicio programado";
                     break;
                 default:
-                    fareTitle="TARIFA DEL TRASLADO";
+                    fareTitle="TARIFA DEL VIAJE";
                     fareSubtitle="Importe acordado";
             }
         }
@@ -2505,7 +2508,7 @@ public final class MainActivity extends Activity {
         LinearLayout people=card();
         people.setPadding(dp(13),dp(11),dp(13),dp(11));
         LinearLayout customerHeader=row();
-        TextView customerTag=text("PASAJERO",10,TEAL_DARK,true);
+        TextView customerTag=text("PASAJERO",11,TEAL_DARK,true);
         customerTag.setGravity(Gravity.CENTER_VERTICAL);
         customerHeader.addView(customerTag,new LinearLayout.LayoutParams(0,dp(30),1));
         String phone=item.optString("phone","");
@@ -2529,7 +2532,7 @@ public final class MainActivity extends Activity {
         peopleLine.setBackgroundColor(BORDER);
         people.addView(peopleLine,new LinearLayout.LayoutParams(-1,dp(1)));
         spacer(people,12);
-        addLine(people,"CONDUCTOR ASIGNADO",10,TEAL_DARK,true,7);
+        addLine(people,"CONDUCTOR ASIGNADO",11,TEAL_DARK,true,6);
         final boolean assignable="admin".equals(staffRole)&&(
             "requested".equals(state)||"quoted".equals(state)||
             "accepted".equals(state)||"confirmed".equals(state));
@@ -2652,8 +2655,8 @@ public final class MainActivity extends Activity {
             case "accepted": next="confirmed";nextTitle="Confirmar servicio";break;
             case "confirmed": next="en_route";nextTitle="Ir a recoger";break;
             case "en_route": next="arrived";nextTitle="Llegué";break;
-            case "arrived": next="in_progress";nextTitle="Iniciar traslado";break;
-            case "in_progress": next="completed";nextTitle="Finalizar traslado";break;
+            case "arrived": next="in_progress";nextTitle="Iniciar viaje";break;
+            case "in_progress": next="completed";nextTitle="Finalizar viaje";break;
         }
         if(canQuote){
             footer.addView(button("Cotizar y tomar viaje   →",true,v->{
@@ -2665,15 +2668,17 @@ public final class MainActivity extends Activity {
             }),new LinearLayout.LayoutParams(-1,dp(46)));
         }else if(!next.isEmpty()){
             final String finalState=next,finalTitle=nextTitle;
-            if("en_route".equals(finalState)||"arrived".equals(finalState)){
-                addLine(footer,"Deslizá para confirmar · "+("arrived".equals(finalState)?"Ya estoy en el punto de recogida":"Voy hacia el punto de recogida"),11,MUTED,false,5);
-                SlideConfirmButton slider=new SlideConfirmButton(this,finalTitle,()->withFreshTrip(pickupWatch,()->{
+            if("en_route".equals(finalState)||"arrived".equals(finalState)||"in_progress".equals(finalState)||"completed".equals(finalState)){
+                final boolean travelAction="in_progress".equals(finalState)||"completed".equals(finalState);
+                if(!travelAction)addLine(footer,"Deslizá para confirmar · "+("arrived".equals(finalState)?"Ya estoy en el punto de recogida":"Voy hacia el punto de recogida"),11,MUTED,false,5);
+                String sliderTitle=travelAction?("in_progress".equals(finalState)?"Deslizá para iniciar viaje":"Deslizá para finalizar viaje"):finalTitle;
+                SlideConfirmButton slider=new SlideConfirmButton(this,sliderTitle,()->withFreshTrip(pickupWatch,()->{
                     if(!panel.isShowing())return;
                     try{
                         JSONObject patch=new JSONObject().put("status",finalState);
                         api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,(code,result,error)->{
                             if(!pickupWatch.account.equals(staffUserId))return;
-                            if(code==200){panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"Recogida iniciada.");fetchBookings(true);}
+                            if(code==200){panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");fetchBookings(true);}
                             else{pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message(error.isEmpty()?"No se confirmó el cambio. Actualizá el viaje.":error);fetchBookings(false);}
                         });
                     }catch(Exception ex){pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message("No se pudo registrar el cambio.");}
