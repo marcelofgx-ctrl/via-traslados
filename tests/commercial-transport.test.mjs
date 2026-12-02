@@ -27,3 +27,13 @@ test('Gmail transport mocked end-to-end: exact sender checked, one submission',a
 
 import {commercialCards,commercialMessage} from '../backend/commercial-cards.js';
 test('real template creates four CID images and two PDF cards',()=>{const p=commercialPreview({hotel:'Hotel QA',email:'qa@example.invalid'});const m=commercialMessage(p);assert.equal(m.assets.length,6);assert.equal(m.assets.filter(a=>a.cid).length,4);assert.equal(m.assets.filter(a=>a.mime==='application/pdf').length,2);assert.ok(!m.html.includes('data:image'));for(const c of commercialCards()){const pdf=Buffer.from(c.data,'base64').toString('ascii');assert.ok(pdf.startsWith('%PDF-1.4'));assert.ok(pdf.includes('via.traslados.uy@gmail.com'));}assert.ok(buildCommercialMime(m).length>10000);});
+
+test('V38.7 RFC message headers and unique identity',()=>{
+ const decode=()=>Buffer.from(buildCommercialMime(message),'base64url').toString();
+ const first=decode(),second=decode();
+ assert.match(first,/^Date: .+ \+0000\r$/m);
+ assert.match(first,/^Reply-To: via\.traslados\.uy@gmail\.com\r$/m);
+ const id=/^Message-ID: <([a-f0-9-]+@gmail\.com)>\r$/m;
+ assert.ok(id.test(first));assert.notEqual(first.match(id)[1],second.match(id)[1]);
+ assert.match(first,/multipart\/related; type="multipart\/alternative"/);
+});
