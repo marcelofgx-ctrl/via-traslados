@@ -1,4 +1,4 @@
-name: V38.8 real upgrade diagnostic
+name: V38.8 independent upgrade diagnostic
 on:
   push:
     branches: [via-v388-trip-sliders-20261202]
@@ -6,9 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download exact production and validation APKs
+        run: |
+          set -euo pipefail
+          mkdir apks
+          cd apks
+          curl -fL --retry 3 'https://via-traslados-apk-v387.marcelof-gx.workers.dev/via-traslados-conductor-v387.apk' -o old.apk
+          curl -fL --retry 3 'https://github.com/marcelofgx-ctrl/via-traslados/releases/download/via-v388-validation-candidate/via-traslados-conductor-v388.apk' -o new.apk
+          curl -fL --retry 3 'https://github.com/marcelofgx-ctrl/via-traslados/releases/download/via-v388-validation-candidate/via-traslados-conductor-v387-rollback.apk' -o recovery.apk
+          printf '%s\n' '1b518859190b5b00dccdcdabb4041815787f325edab06c77b9233ee8ca3743b6  old.apk' 'd39b05c822dd9156dd928a0d54de610754acef7d73e4e36c638b4795aff0709e  new.apk' '00c6c092efbf7d8f8fc601f48eedf7a348c7b77b34ac8c26216f0087b67bce10  recovery.apk' | sha256sum -c -
+          for apk in old.apk new.apk recovery.apk; do
+            echo "===== $apk ====="
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$apk.badging"
+            grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:' "$apk.badging"
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" lineage --in new.apk --print-certs -v
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs old.apk > old-certs.txt
+          grep -F "bfe8351c4304725482551fafa1eef7257a1e6565bd316c59b0ee51c1b24c485d" old-certs.txt
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 new.apk | tail -3
   upgrade:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
     steps:
       - name: Download exact production and validation APKs
         run: |
@@ -31,22 +58,28 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Install exact public APK and upgrade without uninstalling
+      - name: Real upgrade and recovery
         uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 12
         with:
-          api-level: 36
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
           script: |
-            adb install apks/old.apk
-            adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName=|firstInstallTime=|lastUpdateTime='
+            set +e
+            adb install --no-streaming apks/old.apk > /tmp/old-install.txt 2>&1
+            old_rc=$?
+            cat /tmp/old-install.txt
+            if [ "$old_rc" -ne 0 ]; then exit "$old_rc"; fi
+            adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName='
             adb logcat -c
-            adb install -r apks/new.apk
-            adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName=|firstInstallTime=|lastUpdateTime='
-            adb install -r apks/recovery.apk
-            adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName=|firstInstallTime=|lastUpdateTime='
+            adb install -r --no-streaming apks/new.apk > /tmp/new-install.txt 2>&1
+            new_rc=$?
+            cat /tmp/new-install.txt
+            if [ "$new_rc" -ne 0 ]; then adb logcat -d -t 2000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|certificate' | tail -100; exit "$new_rc"; fi
+            adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName='
+            adb install -r --no-streaming apks/recovery.apk
+            rc=$?
+            if [ "$rc" -ne 0 ]; then exit "$rc"; fi
             echo UPGRADE_AND_RECOVERY_OK
-      - name: Read installer errors
-        if: failure()
-        run: adb logcat -d -s PackageManager PackageInstaller PackageInstallerSession || true
