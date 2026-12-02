@@ -1,4 +1,4 @@
-name: V39.3 commercial MIME server hotfix verified D1
+name: V39.3 commercial MIME server hotfix runtime verification
 on:
   push:
     branches: [via-v388-trip-sliders-20261202]
