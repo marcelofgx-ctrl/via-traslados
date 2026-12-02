@@ -1,7 +1,7 @@
-name: V39.3 commercial MIME server hotfix runtime verification
+name: V39.3 commercial MIME collision repair and runtime verification
 on:
   push:
-    branches: [via-v388-trip-sliders-20261202]
+    branches: [via-v393-card-repair-20261202]
     paths: ['.github/workflows/via-v393-card-hotfix.yml']
 permissions:
   contents: read
