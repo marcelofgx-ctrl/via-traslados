@@ -132,8 +132,10 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
    const token=await env.DB.prepare('SELECT encrypted_refresh,sender FROM commercial_gmail_token WHERE id=1').first();
    if(token?.sender!==EMAIL)return err('Conectá Gmail primero',409);
    let refresh,rawMime;
-   try{refresh=await unseal(env,token.encrypted_refresh);rawMime=buildCommercialMime(await commercialMessage(p));}
-   catch{return err('No se pudo preparar el correo; revisá la autorización',409);}
+   try{refresh=await unseal(env,token.encrypted_refresh);}
+   catch{return err('No se pudo leer la autorización institucional. Consultá al fundador.',409);}
+   try{rawMime=buildCommercialMime(await commercialMessage(p,env));}
+   catch(e){console.error('commercial-mail-prepare',e?.message==='Institutional PDF unavailable'?'CARD_UNAVAILABLE':e?.message==='Institutional PDF integrity mismatch'||e?.message==='Institutional PDF size mismatch'?'CARD_INTEGRITY':'MIME_PREPARATION');return err('No se pudo preparar el adjunto institucional. No se envió el correo. Consultá al fundador.',503);}
    // One authenticated and reviewed preview, one operation. No app-imposed daily/recipient cooldown.
    // Independent new previews require independent explicit confirmation; no bulk or automatic retries.
    const claim=await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sending',gmail_id=?,claimed_at=unixepoch() WHERE id=? AND actor_id=? AND session_hash=? AND content_hash=? AND state='preview' AND expires_at>unixepoch() RETURNING id").bind(asDraft?'draft:pending':null,payload.previewId,actor.id,sessionHash,contentHash).first();
@@ -206,7 +208,7 @@ async function confirmTestDraft(req,env){
  if(token?.sender!==EMAIL)return draftPage('La cuenta no está conectada.',null,false,409);
  try{
    const p=commercialPreview({hotel:'Hotel Prueba',email:TEST_RECIPIENT});
-   const mime=buildCommercialMime(await commercialMessage(p));
+   const mime=buildCommercialMime(await commercialMessage(p,env));
    await createCommercialDraft(env,await unseal(env,token.encrypted_refresh),mime);
    return draftPage('Borrador comercial completo creado. No se ha enviado ningún correo. Abrilo en Gmail y revisalo antes de pulsar Enviar.',null,true);
  }catch{return draftPage('No se pudo confirmar la creación. Revisá la carpeta Borradores antes de repetir. No se enviará ni reintentará automáticamente.',null,false,502);}
