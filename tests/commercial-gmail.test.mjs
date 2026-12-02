@@ -32,3 +32,13 @@ test('refresh token is authenticated encrypted, no plaintext, wrong key rejected
  const enc=await seal(env,value);assert.ok(!enc.includes(value));assert.equal(await unseal(env,enc),value);assert.notEqual(await seal(env,value),enc);
  await assert.rejects(unseal({GMAIL_TOKEN_KEY:'b'.repeat(64)},enc));
 });
+
+test('institutional greeting preserves approved wording and Uruguay time in both representations',()=>{
+ const make=(time,hotel='Sofitel')=>commercialPreview({hotel,email:'frontdesk@example.test'},new Date(time));
+ for(const [time,salutation] of [['2026-12-02T08:59:00Z','Buenas noches'],['2026-12-02T09:00:00Z','Buenos días'],['2026-12-02T15:00:00Z','Buenas tardes'],['2026-12-02T23:00:00Z','Buenas noches']]){
+  const p=make(time);assert.ok(p.text.startsWith('A la atención de la Gerencia del Sofitel:\n\n'+salutation+','));
+  assert.ok(p.html.includes('A la atención de la Gerencia del Sofitel:'));assert.ok(p.html.includes(salutation+','));
+  assert.ok(!p.html.includes('Estimado equipo de'));assert.equal(p.attachments.length,2);
+ }
+ assert.ok(make('2026-12-02T15:00:00Z','Fasano').text.startsWith('A la atención de la Gerencia de Fasano:'));
+});
