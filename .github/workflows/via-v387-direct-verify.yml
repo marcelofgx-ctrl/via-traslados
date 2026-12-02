@@ -1,0 +1,30 @@
+name: Verify V38.7 public direct APK after propagation
+on:
+  push:
+    branches: [via-v387-gmail-delivery-20261201]
+    paths: ['.github/workflows/via-v387-direct-verify.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify exact signed public downloads
+        run: |
+          set -euo pipefail
+          for apk in via-traslados-conductor-v387.apk via-traslados-conductor-v386-rollback.apk; do
+            url="https://via-traslados-apk-v387.marcelof-gx.workers.dev/$apk"
+            curl -fLsS --retry 4 --retry-all-errors --retry-delay 3 --max-time 120 "$url" -o "/tmp/$apk"
+            expected=1b518859190b5b00dccdcdabb4041815787f325edab06c77b9233ee8ca3743b6
+            if [[ "$apk" == *rollback* ]]; then expected=bf32f29cccd14830c67c2928d798eae5621841e29c0486d8996cb35e64ea9d53; fi
+            echo "$expected  /tmp/$apk" | sha256sum -c -
+            curl -fLsS --retry 8 --retry-all-errors --retry-delay 3 -H 'Range: bytes=16777210-16777230' "$url" -D /tmp/range-headers -o /tmp/range.bin
+            grep -Eiq '^content-range: bytes 16777210-16777230/' /tmp/range-headers
+            python3 - "$apk" <<'PY'
+          import pathlib,sys
+          with (pathlib.Path('/tmp')/sys.argv[1]).open('rb') as f:
+           f.seek(16777210);assert pathlib.Path('/tmp/range.bin').read_bytes()==f.read(21)
+          PY
+            echo "VERIFIED_DIRECT_APK $url"
+          done
