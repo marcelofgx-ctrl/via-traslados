@@ -1,4 +1,4 @@
-import {cardFetch,cardBytes} from './commercial-card-fixture.mjs';
+import {cardFetch,cardBytes,withCardDB} from './commercial-card-fixture.mjs';
 import {CARD_URL} from '../backend/commercial-cards.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ test('manual callback confirmation is single use, session-bound, and creates onl
  const state='a'.repeat(64),url='https://viatraslados.com/oauth/gmail/callback';
  let consumed=false,requests=[],encrypted;
  const env={GMAIL_OAUTH_ENABLED:'true',GMAIL_SENDER_EMAIL:'via.traslados.uy@gmail.com',GMAIL_REDIRECT_URI:url,GMAIL_CLIENT_ID:'mock.apps.googleusercontent.com',GMAIL_CLIENT_SECRET:'mock-secret-never-echo',GMAIL_TOKEN_KEY:'b'.repeat(64),VIA_FOUNDER_PHONE:'099123456',VIA_FOUNDER_EMAIL:'founder@example.invalid',DB:{prepare(sql){return {bind(...args){this.args=args;return this},async first(){if(sql.startsWith('DELETE')){assert.equal(this.args[1],'draft-test-confirmation-v1');if(consumed)return null;consumed=true;return {actor_id:'test',session_hash:'hash',verifier:'draft-test-confirmation-v1'}}if(sql.includes('staff_sessions'))return {email:'founder@example.invalid',phone:'+59899123456',email_verified_at:1};return {sender:'via.traslados.uy@gmail.com',encrypted_refresh:encrypted};}}}}};
- encrypted=await seal(env,'mock-refresh');const original=globalThis.fetch;
+ withCardDB(env);encrypted=await seal(env,'mock-refresh');const original=globalThis.fetch;
  const req=()=>new Request(url,{method:'POST',headers:{Origin:'https://viatraslados.com','Content-Type':'application/x-www-form-urlencoded'},body:'draft_state='+state});
  try{globalThis.fetch=async(u)=>{if(u===CARD_URL)return cardFetch(u);requests.push(u);return new Response(JSON.stringify(u.includes('oauth2')?{access_token:'mock'}:u.includes('openidconnect')?{email:'via.traslados.uy@gmail.com',email_verified:true}:{id:'mock-draft'}));};
  let r=await gmailCallback(req(),env);assert.equal(r.status,200);assert.match(await r.text(),/Borrador comercial completo creado/);
