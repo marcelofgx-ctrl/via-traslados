@@ -73,3 +73,15 @@ test('register is not publish; founder explicitly activates, driver reports and 
   assert.equal((await (await handle(env,appPath,'GET',null,null)).json()).release,null);
  }finally{globalThis.fetch=original}
 });
+
+test('delegated admins only see driver reports; drivers cannot see administration; build date and direct URL validated',async()=>{
+ const {env,db}=setup();const path='/api/admin/app-versions';
+ const p={...release,code:3910,version:'0.39.1',builtAt:Math.floor(Date.now()/1000),url:'https://via-traslados-apk-v391.marcelof-gx.workers.dev/via-traslados-conductor-v391.apk'};
+ assert.equal(validRelease(p),true);assert.equal(validRelease({...p,url:p.url.replace('marcelof-gx','other')}),false);
+ assert.equal(validRelease({...p,builtAt:Date.now()}),false);
+ db.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES(?,?,unixepoch(),?)").run('driver_app_candidate:3910',JSON.stringify(p),'system');
+ const founder=await (await handle(env,path)).json();assert.equal(founder.canDistribute,true);assert.equal(founder.candidates[0].builtAt,p.builtAt);
+ const delegated=await (await handle(env,path,'GET',null,otherToken)).json();assert.equal(delegated.canDistribute,false);assert.equal(delegated.devices.length,1);assert.equal(delegated.devices[0].name,'Conductor');assert.equal(delegated.releases,undefined);assert.equal(delegated.candidates,undefined);
+ assert.equal((await handle(env,path,'GET',null,driverToken)).status,403);
+ for(const action of ['register','activate','suspend'])assert.equal((await handle(env,path,'PATCH',{action,code:3910},otherToken)).status,403);
+});
