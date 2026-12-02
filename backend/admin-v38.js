@@ -1,7 +1,7 @@
 // V38: founder-controlled lifecycle and release distribution; existing D1 settings table.
 const prefix='driver_app_release:';
 const active='driver_app_active';
-const versionRE=/^0\.\d+\.\d+(?:-rollback)?$/;
+const versionRE=/^0\.\d+\.\d+(?:\.\d+)?(?:-rollback)?$/;
 const shaRE=/^[a-f0-9]{64}$/i;
 const safeId=/^[a-f0-9-]{36}$/i;
 const select=(env,k)=>env.DB.prepare('SELECT setting_value FROM service_settings WHERE setting_key=?').bind(k).first();
@@ -10,13 +10,13 @@ const audit=(env,a,action,target,detail)=>env.DB.prepare('INSERT INTO admin_audi
 function parsed(row){try{return row?JSON.parse(row.setting_value):null}catch{return null}}
 export function validRelease(p){
  if(!p||!Number.isSafeInteger(p.code)||p.code<3800||!versionRE.test(p.version)||!shaRE.test(p.sha256)||typeof p.url!=='string')return false;
- const match=p.url.match(/^https:\/\/github\.com\/marcelofgx-ctrl\/via-traslados\/releases\/download\/([a-zA-Z0-9._-]+)\/(via-traslados-conductor-v[0-9]+(?:-rollback)?\.apk)$/);
+ const match=p.url.match(/^https:\/\/github\.com\/marcelofgx-ctrl\/via-traslados\/releases\/download\/([a-zA-Z0-9._-]+)\/(via-traslados-conductor-v[0-9]+(?:-rollback|-recovery\d+)?\.apk)$/);
  return !!match&&p.url.length<350&&typeof p.notes==='string'&&p.notes.length<=800;
 }
 export function releaseCandidates(rows){
  const candidates=[];
  for(const release of rows){
-  if(release.draft||!/^via-v[0-9]+-validation-candidate$/.test(release.tag_name||''))continue;
+  if(release.draft||!/^via-v[0-9]+-validation(?:-candidate)?$/.test(release.tag_name||''))continue;
   const line=String(release.body||'').split('\n').find(x=>x.startsWith('VIA_UPDATE_MANIFEST:'));
   if(!line)continue;
   let manifest;try{manifest=JSON.parse(line.slice('VIA_UPDATE_MANIFEST:'.length))}catch{continue}
@@ -30,10 +30,15 @@ export function releaseCandidates(rows){
  }
  return candidates.sort((a,b)=>b.code-a.code);
 }
-async function githubCandidates(){
- const response=await fetch('https://api.github.com/repos/marcelofgx-ctrl/via-traslados/releases?per_page=30',{headers:{'User-Agent':'Via-Traslados-Version-Registry','Accept':'application/vnd.github+json'},redirect:'error'});
- if(!response.ok)throw Error('GitHub no disponible');
- return releaseCandidates(await response.json());
+// The trusted build pipeline stores candidates only after signature, digest and
+// Android upgrade validation. No live GitHub API call or rate-limit dependency.
+const candidatePrefix='driver_app_candidate:';
+const migrationFloor=3882;
+async function verifiedCandidates(env){
+ const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM service_settings WHERE setting_key LIKE 'driver_app_candidate:%' ORDER BY updated_at DESC LIMIT 100").all();
+ return rows.results.map(r=>({key:r.setting_key,value:parsed(r)}))
+  .filter(r=>validRelease(r.value)&&r.value.code>=migrationFloor&&r.key===candidatePrefix+r.value.code)
+  .map(r=>r.value).sort((a,b)=>b.code-a.code);
 }
 async function readBody(req){const raw=await req.text();if(raw.length>5000)throw Error('Datos demasiado extensos');return JSON.parse(raw)}
 export async function versionRoutes(req,env,path,send,err,actor=null,founder=false){
@@ -54,14 +59,14 @@ export async function versionRoutes(req,env,path,send,err,actor=null,founder=fal
    const releases=[],devices=[];
    for(const row of rows.results){const v=parsed(row);if(!v)continue;if(row.setting_key.startsWith(prefix)&&validRelease(v))releases.push(v);else if(row.setting_key.startsWith('driver_app_seen:'))devices.push({id:row.setting_key.slice(16),...v});}
    let candidates=[],catalogAvailable=true;
-   try{candidates=(await githubCandidates()).filter(v=>!releases.some(r=>r.code===v.code));}catch{catalogAvailable=false;}
+   try{candidates=(await verifiedCandidates(env)).filter(v=>!releases.some(r=>r.code===v.code));}catch{catalogAvailable=false;}
    return send({active:parsed(await select(env,active)),releases,devices,candidates,catalogAvailable});
  }
  if(req.method!=='PATCH')return err('Método inválido',405);
  let p;try{p=await readBody(req)}catch{return err('Datos inválidos',400)}
  if(p.action==='register'){
    let value;
-   try{value=(await githubCandidates()).find(r=>r.code===p.code);}catch{return err('No se pudo verificar el catálogo de GitHub',503)}
+   try{value=(await verifiedCandidates(env)).find(r=>r.code===p.code);}catch{return err('No se pudo consultar el catálogo verificado',503)}
    if(!value)return err('No se encontró una compilación firmada con manifiesto y digest verificados',404);
    const key=prefix+p.code;
    const result=await env.DB.prepare("INSERT OR IGNORE INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES (?,?,unixepoch(),?)").bind(key,JSON.stringify(value),actor.id).run();
@@ -71,6 +76,7 @@ export async function versionRoutes(req,env,path,send,err,actor=null,founder=fal
  if(p.action==='activate'){
    if(!Number.isSafeInteger(p.code))return err('Versión inválida',400);
    const v=parsed(await select(env,prefix+p.code));if(!validRelease(v))return err('Versión no registrada',404);
+   if(v.code<migrationFloor)return err('Esta compilación usa la firma retirada y no puede distribuirse',409);
    const current=parsed(await select(env,active));
    if(current&&v.code<current.code)return err('Para recuperar una versión, usá un rollback con código superior',409);
    const release={...v,mode:p.mode==='recommended'?'recommended':'optional'};
