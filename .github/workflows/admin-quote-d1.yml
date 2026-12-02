@@ -1,0 +1,26 @@
+name: Verify and apply administrator driving rules in production D1
+on:
+  push:
+    branches: [via-admin-quote-d1-20261202]
+    paths: ['.github/workflows/admin-quote-d1.yml', 'scripts/validate-admin-quote.py', 'backend/migrations/014_admin_driving.sql']
+permissions:
+  contents: read
+concurrency:
+  group: via-version-center-api
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Reproduce the rejection and verify the correction on an empty production schema copy
+        run: python3 scripts/validate-admin-quote.py prepare
+      - name: Apply trigger definitions as one D1 import
+        run: npx --yes wrangler@4.160.1 d1 execute DB --remote --yes --config /tmp/via-admin-wrangler.json --file backend/migrations/014_admin_driving.sql
+      - name: Verify published trigger definitions and test their behavior on disposable data
+        run: python3 scripts/validate-admin-quote.py verify
