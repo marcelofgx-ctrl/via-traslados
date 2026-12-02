@@ -57,10 +57,15 @@ replace(" let registered=false,hasPin=false,needsPinReset=false,enrolled=false,t
    selectedPhone=String(d.selectedPhone||d.fields.phone||d.fields['account-phone']||'').slice(0,40);
    hero.classList.add('hidden');wizard.classList.remove('hidden');
    const fresh=Number.isFinite(d.otpAt)&&Date.now()>=d.otpAt&&Date.now()-d.otpAt<OTP_TTL;
-   const sameAccount=person=>person&&String(person.email||'').trim().toLowerCase()===String(d.fields.email||'').trim().toLowerCase()&&String(person.phone||'').replace(/\\D/g,'')===String(d.fields.phone||'').replace(/\\D/g,'');
+   const sameAccount=person=>person&&String(person.email||'').trim().toLowerCase()===String(d.fields.email||'').trim().toLowerCase()&&String(person.phone||'').replace(/\\D/g,'').replace(/^598/,'0')===String(d.fields.phone||'').replace(/\\D/g,'').replace(/^598/,'0');
    // An already verified session must still be revalidated against the API.
    if(d.mode==='confirm'||d.mode==='signup_otp'){
     const person=await revalidateIdentity();
+    if(person&&!sameAccount(person)){
+     for(const id of ['name','phone','email','account-phone'])$(id).value='';
+     if($('privacy-consent'))$('privacy-consent').checked=false;
+     selectedPhone='';draftMode='trip';remembered();changeStep(2);loadCaptcha();return;
+    }
     if(sameAccount(person)){
      remembered();openConfirmation(d.mode==='signup_otp'||d.needsPinReset===true);return;
     }
@@ -125,7 +130,7 @@ replace("  finally{onBusy('verify-and-book',false)}\n });\n}","""  finally{onBus
  form.addEventListener('via:address',saveDraft);
  window.addEventListener('pagehide',saveDraft);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)saveDraft()});
- const resume=()=>{if(readDraft())void restoreDraft().catch(()=>{restoringDraft=false;saveDraft()});else void revalidateIdentity().catch(()=>{})};
+ const resume=()=>{if(readDraft())void restoreDraft().catch(()=>{restoringDraft=false;draftMode='trip';changeStep(1);saveDraft()});else void revalidateIdentity().then(()=>{if(step===2&&draftMode==='trip')remembered()}).catch(()=>{})};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',resume,{once:true});else queueMicrotask(resume);
 }""")
 p.write_text(s)
