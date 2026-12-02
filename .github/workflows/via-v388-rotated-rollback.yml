@@ -1,0 +1,56 @@
+name: V38.7 recovery for rotated signing key
+on:
+  push:
+    branches: [via-v388-trip-sliders-20261202]
+    paths: ['.github/workflows/via-v388-rotated-rollback.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-v388-recovery
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e0478acb4346896023361d66adce16c81ec98f60
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Restore stable source with higher recovery version and Android 9 minimum
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/app/build.gradle')
+          s=p.read_text()
+          assert s.count("viaProductionRelease ? 3870")==1
+          assert s.count("viaProductionRelease ? '0.38.7'")==1
+          assert s.count("minSdk 26")==1
+          p.write_text(s.replace("viaProductionRelease ? 3870","viaProductionRelease ? 3881").replace("viaProductionRelease ? '0.38.7'","viaProductionRelease ? '0.38.7-rollback'").replace("minSdk 26","minSdk 28"))
+          PY
+          gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true --no-daemon
+      - name: Verify recovery binary and prepare local signing input
+        run: |
+          set -euo pipefail
+          mkdir -p recovery
+          cp android-driver/app/build/outputs/apk/release/app-release-unsigned.apk recovery/via-v387-rollback-unsigned.apk
+          tool="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$tool" dump badging recovery/via-v387-rollback-unsigned.apk | grep -E "^package:|^sdkVersion:"
+          "$tool" dump badging recovery/via-v387-rollback-unsigned.apk | grep -F "package: name='uy.viatraslados.conductor.production' versionCode='3881' versionName='0.38.7-rollback'"
+          "$tool" dump badging recovery/via-v387-rollback-unsigned.apk | grep -F "sdkVersion:'28'"
+          unzip -t recovery/via-v387-rollback-unsigned.apk | tail -2
+          (cd recovery && sha256sum via-v387-rollback-unsigned.apk > SHA256SUMS.txt)
+          cat recovery/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: via-v387-recovery-3881-unsigned
+          path: recovery/*
+          if-no-files-found: error
+          retention-days: 7
