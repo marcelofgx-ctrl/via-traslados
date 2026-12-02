@@ -13,6 +13,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
       - name: Read aggregate delivery eligibility without personal data or changes
         run: |
           python3 - <<'PY'
@@ -36,5 +38,18 @@ jobs:
           accounts=select("""SELECT u.role, COALESCE(p.mode,'none') AS mode, COALESCE(p.can_quote_all,0) AS can_quote_all, COALESCE(p.can_release,0) AS can_release, COUNT(*) AS n FROM staff_users u LEFT JOIN driver_commercial_profiles p ON p.staff_id=u.id WHERE u.status='approved' GROUP BY 1,2,3,4""")
           sessions=select("""SELECT u.role,COUNT(DISTINCT u.id) AS n FROM staff_users u JOIN staff_sessions s ON s.staff_id=u.id WHERE u.status='approved' AND s.expires_at>unixepoch() AND s.revoked_at IS NULL GROUP BY u.role""")
           print(json.dumps({'recent_booking_states':summary,'approved_account_policy_counts':accounts,'valid_session_counts':sessions},ensure_ascii=False))
+          print(json.dumps({'admin_non_master':select("SELECT COUNT(*) AS n FROM staff_users WHERE role='admin' AND status='approved' AND id<>'master'"),'active_requested_count':select("SELECT COUNT(*) AS n FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id WHERE b.status='requested' AND a.booking_id IS NULL")}))
+          import runpy,re
+          code=runpy.run_path('scripts/v371-api-source.py')['active_source']()
+          # Only output source shape flags, never credentials, account identifiers or customer data.
+          for needle in ['canQuote:', '.canQuote =', '.canQuote=', '"/api/operator/requests"', "'/api/operator/requests'"]:
+              print('ACTIVE_API_MARKER',needle,code.count(needle))
+          for m in list(re.finditer(r'canQuote\s*[:=]',code))[:30]:
+              fragment=code[max(0,m.start()-45):m.start()+180]
+              # Only allow source excerpts matching known authorization expressions, not arbitrary data.
+              match=re.match(r'canQuote\s*[:=]\s*([^,;\n]{1,140})',code[m.start():])
+              if match:
+                  expr=match.group(1)
+                  if re.fullmatch(r"[a-zA-Z0-9_?.&|!()=:'\"\-\s]+",expr): print('CAN_QUOTE_EXPRESSION',expr)
           print('READ_ONLY_AUDIT_OK')
           PY
