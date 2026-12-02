@@ -11,7 +11,8 @@ function parsed(row){try{return row?JSON.parse(row.setting_value):null}catch{ret
 export function validRelease(p){
  if(!p||!Number.isSafeInteger(p.code)||p.code<3800||!versionRE.test(p.version)||!shaRE.test(p.sha256)||typeof p.url!=='string')return false;
  const match=p.url.match(/^https:\/\/github\.com\/marcelofgx-ctrl\/via-traslados\/releases\/download\/([a-zA-Z0-9._-]+)\/(via-traslados-conductor-v[0-9]+(?:-rollback|-recovery\d+)?\.apk)$/);
- return !!match&&p.url.length<350&&typeof p.notes==='string'&&p.notes.length<=800;
+ const direct=/^https:\/\/via-traslados-apk-v\d+\.marcelof-gx\.workers\.dev\/via-traslados-conductor-v\d+(?:-rollback|-recovery\d+)?\.apk$/.test(p.url);
+ return (!!match||direct)&&(!Object.hasOwn(p,'builtAt')||(Number.isSafeInteger(p.builtAt)&&p.builtAt>0&&p.builtAt<=Math.floor(Date.now()/1000)+300))&&p.url.length<350&&typeof p.notes==='string'&&p.notes.length<=800;
 }
 export function releaseCandidates(rows){
  const candidates=[];
@@ -53,14 +54,18 @@ export async function versionRoutes(req,env,path,send,err,actor=null,founder=fal
    return send({ok:true});
  }
  if(path!=='/api/admin/app-versions')return null;
- if(!founder)return err('Solo el administrador fundador puede distribuir versiones',403);
+ if(!actor||actor.master||actor.role!=='admin'||actor.status!=='approved')return err('Solo administración autorizada',403);
+ if(req.method!=='GET'&&!founder)return err('Solo el administrador fundador puede distribuir versiones',403);
  if(req.method==='GET'){
    const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM service_settings WHERE setting_key LIKE 'driver_app_release:%' OR setting_key LIKE 'driver_app_seen:%' ORDER BY updated_at DESC LIMIT 500").all();
    const releases=[],devices=[];
    for(const row of rows.results){const v=parsed(row);if(!v)continue;if(row.setting_key.startsWith(prefix)&&validRelease(v))releases.push(v);else if(row.setting_key.startsWith('driver_app_seen:'))devices.push({id:row.setting_key.slice(16),...v});}
+   const team=await env.DB.prepare("SELECT id,display_name AS name,role FROM staff_users WHERE status='approved' AND email NOT LIKE '%@deleted.invalid' ORDER BY display_name LIMIT 500").all();
+   const reported=team.results.map(u=>{const seen=devices.find(d=>d.id===u.id);return {id:u.id,name:u.name,role:u.role,...(seen?{code:seen.code,version:seen.version,at:seen.at}:{})}});
+   if(!founder)return send({canDistribute:false,devices:reported.filter(u=>u.role==='driver')});
    let candidates=[],catalogAvailable=true;
    try{candidates=(await verifiedCandidates(env)).filter(v=>!releases.some(r=>r.code===v.code));}catch{catalogAvailable=false;}
-   return send({active:parsed(await select(env,active)),releases,devices,candidates,catalogAvailable});
+   return send({active:parsed(await select(env,active)),releases,devices:reported,candidates,catalogAvailable,canDistribute:true});
  }
  if(req.method!=='PATCH')return err('Método inválido',405);
  let p;try{p=await readBody(req)}catch{return err('Datos inválidos',400)}
