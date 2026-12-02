@@ -3,6 +3,12 @@ import java.util.*;
 public final class RequestAlertQueueTest {
  static void check(boolean v){if(!v)throw new AssertionError();}
  public static void main(String[] args){
+  check(RequestAlertQueue.eligible("requested","A",true,false));
+  check(RequestAlertQueue.eligible("requested","A",false,true));
+  check(!RequestAlertQueue.eligible("requested","A",false,false));
+  check(!RequestAlertQueue.eligible("quoted","A",true,true));
+  check(!RequestAlertQueue.eligible("cancelled","A",true,true));
+  check(!RequestAlertQueue.eligible("requested","",true,true));
   var rows=List.of(new RequestAlertQueue.Entry("A","100"),new RequestAlertQueue.Entry("B","99"),new RequestAlertQueue.Entry("C","98"),new RequestAlertQueue.Entry("A","100"));
   Set<String> saved=new HashSet<>();
   for(String expected:List.of("A","B","C")){
