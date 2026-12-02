@@ -1,0 +1,301 @@
+name: V38.9 version center integrated release
+on:
+  push:
+    branches: [via-v388-trip-sliders-20261202]
+    paths: ['.github/workflows/via-v389-version-center.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: via-v389-version-center
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: v389
+            revision: 4ebe6b467606e5b0d69115f3707d14868d22e7ad
+            code: '3890'
+            version: '0.38.9'
+          - name: v3881-recovery3891
+            revision: 4089abb82ddfe2c6a3a2ab9d13fae6610bb5ba10
+            code: '3891'
+            version: '0.38.8.1-rollback'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Fix AndroidX signature permission collision without trusting old key
+        env:
+          BUILD_CODE: ${{ matrix.code }}
+          BUILD_VERSION: ${{ matrix.version }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p=Path('android-driver/app/build.gradle')
+          s=p.read_text()
+          assert s.count("minSdk 26")==1
+          s=s.replace("minSdk 26","minSdk 28")
+          old_code,old_version=("3880","0.38.8")
+          assert s.count("viaProductionRelease ? "+old_code)==1
+          assert s.count("viaProductionRelease ? '"+old_version+"'")==1
+          s=s.replace("viaProductionRelease ? "+old_code,"viaProductionRelease ? "+os.environ["BUILD_CODE"])
+          s=s.replace("viaProductionRelease ? '"+old_version+"'","viaProductionRelease ? '"+os.environ["BUILD_VERSION"]+"'")
+          p.write_text(s)
+          m=Path('android-driver/app/src/main/AndroidManifest.xml')
+          t=m.read_text()
+          marker='<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+          assert t.count(marker)==1
+          t=t.replace(marker,marker[:-1]+' xmlns:tools="http://schemas.android.com/tools">\n  <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />\n  <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />')
+          m.write_text(t)
+          PY
+          if grep -R -nE 'registerReceiver[[:space:]]*\(|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' android-driver/app/src/main/java; then
+            echo "App source uses a receiver fallback; manual compatibility review needed."
+            exit 1
+          fi
+      - name: Compile and verify unsigned application
+        env:
+          BUILD_NAME: ${{ matrix.name }}
+          BUILD_CODE: ${{ matrix.code }}
+          BUILD_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true --no-daemon
+          mkdir -p unsigned
+          cp android-driver/app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/$BUILD_NAME.apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "unsigned/$BUILD_NAME.apk" > /tmp/via-badging.txt
+          grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$BUILD_CODE' versionName='$BUILD_VERSION'" /tmp/via-badging.txt
+          grep -F "sdkVersion:'28'" /tmp/via-badging.txt
+          "$aapt" dump permissions "unsigned/$BUILD_NAME.apk" > /tmp/via-permissions.txt
+          cat /tmp/via-permissions.txt
+          if grep -F DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION /tmp/via-permissions.txt; then exit 1; fi
+          unzip -t "unsigned/$BUILD_NAME.apk" | tail -2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: via-unsigned-${{ matrix.name }}
+          path: unsigned/*.apk
+          if-no-files-found: error
+          retention-days: 7
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-unsigned-v389
+          path: unsigned
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-unsigned-v3881-recovery3891
+          path: unsigned
+      - name: Sign only the two verified packages using new certificate
+        shell: bash
+        env:
+          VIA_SIGNING_KEYSTORE_B64: ${{ secrets.VIA_SIGNING_KEYSTORE_B64 }}
+          VIA_SIGNING_LINEAGE_B64: ${{ secrets.VIA_SIGNING_LINEAGE_B64 }}
+          VIA_SIGNING_PASSWORD: ${{ secrets.VIA_SIGNING_PASSWORD }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          test -n "$VIA_SIGNING_KEYSTORE_B64"
+          test -n "$VIA_SIGNING_LINEAGE_B64"
+          test -n "$VIA_SIGNING_PASSWORD"
+          secure="$(mktemp -d)"
+          trap 'rm -rf "$secure"' EXIT
+          printf '%s' "$VIA_SIGNING_KEYSTORE_B64" | base64 -d > "$secure/key.p12"
+          printf '%s' "$VIA_SIGNING_LINEAGE_B64" | base64 -d > "$secure/lineage"
+          unset VIA_SIGNING_KEYSTORE_B64 VIA_SIGNING_LINEAGE_B64
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          old=bfe8351c4304725482551fafa1eef7257a1e6565bd316c59b0ee51c1b24c485d
+          new=08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994
+          "$signer" lineage --in "$secure/lineage" --print-certs > "$secure/lineage-check"
+          grep -Fi "$old" "$secure/lineage-check"
+          grep -Fi "$new" "$secure/lineage-check"
+          mkdir -p signed
+          for item in v389 v3881-recovery3891; do
+            case "$item" in
+              v389) code=3890; version=0.38.9 ;;
+              v3881-recovery3891) code=3891; version=0.38.8.1-rollback ;;
+            esac
+            input="unsigned/$item.apk"
+            output="signed/via-traslados-conductor-$item.apk"
+            "$aapt" dump badging "$input" > "$secure/badging"
+            grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$code' versionName='$version'" "$secure/badging"
+            grep -F "sdkVersion:'28'" "$secure/badging"
+            "$aapt" dump permissions "$input" > "$secure/permissions"
+            if grep -F DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION "$secure/permissions"; then exit 1; fi
+            "$signer" sign --ks "$secure/key.p12" --ks-key-alias via-prod-v2 --ks-pass env:VIA_SIGNING_PASSWORD --key-pass env:VIA_SIGNING_PASSWORD --lineage "$secure/lineage" --min-sdk-version 28 --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false --debuggable-apk-permitted false --out "$output" "$input"
+            "$signer" verify --verbose --print-certs "$output" > "$secure/verify"
+            grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' "$secure/verify"
+            grep -Fi "$new" "$secure/verify"
+            "$signer" lineage --in "$output" --print-certs > "$secure/embedded"
+            grep -Fi "$old" "$secure/embedded"
+            grep -Fi "$new" "$secure/embedded"
+          done
+          unset VIA_SIGNING_PASSWORD
+          (cd signed && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: via-v389-and-recovery-signed
+          path: |
+            signed/via-traslados-conductor-v389.apk
+            signed/via-traslados-conductor-v3881-recovery3891.apk
+            signed/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+  validate:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 32, 35, 36]
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-v389-and-recovery-signed
+          path: signed
+      - name: Verify both signed APKs and fetch original production APK
+        run: |
+          set -euo pipefail
+          (cd signed && sha256sum -c SHA256SUMS.txt)
+          curl -fL --retry 3 'https://via-traslados-apk-v387.marcelof-gx.workers.dev/via-traslados-conductor-v387.apk' -o old.apk
+          echo '1b518859190b5b00dccdcdabb4041815787f325edab06c77b9233ee8ca3743b6  old.apk' | sha256sum -c -
+          curl -fL --retry 3 'https://github.com/marcelofgx-ctrl/via-traslados/releases/download/via-v3881-validation/via-traslados-conductor-v3881.apk' -o migrated.apk
+          echo 'c5ac52a42805e61a6281aae6d3a79166e5abc7d923071e761d233c30605301af  migrated.apk' | sha256sum -c -
+      - name: Prepare real upgrade and recovery check
+        run: |
+          cat > /tmp/via-upgrade.sh <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          pkg=uy.viatraslados.conductor.production
+          activity="$pkg/uy.viatraslados.conductor.MainActivity"
+          adb install --no-streaming old.apk
+          adb shell dumpsys package "$pkg" > /tmp/old-package.txt
+          grep -F 'versionCode=3870' /tmp/old-package.txt
+          original=$(grep -m1 'firstInstallTime=' /tmp/old-package.txt | sed 's/^[[:space:]]*//')
+          test -n "$original"
+          adb install -r --no-streaming migrated.apk
+          adb shell dumpsys package "$pkg" > /tmp/migrated-package.txt
+          grep -F 'versionCode=3882' /tmp/migrated-package.txt
+          grep -F "$original" /tmp/migrated-package.txt
+          adb logcat -c
+          adb install -r --no-streaming signed/via-traslados-conductor-v389.apk || { adb logcat -d -t 3000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|permission' | tail -150; exit 1; }
+          adb shell dumpsys package "$pkg" > /tmp/new-package.txt
+          grep -F 'versionCode=3890' /tmp/new-package.txt
+          grep -F "$original" /tmp/new-package.txt
+          adb shell am start -W -n "$activity"
+          adb shell pidof "$pkg"
+          adb install -r --no-streaming signed/via-traslados-conductor-v3881-recovery3891.apk
+          adb shell dumpsys package "$pkg" > /tmp/recovery-package.txt
+          grep -F 'versionCode=3891' /tmp/recovery-package.txt
+          grep -F "$original" /tmp/recovery-package.txt
+          adb shell am start -W -n "$activity"
+          adb shell pidof "$pkg"
+          echo UPGRADE_AND_RECOVERY_OK
+          SH
+          chmod 700 /tmp/via-upgrade.sh
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prove direct update, app startup and recovery without uninstalling
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 15
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash /tmp/via-upgrade.sh
+  publish:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-v389-and-recovery-signed
+          path: signed
+      - name: Publish direct validation download only after all upgrade tests pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: marcelofgx-ctrl/via-traslados
+        run: |
+          set -euo pipefail
+          cd signed
+          sha256sum -c SHA256SUMS.txt
+          for apk in *.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > verify.txt
+            grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' verify.txt
+            grep -F '08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994' verify.txt
+          done
+          python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          root='https://github.com/marcelofgx-ctrl/via-traslados/releases/download/via-v389-validation-candidate/'
+          rows=[]
+          for code,version,name,notes in [(3890,'0.38.9','via-traslados-conductor-v389.apk','Centro de versiones estable y actualizador compatible con la firma nueva.'),(3891,'0.38.8.1-rollback','via-traslados-conductor-v3881-recovery3891.apk','Recuperación técnica; usar solo ante una incidencia.')]:
+              rows.append({'code':code,'version':version,'url':root+name,'sha256':hashlib.file_digest(open(name,'rb'),'sha256').hexdigest(),'notes':notes})
+          Path('catalog.json').write_text(json.dumps(rows,separators=(',',':')))
+          Path('notes.txt').write_text('Actualización, inicio y recuperación verificados en Android 9, 12L, 15 y 16. No se autoriza distribución automáticamente.\n\nVIA_UPDATE_MANIFEST:'+json.dumps(rows,separators=(',',':'))+'\n')
+          PY
+          gh release create via-v389-validation-candidate --repo "$GH_REPO" --target "${{ github.sha }}" --prerelease --title 'Vía Traslados V38.9 - Centro de versiones' --notes-file notes.txt via-traslados-conductor-v389.apk via-traslados-conductor-v3881-recovery3891.apk SHA256SUMS.txt
+          gh api "repos/$GH_REPO/releases/tags/via-v389-validation-candidate" > assets.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=json.loads(Path('catalog.json').read_text())
+          assets=json.loads(Path('assets.json').read_text())['assets']
+          for row in rows:
+              matches=[a for a in assets if a['browser_download_url']==row['url'] and a['digest']=='sha256:'+row['sha256']]
+              assert len(matches)==1,'Release asset verification failed'
+          print('RELEASE_ASSETS_VERIFIED')
+          PY
+      - name: Register verified candidates without activating distribution
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          cd signed
+          python3 - <<'PY'
+          import json,os,urllib.request
+          from pathlib import Path
+          rows=json.loads(Path('catalog.json').read_text())
+          url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          def query(sql,params=[]):
+              req=urllib.request.Request(url,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as r:j=json.load(r)
+              assert j['success'] and all(x['success'] for x in j['result'])
+              return j['result'][0]['results']
+          before=query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")
+          for row in rows:
+              key='driver_app_candidate:'+str(row['code'])
+              query("INSERT OR IGNORE INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES(?,?,unixepoch(),'system')",[key,json.dumps(row)])
+              stored=query("SELECT setting_value FROM service_settings WHERE setting_key=?",[key])
+              assert len(stored)==1 and json.loads(stored[0]['setting_value'])==row
+          assert query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")==before
+          print('CATALOG_3890_3891_REGISTERED_WITHOUT_DISTRIBUTION')
+          PY
