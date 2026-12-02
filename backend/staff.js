@@ -337,7 +337,7 @@ export async function staffRoutes(req,env,path,send,err){
    const context=await readAssignmentContext(options[1]);
    if(!context)return err('Solicitud no encontrada',404);
    const drivers=await env.DB.prepare(
-     "SELECT u.id,u.display_name,u.status,c.email_verified_at,c.phone,v.license_plate,v.make,v.model,v.passenger_capacity,v.luggage_capacity FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id WHERE u.role='driver' AND u.status='approved' ORDER BY u.display_name COLLATE NOCASE LIMIT 250"
+     "SELECT u.id,u.display_name,u.status,c.email_verified_at,c.phone,v.license_plate,v.make,v.model,v.passenger_capacity,v.luggage_capacity FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id WHERE u.role IN ('driver','admin') AND u.status='approved' ORDER BY u.display_name COLLATE NOCASE LIMIT 250"
    ).all();
    return send({
      bookingId:context.booking.id,bookingStatus:context.booking.status,
@@ -373,7 +373,7 @@ export async function staffRoutes(req,env,path,send,err){
    }
    if(typeof p.driverId!=='string'||!(/^[a-f0-9-]{36}$/i.test(p.driverId)))return err('Conductor inválido',400);
    const user=await env.DB.prepare(
-     "SELECT u.id,c.email_verified_at,v.passenger_capacity,v.luggage_capacity FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id WHERE u.id=? AND u.role='driver' AND u.status='approved'"
+     "SELECT u.id,c.email_verified_at,v.passenger_capacity,v.luggage_capacity FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id WHERE u.id=? AND u.role IN ('driver','admin') AND u.status='approved'"
    ).bind(p.driverId).first();
    if(!user||!user.email_verified_at)return err('Conductor no aprobado o sin correo verificado',409);
    if(user.passenger_capacity!==null&&user.passenger_capacity!==undefined&&user.passenger_capacity<context.booking.passengers ||
@@ -389,7 +389,7 @@ export async function staffRoutes(req,env,path,send,err){
    const sql="INSERT INTO driver_assignments(booking_id,driver_id,assigned_by) "+
     "SELECT ?,?,? WHERE COALESCE((SELECT driver_id FROM driver_assignments WHERE booking_id=?),'')=? "+
     "AND EXISTS(SELECT 1 FROM bookings WHERE id=? AND status IN ('requested','quoted','accepted','confirmed')) "+
-    "AND EXISTS(SELECT 1 FROM staff_users u JOIN staff_contacts c ON c.staff_id=u.id WHERE u.id=? AND u.role='driver' AND u.status='approved' AND c.email_verified_at IS NOT NULL) "+
+    "AND EXISTS(SELECT 1 FROM staff_users u JOIN staff_contacts c ON c.staff_id=u.id WHERE u.id=? AND u.role IN ('driver','admin') AND u.status='approved' AND c.email_verified_at IS NOT NULL) "+
     "AND NOT EXISTS(SELECT 1 FROM driver_assignments a JOIN bookings b ON b.id=a.booking_id "+
     "LEFT JOIN booking_routes r ON r.booking_id=b.id WHERE a.driver_id=? AND a.booking_id<>? "+
     "AND b.status NOT IN ('cancelled','completed') "+

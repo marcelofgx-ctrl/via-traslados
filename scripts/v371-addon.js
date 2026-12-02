@@ -1,6 +1,6 @@
 import {identity as v371Identity} from './backend/staff.js';
 import {driverIdentityRoutes as v371Profiles} from './backend/driver-identity.js';
-async function v371Eligible(env,id){return !!(await env.DB.prepare("SELECT 1 AS ok WHERE EXISTS(SELECT 1 FROM driver_operational_overrides WHERE staff_id=? AND enabled=1) OR EXISTS(SELECT 1 FROM driver_identity_profiles p JOIN driver_vehicle_profiles v ON v.staff_id=p.staff_id WHERE p.staff_id=? AND p.review_state='approved' AND REPLACE(REPLACE(UPPER(v.license_plate),' ',''),'-','')=p.plate AND v.make=p.make AND v.model=p.model)").bind(id,id).first())}
+async function v371Eligible(env,id){return !!(await env.DB.prepare("SELECT 1 AS ok WHERE EXISTS(SELECT 1 FROM staff_users WHERE id=?1 AND role='admin' AND status='approved') OR EXISTS(SELECT 1 FROM driver_operational_overrides WHERE staff_id=?1 AND enabled=1) OR EXISTS(SELECT 1 FROM driver_identity_profiles p JOIN driver_vehicle_profiles v ON v.staff_id=p.staff_id WHERE p.staff_id=? AND p.review_state='approved' AND REPLACE(REPLACE(UPPER(v.license_plate),' ',''),'-','')=p.plate AND v.make=p.make AND v.model=p.model)").bind(id,id).first())}
 export default {...__via371Base,async fetch(req,env,ctx){
  const path=new URL(req.url).pathname;const send=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
  if(path==='/api/staff/driver-profile'||path==='/api/admin/driver-profiles'||/^\/api\/admin\/driver-profiles\/[a-f0-9-]{36}$/i.test(path)){
