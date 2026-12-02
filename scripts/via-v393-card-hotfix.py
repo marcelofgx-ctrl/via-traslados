@@ -25,10 +25,10 @@ import {staffRoutes as card393StaffRoutes} from './backend/staff.js';
 import {allowedOriginsFor as card393AllowedOrigins} from './backend/origins.js';
 export default {...__viaCardHotfixBase,async fetch(req,env,ctx){
  const u=new URL(req.url),path=u.pathname;
- if(path==='/_via_card_preview_probe'&&/^[0-9a-f]{8}-via-traslados-api\\.marcelof-gx\\.workers\\.dev$/.test(u.hostname)&&req.headers.get('X-Via-Probe')==='__PROBE__'){
+ if(path==='/api/admin/commercial-mail/_via_card_preview_probe'&&/^[0-9a-f]{8}-via-traslados-api\\.marcelof-gx\\.workers\\.dev$/.test(u.hostname)&&req.headers.get('X-Via-Probe')==='__PROBE__'){
   try{const p=hotfixPreview({hotel:'Hotel QA',email:'probe@example.invalid'});const message=await hotfixMessage(p,env);const raw=hotfixMime(message);if(message.assets.filter(a=>a.mime==='application/pdf').length!==1||raw.length<6000000)throw Error('Unexpected MIME');return new Response('MIME_PREPARATION_OK',{headers:{'Cache-Control':'no-store'}})}catch(e){return new Response('MIME_PREPARATION_FAILED:'+e.name+':'+(e.message==='Institutional PDF unavailable'?'CARD_UNAVAILABLE':e.message==='Institutional PDF integrity mismatch'?'CARD_INTEGRITY':'MIME'),{status:500})}
  }
- if(path==='/_via_card_preview_probe')return new Response(null,{status:404});
+ if(path==='/api/admin/commercial-mail/_via_card_preview_probe')return new Response(null,{status:404});
  if(!path.startsWith('/api/admin/commercial-mail/'))return __viaCardHotfixBase.fetch.call(__viaCardHotfixBase,req,env,ctx);
  const origin=req.headers.get('Origin'),allowed=card393AllowedOrigins(env,path);
  const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Access-Control-Allow-Origin':origin&&allowed.includes(origin)?origin:'null','Access-Control-Allow-Methods':'GET,POST,PATCH,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization,X-Operator-Key','Vary':'Origin'};
@@ -55,8 +55,13 @@ def activate():
  assert all(meta(v)['resources']['script_runtime'].get(k)==meta(s['previous'])['resources']['script_runtime'].get(k) for k in ('compatibility_date','compatibility_flags'))
  preview='https://'+v[:8]+'-via-traslados-api.marcelof-gx.workers.dev'
  assert smoke(preview)==s['active']
- req=urllib.request.Request(preview+'/_via_card_preview_probe',headers={'X-Via-Probe':s['probe']})
- with urllib.request.urlopen(req,timeout=60) as response:assert response.read()==b'MIME_PREPARATION_OK'
+ req=urllib.request.Request(preview+'/api/admin/commercial-mail/_via_card_preview_probe',headers={'X-Via-Probe':s['probe'],'User-Agent':'Via-V382-ReadOnly-Smoke/1','Cache-Control':'no-cache','Content-Type':'application/json'})
+ try:
+  with urllib.request.urlopen(req,timeout=60) as response:assert response.read()==b'MIME_PREPARATION_OK'
+ except urllib.error.HTTPError as e:
+  body=e.read(1000).decode('utf-8','replace')
+  print('MIME_PROBE_HTTP',e.code,body[:250] if body.startswith('MIME_PREPARATION_FAILED:') else 'Response not from MIME probe',flush=True)
+  raise
  print('REAL_WORKER_D1_MIME_PREPARATION_OK_NO_SEND',flush=True)
  guard(s)
  try:
