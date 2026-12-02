@@ -21,10 +21,10 @@ jobs:
           python3 - <<'PY'
           import os,json,urllib.request
           url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
-          req=urllib.request.Request(url,data=json.dumps({'sql':"SELECT setting_key,setting_value FROM service_settings WHERE setting_key IN ('driver_app_active','driver_app_candidate:3960','driver_app_candidate:3961') OR setting_key LIKE 'driver_app_report:%'"}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+          req=urllib.request.Request(url,data=json.dumps({'sql':"SELECT setting_key,setting_value FROM service_settings WHERE setting_key IN ('driver_app_active','driver_app_candidate:3960','driver_app_candidate:3961','driver_app_release:3960','driver_app_release:3961') OR setting_key LIKE 'driver_app_seen:%'"}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
           with urllib.request.urlopen(req,timeout=25) as r:j=json.load(r)
           assert j['success'] and j['result'][0]['success']
           for row in j['result'][0]['results']:
               val=json.loads(row['setting_value'])
-              print('DISTRIBUTION',row['setting_key'].split(':')[0] if 'report:' in row['setting_key'] else row['setting_key'],json.dumps({k:val.get(k) for k in ('code','version','url','mode','reportedAt','lastSeen','sha256')} if isinstance(val,dict) else val))
+              print('DISTRIBUTION',row['setting_key'].split(':')[0] if 'seen:' in row['setting_key'] else row['setting_key'],json.dumps({k:val.get(k) for k in ('code','version','url','mode','at','sha256')} if isinstance(val,dict) else val))
           PY
