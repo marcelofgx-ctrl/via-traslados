@@ -1,3 +1,5 @@
+import {cardFetch,cardBytes} from './commercial-card-fixture.mjs';
+import {CARD_URL} from '../backend/commercial-cards.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {commercialRoutes,seal} from '../backend/commercial-gmail.js';
@@ -12,7 +14,7 @@ test('admins send individually; founder alone configures; no cooldown; exact pre
  if(sql.startsWith('SELECT state'))return states.get(this.args[0]);throw Error('Unexpected SQL '+sql);
  },async run(){states.set(this.args[1],{state:'sent',gmail_id:this.args[0],expired:0});return {}}}}}};
  encrypted=await seal(env,'mock-refresh');const original=globalThis.fetch;
- try{globalThis.fetch=async(url,init)=>{calls.push(url);if(url.endsWith('/messages/send')){const raw=JSON.parse(init.body).raw;assert.match(Buffer.from(raw,'base64url').toString(),/To: test@example.invalid/);}
+ try{globalThis.fetch=async(url,init)=>{if(url===CARD_URL)return cardFetch(url);calls.push(url);if(url.endsWith('/messages/send')){const raw=JSON.parse(init.body).raw;assert.match(Buffer.from(raw,'base64url').toString(),/To: test@example.invalid/);}
  return new Response(JSON.stringify(url.includes('oauth2')?{access_token:'mock'}:url.includes('openidconnect')?{email:'via.traslados.uy@gmail.com',email_verified:true}:{id:'mock-id-'+calls.length}));};
  const statusReq=new Request('https://example.invalid'+route+'status');
  let r=await commercialRoutes(statusReq,env,route+'status',send,err,actor,false);assert.equal(r.data.canSend,true);assert.equal(r.data.canManageGmail,false);assert.equal(r.data.connected,undefined);assert.equal(r.data.configured,undefined);
