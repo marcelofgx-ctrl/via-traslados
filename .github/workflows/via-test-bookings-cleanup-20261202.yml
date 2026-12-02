@@ -1,0 +1,24 @@
+name: One-time production test booking cleanup 20261202
+on:
+  push:
+    branches: [via-v388-trip-sliders-20261202]
+    paths: ['.github/workflows/via-test-bookings-cleanup-20261202.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-prod-booking-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Remove only founder-confirmed test bookings created before cutoff and verify
+        run: node scripts/via-test-bookings-cleanup-20261202.mjs
