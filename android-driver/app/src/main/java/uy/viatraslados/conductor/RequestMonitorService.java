@@ -182,7 +182,7 @@ public final class RequestMonitorService extends Service {
             List<RequestAlertQueue.Entry> entries=new ArrayList<>();List<JSONObject> requestRows=new ArrayList<>();
             for(int i=0;i<rows.length();i++){
                 JSONObject x=rows.optJSONObject(i);
-                if(x==null||!"requested".equals(x.optString("status"))||!x.optBoolean("canQuote",false))continue;
+                if(x==null||!RequestAlertQueue.eligible(x.optString("status"),x.optString("id",""),x.optBoolean("canQuote",false),x.optBoolean("canRelease",false)))continue;
                 String id=x.optString("id","");
                 if(id.matches("[A-Za-z0-9_-]{12,100}")){entries.add(new RequestAlertQueue.Entry(id,x.optString("created_at")));if(!seen.getBoolean(RequestAlertQueue.key(a,id),false))requestRows.add(x);}
             }
