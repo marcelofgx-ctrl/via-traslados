@@ -13,7 +13,7 @@ def api(url,body=None):
  assert j['success']
  return j['result']
 db='dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'
-assert any(x['uuid']==db and x['name']=='via-traslados-db' for x in api(base+'?name=via-traslados-db'))
+assert any(x['uuid']==db and x['name']=='via-traslados-db' for x in api(base.rstrip('/')+'?name=via-traslados-db'))
 def query(sql,params=[]):
  r=api(base+db+'/query',{'sql':sql,'params':params})
  assert all(x['success'] for x in r)
