@@ -2,7 +2,7 @@ name: V38.7 inactive API candidate
 on:
   push:
     branches: [via-v387-gmail-delivery-20261201]
-    paths: ['.github/workflows/via-v387-api-candidate.yml']
+    paths: ['.github/workflows/via-v387-api-candidate.yml', 'scripts/v386-commercial.py']
 permissions:
   contents: read
 jobs:
