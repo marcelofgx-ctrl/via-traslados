@@ -18,7 +18,7 @@ jobs:
       matrix:
         include:
           - name: v390
-            revision: cc52cc0874c7f7e15bc2984995cb237eb334ec10
+            revision: 39770791c6e4963f20e8bdf20bef2724c16e06aa
             code: '3900'
             version: '0.39.0'
           - name: v389-recovery3901
@@ -99,8 +99,34 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: node --check backend/commercial-gmail.js && node --test tests/commercial*.test.mjs tests/admin-v38.test.mjs
+  slider-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - run: gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-slider-tests.txt
+            grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-slider-tests.txt
   sign:
-    needs: [build, greeting-tests]
+    needs: [build, greeting-tests, slider-qa]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: production-signing
