@@ -39,9 +39,9 @@ export function buildCommercialMime({email,subject,text,html,assets=[]}){
  const mix=boundary(),rel=boundary(),alt=boundary();
  const raw=[
    'From: '+encodedWord('Equipo de Vía Traslados')+' <'+EMAIL+'>','To: '+email,
-   'Subject: '+encodedWord(subject),'MIME-Version: 1.0',
+   'Subject: '+encodedWord(subject),'Date: '+new Date().toUTCString().replace('GMT','+0000'),'Message-ID: <'+crypto.randomUUID()+'@gmail.com>','Reply-To: '+EMAIL,'MIME-Version: 1.0',
    'Content-Type: multipart/mixed; boundary="'+mix+'"','',
-   '--'+mix,'Content-Type: multipart/related; boundary="'+rel+'"','',
+   '--'+mix,'Content-Type: multipart/related; type="multipart/alternative"; boundary="'+rel+'"','',
    '--'+rel,'Content-Type: multipart/alternative; boundary="'+alt+'"','',
    '--'+alt,part('text/plain',text),'--'+alt,part('text/html',html),'--'+alt+'--',
    ...inline.flatMap(a=>['--'+rel,assetPart(a)]),'--'+rel+'--',
@@ -60,7 +60,7 @@ async function commercialTransport(env,refreshToken,raw,fetcher,asDraft){
  if(!user.ok)throw Error('Could not validate sender');
  const u=await user.json();if(u.email!==EMAIL||u.email_verified!==true)throw Error('Sender mismatch');
  const sent=await fetcher(asDraft?DRAFT:SEND,{method:'POST',headers:{Authorization:'Bearer '+token.access_token,'Content-Type':'application/json'},body:JSON.stringify(asDraft?{message:{raw}}:{raw}),redirect:'manual'});
- if(!sent.ok)throw Error(asDraft?'Gmail did not confirm draft creation; do not retry automatically':'Gmail did not confirm delivery; do not retry automatically');
+ if(!sent.ok)throw Error(asDraft?'Gmail did not confirm draft creation; do not retry automatically':'Gmail did not confirm submission; do not retry automatically');
  const result=await sent.json();if(typeof result.id!=='string'||!result.id)throw Error('Gmail result unconfirmed');
  return {id:result.id};
 }
