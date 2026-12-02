@@ -1,4 +1,4 @@
-name: V39.0 institutional greeting API
+name: V39.0 institutional greeting API verified
 on:
   push:
     branches: [via-v388-trip-sliders-20261202]
