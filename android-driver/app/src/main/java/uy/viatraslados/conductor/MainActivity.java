@@ -2669,8 +2669,6 @@ public final class MainActivity extends Activity {
         }else if(!next.isEmpty()){
             final String finalState=next,finalTitle=nextTitle;
             if("en_route".equals(finalState)||"arrived".equals(finalState)||"in_progress".equals(finalState)||"completed".equals(finalState)){
-                final boolean travelAction="in_progress".equals(finalState)||"completed".equals(finalState);
-                if(!travelAction)addLine(footer,"Deslizá para confirmar · "+("arrived".equals(finalState)?"Ya estoy en el punto de recogida":"Voy hacia el punto de recogida"),11,MUTED,false,5);
                 String sliderTitle="en_route".equals(finalState)?"Deslizá para ir a recoger":"arrived".equals(finalState)?"Deslizá para confirmar llegada":"in_progress".equals(finalState)?"Deslizá para iniciar viaje":"Deslizá para finalizar viaje";
                 SlideConfirmButton slider=new SlideConfirmButton(this,sliderTitle,()->withFreshTrip(pickupWatch,()->{
                     if(!panel.isShowing())return;

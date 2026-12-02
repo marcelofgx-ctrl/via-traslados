@@ -13,7 +13,7 @@ final class SlideConfirmButton extends Button {
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); private final TextPaint label=new TextPaint(Paint.ANTI_ALIAS_FLAG);
  private float progress=0,start=0; private boolean dragging=false,confirmed=false,pending=false;
  SlideConfirmButton(Context c,String title,Runnable commit){super(c);this.title=title;this.commit=commit;
-  setBackground(null);setStateListAnimator(null);setElevation(0);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setSoundEffectsEnabled(false);setText("");setContentDescription(title+". Deslizá para confirmar; con accesibilidad, activá para revisar la confirmación.");setFocusable(true);
+  setBackground(null);setStateListAnimator(null);setElevation(0);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setSoundEffectsEnabled(false);setText("");setContentDescription(title+". Activá para revisar la confirmación.");setFocusable(true);
  }
  private float dp(float n){return n*getResources().getDisplayMetrics().density;}
  private float travel(){return Math.max(1,getWidth()-getHeight());}
@@ -28,28 +28,27 @@ final class SlideConfirmButton extends Button {
  @Override protected void onDraw(Canvas c){
   float w=getWidth(),h=getHeight(),pad=dp(5),r=h/2;if(w<=h||h<=0)return;
   float cy=h/2,thumb=r-pad,cx=r+progress*travel();
-  p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,w,h,new int[]{0xfff8fffc,0xffd8f0e5},null,Shader.TileMode.CLAMP));
+  p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,w,h,new int[]{0xfff2faf7,0xffdeefe9},null,Shader.TileMode.CLAMP));
   c.drawRoundRect(1,1,w-1,h-1,r,r,p);p.setShader(null);
-  p.setColor(0xff8fcab2);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));c.drawRoundRect(dp(.6f),dp(.6f),w-dp(.6f),h-dp(.6f),r,r,p);p.setStyle(Paint.Style.FILL);
+  p.setColor(0xffbedbd0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));c.drawRoundRect(dp(.6f),dp(.6f),w-dp(.6f),h-dp(.6f),r,r,p);p.setStyle(Paint.Style.FILL);
   if(confirmed||pending||progress>.015f){
    p.setShader(new LinearGradient(0,0,w,h,new int[]{0xff159c70,0xff006c52},null,Shader.TileMode.CLAMP));
    c.drawRoundRect(dp(1),dp(1),confirmed||pending?w-dp(1):cx+thumb,h-dp(1),r,r,p);p.setShader(null);
   }
   if(confirmed){check(c,r,cy,Color.WHITE);centered(c,"Confirmado",w/2+dp(15),cy,w-h-dp(12),16,Color.WHITE,true);return;}
   if(pending){centered(c,"Verificando…",w/2,cy,w-dp(18),15,Color.WHITE,true);return;}
-  float free=w-h-dp(28),tx=(w+h)/2-dp(8);
+  float labelStart=h+dp(3), labelEnd=w-dp(10);
   if(progress<.18f){
-   String action=title.startsWith("Deslizá para ")?title.substring(13):title;
-   centered(c,"Deslizá para",tx,cy-dp(9),free,11,0xff47786a,false);
-   centered(c,action,tx,cy+dp(9),free,16,0xff07594d,true);
-   p.setColor(0xff79ac9a);p.setStrokeWidth(dp(1.8f));p.setStrokeCap(Paint.Cap.ROUND);
-   float x=w-dp(17);c.drawLine(x-dp(3),cy-dp(4),x+dp(1),cy,p);c.drawLine(x+dp(1),cy,x-dp(3),cy+dp(4),p);
+   centered(c,title,(labelStart+labelEnd)/2,cy,labelEnd-labelStart,14,0xff10564e,true);
   }
-  p.setColor(Color.WHITE);p.setShadowLayer(dp(3),0,dp(2),0x55004734);c.drawCircle(cx,cy,thumb,p);p.clearShadowLayer();
-  p.setShader(new LinearGradient(cx,cy-thumb,cx,cy+thumb,new int[]{0xffffffff,0xfff1fbf6},null,Shader.TileMode.CLAMP));c.drawCircle(cx,cy,thumb-dp(1),p);p.setShader(null);
-  p.setColor(0xff80baa6);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));c.drawCircle(cx,cy,thumb-dp(.5f),p);p.setStyle(Paint.Style.FILL);
-  p.setColor(0xff007c59);p.setStrokeWidth(dp(3));p.setStrokeCap(Paint.Cap.ROUND);
-  for(int i=0;i<2;i++){float x=cx-dp(8)+i*dp(9);c.drawLine(x,cy-dp(6),x+dp(6),cy,p);c.drawLine(x+dp(6),cy,x,cy+dp(6),p);}
+  p.setColor(0xff006960);
+  c.drawCircle(cx,cy,thumb,p);
+  p.setColor(Color.WHITE);
+  p.setStrokeWidth(dp(2));
+  p.setStrokeCap(Paint.Cap.ROUND);
+  c.drawLine(cx-dp(7),cy,cx+dp(7),cy,p);
+  c.drawLine(cx+dp(1),cy-dp(6),cx+dp(7),cy,p);
+  c.drawLine(cx+dp(1),cy+dp(6),cx+dp(7),cy,p);
  }
  void showConfirmed(){confirmed=true;pending=false;progress=1;invalidate();}
  @Override public boolean onTouchEvent(MotionEvent e){
