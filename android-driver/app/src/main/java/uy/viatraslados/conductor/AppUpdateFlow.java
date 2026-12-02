@@ -39,7 +39,7 @@ final class AppUpdateFlow {
  void account(String id){String next=id==null?"":id;if(!next.equals(account)){account=next;lastReport=0;check(false);}report();}
  private void schedule(){ui.removeCallbacks(tick);if(visible&&!closed)ui.postDelayed(tick,300000);}
  private void report(){if(account.isEmpty()||System.currentTimeMillis()-lastReport<300000)return;lastReport=System.currentTimeMillis();try{api.call("POST","/api/app/version/report",new JSONObject().put("code",installed()).put("version",installedName()),(c,b,e)->{if(c!=200)lastReport=0;});}catch(Exception ignored){}}
- private boolean valid(JSONObject r){return r!=null&&r.optInt("code")>installed()&&r.optString("sha256").matches("(?i)[a-f0-9]{64}")&&r.optString("version").matches("0\\.\\d+\\.\\d+(-rollback)?")&&r.optString("url").matches("https://github\\.com/marcelofgx-ctrl/via-traslados/releases/download/[a-zA-Z0-9._-]+/via-traslados-conductor-v[0-9]+(-rollback)?\\.apk");}
+ private boolean valid(JSONObject r){return r!=null&&r.optInt("code")>installed()&&r.optString("sha256").matches("(?i)[a-f0-9]{64}")&&r.optString("version").matches("0\\.\\d+\\.\\d+(\\.\\d+)?(-rollback)?")&&r.optString("url").matches("https://github\\.com/marcelofgx-ctrl/via-traslados/releases/download/[a-zA-Z0-9._-]+/via-traslados-conductor-v[0-9]+(-rollback|-recovery\\d+)?\\.apk");}
  void check(boolean manual){
   if(closed||checking)return;checking=true;report();
   api.call("GET","/api/app/version",null,(code,body,error)->{checking=false;if(closed||!visible)return;
@@ -66,7 +66,15 @@ final class AppUpdateFlow {
   if(candidate==null||!a.getPackageName().equals(candidate.packageName)||candidate.versionCode!=r.getInt("code")||!r.getString("version").equals(candidate.versionName)||candidate.versionCode<=local.versionCode)throw new IOException("Identidad o versión incorrecta");
   Signature[] one=Build.VERSION.SDK_INT>=28?candidate.signingInfo.getApkContentsSigners():candidate.signatures;
   Signature[] two=Build.VERSION.SDK_INT>=28?local.signingInfo.getApkContentsSigners():local.signatures;
-  if(one==null||two==null||one.length!=1||two.length!=1||!one[0].equals(two[0]))throw new IOException("Firma incorrecta");
+  if(one==null||two==null||one.length!=1||two.length!=1)throw new IOException("Firma incorrecta");
+  String next=hex(MessageDigest.getInstance("SHA-256").digest(one[0].toByteArray()));
+  if(BuildConfig.VIA_PRODUCTION&&!next.equals("08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994"))throw new IOException("Certificado productivo no autorizado");
+  if(!one[0].equals(two[0])){
+   if(Build.VERSION.SDK_INT<28||!BuildConfig.VIA_PRODUCTION)throw new IOException("Firma incorrecta");
+   String before=hex(MessageDigest.getInstance("SHA-256").digest(two[0].toByteArray()));
+   Signature[] history=candidate.signingInfo.getSigningCertificateHistory();
+   if(!before.equals("bfe8351c4304725482551fafa1eef7257a1e6565bd316c59b0ee51c1b24c485d")||history==null||!Arrays.asList(history).contains(two[0]))throw new IOException("Rotación de firma no autorizada");
+  }
  }
  private void download(JSONObject r){
   if(downloading||!valid(r)||busy.busy())return;downloading=true;
