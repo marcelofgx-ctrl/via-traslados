@@ -25,14 +25,22 @@ const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&q
 // Asset approval is a compile-time gate. Do not change until real approved artwork and
 // individual business-card attachments are integrated and previewed.
 export const TEMPLATE_READY=true;
-export function commercialPreview(p){
+export function commercialGreeting(hotel,now=new Date()){
+ const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Montevideo',hour:'2-digit',hourCycle:'h23'}).format(now));
+ const salutation=hour>=6&&hour<12?'Buenos días':hour>=12&&hour<20?'Buenas tardes':'Buenas noches';
+ const name=hotel.trim();
+ const recipient=/^el\s+/i.test(name)?'del '+name.slice(3):/^(la|los|las)\s+/i.test(name)?'de '+name:/^(sofitel|hotel)(\s|$)/i.test(name)?'del '+name:'de '+name;
+ return {heading:'A la atención de la Gerencia '+recipient+':',salutation};
+}
+export function commercialPreview(p,now=new Date()){
  if(typeof p?.hotel!=='string'||typeof p?.email!=='string')throw Error('Ingresá el hotel y su correo.');
  const hotel=p.hotel.trim(),email=p.email.trim().toLowerCase();
  if(hotel.length<2||hotel.length>120||/[\x00-\x1f\x7f]/.test(hotel))throw Error('Nombre de hotel inválido.');
  if(email.length>254||!/^[a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(email)||email.includes('..')||email.startsWith('.')||email.includes('.@'))throw Error('Correo inválido.');
  const subject='Vía Traslados | Propuesta para '+hotel;
- const text='Estimado equipo de '+hotel+':\n\nLes presentamos Vía Traslados, una propuesta pensada para facilitar la coordinación de traslados privados programados, con atención personalizada, comodidad y tarifas competitivas para sus huéspedes.\n\nOfrecemos coordinación personalizada, vehículos eléctricos, agua, bebidas refrigeradas y Wi-Fi, sujetos a disponibilidad.\n\nMás información: https://viatraslados.com\n\nEquipo de Vía Traslados\n'+EMAIL+'\nSi prefieren no recibir nuevas propuestas, pueden indicarlo respondiendo a este correo.';
- const html=previewTemplate.replace('__VIA_HOTEL__',()=>esc(hotel)).replace('</body>','</body>');
+ const {heading,salutation}=commercialGreeting(hotel,now);
+ const text=heading+'\n\n'+salutation+',\n\nLes presentamos Vía Traslados, una propuesta pensada para facilitar la coordinación de traslados privados programados, con atención personalizada, comodidad y tarifas competitivas para sus huéspedes.\n\nOfrecemos coordinación personalizada, vehículos eléctricos, agua, bebidas refrigeradas y Wi-Fi, sujetos a disponibilidad.\n\nMás información: https://viatraslados.com\n\nEquipo de Vía Traslados\n'+EMAIL+'\nSi prefieren no recibir nuevas propuestas, pueden indicarlo respondiendo a este correo.';
+ const html=previewTemplate.replace('Estimado equipo de __VIA_HOTEL__:',()=>esc(heading)).replace('</h1><p style="margin:0 0 12px">Les presentamos',()=>'</h1><p style="margin:0 0 12px">'+esc(salutation)+',</p><p style="margin:0 0 12px">Les presentamos');
  return {hotel,email,subject,text,html,templateReady:TEMPLATE_READY,canSend:false,attachments:commercialCards().map(x=>x.filename),notice:'Incluye dos tarjetas personales con contacto institucional. No se envía sin confirmación.'};
 }
 function configured(env){return env.GMAIL_OAUTH_ENABLED==='true'&&env.GMAIL_SENDER_EMAIL===EMAIL&&env.GMAIL_REDIRECT_URI===CALLBACK&&typeof env.GMAIL_CLIENT_ID==='string'&&env.GMAIL_CLIENT_ID.endsWith('.apps.googleusercontent.com')&&typeof env.GMAIL_CLIENT_SECRET==='string'&&env.GMAIL_CLIENT_SECRET.length>=16&&HEX.test(env.GMAIL_TOKEN_KEY||'')&&!!env.DB;}
@@ -134,7 +142,7 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
      if(current?.state==='sent'&&String(current.gmail_id||'').startsWith('draft:'))return asDraft?send({drafted:true,alreadyCreated:true,openUrl:'https://mail.google.com/mail/u/via.traslados.uy@gmail.com/#drafts'}):err('Esta vista previa ya se utilizó para un borrador. Revisá con el fundador antes de generar otra.',409);
      if(current?.state==='sent'&&current.gmail_id)return asDraft?err('Esta propuesta ya fue enviada.',409):send({sent:true,id:current.gmail_id,alreadySent:true});
      if(current?.state==='sending'||current?.state==='uncertain')return err('Envío pendiente o sin confirmar. Consultá al fundador antes de generar otra propuesta.',409);
-     if(!current||current.expired)return err('Vista previa vencida. Volvé a generar la propuesta.',409);
+     if(!current||current.expired)return err('Vista previa vencida o saludo horario actualizado. Volvé a generar la propuesta.',409);
      return err('Esta vista previa ya fue utilizada. Revisá el estado del envío.',409);
    }
    try{
