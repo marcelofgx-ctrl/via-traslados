@@ -4397,7 +4397,7 @@ public final class MainActivity extends Activity {
                                         JSONObject result=new JSONObject(body);
                                         if(result.optBoolean("sent")&&!result.optString("id").isEmpty()){
                                             d.dismiss();
-                                            new AlertDialog.Builder(this).setTitle("Propuesta enviada").setMessage("Gmail confirmó el envío a "+data.optString("email")+".").setPositiveButton("Entendido",null).show();
+                                            new AlertDialog.Builder(this).setTitle("Propuesta enviada").setMessage("Gmail aceptó la propuesta para "+data.optString("email")+". La ubicación en el buzón depende del destinatario.").setPositiveButton("Entendido",null).show();
                                             return;
                                         }
                                         if(result.optBoolean("drafted")){sendButton.setText("Borrador anterior detectado");message("Esta vista previa ya se utilizó. No se realizó otro envío.");return;}

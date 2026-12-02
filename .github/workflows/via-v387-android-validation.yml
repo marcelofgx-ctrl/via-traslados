@@ -1,10 +1,14 @@
-name: V38.7 Android compilation and regression only
+name: V38.7 production APK and rollback
 on:
   push:
     branches: [via-v387-gmail-delivery-20261201]
     paths: ['.github/workflows/via-v387-android-validation.yml']
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: via-production-apk-release
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -97,8 +101,136 @@ jobs:
         run: |
           gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true --no-daemon
           gradle -p /tmp/via-rollback/android-driver :app:assembleRelease -PviaProductionRelease=true --no-daemon
-      - name: Confirm unsigned build outputs (not distributable)
+      - uses: actions/download-artifact@v4
+        with:
+          name: VIA_V35_PROD_APK_SIGNED
+          run-id: 44217589953
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: VIA_V35_PROD_SIGNING_KEY_PRIVATE_BACKUP
+          run-id: 44217589953
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-signing
+      - name: Sign with original certificate, verify both binaries
+        env:
+          SIGN_DIR: ${{ runner.temp }}/original-signing
+          ORIGINAL: ${{ runner.temp }}/original-apk/via-traslados-conductor-v35.apk
         run: |
-          test -s android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
-          test -s /tmp/via-rollback/android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
-          echo "Both unsigned production candidates compiled; no publication or signing attempted."
+          set -euo pipefail
+          trap 'rm -rf "$SIGN_DIR"' EXIT
+          chmod -R go-rwx "$SIGN_DIR"
+          echo '324c1c5b8ed997ec12e51ba37afe665854d226d4a5dd995a4cc0a531651d65e3  '"$ORIGINAL" | sha256sum -c -
+          echo 'PHASE: Android Build Tools 35.0.0 (original signing baseline)'
+          tool="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -x "$tool/apksigner" ] || [ ! -x "$tool/aapt" ] || [ ! -x "$tool/zipalign" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;35.0.0'
+          fi
+          for bin in apksigner aapt zipalign; do
+            test -x "$tool/$bin" || { echo "::error::Missing Android tool $bin"; exit 1; }
+          done
+          "$tool/apksigner" version
+          cert() {
+            local report digest
+            if ! report="$("$tool/apksigner" verify --verbose --print-certs "$1" 2>&1)"; then
+              printf '%s\n' "$report" >&2
+              echo "::error::APK signature verification failed" >&2
+              return 1
+            fi
+            digest="$(printf '%s\n' "$report" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')"
+            if [[ ! "$digest" =~ ^[[:xdigit:]]{64}$ ]]; then
+              printf '%s\n' "$report" >&2
+              echo "::error::Cannot extract original certificate SHA-256" >&2
+              return 1
+            fi
+            printf '%s\n' "$digest"
+          }
+          echo 'PHASE: Verify original APK certificate'
+          expected="$(cert "$ORIGINAL")"
+          echo "Original public certificate SHA-256: $expected"
+          mkdir -p direct-apk/assets
+          echo 'PHASE: Validate signing backup files'
+          test -s "$SIGN_DIR/CLAVE-DE-FIRMA-GUARDAR.txt" || { echo '::error::Missing signing password file'; exit 1; }
+          test -s "$SIGN_DIR/via-traslados-produccion-guardar.p12" || { echo '::error::Missing original keystore'; exit 1; }
+          export SIGNPASS="$(cat "$SIGN_DIR/CLAVE-DE-FIRMA-GUARDAR.txt")"
+          test -n "$SIGNPASS" || { echo '::error::Empty signing password'; exit 1; }
+          echo "::add-mask::$SIGNPASS"
+          for mode in pilot rollback; do
+            if [ "$mode" = pilot ]; then
+              src=android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
+              dest=direct-apk/assets/via-traslados-conductor-v387.apk
+              code=3870
+              version=0.38.7
+              root=android-driver
+            else
+              src=/tmp/via-rollback/android-driver/app/build/outputs/apk/release/app-release-unsigned.apk
+              dest=direct-apk/assets/via-traslados-conductor-v386-rollback.apk
+              code=3871
+              version=0.38.6-rollback
+              root=/tmp/via-rollback/android-driver
+            fi
+            echo "PHASE: $mode generated production build flags"
+            cfg="$root/app/build/generated/source/buildConfig/release/uy/viatraslados/conductor/BuildConfig.java"
+            test -s "$cfg"
+            grep -Eq 'VIA_PRODUCTION = true;' "$cfg"
+            for flag in VIA_PREVIEW VIA_DENSE_PREVIEW VIA_BUSINESS_PREVIEW VIA_LAYOUT_PREVIEW VIA_OPERATION_PREVIEW VIA_ONLINE_QA VIA_ONBOARD_QA; do
+              grep -Eq "$flag = false;" "$cfg"
+            done
+            if [ "$mode" = pilot ]; then grep -Eq 'VIA_DRIVER_PROFILE_QA = false;' "$cfg"; fi
+            echo "PHASE: $mode align"
+            "$tool/zipalign" -P 16 -f 4 "$src" /tmp/via-aligned.apk
+            echo "PHASE: $mode sign with original certificate"
+            "$tool/apksigner" sign --ks "$SIGN_DIR/via-traslados-produccion-guardar.p12" --ks-type PKCS12 --ks-key-alias via-traslados-prod --ks-pass env:SIGNPASS --key-pass env:SIGNPASS --out "$dest" /tmp/via-aligned.apk
+            echo "PHASE: $mode verify certificate"
+            actual="$(cert "$dest")"
+            test "$actual" = "$expected" || { echo '::error::Certificate mismatch'; exit 1; }
+            echo "PHASE: $mode verify manifest"
+            "$tool/aapt" dump badging "$dest" > /tmp/via-badging.txt
+            grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$code'" /tmp/via-badging.txt
+            grep -F "versionName='$version'" /tmp/via-badging.txt
+            "$tool/aapt" dump xmltree "$dest" AndroidManifest.xml > /tmp/via-manifest.txt
+            if grep -F 'android:debuggable(0x0101000f)' /tmp/via-manifest.txt; then
+              echo '::error::Debuggable attribute present'; exit 1
+            fi
+            "$tool/zipalign" -c -P 16 4 "$dest"
+          done
+          unset SIGNPASS
+          sha256sum direct-apk/assets/*.apk
+          echo VIA_PROD_SIGNED_ORIGINAL_CERT_AND_ROLLBACK_OK
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VIA_V387_PRODUCTION_SIGNED
+          path: direct-apk/assets/*.apk
+          if-no-files-found: error
+      - name: Copy exact newly signed outputs
+        run: |
+          mkdir -p signed
+          cp direct-apk/assets/*.apk signed/
+          sha256sum signed/*.apk > signed/verified-sha256.txt
+      - name: Verify signatures by exact published hashes and split for asset limit
+        run: |
+          python3 scripts/v386-download-prepare.py 387 386
+          cp scripts/v384-download-worker.mjs apk387-download/worker.mjs
+          node --check apk387-download/worker.mjs
+      - name: Publish isolated download worker (no production web or API changes)
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.160.1 deploy --config apk387-download/wrangler.jsonc
+      - name: Verify complete direct downloads and byte range
+        run: |
+          set -euo pipefail
+          for apk in via-traslados-conductor-v387.apk via-traslados-conductor-v386-rollback.apk; do
+            url="https://via-traslados-apk-v387.marcelof-gx.workers.dev/$apk"
+            curl -fLsS --retry 8 --retry-all-errors --retry-delay 5 --max-time 180 "$url" -o "/tmp/$apk"
+            cmp "signed/$apk" "/tmp/$apk"
+            curl -fLsS --retry 3 -H 'Range: bytes=16777210-16777230' "$url" -o /tmp/range.bin
+            python3 - "$apk" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path('signed')/sys.argv[1]
+          with p.open('rb') as f:
+           f.seek(16777210);assert pathlib.Path('/tmp/range.bin').read_bytes()==f.read(21)
+          PY
+            echo "VERIFIED_DIRECT_APK $url"
+          done
