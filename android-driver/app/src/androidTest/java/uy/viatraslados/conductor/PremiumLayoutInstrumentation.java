@@ -24,6 +24,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     require(bmp!=null&&bmp.getWidth()==300&&bmp.getHeight()>30,"Samsung guide asset "+asset);
                 }
             }
+            checkCommercialSending();
             for(int width:new int[]{320,360,384,411})for(float font:new float[]{1f,1.3f}){
                 for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);
                 checkSlider(width,font,"Deslizá para iniciar viaje");
@@ -32,7 +33,26 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         }catch(Throwable t){error[0]=t;}});
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases, 16 slider gesture cases and 2 Samsung guide crops\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases, 16 slider gesture cases, 2 Samsung guide crops and commercial send background lifecycle\n");finish(-1,result);}
+    }
+    private void checkCommercialSending(){
+        android.widget.Button b=new android.widget.Button(getTargetContext());
+        b.setBackground(new android.graphics.drawable.ColorDrawable(0xff00544b));
+        b.setPadding(12,6,12,6);b.setEnabled(false);b.setText("Enviando propuesta…");
+        android.graphics.drawable.Drawable original=b.getBackground();
+        CommercialSendingEffect effect=new CommercialSendingEffect(b,14);
+        effect.start();android.graphics.drawable.Drawable animated=b.getBackground();
+        require(animated!=original&&!b.isEnabled(),"send gradient must not enable duplicate tap");
+        effect.start();require(b.getBackground()==animated,"repeated start must be idempotent");
+        animated.setBounds(0,0,300,48);
+        android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(300,48,android.graphics.Bitmap.Config.ARGB_8888);
+        animated.draw(new android.graphics.Canvas(bmp));
+        require(bmp.getPixel(40,24)!=bmp.getPixel(260,24),"gradient is visible");
+        bmp.recycle();
+        effect.stop();effect.stop();
+        require(b.getBackground()==original&&b.getPaddingLeft()==12&&!b.isEnabled(),"restore visual only, not send state");
+        effect.start();effect.onViewDetachedFromWindow(b);
+        require(b.getBackground()==original,"detach cleanup");
     }
     private void check(int width,float font,boolean accepted)throws Exception{
         Configuration cfg=new Configuration(getTargetContext().getResources().getConfiguration());
