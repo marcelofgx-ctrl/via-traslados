@@ -1,9 +1,10 @@
 // The original approved PDF, stored independently from the API bundle.
 // Never replace this asset with generated individual cards.
-export const CARD_FILENAME='Via_Traslados_Imprenta_Ambos.pdf';
+export const CARD_FILENAME='contacto.pdf';
+const CARD_STORAGE_FILENAME='Via_Traslados_Imprenta_Ambos.pdf';
 export const CARD_SHA256='5454ef6053d51ba21a171ddfaac0cf9fab00d1c97b4dfaa98d5df07251e8f77a';
 export const CARD_SIZE=3714001;
-export const CARD_URL='https://via-traslados-commercial-assets.marcelof-gx.workers.dev/'+CARD_SHA256+'/'+CARD_FILENAME;
+export const CARD_URL='https://via-traslados-commercial-assets.marcelof-gx.workers.dev/'+CARD_SHA256+'/'+CARD_STORAGE_FILENAME;
 const imagePattern=/data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)/g;
 export async function commercialCards(source=fetch){
  let bytes;
