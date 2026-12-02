@@ -1,4 +1,4 @@
-name: V38.8 independent upgrade diagnostic
+name: V38.8 exact installer rejection diagnostic
 on:
   push:
     branches: [via-v388-trip-sliders-20261202]
@@ -67,19 +67,10 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            set +e
-            adb install --no-streaming apks/old.apk > /tmp/old-install.txt 2>&1
-            old_rc=$?
-            cat /tmp/old-install.txt
-            if [ "$old_rc" -ne 0 ]; then exit "$old_rc"; fi
+            adb install --no-streaming apks/old.apk
             adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName='
             adb logcat -c
-            adb install -r --no-streaming apks/new.apk > /tmp/new-install.txt 2>&1
-            new_rc=$?
-            cat /tmp/new-install.txt
-            if [ "$new_rc" -ne 0 ]; then adb logcat -d -t 2000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|certificate' | tail -100; exit "$new_rc"; fi
+            bash -c 'adb install -r --no-streaming apks/new.apk; rc=$?; if [ "$rc" -ne 0 ]; then adb logcat -d -t 3000 | grep -iE "PackageManager|PackageInstaller|INSTALL_FAILED|signature|certificate" | tail -150; fi; exit "$rc"'
             adb shell dumpsys package uy.viatraslados.conductor.production | grep -E 'versionCode=|versionName='
             adb install -r --no-streaming apks/recovery.apk
-            rc=$?
-            if [ "$rc" -ne 0 ]; then exit "$rc"; fi
             echo UPGRADE_AND_RECOVERY_OK
