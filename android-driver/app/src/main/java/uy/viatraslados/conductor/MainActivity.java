@@ -2295,7 +2295,7 @@ public final class MainActivity extends Activity {
         page.setBackgroundColor(LIGHT);
         LinearLayout header=row();
         header.setBackgroundColor(Color.WHITE);
-        header.setPadding(dp(12),dp(7),dp(14),dp(7));
+        header.setPadding(dp(10),dp(5),dp(12),dp(5));
         TextView back=actionText("‹",TEAL_DARK,v->dialog.dismiss());
         back.setTextSize(28);
         back.setContentDescription("Volver al panel");
@@ -2318,9 +2318,10 @@ public final class MainActivity extends Activity {
 
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setScrollbarFadingEnabled(true);
         LinearLayout body=column();
-        body.setPadding(dp(14),dp(12),dp(14),dp(14));
+        body.setPadding(dp(12),dp(10),dp(12),dp(12));
         if(eyebrow!=null&&!eyebrow.isEmpty()){
             TextView over=text(eyebrow,10,TEAL_DARK,true);
             over.setLetterSpacing(0.13f);
@@ -3558,7 +3559,7 @@ public final class MainActivity extends Activity {
         service.addView(toggle,new LinearLayout.LayoutParams(-1,dp(46)));
         appendCard(content,service,24);
 
-        if(canManageRoles&&appUpdates!=null){LinearLayout versions=card();addLine(versions,"VERSIONES Y ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(versions,"Distribución bajo tu control",16,INK,true,6);addLine(versions,"Registrá una compilación verificada y autorizá su distribución cuando esté lista.",12,MUTED,false,12);versions.addView(button("Centro de versiones",true,v->openAppVersions()),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(content,versions,16);}
+        if("admin".equals(staffRole)&&appUpdates!=null){LinearLayout versions=card();versionAction(versions,"Centro de versiones",canManageRoles?"Gestionar compilaciones y distribución":"Consultar versiones informadas",()->openAppVersions());appendCard(content,versions,10);}
         if("admin".equals(staffRole)||BuildConfig.VIA_DRIVER_PROFILE_QA){
             LinearLayout commercial=card();
             addLine(commercial,"DESARROLLO COMERCIAL",11,TEAL_DARK,true,8);
@@ -4419,30 +4420,86 @@ public final class MainActivity extends Activity {
         }
         views[1].addView(button("Volver a editar",false,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(48)));
     }
+    private String versionDate(long epoch){
+        if(epoch<=0)return "Fecha de compilación no registrada";
+        java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm",new java.util.Locale("es","UY"));
+        f.setTimeZone(java.util.TimeZone.getTimeZone("America/Montevideo"));return f.format(new java.util.Date(epoch*1000L));
+    }
+    private boolean recoveryVersion(JSONObject r){return r.optString("version").endsWith("-rollback");}
+    private void versionAction(LinearLayout parent,String title,String detail,Runnable open){
+        LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(0,dp(8),0,dp(8));
+        LinearLayout words=column();addLine(words,title,15,INK,true,3);addLine(words,detail,12,MUTED,false,0);
+        line.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow=text("›",23,TEAL_DARK,true);arrow.setGravity(Gravity.CENTER);line.addView(arrow,new LinearLayout.LayoutParams(dp(32),dp(44)));
+        line.setMinimumHeight(dp(48));line.setOnClickListener(v->open.run());line.setContentDescription(title+". "+detail);parent.addView(line);
+    }
+    private void versionDivider(LinearLayout parent){View line=new View(this);line.setBackgroundColor(BORDER);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
+    private void versionItem(LinearLayout parent,Dialog d,JSONObject r,JSONObject current,boolean registered,boolean allow){
+        int code=r.optInt("code");boolean active=current!=null&&current.optInt("code")==code;
+        LinearLayout item=card();item.setPadding(dp(12),dp(10),dp(12),dp(10));
+        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout words=column();addLine(words,"V"+r.optString("version").replaceFirst("^0\\.",""),18,INK,true,3);
+        addLine(words,"Compilación "+code+" · "+versionDate(r.optLong("builtAt")),11,MUTED,false,0);top.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        TextView flag=text(active?"ACTIVA":recoveryVersion(r)?"ROLLBACK":registered?"REGISTRADA":"NUEVA",10,TEAL_DARK,true);flag.setPadding(dp(8),dp(5),dp(8),dp(5));flag.setBackground(bg(SOFT,10,0));top.addView(flag);item.addView(top);
+        addLine(item,r.optString("notes"),12,MUTED,false,5);
+        if(allow){TextView action=actionText(registered?(active?"Cambiar modalidad  ›":"Distribuir  ›"):"Registrar  ›",TEAL_DARK,v->{
+            if(!canManageRoles)return;
+            if(!registered){new AlertDialog.Builder(this).setTitle("Registrar "+r.optString("version")).setMessage("La compilación quedará registrada sin enviar avisos.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar",(x,w)->versionChange(d,"register",code,"")).show();return;}
+            new AlertDialog.Builder(this).setTitle("Autorizar "+r.optString("version")).setItems(new String[]{"Opcional","Recomendada (cada hora)"},(x,w)->new AlertDialog.Builder(this).setTitle(recoveryVersion(r)?"Confirmar recuperación técnica":"Confirmar distribución").setMessage("Se avisará a los usuarios con una versión anterior.").setNegativeButton("Cancelar",null).setPositiveButton("Autorizar",(y,z)->versionChange(d,"activate",code,w==0?"optional":"recommended")).show()).setNegativeButton("Cancelar",null).show();
+        });action.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);item.addView(action,new LinearLayout.LayoutParams(-1,dp(44)));}
+        appendCard(parent,item,8);
+    }
+    private void versionReports(JSONArray devices){
+        LinearLayout[] sections=new LinearLayout[2];Dialog report=premiumPage("","Versiones informadas","Último reporte por cuenta","",sections);
+        sections[1].setVisibility(View.GONE);LinearLayout list=card();int count=0;
+        if(devices!=null)for(int i=0;i<devices.length();i++){JSONObject u=devices.optJSONObject(i);if(u==null)continue;if(count++>0)versionDivider(list);
+            addLine(list,u.optString("name","Usuario"),15,INK,true,3);
+            addLine(list,u.optInt("code")>0?u.optString("version")+" · "+u.optInt("code"):"Sin informe todavía",12,MUTED,false,3);
+            if(u.optLong("at")>0)addLine(list,"Último reporte: "+versionDate(u.optLong("at")),11,MUTED,false,8);else spacer(list,8);
+        }
+        if(count==0)addLine(list,"No hay conductores habilitados para informar versiones.",13,MUTED,false,0);appendCard(sections[0],list,8);
+    }
     private void openAppVersions(){
-        if(!canManageRoles)return;
+        if(!"admin".equals(staffRole)||staffToken==null)return;
+        final String session=staffToken;
         api("GET","/api/admin/app-versions",null,(code,body,error)->{
+            if(!session.equals(staffToken)||!"admin".equals(staffRole))return;
             if(code!=200){message(error.isEmpty()?"Centro de versiones no disponible":error);return;}
             try{
-                JSONObject data=new JSONObject(body);JSONArray releases=data.optJSONArray("releases"),devices=data.optJSONArray("devices");JSONObject current=data.optJSONObject("active");
-                LinearLayout[] views=new LinearLayout[2];Dialog d=premiumPage("ADMINISTRACIÓN","Centro de versiones","Control de distribución","Versiones",views);LinearLayout content=views[0],footer=views[1];
-                LinearLayout status=card();addLine(status,"EN DISTRIBUCIÓN",11,TEAL_DARK,true,8);addLine(status,current==null?"Sin versión autorizada":current.optString("version")+" · "+current.optInt("code"),18,INK,true,8);
-                if(current!=null)status.addView(button("Suspender distribución",false,v->new AlertDialog.Builder(this).setTitle("Suspender avisos").setMessage("No modifica las APK instaladas.").setNegativeButton("Cancelar",null).setPositiveButton("Suspender",(x,w)->versionChange(d,"suspend",0,"")).show()),new LinearLayout.LayoutParams(-1,dp(46)));
-                appendCard(content,status,12);
-                if(releases!=null)for(int i=0;i<releases.length();i++){JSONObject r=releases.optJSONObject(i);if(r==null)continue;int versionCode=r.optInt("code");LinearLayout item=card();addLine(item,r.optString("version")+" · "+versionCode,17,INK,true,7);addLine(item,r.optString("notes"),13,MUTED,false,10);item.addView(button(current!=null&&current.optInt("code")==versionCode?"Cambiar modalidad":"Autorizar distribución",true,v->new AlertDialog.Builder(this).setTitle("Autorizar "+r.optString("version")).setItems(new String[]{"Opcional","Recomendada (recordatorio cada hora)"},(x,w)->new AlertDialog.Builder(this).setTitle("Confirmar distribución").setMessage("Los conductores con una versión anterior podrán recibir el aviso.").setNegativeButton("Cancelar",null).setPositiveButton("Autorizar",(y,z)->versionChange(d,"activate",versionCode,w==0?"optional":"recommended")).show()).setNegativeButton("Cancelar",null).show()),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(content,item,10);}
-                addLine(content,"Últimas versiones informadas",17,INK,true,8);
-                if(devices==null||devices.length()==0)addLine(content,"Aún no hay versiones informadas por los conductores.",13,MUTED,false,8);
-                if(devices!=null)for(int i=0;i<managedDrivers.length();i++){JSONObject driver=managedDrivers.optJSONObject(i);if(driver==null)continue;String name=driver.optString("name");String seen="Sin informe";for(int j=0;j<devices.length();j++){JSONObject dev=devices.optJSONObject(j);if(dev!=null&&driver.optString("id").equals(dev.optString("id"))){seen=dev.optString("version")+" · "+dev.optInt("code");break;}}addLine(content,name+" · "+seen,13,MUTED,false,6);}
-                addLine(content,"Compilaciones disponibles para registrar",17,INK,true,8);
-                JSONArray candidates=data.optJSONArray("candidates");
-                if(!data.optBoolean("catalogAvailable",true))addLine(content,"Catálogo de versiones no disponible. Volvé a consultar.",13,ORANGE,false,8);
-                else if(candidates==null||candidates.length()==0)addLine(content,"No hay compilaciones nuevas verificadas.",13,MUTED,false,8);
-                else for(int i=0;i<candidates.length();i++){JSONObject r=candidates.optJSONObject(i);if(r==null)continue;int next=r.optInt("code");LinearLayout candidate=card();addLine(candidate,r.optString("version")+" · "+next,16,INK,true,6);addLine(candidate,r.optString("notes"),12,MUTED,false,8);candidate.addView(button("Registrar sin distribuir",false,v->new AlertDialog.Builder(this).setTitle("Registrar "+r.optString("version")).setMessage("No se avisará a los conductores hasta autorizar la distribución.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar",(x,w)->versionChange(d,"register",next,"")).show()),new LinearLayout.LayoutParams(-1,dp(44)));appendCard(content,candidate,10);}
-                footer.addView(button("Actualizar catálogo",true,v->{d.dismiss();openAppVersions();}),new LinearLayout.LayoutParams(-1,dp(48)));
+                JSONObject data=new JSONObject(body);JSONArray releases=data.optJSONArray("releases"),devices=data.optJSONArray("devices"),candidates=data.optJSONArray("candidates");JSONObject current=data.optJSONObject("active");
+                final boolean allow=canManageRoles&&data.optBoolean("canDistribute",false);
+                LinearLayout[] views=new LinearLayout[2];Dialog d=premiumPage("","Centro de versiones",allow?"Gestión de actualizaciones":"Consulta de actualizaciones","",views);LinearLayout content=views[0],footer=views[1];
+                LinearLayout status=card();status.setBackground(bg(SOFT,16,0));status.setPadding(dp(14),dp(12),dp(14),dp(12));
+                addLine(status,"VERSIÓN INSTALADA",10,TEAL_DARK,true,3);addLine(status,"V"+BuildConfig.VERSION_NAME.replaceFirst("^0\\.",""),25,TEAL_DARK,true,4);
+                addLine(status,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),11,MUTED,false,6);
+                if(allow){versionDivider(status);addLine(status,current==null?"Sin distribución activa":"En distribución · "+current.optString("version"),13,INK,true,3);
+                    if(current!=null)versionAction(status,"Suspender avisos","No modifica las instalaciones",()->new AlertDialog.Builder(this).setTitle("Suspender avisos").setMessage("No modifica las APK instaladas.").setNegativeButton("Cancelar",null).setPositiveButton("Suspender",(x,w)->versionChange(d,"suspend",0,"")).show());}
+                appendCard(content,status,10);
+                if(allow){
+                    java.util.ArrayList<JSONObject> registered=new java.util.ArrayList<>(),pending=new java.util.ArrayList<>(),recovery=new java.util.ArrayList<>();
+                    if(releases!=null)for(int i=0;i<releases.length();i++){JSONObject r=releases.optJSONObject(i);if(r!=null)(recoveryVersion(r)?recovery:registered).add(r);}
+                    if(candidates!=null)for(int i=0;i<candidates.length();i++){JSONObject r=candidates.optJSONObject(i);if(r!=null)(recoveryVersion(r)?recovery:pending).add(r);}
+                    java.util.Comparator<JSONObject> newest=(a,b)->Integer.compare(b.optInt("code"),a.optInt("code"));registered.sort(newest);pending.sort(newest);recovery.sort(newest);
+                    if(!data.optBoolean("catalogAvailable",true))addLine(content,"Catálogo no disponible. Volvé a consultar.",12,ORANGE,false,8);
+                    addLine(content,"Versiones disponibles",16,INK,true,6);
+                    if(!pending.isEmpty())versionItem(content,d,pending.get(0),current,false,true);
+                    if(!registered.isEmpty())versionItem(content,d,registered.get(0),current,true,true);
+                    if(pending.isEmpty()&&registered.isEmpty())addLine(content,"No hay compilaciones normales disponibles.",12,MUTED,false,6);
+                    LinearLayout links=card();versionAction(links,"Versiones de los conductores",(devices==null?0:devices.length())+" cuentas · Último reporte",()->versionReports(devices));versionDivider(links);
+                    versionAction(links,"Recuperación y rollback",recovery.size()+" compilaciones técnicas",()->{
+                        LinearLayout[] s=new LinearLayout[2];Dialog detail=premiumPage("","Recuperación técnica","Solo ante incidencias","",s);s[1].setVisibility(View.GONE);
+                        if(recovery.isEmpty())addLine(s[0],"Sin compilaciones de recuperación.",13,MUTED,false,0);
+                        for(JSONObject r:recovery){boolean reg=false;if(releases!=null)for(int i=0;i<releases.length();i++){JSONObject x=releases.optJSONObject(i);if(x!=null&&x.optInt("code")==r.optInt("code"))reg=true;}versionItem(s[0],detail,r,current,reg,true);}
+                    });versionDivider(links);versionAction(links,"Historial de versiones",(registered.size()+pending.size())+" compilaciones normales",()->{
+                        LinearLayout[] s=new LinearLayout[2];Dialog detail=premiumPage("","Historial de versiones","Más recientes primero","",s);s[1].setVisibility(View.GONE);for(JSONObject r:registered)versionItem(s[0],detail,r,current,true,true);for(JSONObject r:pending)versionItem(s[0],detail,r,current,false,true);
+                    });appendCard(content,links,8);
+                }else{LinearLayout links=card();versionAction(links,"Versiones de los conductores","Consultar último reporte",()->versionReports(devices));appendCard(content,links,8);}
+                footer.addView(button("Actualizar catálogo",false,v->{d.dismiss();openAppVersions();}),new LinearLayout.LayoutParams(-1,dp(44)));
             }catch(Exception e){message("Respuesta de versiones inválida");}
         });
     }
     private void versionChange(Dialog d,String action,int code,String mode){
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         try{api("PATCH","/api/admin/app-versions",new JSONObject().put("action",action).put("code",code).put("mode",mode),(status,body,error)->{if(status==200){d.dismiss();openAppVersions();}else message(error.isEmpty()?"No se pudo modificar la distribución":error);});}catch(Exception e){message("No se pudo preparar la operación.");}
     }
     private void confirmDriverStatus(String id,String name,String target) {
@@ -4810,7 +4867,7 @@ public final class MainActivity extends Activity {
             return;
         }
         addLine(body,"Cuenta, seguridad y aplicación",13,MUTED,false,19);
-        if(appUpdates!=null){LinearLayout update=card();addLine(update,"ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(update,"Versión "+BuildConfig.VERSION_NAME,15,INK,true,9);update.addView(button("Buscar actualizaciones",false,v->appUpdates.check(true)),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(body,update,14);}
+        if(appUpdates!=null){LinearLayout update=card();addLine(update,"ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(update,"Versión "+BuildConfig.VERSION_NAME,15,INK,true,4);addLine(update,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),11,MUTED,false,8);update.addView(button("Buscar actualizaciones",false,v->appUpdates.check(true)),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(body,update,14);}
 
         LinearLayout account=card();
         addLine(account,"MI CUENTA",11,MUTED,true,10);
