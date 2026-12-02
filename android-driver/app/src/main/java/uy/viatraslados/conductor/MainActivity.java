@@ -2671,14 +2671,14 @@ public final class MainActivity extends Activity {
             if("en_route".equals(finalState)||"arrived".equals(finalState)||"in_progress".equals(finalState)||"completed".equals(finalState)){
                 final boolean travelAction="in_progress".equals(finalState)||"completed".equals(finalState);
                 if(!travelAction)addLine(footer,"Deslizá para confirmar · "+("arrived".equals(finalState)?"Ya estoy en el punto de recogida":"Voy hacia el punto de recogida"),11,MUTED,false,5);
-                String sliderTitle=travelAction?("in_progress".equals(finalState)?"Deslizá para iniciar viaje":"Deslizá para finalizar viaje"):finalTitle;
+                String sliderTitle="en_route".equals(finalState)?"Deslizá para ir a recoger":"arrived".equals(finalState)?"Deslizá para confirmar llegada":"in_progress".equals(finalState)?"Deslizá para iniciar viaje":"Deslizá para finalizar viaje";
                 SlideConfirmButton slider=new SlideConfirmButton(this,sliderTitle,()->withFreshTrip(pickupWatch,()->{
                     if(!panel.isShowing())return;
                     try{
                         JSONObject patch=new JSONObject().put("status",finalState);
                         api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,(code,result,error)->{
                             if(!pickupWatch.account.equals(staffUserId))return;
-                            if(code==200){panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");fetchBookings(true);}
+                            if(code==200){if(pickupWatch.submit instanceof SlideConfirmButton)((SlideConfirmButton)pickupWatch.submit).showConfirmed();TripConfirmation.play(this);new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(!pickupWatch.account.equals(staffUserId))return;panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");fetchBookings(true);},330);}
                             else{pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message(error.isEmpty()?"No se confirmó el cambio. Actualizá el viaje.":error);fetchBookings(false);}
                         });
                     }catch(Exception ex){pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message("No se pudo registrar el cambio.");}
