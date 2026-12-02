@@ -1,0 +1,148 @@
+name: Via V38.8 protected signing
+on:
+  push:
+    branches: [via-v388-trip-sliders-20261202]
+    paths: ['.github/workflows/via-v388-protected-signing.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: via-v388-protected-signing
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: v388
+            revision: 8fe9e2eb5e7f90d57d8948442396c01f27181655
+            code: '3880'
+            version: '0.38.8'
+          - name: v387-rollback
+            revision: e0478acb4346896023361d66adce16c81ec98f60
+            code: '3881'
+            version: '0.38.7-rollback'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Match Android minimum to v3 signing and preserve recovery version
+        env:
+          BUILD_CODE: ${{ matrix.code }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p=Path('android-driver/app/build.gradle')
+          s=p.read_text()
+          assert s.count("minSdk 26")==1
+          s=s.replace("minSdk 26","minSdk 28")
+          if os.environ['BUILD_CODE']=='3881':
+              assert s.count("viaProductionRelease ? 3870")==1
+              assert s.count("viaProductionRelease ? '0.38.7'")==1
+              s=s.replace("viaProductionRelease ? 3870","viaProductionRelease ? 3881").replace("viaProductionRelease ? '0.38.7'","viaProductionRelease ? '0.38.7-rollback'")
+          p.write_text(s)
+          PY
+      - name: Compile and verify unsigned application
+        env:
+          BUILD_NAME: ${{ matrix.name }}
+          BUILD_CODE: ${{ matrix.code }}
+          BUILD_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true --no-daemon
+          mkdir -p unsigned
+          cp android-driver/app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/$BUILD_NAME.apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "unsigned/$BUILD_NAME.apk" > /tmp/via-badging.txt
+          grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$BUILD_CODE' versionName='$BUILD_VERSION'" /tmp/via-badging.txt
+          grep -F "sdkVersion:'28'" /tmp/via-badging.txt
+          unzip -t "unsigned/$BUILD_NAME.apk" | tail -2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: via-unsigned-${{ matrix.name }}
+          path: unsigned/*.apk
+          if-no-files-found: error
+          retention-days: 7
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-unsigned-v388
+          path: unsigned
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-unsigned-v387-rollback
+          path: unsigned
+      - name: Sign only the two verified packages using new certificate
+        shell: bash
+        env:
+          VIA_SIGNING_KEYSTORE_B64: ${{ secrets.VIA_SIGNING_KEYSTORE_B64 }}
+          VIA_SIGNING_LINEAGE_B64: ${{ secrets.VIA_SIGNING_LINEAGE_B64 }}
+          VIA_SIGNING_PASSWORD: ${{ secrets.VIA_SIGNING_PASSWORD }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          test -n "$VIA_SIGNING_KEYSTORE_B64"
+          test -n "$VIA_SIGNING_LINEAGE_B64"
+          test -n "$VIA_SIGNING_PASSWORD"
+          secure="$(mktemp -d)"
+          trap 'rm -rf "$secure"' EXIT
+          printf '%s' "$VIA_SIGNING_KEYSTORE_B64" | base64 -d > "$secure/key.p12"
+          printf '%s' "$VIA_SIGNING_LINEAGE_B64" | base64 -d > "$secure/lineage"
+          unset VIA_SIGNING_KEYSTORE_B64 VIA_SIGNING_LINEAGE_B64
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          old=bfe8351c4304725482551fafa1eef7257a1e6565bd316c59b0ee51c1b24c485d
+          new=08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994
+          "$signer" lineage --in "$secure/lineage" --print-certs > "$secure/lineage-check"
+          grep -Fi "$old" "$secure/lineage-check"
+          grep -Fi "$new" "$secure/lineage-check"
+          mkdir -p signed
+          for item in v388 v387-rollback; do
+            case "$item" in
+              v388) code=3880; version=0.38.8 ;;
+              v387-rollback) code=3881; version=0.38.7-rollback ;;
+            esac
+            input="unsigned/$item.apk"
+            output="signed/via-traslados-conductor-$item.apk"
+            "$aapt" dump badging "$input" > "$secure/badging"
+            grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$code' versionName='$version'" "$secure/badging"
+            grep -F "sdkVersion:'28'" "$secure/badging"
+            "$signer" sign --ks "$secure/key.p12" --ks-key-alias via-prod-v2 --ks-pass env:VIA_SIGNING_PASSWORD --key-pass env:VIA_SIGNING_PASSWORD --lineage "$secure/lineage" --min-sdk-version 28 --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false --debuggable-apk-permitted false --out "$output" "$input"
+            "$signer" verify --verbose --print-certs "$output" > "$secure/verify"
+            grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' "$secure/verify"
+            grep -Fi "$new" "$secure/verify"
+            "$signer" lineage --in "$output" --print-certs > "$secure/embedded"
+            grep -Fi "$old" "$secure/embedded"
+            grep -Fi "$new" "$secure/embedded"
+          done
+          unset VIA_SIGNING_PASSWORD
+          (cd signed && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: via-v388-and-recovery-signed
+          path: |
+            signed/via-traslados-conductor-v388.apk
+            signed/via-traslados-conductor-v387-rollback.apk
+            signed/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
