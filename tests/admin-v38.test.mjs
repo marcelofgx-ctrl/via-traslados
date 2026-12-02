@@ -50,23 +50,25 @@ test('revocation disables account and operational override, keeps identity and h
  assert.ok(db.prepare('SELECT revoked_at FROM staff_sessions WHERE staff_id=?').get(driver).revoked_at);
  const list=await (await handle(env,'/api/admin/drivers')).json();assert.equal(list.drivers.find(x=>x.id===driver).lifecycle,'revoked');
 });
-const release={code:3800,version:'0.38.0',url:'https://github.com/marcelofgx-ctrl/via-traslados/releases/download/via-v380-validation-candidate/via-traslados-conductor-v380.apk',sha256:'d'.repeat(64),notes:'QA'};
-const manifest=[{tag_name:'via-v380-validation-candidate',draft:false,body:'VIA_UPDATE_MANIFEST:'+JSON.stringify([release]),assets:[{state:'uploaded',browser_download_url:release.url,digest:'sha256:'+release.sha256,size:12345}]}];
+const release={code:3882,version:'0.38.8.1',url:'https://github.com/marcelofgx-ctrl/via-traslados/releases/download/via-v3881-validation/via-traslados-conductor-v3881.apk',sha256:'d'.repeat(64),notes:'QA'};
+const manifest=[{tag_name:'via-v3881-validation',draft:false,body:'VIA_UPDATE_MANIFEST:'+JSON.stringify([release]),assets:[{state:'uploaded',browser_download_url:release.url,digest:'sha256:'+release.sha256,size:12345}]}];
 test('release catalog requires exact repository, asset digest and manifest',()=>{
  assert.equal(validRelease(release),true);assert.equal(validRelease({...release,url:'https://evil.invalid/app.apk'}),false);assert.equal(releaseCandidates(manifest).length,1);
  assert.equal(releaseCandidates([{...manifest[0],assets:[{...manifest[0].assets[0],digest:'sha256:'+'e'.repeat(64)}]}]).length,0);
 });
 test('register is not publish; founder explicitly activates, driver reports and suspend disables notices',async()=>{
- const {env}=setup(),original=globalThis.fetch;globalThis.fetch=async()=>new Response(JSON.stringify(manifest));
+ const {env,db}=setup(),original=globalThis.fetch;globalThis.fetch=async()=>{throw Error('GitHub unavailable')};
+ db.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES(?,?,unixepoch(),?)").run('driver_app_candidate:3882',JSON.stringify(release),'system');
  try{
   const adminPath='/api/admin/app-versions',appPath='/api/app/version';
-  assert.equal((await handle(env,adminPath,'PATCH',{action:'register',code:3800},otherToken)).status,403);
-  assert.equal((await handle(env,adminPath,'PATCH',{action:'register',code:3800})).status,200);
+  const catalog=await (await handle(env,adminPath)).json();assert.equal(catalog.catalogAvailable,true);assert.equal(catalog.candidates[0].code,3882);assert.equal(catalog.active,null);
+  assert.equal((await handle(env,adminPath,'PATCH',{action:'register',code:3882},otherToken)).status,403);
+  assert.equal((await handle(env,adminPath,'PATCH',{action:'register',code:3882})).status,200);
   assert.equal((await (await handle(env,appPath,'GET',null,null)).json()).release,null);
-  assert.equal((await handle(env,adminPath,'PATCH',{action:'activate',code:3800,mode:'recommended'})).status,200);
-  assert.equal((await (await handle(env,appPath,'GET',null,null)).json()).release.code,3800);
-  assert.equal((await handle(env,'/api/app/version/report','POST',{code:3800,version:'0.38.0'},driverToken)).status,200);
-  const data=await (await handle(env,adminPath)).json();assert.equal(data.devices.find(x=>x.id===driver).code,3800);
+  assert.equal((await handle(env,adminPath,'PATCH',{action:'activate',code:3882,mode:'recommended'})).status,200);
+  assert.equal((await (await handle(env,appPath,'GET',null,null)).json()).release.code,3882);
+  assert.equal((await handle(env,'/api/app/version/report','POST',{code:3882,version:'0.38.8.1'},driverToken)).status,200);
+  const data=await (await handle(env,adminPath)).json();assert.equal(data.devices.find(x=>x.id===driver).code,3882);
   assert.equal((await handle(env,adminPath,'PATCH',{action:'suspend'})).status,200);
   assert.equal((await (await handle(env,appPath,'GET',null,null)).json()).release,null);
  }finally{globalThis.fetch=original}
