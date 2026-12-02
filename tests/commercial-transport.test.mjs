@@ -1,3 +1,5 @@
+import {cardFetch,cardBytes} from './commercial-card-fixture.mjs';
+import {CARD_URL} from '../backend/commercial-cards.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildCommercialMime,sendCommercialViaGmail} from '../backend/commercial-transport.js';
@@ -26,7 +28,7 @@ test('Gmail transport mocked end-to-end: exact sender checked, one submission',a
 });
 
 import {commercialCards,commercialMessage} from '../backend/commercial-cards.js';
-test('real template creates four CID images and two PDF cards',()=>{const p=commercialPreview({hotel:'Hotel QA',email:'qa@example.invalid'});const m=commercialMessage(p);assert.equal(m.assets.length,6);assert.equal(m.assets.filter(a=>a.cid).length,4);assert.equal(m.assets.filter(a=>a.mime==='application/pdf').length,2);assert.ok(!m.html.includes('data:image'));for(const c of commercialCards()){const pdf=Buffer.from(c.data,'base64').toString('ascii');assert.ok(pdf.startsWith('%PDF-1.4'));assert.ok(pdf.includes('via.traslados.uy@gmail.com'));}assert.ok(buildCommercialMime(m).length>10000);});
+test('real template creates four CID images and exact approved PDF',async()=>{const p=commercialPreview({hotel:'Hotel QA',email:'qa@example.invalid'});const m=await commercialMessage(p,cardFetch);assert.equal(m.assets.length,5);assert.equal(m.assets.filter(a=>a.cid).length,4);const cards=m.assets.filter(a=>a.mime==='application/pdf');assert.equal(cards.length,1);assert.equal(cards[0].filename,'Via_Traslados_Imprenta_Ambos.pdf');assert.deepEqual(Buffer.from(cards[0].data,'base64'),cardBytes);assert.ok(!m.html.includes('data:image'));const mime=Buffer.from(buildCommercialMime(m),'base64url').toString();const match=mime.match(/Content-Disposition: attachment; filename="Via_Traslados_Imprenta_Ambos.pdf"\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/);assert.ok(match);assert.deepEqual(Buffer.from(match[1],'base64'),cardBytes);await assert.rejects(commercialCards(async()=>new Response(new Uint8Array(cardBytes.length))),/integrity mismatch/);});
 
 test('V38.7 RFC message headers and unique identity',()=>{
  const decode=()=>Buffer.from(buildCommercialMime(message),'base64url').toString();
