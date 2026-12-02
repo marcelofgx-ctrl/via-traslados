@@ -1350,8 +1350,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean newRequestEligible(JSONObject r){
-        return r!=null && "requested".equals(r.optString("status")) &&
-            r.optBoolean("canQuote",false) && !r.optString("id","").isEmpty();
+        return r!=null && RequestAlertQueue.eligible(r.optString("status"),r.optString("id",""),r.optBoolean("canQuote",false),r.optBoolean("canRelease",false));
     }
 
     private android.content.SharedPreferences newRequestPrefs(){
