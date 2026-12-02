@@ -39,8 +39,8 @@ final class AppUpdateFlow {
  void account(String id){String next=id==null?"":id;if(!next.equals(account)){account=next;lastReport=0;check(false);}report();}
  private void schedule(){ui.removeCallbacks(tick);if(visible&&!closed)ui.postDelayed(tick,300000);}
  private void report(){if(account.isEmpty()||System.currentTimeMillis()-lastReport<300000)return;lastReport=System.currentTimeMillis();try{api.call("POST","/api/app/version/report",new JSONObject().put("code",installed()).put("version",installedName()),(c,b,e)->{if(c!=200)lastReport=0;});}catch(Exception ignored){}}
- private boolean valid(JSONObject r){return r!=null&&r.optInt("code")>installed()&&r.optString("sha256").matches("(?i)[a-f0-9]{64}")&&r.optString("version").matches("0\\.\\d+\\.\\d+(\\.\\d+)?(-rollback)?")&&validUrl(r.optString("url"))||url.matches("https://via-traslados-apk-v\\d+\\.marcelof-gx\\.workers\\.dev/via-traslados-conductor-v\\d+(-rollback|-recovery\\d+)?\\.apk");}
- private static boolean validUrl(String url){return url.matches("https://github\\.com/marcelofgx-ctrl/via-traslados/releases/download/[a-zA-Z0-9._-]+/via-traslados-conductor-v[0-9]+(-rollback|-recovery\\d+)?\\.apk");}
+ private boolean valid(JSONObject r){return r!=null&&r.optInt("code")>installed()&&r.optString("sha256").matches("(?i)[a-f0-9]{64}")&&r.optString("version").matches("0\\.\\d+\\.\\d+(\\.\\d+)?(-rollback)?")&&validUrl(r.optString("url"));}
+ private static boolean validUrl(String url){return url.matches("https://github\\.com/marcelofgx-ctrl/via-traslados/releases/download/[a-zA-Z0-9._-]+/via-traslados-conductor-v[0-9]+(-rollback|-recovery\\d+)?\\.apk")||url.matches("https://via-traslados-apk-v\\d+\\.marcelof-gx\\.workers\\.dev/via-traslados-conductor-v\\d+(-rollback|-recovery\\d+)?\\.apk");}
  void check(boolean manual){
   if(closed||checking)return;checking=true;report();
   api.call("GET","/api/app/version",null,(code,body,error)->{checking=false;if(closed||!visible)return;
