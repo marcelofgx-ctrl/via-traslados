@@ -71,7 +71,7 @@ try{
  assert.equal(await page.evaluate(()=>ViaAddress.get('destination').lng),-56.2);
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('test-sends')),'1');
  // Expiration must never be extended by a reload.
- await page.evaluate(()=>{let d=JSON.parse(sessionStorage.getItem('via-passenger-draft-v1'));d.otpAt=Date.now()-601000;sessionStorage.setItem('via-passenger-draft-v1',JSON.stringify(d));});
+ await page.clock.setFixedTime(new Date(Date.now()+11*60*1000));
  await page.reload();await page.waitForFunction(()=>document.querySelector('#wizard-progress-label').textContent.includes('PASO 2'));
  assert.match(await val('form-result').textContent(),/venció/);
  assert.equal(await val('origin').inputValue(),'Origen QA 123');
