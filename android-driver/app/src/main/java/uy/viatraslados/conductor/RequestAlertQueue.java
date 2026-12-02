@@ -28,6 +28,11 @@ final class RequestAlertQueue {
         }
         return new Batch(count,fresh);
     }
+    // A dispatcher may need to act on a request even when their own driver
+    // profile is not eligible to quote. Never change the actual quote permission.
+    static boolean eligible(String status,String id,boolean canQuote,boolean canRelease){
+        return "requested".equals(status)&&id!=null&&!id.isEmpty()&&(canQuote||canRelease);
+    }
     static String key(String account,String id){
         return account==null||account.isEmpty()||id==null||id.isEmpty()?"":"seen_"+account+"_"+id;
     }
