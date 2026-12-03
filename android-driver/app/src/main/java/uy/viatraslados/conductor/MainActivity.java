@@ -3533,6 +3533,7 @@ public final class MainActivity extends Activity {
         }
         spacer(content,18);
 
+        if(canManageRoles){
         LinearLayout service=card();
         LinearLayout header=row();
         TextView label=text("WEB DE PASAJEROS",12,MUTED,true);
@@ -3555,6 +3556,7 @@ public final class MainActivity extends Activity {
             !siteEnabled,v->confirmServiceSwitch());
         service.addView(toggle,new LinearLayout.LayoutParams(-1,dp(46)));
         appendCard(content,service,24);
+        }
 
         if("admin".equals(staffRole)&&appUpdates!=null){LinearLayout versions=card();versionAction(versions,"Centro de versiones",canManageRoles?"Gestionar compilaciones y distribución":"Consultar versiones informadas",()->openAppVersions());appendCard(content,versions,10);}
         if("admin".equals(staffRole)||BuildConfig.VIA_DRIVER_PROFILE_QA){
@@ -4169,6 +4171,7 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmServiceSwitch() {
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         boolean target=!siteEnabled;
         if (!target) {
             LinearLayout form=formContainer();
@@ -4193,6 +4196,7 @@ public final class MainActivity extends Activity {
     }
 
     private void changeSite(boolean enabled) {
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         try {
             JSONObject patch=new JSONObject().put("publicEnabled",enabled);
             api("PATCH","/api/admin/settings",patch,(status,result,error)->{
