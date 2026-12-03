@@ -9,7 +9,7 @@
   if(!wrap.classList.contains('via-clock-input-wrap')){
    wrap=document.createElement('span');input.before(wrap);wrap.append(input);
   }
-  card.classList.add('via-home-value-card');
+  card.classList.add('via-home-value-card',id==='home-time'?'via-home-time-card':'via-home-date-card');
   wrap.classList.add('via-home-value-wrap');
   const output=document.createElement('span');output.className='via-home-value-readout';output.setAttribute('aria-hidden','true');wrap.append(output);
   const update=()=>{
