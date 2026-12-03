@@ -18,7 +18,7 @@ jobs:
       matrix:
         include:
           - name: v397
-            revision: acbe5cf8ab799121ef035da88c311f53caca4e40
+            revision: fc985a4e5545c4b4b510fa1a52e58fdbf8ab44e6
             code: '3970'
             version: '0.39.7'
           - name: v396-recovery3971
@@ -74,7 +74,11 @@ jobs:
         run: |
           set -euo pipefail
           epoch=$(date +%s)
-          gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true -PviaBuildEpoch="$epoch" --no-daemon
+          for attempt in 1 2 3; do
+            if gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true -PviaBuildEpoch="$epoch" --no-daemon; then break; fi
+            test "$attempt" -lt 3 || exit 1
+            sleep 15
+          done
           mkdir -p unsigned
           printf '%s\n' "$epoch" > "unsigned/$BUILD_NAME.epoch"
           cp android-driver/app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/$BUILD_NAME.apk"
@@ -97,12 +101,25 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, ref: 'acbe5cf8ab799121ef035da88c311f53caca4e40'}
+        with: {persist-credentials: false, ref: 'fc985a4e5545c4b4b510fa1a52e58fdbf8ab44e6'}
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: node --check backend/commercial-gmail.js && node --test tests/commercial*.test.mjs tests/admin-v38.test.mjs
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
+      - name: Verify founder-only UI source guards and neutral labels
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('android-driver/app/src/main/java/uy/viatraslados/conductor/MainActivity.java').read_text()
+          assert 'Cuenta fundadora' not in s
+          assert 'if(canManageRoles){\n        LinearLayout service=card();' in s
+          assert 'if(canManageRoles) {\n            LinearLayout commercial=card();' in s
+          assert 'if(staffToken == null || !canManageRoles)' in s
+          assert 'else{canManageRoles=false;managedAdmins=new JSONArray();}' in s
+          assert 'final boolean allow=canManageRoles&&data.optBoolean("canDistribute",false);' in s
+          print('FOUNDER_UI_GUARDS_OK')
+          PY
       - name: Verify new request eligibility and existing alert queue regressions
         run: |
           mkdir -p /tmp/via-alert-tests
@@ -113,7 +130,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, ref: 'acbe5cf8ab799121ef035da88c311f53caca4e40'}
+        with: {persist-credentials: false, ref: 'fc985a4e5545c4b4b510fa1a52e58fdbf8ab44e6'}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
@@ -317,7 +334,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, ref: 'acbe5cf8ab799121ef035da88c311f53caca4e40'}
+        with: {persist-credentials: false, ref: 'fc985a4e5545c4b4b510fa1a52e58fdbf8ab44e6'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: via-v397-and-recovery-signed
@@ -336,7 +353,7 @@ jobs:
           import pathlib,json,hashlib
           root=pathlib.Path('apk397-download');assets=root/'assets';assets.mkdir(parents=True,exist_ok=True)
           manifest={};chunk=16*1024*1024;rows=[]
-          for code,version,item,notes in [(3970,'0.39.7','v397','Control de web de pasajeros visible y operativo solo para el fundador; conserva funciones administrativas.'),(3971,'0.39.6-rollback','v396-recovery3971','Recuperación técnica; solo ante incidencias.')]:
+          for code,version,item,notes in [(3970,'0.39.7','v397','Controles técnicos exclusivos, etiqueta administrativa neutra y permisos revisados por sesión.'),(3971,'0.39.6-rollback','v396-recovery3971','Recuperación técnica; solo ante incidencias.')]:
            n='via-traslados-conductor-'+item+'.apk'
            p=pathlib.Path('signed')/n
            sha=hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
