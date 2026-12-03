@@ -1,7 +1,7 @@
-name: V31.4.17 smart passenger reminders protected web release
+name: V31.4.18 premium reservations protected web release
 on:
   push:
-    branches: [via-web-v31417-smart-reminders-20261203]
+    branches: [via-web-v31418-premium-mine-20261203]
     paths: ['.github/workflows/via-passenger-notifications-release.yml']
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       - name: Upload inactive web version and verify all assets
         run: |
           cd /tmp/via-cold-resume-tools
-          npx --yes wrangler@4.160.1 versions upload --config v31417/wrangler.jsonc --keep-vars
+          npx --yes wrangler@4.160.1 versions upload --config v31418/wrangler.jsonc --keep-vars
           python3 "$GITHUB_WORKSPACE/scripts/via-passenger-notifications-release.py" verify
       - name: Activate only verified candidate and verify public files
         run: |
