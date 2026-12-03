@@ -1,0 +1,18 @@
+name: V31.4.16 candidate passenger notification regression
+on:
+  push:
+    branches: [via-web-v31416-notice-badge-fix-20261203]
+permissions:
+  contents: read
+jobs:
+  notices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install --no-save --no-audit --no-fund playwright@1.56.1
+      - run: npx playwright install chromium
+      - run: node --check scripts/via-passenger-notifications-v31415.js
+      - run: node tests/via-passenger-notifications-v31415.mjs scripts

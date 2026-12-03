@@ -12,9 +12,12 @@ await c.route('https://notice.test/**',r=>{const n=new URL(r.request().url()).pa
 const p=await c.newPage();await p.goto('https://notice.test/');
 await p.waitForFunction(()=>Object.keys(localStorage).some(k=>k.startsWith('via-passenger-notices-v1:')));
 const nav=p.locator('.reference-tabs a').nth(1),bell=p.locator('.alert-link'),toast=p.locator('.via-pn-toast');
+assert(!(await nav.locator('.via-pn-badge').isVisible()));assert(!(await bell.locator('.via-pn-badge').isVisible()));
 await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-A',status:'quoted',price:850}];window.dispatchEvent(new Event('pageshow'))});
 await toast.waitFor({state:'visible'});assert.match(await toast.textContent(),/nueva propuesta/i);
 assert.equal(await nav.locator('.via-pn-badge').textContent(),'1');assert.equal(await bell.locator('.via-pn-badge').textContent(),'1');
+assert.equal(await nav.locator('.via-pn-badge').evaluate(e=>e.getBoundingClientRect().height),14);
+assert.equal(await nav.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
 const r=await toast.boundingBox(),n=await nav.boundingBox();assert(r&&n&&r.x>=0&&r.x+r.width<=360&&r.y+r.height<n.y);
 assert.equal(await p.evaluate(()=>window.vibrations),1);
 await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await p.waitForTimeout(300);assert.equal(await p.evaluate(()=>window.vibrations),1);
@@ -25,6 +28,8 @@ await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-A',status:'confirmed'}];window.
 await p.evaluate(()=>{window.account='B';window.rows=[];window.dispatchEvent(new Event('via-customer-session'))});await p.waitForFunction(()=>document.querySelector('.reference-tabs .via-pn-badge').hidden);assert(!(await toast.isVisible()));
 await bell.click();await p.locator('.via-pn-panel[open]').waitFor();assert.match(await p.locator('.via-pn-panel').textContent(),/Estás al día/);await p.locator('.via-pn-close').click();
 await p.evaluate(()=>{window.account='A';window.rows=[{id:'VIA-TEST-A',status:'confirmed'}];window.dispatchEvent(new Event('via-customer-session'))});await p.waitForFunction(()=>!document.querySelector('.reference-tabs .via-pn-badge').hidden);assert.equal(await nav.locator('.via-pn-badge').textContent(),'1');
+await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-NEW',status:'requested'}];window.dispatchEvent(new Event('pageshow'))});await p.waitForFunction(()=>document.querySelector('.reference-tabs .via-pn-badge').hidden);assert(!(await bell.locator('.via-pn-badge').isVisible()));
+await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-NEW',status:'quoted',price:950}];window.dispatchEvent(new Event('pageshow'))});await toast.waitFor({state:'visible'});assert.equal(await nav.locator('.via-pn-badge').textContent(),'1');
 await p.evaluate(()=>{window.account=null;window.dispatchEvent(new Event('via-customer-session'))});await p.waitForFunction(()=>document.querySelector('.reference-tabs .via-pn-badge').hidden);
 await c.close();
 }

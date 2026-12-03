@@ -43,16 +43,17 @@ function position(){if(toast.hidden||!nav)return;const r=nav.getBoundingClientRe
 addEventListener('resize',position);
 function reset(){key=null;model={snap:{},events:[]};activeCount=0;hideToast();if(panel.open)panel.close();render()}
 function signature(b){return JSON.stringify([b.status,b.status==='quoted'?String(b.price??''):''])}
-function process(rows,k){if(key!==k)return;model=read(k);const added=[];activeCount=0;const now=Date.now(),snap=model.snap;
-for(const b of rows){if(!b||typeof b.id!=='string'||!/^VIA-[A-Z0-9-]+$/i.test(b.id)||typeof b.status!=='string')continue;if(active(b.status))activeCount++;const sig=signature(b),prev=snap[b.id];const changed=prev&&prev.signature!==sig;const firstAction=!prev&&b.status==='quoted';const viewed=currentId===b.id&&$('.status-card')?.getAttribute('data-current-status')===b.status;
+function process(rows,k){if(key!==k)return;model=read(k);const added=[],seen=new Set();activeCount=0;const now=Date.now(),snap=model.snap;
+for(const b of rows){if(!b||typeof b.id!=='string'||!/^VIA-[A-Z0-9-]+$/i.test(b.id)||typeof b.status!=='string')continue;seen.add(b.id);if(active(b.status))activeCount++;const sig=signature(b),prev=snap[b.id];const changed=prev&&prev.signature!==sig;const firstAction=!prev&&b.status==='quoted';const viewed=currentId===b.id&&$('.status-card')?.getAttribute('data-current-status')===b.status;
 if(states[b.status]&&(changed||firstAction)){const e={id:b.id,status:b.status,signature:sig,at:now,read:!!viewed};model.events.unshift(e);if(!viewed)added.push(e)}
-if(viewed)for(const e of model.events)if(e.id===b.id)e.read=true;
+if(viewed||!states[b.status])for(const e of model.events)if(e.id===b.id)e.read=true;
 snap[b.id]={signature:sig,at:now}}
+for(const e of model.events)if(!seen.has(e.id))e.read=true;
 model.events=model.events.filter(e=>states[e.status]&&now-e.at<90*86400000).slice(0,80);
 for(const [id,s] of Object.entries(snap))if(now-s.at>90*86400000)delete snap[id];
 save();render();if(added.length)notify(added[0])}
 async function poll(){clearTimeout(timer);if(busy){again=true;return}if(document.hidden)return;busy=true;const generation=epoch;
-try{const id=idOf();if(!id){reset();return}const k=await accountKey(id);if(!k||generation!==epoch||id!==idOf())return;if(k!==key){reset();key=k;model=read(k);render()}const rows=await S.mine();if(generation!==epoch||id!==idOf()||key!==k||document.hidden||!Array.isArray(rows))return;
+try{const id=idOf();if(!id){reset();return}const k=await accountKey(id);if(!k||generation!==epoch||id!==idOf())return;if(k!==key){reset();key=k;model=read(k);hideToast()}const rows=await S.mine();if(generation!==epoch||id!==idOf()||key!==k||document.hidden||!Array.isArray(rows))return;
 const work=()=>{if(generation===epoch&&id===idOf()&&!document.hidden)process(rows,k)};if(navigator.locks?.request)await navigator.locks.request(k,work);else work()
 }catch{}finally{busy=false;const delay=again?0:activeCount?5000:20000;again=false;if(!document.hidden)timer=setTimeout(poll,delay)}}
 function session(){epoch++;reset();poll()}

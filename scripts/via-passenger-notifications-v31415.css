@@ -2,10 +2,10 @@
 @media(prefers-color-scheme:dark){.via-pn-layer{--pn-bg:#10352f;--pn-ink:#effbf6;--pn-muted:#b2d5cb;--pn-border:#46766b;--pn-accent:#58dfba;--pn-card:#19473d}}
 .via-pn-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .reference-tabs a.via-pn-unread,.alert-link.via-pn-unread{color:#00896e!important;position:relative}
-.reference-tabs a.via-pn-unread{background:rgba(28,185,144,.17);border-radius:16px}
-.via-pn-badge{position:absolute!important;top:1px;right:12%;min-width:19px;height:19px;display:grid!important;place-items:center;background:#087b65;color:#fff;border:2px solid #effbf5;border-radius:99px;font:700 11px/1 system-ui;padding:0 3px;box-shadow:0 2px 7px #06443b45;z-index:2}
-.via-pn-badge[hidden],.via-pn-toast[hidden]{display:none!important}
-.alert-link .via-pn-badge{right:-4px;top:-4px}.alert-link:has(.via-pn-badge:not([hidden])) .alert-dot{display:none}
+/* Unread is not a selected navigation tab. Preserve native active-tab styling. */
+.reference-tabs a>.via-pn-badge,.alert-link>.via-pn-badge{position:absolute!important;inset:auto!important;top:2px!important;right:calc(50% - 25px)!important;box-sizing:border-box!important;width:auto!important;min-width:14px!important;height:14px!important;max-height:14px!important;display:grid!important;place-items:center!important;background:#087b65!important;color:#fff!important;border:1px solid #effbf5!important;border-radius:99px!important;font:600 9px/1 system-ui!important;padding:0 3px!important;margin:0!important;box-shadow:none!important;transform:none!important;z-index:2;pointer-events:none}
+.reference-tabs a>.via-pn-badge[hidden],.alert-link>.via-pn-badge[hidden],.via-pn-toast[hidden]{display:none!important}
+.alert-link>.via-pn-badge{right:-3px!important;top:-3px!important}.alert-link:has(.via-pn-badge:not([hidden])) .alert-dot{display:none}
 .via-pn-pulse{animation:via-pn-pulse 1s ease-in-out 3}
 @keyframes via-pn-pulse{50%{filter:drop-shadow(0 0 7px #39d8a9);transform:scale(1.045)}}
 .via-pn-toast{position:fixed;z-index:9000;left:12px;right:12px;max-width:390px;margin:auto;padding:12px 38px 10px 14px;border-radius:18px;background:linear-gradient(130deg,#116f60,#08483f);color:white;box-shadow:0 10px 35px #002e2c50;border:1px solid #a4e8d077}
