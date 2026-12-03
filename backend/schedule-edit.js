@@ -42,9 +42,9 @@ export async function annotatePassenger(req,env,response,id){
  if(response.status!==200)return response;
  const data=await response.clone().json();if(data?.id!==id)return response;
  const auth=await own(req,env,id);if(!auth)return response;
- const row=await env.DB.prepare("SELECT ("+editableSQL+") AS editable,"+revisionSQL+" AS revision FROM bookings WHERE id=? AND "+auth.sql).bind(id,auth.value).first();
+ const row=await env.DB.prepare("SELECT trip_date,trip_time,("+editableSQL+") AS editable,"+revisionSQL+" AS revision FROM bookings WHERE id=? AND "+auth.sql).bind(id,auth.value).first();
  if(!row)return response;
- return jsonLike(response,{...data,canReschedule:!!row.editable,scheduleRevision:Number(row.revision||0)});
+ return jsonLike(response,{...data,date:row.trip_date,time:row.trip_time,canReschedule:!!row.editable,scheduleRevision:Number(row.revision||0)});
 }
 export async function annotateDrivers(req,env,response){
  if(response.status!==200)return response;
@@ -60,7 +60,7 @@ export async function annotateDrivers(req,env,response){
  }
  if(!revisions.size)return response;
  let policy={enabled:true,resumeAt:0};try{const row=await env.DB.prepare("SELECT setting_value FROM service_settings WHERE setting_key=?").bind('new_request_alerts:'+actor.id).first();const v=JSON.parse(row?.setting_value||'null');policy={enabled:v?.enabled!==false,resumeAt:Number(v?.resumeAt)||0}}catch{policy={enabled:false,resumeAt:0}}
- for(const r of data){const c=revisions.get(r.id);if(!c)continue;r.scheduleRevision=c.id;r.scheduleChange={oldDate:c.old_date,oldTime:c.old_time,newDate:c.new_date,newTime:c.new_time,changedAt:c.changed_at};r.newRequestAlertAllowed=requestAlertAllowed(policy,c.changed_at);}
+ for(const r of data){const c=revisions.get(r.id);if(!c)continue;r.date=c.new_date;r.time=c.new_time;r.scheduleRevision=c.id;r.scheduleChange={oldDate:c.old_date,oldTime:c.old_time,newDate:c.new_date,newTime:c.new_time,changedAt:c.changed_at};r.newRequestAlertAllowed=requestAlertAllowed(policy,c.changed_at);}
  return jsonLike(response,data);
 }
 // Inject revision into the existing, already authorized atomic quote INSERT.
