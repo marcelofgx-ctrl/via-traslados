@@ -1,14 +1,23 @@
-/* V31.4.13 home date/time: one icon, full 24-hour time, complete day/month/year. */
-html body #inicio .reference-option.via-home-value-card{column-gap:5px!important;padding-inline:6px!important;min-width:0!important;}
-html body #inicio .reference-option.via-home-value-card>svg{flex:0 0 17px!important;width:17px!important;height:17px!important;}
-html body #inicio .via-home-value-wrap{position:relative!important;display:block!important;width:100%!important;min-width:0!important;height:24px!important;}
-html body #inicio .via-home-value-wrap>.via-home-value-readout{display:flex!important;align-items:center!important;position:absolute!important;inset:0!important;white-space:nowrap!important;font-size:12px!important;line-height:1.2!important;font-weight:600!important;font-variant-numeric:tabular-nums!important;color:inherit!important;pointer-events:none!important;letter-spacing:0!important;}
-html body #inicio .via-home-value-wrap>input{position:absolute!important;inset:0!important;z-index:2!important;opacity:0!important;display:block!important;width:100%!important;height:100%!important;min-width:0!important;padding:0!important;cursor:pointer!important;}
-html body #inicio .via-home-value-wrap>.via-clock-trigger{display:none!important;}
-html body #inicio .via-home-value-wrap>input:focus-visible+.via-home-value-readout,
-html body #inicio .via-home-value-wrap:focus-within>.via-home-value-readout{outline:1px solid currentColor;outline-offset:2px;border-radius:3px;}
+/* V31.4.13: full date and HH:mm, one actionable clock on the right. */
+html body[data-page="passenger"].premium-page #inicio .reference-option.via-home-value-card{position:relative!important;display:block!important;box-sizing:border-box!important;padding:8px 7px!important;min-width:0!important;}
+html body[data-page="passenger"].premium-page #inicio .reference-option.via-home-value-card>span{display:block!important;width:100%!important;min-width:0!important;}
+html body[data-page="passenger"].premium-page #inicio .reference-option.via-home-value-card>span>strong{display:block!important;min-height:17px!important;line-height:17px!important;box-sizing:border-box!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-date-card>svg{position:absolute!important;top:9px!important;left:7px!important;width:15px!important;height:15px!important;pointer-events:none!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-date-card>span>strong{padding-left:20px!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card>svg{display:none!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card>span>strong{padding:0!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap{position:relative!important;display:block!important;width:100%!important;min-width:0!important;height:27px!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap>.via-home-value-readout{position:absolute!important;inset:0!important;display:flex!important;align-items:center!important;white-space:nowrap!important;font:600 13px/1.2 system-ui,sans-serif!important;font-variant-numeric:tabular-nums!important;color:inherit!important;pointer-events:none!important;letter-spacing:0!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap>input{position:absolute!important;inset:0!important;z-index:2!important;opacity:0!important;display:block!important;width:100%!important;height:100%!important;min-width:0!important;padding:0!important;cursor:pointer!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-date-card .via-home-value-readout{justify-content:center!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card .via-home-value-readout{right:27px!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card .via-home-value-wrap>input{right:27px!important;width:calc(100% - 27px)!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card .via-clock-trigger{display:grid!important;position:absolute!important;place-items:center!important;top:50%!important;right:0!important;left:auto!important;transform:translateY(-50%)!important;width:27px!important;height:36px!important;min-width:0!important;min-height:0!important;padding:0!important;border:0!important;background:transparent!important;z-index:4!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card .via-clock-trigger>svg{display:block!important;width:20px!important;height:20px!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-card::before,html body[data-page="passenger"].premium-page #inicio .via-home-value-card::after,html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap::before,html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap::after{content:none!important;display:none!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap:focus-within>.via-home-value-readout{outline:1px solid currentColor;outline-offset:1px;border-radius:3px;}
 @media(max-width:360px){
- html body #inicio .reference-option.via-home-value-card{column-gap:3px!important;padding-inline:4px!important;}
- html body #inicio .reference-option.via-home-value-card>svg{flex-basis:14px!important;width:14px!important;height:14px!important;}
- html body #inicio .via-home-value-wrap>.via-home-value-readout{font-size:11px!important;}
+ html body[data-page="passenger"].premium-page #inicio .reference-option.via-home-value-card{padding-inline:5px!important;}
+ html body[data-page="passenger"].premium-page #inicio .via-home-date-card>svg{left:5px!important;}
+ html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap>.via-home-value-readout{font-size:12px!important;}
 }
