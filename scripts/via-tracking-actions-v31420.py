@@ -38,6 +38,19 @@ body[data-page="booking"] #status-container #refresh-status:disabled {opacity:.5
   body[data-page="booking"] #status-container #refresh-status {padding-inline:7px;font-size:13px;gap:5px}
   body .topbar a.via-home-nav-v31420 {padding-inline:9px}
 }
+body[data-page="booking"] .via-trip-facts .via-schedule-editable {padding-right:0!important}
+body[data-page="booking"] .via-trip-facts .via-schedule-edit {
+ position:static; transform:none; width:auto; height:auto; min-height:36px!important;
+ display:inline-flex; gap:4px; align-items:center; justify-content:center; margin:4px 0 3px;
+ border:1px solid #a8c8d8; border-radius:9px; padding:5px 8px!important;
+ color:#285d80; background:#e9f2f8; font:650 11px/1.2 system-ui;
+}
+body[data-page="booking"] .via-schedule-edit svg{width:15px;height:15px;flex:none}
+@media(prefers-color-scheme:dark){
+ body[data-page="booking"] #status-container #cancel-btn{background:#40282d;color:#ffb5bd;border-color:#99545e}
+ body .topbar a.via-home-nav-v31420{background:#24463a;color:#bce5d2;border-color:#547d6b}
+ body[data-page="booking"] .via-trip-facts .via-schedule-edit{background:#243d50;color:#b9dff8;border-color:#547e9b}
+}
 """
 ICON='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/></svg>'
 def apply(assets):
@@ -57,4 +70,13 @@ def apply(assets):
             p.write_text(h);changed.add(name)
     (assets/'via-tracking-actions-v31420.css').write_text(CSS)
     changed.add('via-tracking-actions-v31420.css')
+    p=assets/'via-schedule-v31419.js'; js=p.read_text()
+    needle="button.addEventListener('click',open);label.insertAdjacentElement('afterend',button);"
+    assert js.count(needle)==1
+    js=js.replace(needle,"button.append(make('span','','Modificar'));"+needle)
+    p.write_text(js);changed.add(p.name)
+    # Cache-bust the existing schedule script without touching its authorization.
+    p=assets/'reserva.html';h=p.read_text()
+    h=h.replace('via-schedule-v31419.js?v=31419','via-schedule-v31419.js?v=31420')
+    p.write_text(h)
     return changed
