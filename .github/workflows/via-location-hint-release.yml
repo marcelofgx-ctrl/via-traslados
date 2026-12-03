@@ -53,3 +53,5 @@ jobs:
             cd /tmp/via-cold-resume-tools
             python3 "$GITHUB_WORKSPACE/scripts/via-location-hint-release.py" rollback
           fi
+
+# Retry with isolated overlay after legacy hidden tooltip regression.
