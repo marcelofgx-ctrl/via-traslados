@@ -17,19 +17,20 @@ await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-A',status:'quoted',price:850}];
 await toast.waitFor({state:'visible'});assert.match(await toast.textContent(),/nueva propuesta/i);assert(await toast.locator('.via-pn-kicker').isVisible());assert(await toast.locator('.via-pn-symbol svg').isVisible());assert(await toast.locator('.via-pn-foot .via-pn-action').isVisible());assert(await toast.locator('.via-pn-toast-close svg').isVisible());
 assert.equal(await nav.locator('.via-pn-badge').textContent(),'1');assert.equal(await bell.locator('.via-pn-badge').textContent(),'1');
 assert.equal(await nav.locator('.via-pn-badge').evaluate(e=>getComputedStyle(e).height),'14px');
-assert.equal(await nav.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+assert.equal(await nav.getAttribute('data-pn-state'),'quoted');assert.equal(await bell.getAttribute('data-pn-state'),'quoted');assert.equal(await toast.getAttribute('data-pn-state'),'quoted');assert.notEqual(await nav.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');assert.equal(await nav.evaluate(e=>getComputedStyle(e).color),await toast.locator('.via-pn-symbol').evaluate(e=>getComputedStyle(e).color));
 const r=await toast.boundingBox(),n=await nav.boundingBox();assert(r&&n&&r.x>=0&&r.x+r.width<=360&&r.y+r.height<n.y);
 assert.equal(await p.evaluate(()=>window.vibrations),1);
 await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await p.waitForTimeout(300);assert.equal(await p.evaluate(()=>window.vibrations),1);
 await p.locator('.via-pn-toast-close').click();assert(await nav.locator('.via-pn-badge').isVisible());
 await bell.click();await p.locator('.via-pn-panel[open]').waitFor();assert.match(await p.locator('.via-pn-panel').textContent(),/nueva propuesta/i);
 await p.locator('.via-pn-all').click();assert(!(await nav.locator('.via-pn-badge').isVisible()));await p.locator('.via-pn-close').click();
-await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-A',status:'confirmed'}];window.dispatchEvent(new Event('pageshow'))});await toast.waitFor({state:'visible'});assert.match(await toast.textContent(),/confirmada/i);
+await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-A',status:'confirmed'}];window.dispatchEvent(new Event('pageshow'))});await toast.waitFor({state:'visible'});assert.match(await toast.textContent(),/confirmada/i);assert.equal(await nav.getAttribute('data-pn-state'),'confirmed');assert.equal(await toast.getAttribute('data-pn-state'),'confirmed');
 await p.evaluate(()=>{window.account='B';window.rows=[];window.dispatchEvent(new Event('via-customer-session'))});await p.waitForFunction(()=>document.querySelector('.reference-tabs .via-pn-badge').hidden);assert(!(await toast.isVisible()));
 await bell.click();await p.locator('.via-pn-panel[open]').waitFor();assert.match(await p.locator('.via-pn-panel').textContent(),/Estás al día/);await p.locator('.via-pn-close').click();
 await p.evaluate(()=>{window.account='A';window.rows=[{id:'VIA-TEST-A',status:'confirmed'}];window.dispatchEvent(new Event('via-customer-session'))});await p.waitForFunction(()=>!document.querySelector('.reference-tabs .via-pn-badge').hidden);assert.equal(await nav.locator('.via-pn-badge').textContent(),'1');
 await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-NEW',status:'requested'}];window.dispatchEvent(new Event('pageshow'))});await p.waitForFunction(()=>document.querySelector('.reference-tabs .via-pn-badge').hidden);assert(!(await bell.locator('.via-pn-badge').isVisible()));
 await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-NEW',status:'quoted',price:950}];window.dispatchEvent(new Event('pageshow'))});await toast.waitFor({state:'visible'});assert.equal(await nav.locator('.via-pn-badge').textContent(),'1');
+for(const status of ['accepted','confirmed','en_route','arrived','in_progress','completed','cancelled']){await p.evaluate(status=>{window.rows=[{id:'VIA-TEST-NEW',status}];window.dispatchEvent(new Event('pageshow'))},status);await p.waitForFunction(status=>document.querySelector('.via-pn-toast').dataset.pnState===status,status);assert.equal(await nav.getAttribute('data-pn-state'),status);assert.equal(await bell.getAttribute('data-pn-state'),status);assert.equal(await nav.evaluate(e=>getComputedStyle(e).color),await toast.locator('.via-pn-symbol').evaluate(e=>getComputedStyle(e).color));}
 await p.evaluate(()=>{window.account=null;window.dispatchEvent(new Event('via-customer-session'))});await p.waitForFunction(()=>document.querySelector('.reference-tabs .via-pn-badge').hidden);
 await c.close();
 }
