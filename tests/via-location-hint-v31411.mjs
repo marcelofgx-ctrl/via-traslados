@@ -17,7 +17,7 @@ try {
   });
   const p=await c.newPage();await p.clock.install();
   await p.goto('https://hint.test/',{waitUntil:'domcontentloaded'});
-  const h=p.locator('#via-location-hint'),v=p.locator('#via-visible-web-version');
+  const h=p.locator('#via-home-location-hint-v31411'),v=p.locator('#via-visible-web-version');
   await h.waitFor({state:'visible'});assert.equal(await h.textContent(),'Mi ubicación');assert.equal(await v.textContent(),'V31.4.11');assert(await v.isVisible());
   const hr=await h.boundingBox(),br=await p.locator('#location-shortcut').boundingBox();
   assert(hr&&br&&hr.x>=0&&hr.x+hr.width<=width&&Math.abs(hr.x+hr.width/2-(br.x+br.width/2))<40,'hint must point to GPS and fit viewport');
