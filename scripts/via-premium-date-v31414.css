@@ -1,0 +1,21 @@
+/* V31.4.14: calendar inherits the same premium dialog as circular clock. */
+.via-date-dialog{width:min(356px,calc(100vw - 32px));padding:18px}
+.via-date-dialog .via-date-selection{margin:13px 0 9px;padding:11px 10px;border:1px solid #75b7a5;border-radius:11px;background:#164f43;color:#f5fff9;text-transform:capitalize;font-size:15px;font-weight:600;text-align:center}
+.via-date-dialog .via-date-nav{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:4px;margin:8px 0}
+.via-date-dialog .via-date-nav button{min-height:40px;font-size:25px;line-height:1}
+.via-date-dialog .via-date-nav strong{text-align:center;text-transform:capitalize;font-size:14px;color:#f2fff9}
+.via-date-dialog .via-date-week,.via-date-dialog .via-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.via-date-dialog .via-date-week{color:#b8ddd2;font-size:11px;margin:9px 0 5px}
+.via-date-dialog .via-date-grid{margin-bottom:14px}
+.via-date-dialog .via-date-grid>*{width:100%;aspect-ratio:1;min-width:0}
+.via-date-dialog .via-date-grid button{min-height:0;padding:0;border-radius:50%;font-size:13px;border:1px solid transparent;background:transparent;font-variant-numeric:tabular-nums}
+.via-date-dialog .via-date-grid button.via-date-today{border-color:#74c6b1}
+.via-date-dialog .via-date-grid button[aria-pressed=true]{background:#a9efda;color:#103d33;font-weight:750}
+.via-date-dialog button:disabled{opacity:.35;cursor:default}
+.via-date-dialog [data-date-action=confirm]{background:linear-gradient(135deg,#159d80,#08715f);border-color:#75c3ac;font-size:14px}
+.via-date-dialog .via-date-error{margin:7px 0;color:#ffd4c8}
+.via-premium-date::-webkit-calendar-picker-indicator{opacity:0;pointer-events:none}
+html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card>svg{position:absolute!important;top:9px!important;left:7px!important;width:15px!important;height:15px!important;pointer-events:none!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card>span>strong{padding-left:20px!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card select{display:block!important;box-sizing:border-box!important;width:100%!important;height:27px!important;min-width:0!important;padding:0 12px!important;border:0!important;background-color:transparent!important;box-shadow:none!important;text-align:center!important;font:600 13px/1.2 system-ui,sans-serif!important;color:inherit!important;}
+@media(max-width:360px){html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card>svg{left:5px!important;}html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card select{font-size:12px!important;}}
