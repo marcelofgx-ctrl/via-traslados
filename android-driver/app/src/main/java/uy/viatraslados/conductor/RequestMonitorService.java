@@ -49,12 +49,12 @@ public final class RequestMonitorService extends Service {
     private TextView openButton;
     private List<JSONObject> pendingRows=Collections.emptyList();
     private int selectedIndex=0;
-    private String eventKey(JSONObject r,boolean accepted){return (accepted?"accepted:":"request:")+r.optString("id");}
+    private String eventKey(JSONObject r,boolean accepted){return accepted?"accepted:"+r.optString("id"):"request:"+ScheduleAlert.eventId(r);}
     private void refreshOverlayData(String a,boolean accepted,List<JSONObject> rows,boolean fresh){
         if(!valid(a)||foreground)return;
         if(acceptanceBatch!=accepted){removeOverlay();dismissedKey="";}
         acceptanceBatch=accepted;
-        List<JSONObject> unseen=new ArrayList<>();for(JSONObject r:rows){String id=r.optString("id");if(accepted?!AcceptanceNotice.seen(this,a,id):!getSharedPreferences(SEEN,MODE_PRIVATE).getBoolean(RequestAlertQueue.key(a,id),false))unseen.add(r);}rows=unseen;
+        List<JSONObject> unseen=new ArrayList<>();for(JSONObject r:rows){String id=r.optString("id");if(accepted?!AcceptanceNotice.seen(this,a,id):!getSharedPreferences(SEEN,MODE_PRIVATE).getBoolean(RequestAlertQueue.key(a,ScheduleAlert.eventId(r)),false))unseen.add(r);}rows=unseen;
         pendingRows=rows;latestPending=rows.size();
         if(rows.isEmpty()||!canPresent(a)){removeOverlay();return;}
         int index=0;
@@ -183,12 +183,12 @@ public final class RequestMonitorService extends Service {
             for(int i=0;i<rows.length();i++){
                 JSONObject x=rows.optJSONObject(i);
                 if(x==null||!RequestAlertQueue.eligible(x.optString("status"),x.optString("id",""),x.optBoolean("canQuote",false),x.optBoolean("canRelease",false)))continue;
-                String id=x.optString("id","");
+                String id=ScheduleAlert.eventId(x);
                 if(!x.optBoolean("newRequestAlertAllowed",true)){
                     String key=RequestAlertQueue.key(a,id);if(!key.isEmpty())seen.edit().putBoolean(key,true).apply();
                     continue;
                 }
-                if(id.matches("[A-Za-z0-9_-]{12,100}")){entries.add(new RequestAlertQueue.Entry(id,x.optString("created_at")));if(!seen.getBoolean(RequestAlertQueue.key(a,id),false))requestRows.add(x);}
+                if(id.matches("[A-Za-z0-9_-]{12,100}")){entries.add(new RequestAlertQueue.Entry(id,ScheduleAlert.order(x)));if(!seen.getBoolean(RequestAlertQueue.key(a,id),false))requestRows.add(x);}
             }
             RequestAlertQueue.Batch batch=RequestAlertQueue.batch(entries,id->seen.getBoolean(RequestAlertQueue.key(a,id),false),id->posted.getBoolean(RequestAlertQueue.key(a,id),false));
             if(!valid(a)||foreground)return;
@@ -203,7 +203,8 @@ public final class RequestMonitorService extends Service {
             if(channel==null||channel.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
             boolean audible=false;
             for(String id:batch.unannounced)if(!AlertSignal.wasSounded(this,RequestAlertQueue.key(a,id)))audible=true;
-            String heading=batch.pending==1?"Nueva solicitud de traslado":batch.pending+" solicitudes pendientes";
+            boolean modified=requestRows.stream().anyMatch(ScheduleAlert::changed);
+            String heading=modified?(batch.pending==1?"Solicitud modificada":"Solicitudes nuevas o modificadas"):(batch.pending==1?"Nueva solicitud de traslado":batch.pending+" solicitudes pendientes");
             // A new batch replaces the previous summary, allowing one sound per batch.
             // Ordinary refreshes preserve the active notification and do not sound again.
             if(!batch.unannounced.isEmpty()||alreadyActive){
@@ -232,12 +233,13 @@ public final class RequestMonitorService extends Service {
     private void updateOverlay(int count){
         if(overlay==null)return;
         if(count<=0){removeOverlay();return;}
-        overlayTitle.setText(acceptanceBatch?(count==1?"Cotización aceptada":"Cotizaciones aceptadas"):(count==1?"Nuevo traslado":"Nuevos traslados"));
+        boolean modified=!acceptanceBatch&&selected!=null&&ScheduleAlert.changed(selected);
+        overlayTitle.setText(acceptanceBatch?(count==1?"Cotización aceptada":"Cotizaciones aceptadas"):modified?"Solicitud modificada":(count==1?"Nuevo traslado":"Nuevos traslados"));
         tabTitle.setText(acceptanceBatch?(count==1?"1 reserva por confirmar":count+" reservas por confirmar"):(count==1?"1 solicitud pendiente":count+" solicitudes pendientes"));
         boolean peek=stage==OverlayStages.PEEK;
         PremiumAlertCard card=new PremiumAlertCard(this);
         if(peekHint!=null){peekHint.setVisibility(peek?View.VISIBLE:View.GONE);peekBell.setVisibility(peek?View.VISIBLE:View.GONE);normalBell.setVisibility(peek?View.GONE:View.VISIBLE);peekDivider.setVisibility(peek?View.VISIBLE:View.GONE);overlay.setBackground(peek?card.peekSheet():card.sheet());}
-        if(peek)tabTitle.setText(card.peekSubtitle(driverName(),acceptanceBatch,count));
+        if(modified)tabTitle.setText("El pasajero cambió fecha u hora");else if(peek)tabTitle.setText(card.peekSubtitle(driverName(),acceptanceBatch,count));
         arrow.setText(stage==OverlayStages.FULL?"⌄":"⌃");
         arrow.setContentDescription(stage==OverlayStages.FULL?"Minimizar aviso":"Expandir aviso");
     }
@@ -339,6 +341,7 @@ public final class RequestMonitorService extends Service {
         JSONObject r=selected;summaryBody.removeAllViews();fullBody.removeAllViews();
         PremiumAlertCard card=new PremiumAlertCard(this);
         card.summary(summaryBody,r,acceptanceBatch,photo(r));
+        if(!acceptanceBatch&&ScheduleAlert.changed(r)){metric(summaryBody,"Horario anterior",ScheduleAlert.previous(r));metric(summaryBody,"Nuevo horario",ScheduleAlert.updated(r));}
         gap(fullBody,7);card.metrics(fullBody,r,r.optJSONObject("route"));gap(fullBody,7);
         String notes=value(r,"notes","");if(!notes.isEmpty())metric(fullBody,"Observaciones",notes);
 
@@ -357,7 +360,7 @@ public final class RequestMonitorService extends Service {
     private void acknowledgeSelected(String a){
         if(!valid(a)||selected==null)return;
         String id=selected.optString("id");String key=selectedKey;
-        if(acceptanceBatch){AcceptanceNotice.acknowledge(this,a,id);cancelAcceptance(this,a);}else getSharedPreferences(SEEN,MODE_PRIVATE).edit().putBoolean(RequestAlertQueue.key(a,id),true).apply();
+        if(acceptanceBatch){AcceptanceNotice.acknowledge(this,a,id);cancelAcceptance(this,a);}else getSharedPreferences(SEEN,MODE_PRIVATE).edit().putBoolean(RequestAlertQueue.key(a,ScheduleAlert.eventId(selected)),true).apply();
         List<JSONObject> remaining=new ArrayList<>();for(JSONObject r:pendingRows)if(!eventKey(r,acceptanceBatch).equals(key))remaining.add(r);
         dismissedKey=key;removeOverlay();selected=null;selectedKey="";
         refreshOverlayData(a,acceptanceBatch,remaining,false);

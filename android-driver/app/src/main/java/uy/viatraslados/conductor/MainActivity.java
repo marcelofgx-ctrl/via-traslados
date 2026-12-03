@@ -91,11 +91,11 @@ public final class MainActivity extends Activity {
     private Dialog liveTripNotice;
     private TripWatch tripWatch;
     private static final class TripWatch {
-        final Dialog panel;final String id,state,assignment,account;final boolean quoting,canQuote,canRelease;
+        final Dialog panel;final String id,state,assignment,account;final long scheduleRevision;final String scheduleDate,scheduleTime;final boolean quoting,canQuote,canRelease;
         Dialog confirmation;Button submit;TextView info;boolean sending=false;
         TripWatch(Dialog p,JSONObject item,String account,boolean quoting){
             panel=p;id=item.optString("id","");state=item.optString("status","");assignment=item.optString("assignedDriverId","");
-            this.account=account;this.quoting=quoting;canQuote=item.optBoolean("canQuote",false);canRelease=item.optBoolean("canRelease",false);
+            this.account=account;this.quoting=quoting;scheduleRevision=ScheduleAlert.revision(item);scheduleDate=item.optString("date");scheduleTime=item.optString("time");canQuote=item.optBoolean("canQuote",false);canRelease=item.optBoolean("canRelease",false);
         }
     }
     private Dialog newRequestDialog;
@@ -1378,7 +1378,7 @@ public final class MainActivity extends Activity {
         for(int i=0;i<rows.length();i++){
             JSONObject r=rows.optJSONObject(i);
             if(r!=null&&!r.optBoolean("newRequestAlertAllowed",true)&&RequestAlertQueue.eligible(r.optString("status"),r.optString("id",""),r.optBoolean("canQuote",false),r.optBoolean("canRelease",false))){
-                String key=newRequestKey(r.optString("id"));
+                String key=newRequestKey(ScheduleAlert.eventId(r));
                 if(!key.isEmpty())newRequestPrefs().edit().putBoolean(key,true).apply();
             }
         }
@@ -1386,7 +1386,7 @@ public final class MainActivity extends Activity {
             boolean stillOpen=false;
             for(int i=0;i<rows.length();i++){
                 JSONObject r=rows.optJSONObject(i);
-                if(newRequestEligible(r)&&newRequestDialogId.equals(r.optString("id")))stillOpen=true;
+                if(newRequestEligible(r)&&newRequestDialogId.equals(ScheduleAlert.eventId(r)))stillOpen=true;
             }
             if(!stillOpen)newRequestDialog.dismiss();
         }
@@ -1396,9 +1396,9 @@ public final class MainActivity extends Activity {
         for(int i=0;i<rows.length();i++){
             JSONObject r=rows.optJSONObject(i);
             if(!newRequestEligible(r))continue;
-            String id=r.optString("id"),key=newRequestKey(id);
+            String id=ScheduleAlert.eventId(r),key=newRequestKey(id);
             if(key.isEmpty())continue;
-            entries.add(new RequestAlertQueue.Entry(id,r.optString("created_at")));
+            entries.add(new RequestAlertQueue.Entry(id,ScheduleAlert.order(r)));
             byId.putIfAbsent(id,r);
         }
         RequestAlertQueue.Selection next=RequestAlertQueue.next(entries,id->newRequestPrefs().getBoolean(newRequestKey(id),false));
@@ -1417,7 +1417,7 @@ public final class MainActivity extends Activity {
 
     private void showNewRequestDialog(JSONObject booking,int pending){
         if(!visible||isFinishing()||newRequestDialog!=null||booking==null)return;
-        final String account=staffUserId,id=booking.optString("id",""),seenKey=newRequestKey(id);
+        final String account=staffUserId,id=booking.optString("id",""),eventId=ScheduleAlert.eventId(booking),seenKey=newRequestKey(eventId);
         if(seenKey.isEmpty())return;
         Dialog dialog=new Dialog(this);
         final boolean[] acknowledged={false};
@@ -1433,7 +1433,7 @@ public final class MainActivity extends Activity {
             for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(newRequestEligible(r)&&id.equals(r.optString("id")))current=r;}
             acknowledge.run();dialog.dismiss();tab="solicitudes";subtab="nuevas";dashboard();if(current!=null)details(current);
         });
-        newRequestDialog=dialog;newRequestDialogId=id;
+        newRequestDialog=dialog;newRequestDialogId=eventId;
         dialog.setCancelable(true);dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->acknowledge.run());
         Runnable pulse=new Runnable(){public void run(){if(newRequestDialog==dialog&&visible&&dialog.isShowing()&&account.equals(staffUserId)){AlertSignal.playInside(MainActivity.this,seenKey);handler.postDelayed(this,AlertSignal.REPEAT_MS);}}};
         dialog.setOnDismissListener(d->{handler.removeCallbacks(pulse);AlertSignal.stop(this);if(newRequestDialog==dialog){newRequestDialog=null;newRequestDialogId="";}scheduleRequestAlerts();});
@@ -1450,17 +1450,18 @@ public final class MainActivity extends Activity {
         View grip=card.grip();sheet.addView(grip,new LinearLayout.LayoutParams(-1,dp(14)));
         LinearLayout header=card.row();FrameLayout bells=new FrameLayout(this);View normalBell=card.bell(),peekBell=card.peekBell();bells.addView(normalBell,new FrameLayout.LayoutParams(-1,-1));bells.addView(peekBell,new FrameLayout.LayoutParams(dp(40),dp(40),Gravity.CENTER));header.addView(bells,new LinearLayout.LayoutParams(dp(44),dp(44)));View peekDivider=new View(this);peekDivider.setBackgroundColor(0xff9dd5c3);LinearLayout.LayoutParams sep=new LinearLayout.LayoutParams(dp(1),dp(30));sep.leftMargin=dp(7);header.addView(peekDivider,sep);
         LinearLayout words=card.column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(9);header.addView(words,wp);
-        words.addView(card.text(accepted?"Cotización aceptada":pending==1?"Nuevo traslado":"Nuevos traslados",18,PremiumAlertCard.INK,true));
-        String regularSubtitle=accepted?"1 reserva por confirmar":pending==1?"1 solicitud pendiente":pending+" solicitudes pendientes";TextView subtitle=card.text(regularSubtitle,12,PremiumAlertCard.MUTED,false);words.addView(subtitle);
+        boolean modified=!accepted&&ScheduleAlert.changed(booking);
+        words.addView(card.text(accepted?"Cotización aceptada":modified?"Solicitud modificada":pending==1?"Nuevo traslado":"Nuevos traslados",18,PremiumAlertCard.INK,true));
+        String regularSubtitle=accepted?"1 reserva por confirmar":modified?"El pasajero cambió fecha u hora":pending==1?"1 solicitud pendiente":pending+" solicitudes pendientes";TextView subtitle=card.text(regularSubtitle,12,PremiumAlertCard.MUTED,false);words.addView(subtitle);
         TextView arrow=card.text("⌄",20,PremiumAlertCard.DARK,false);arrow.setGravity(Gravity.CENTER);arrow.setBackground(card.gradient(0xffe8f6f0,0xffd3eee3,22,0));header.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
         TextView close=card.text("×",23,PremiumAlertCard.INK,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Cerrar aviso");close.setOnClickListener(v->seen.run());header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));sheet.addView(header);TextView peekHint=card.peekHint(accepted);sheet.addView(peekHint,new LinearLayout.LayoutParams(-1,-2));
-        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout content=card.column(),summary=card.column(),full=card.column();card.gap(content,6);card.summary(summary,booking,accepted,authorizedPassengerPhoto(booking));content.addView(summary,new LinearLayout.LayoutParams(-1,-2));card.gap(full,7);card.metrics(full,booking,route);content.addView(full,new LinearLayout.LayoutParams(-1,-2));scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
+        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);LinearLayout content=card.column(),summary=card.column(),full=card.column();card.gap(content,6);card.summary(summary,booking,accepted,authorizedPassengerPhoto(booking));if(modified){card.gap(summary,7);summary.addView(card.text("Antes: "+ScheduleAlert.previous(booking),12,PremiumAlertCard.MUTED,false));summary.addView(card.text("Ahora: "+ScheduleAlert.updated(booking),13,PremiumAlertCard.INK,true));}content.addView(summary,new LinearLayout.LayoutParams(-1,-2));card.gap(full,7);card.metrics(full,booking,route);content.addView(full,new LinearLayout.LayoutParams(-1,-2));scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         sheet.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
         TextView later=card.action("Visto",false),view=card.action(accepted?"Ver reserva  ›":"Ver solicitud  ›",true);later.setOnClickListener(v->seen.run());view.setOnClickListener(v->open.run());
         LinearLayout actions=card.actions(later,view);actions.setPadding(0,dp(8),0,0);sheet.addView(actions);
         final int[] stage={OverlayStages.FULL};
         Runnable layout=()->{
-            boolean peek=stage[0]==OverlayStages.PEEK;peekHint.setVisibility(peek?View.VISIBLE:View.GONE);peekBell.setVisibility(peek?View.VISIBLE:View.GONE);normalBell.setVisibility(peek?View.GONE:View.VISIBLE);peekDivider.setVisibility(peek?View.VISIBLE:View.GONE);sheet.setBackground(peek?card.peekSheet():card.sheet());subtitle.setText(peek?card.peekSubtitle(staffName,accepted,pending):regularSubtitle);
+            boolean peek=stage[0]==OverlayStages.PEEK;peekHint.setVisibility(peek?View.VISIBLE:View.GONE);peekBell.setVisibility(peek?View.VISIBLE:View.GONE);normalBell.setVisibility(peek?View.GONE:View.VISIBLE);peekDivider.setVisibility(peek?View.VISIBLE:View.GONE);sheet.setBackground(peek?card.peekSheet():card.sheet());subtitle.setText(peek&&!modified?card.peekSubtitle(staffName,accepted,pending):regularSubtitle);
             scroll.setVisibility(stage[0]==OverlayStages.PEEK?View.GONE:View.VISIBLE);full.setVisibility(stage[0]==OverlayStages.FULL?View.VISIBLE:View.GONE);actions.setVisibility(stage[0]==OverlayStages.FULL?View.VISIBLE:View.GONE);
             arrow.setText(stage[0]==OverlayStages.FULL?"⌄":"⌃");arrow.setContentDescription(stage[0]==OverlayStages.FULL?"Minimizar aviso":"Expandir aviso");
             int width=Math.max(dp(120),getResources().getDisplayMetrics().widthPixels-dp(28)),cap=OverlayStages.maxHeight(getResources().getDisplayMetrics().heightPixels,stage[0]);
@@ -2746,6 +2747,7 @@ public final class MainActivity extends Activity {
         return null;
     }
     private int tripGuard(TripWatch w,JSONObject current){
+        if(current!=null&&"requested".equals(w.state)&&"requested".equals(current.optString("status"))&&(w.scheduleRevision!=ScheduleAlert.revision(current)||!w.scheduleDate.equals(current.optString("date"))||!w.scheduleTime.equals(current.optString("time"))))return LiveTripGuard.CHANGED;
         return LiveTripGuard.check(w.state,w.assignment,w.quoting,w.canQuote,w.canRelease,current!=null,
             current==null?"":current.optString("status",""),current==null?"":current.optString("assignedDriverId",""),
             current!=null&&current.optBoolean("canQuote",false),current!=null&&current.optBoolean("canRelease",false));
@@ -2769,7 +2771,7 @@ public final class MainActivity extends Activity {
             .setTitle(cancelled?"Solicitud cancelada":result==LiveTripGuard.MISSING?"Solicitud no disponible":"Solicitud actualizada")
             .setMessage((cancelled?"El traslado fue cancelado mientras lo estabas gestionando.":result==LiveTripGuard.MISSING?
                 "El traslado ya no está disponible para tu cuenta. Puede haber sido cancelado o adjudicado a otro conductor.":
-                "El estado o la asignación del traslado cambió. Volvé al listado para consultar los datos actuales.")+"\n\n"+w.id)
+                "El horario, estado o asignación del traslado cambió. Volvé al listado para consultar los datos actuales antes de cotizar.")+"\n\n"+w.id)
             .setPositiveButton("Volver a solicitudes",(dialog,which)->{
                 tab="solicitudes";subtab="nuevas";dashboard();fetchBookings(false);
             }).setCancelable(false).create();
@@ -2933,7 +2935,7 @@ public final class MainActivity extends Activity {
                 withFreshTrip(watch,()->{
                     submit.setEnabled(false);
                     try{
-                        JSONObject patch=new JSONObject().put("status","quoted").put("price",value);
+                        JSONObject patch=new JSONObject().put("status","quoted").put("price",value).put("scheduleRevision",watch.scheduleRevision);
                         api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,
                             (status,result,error)->{
                             if((BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)&&tripWatch!=watch)return;
