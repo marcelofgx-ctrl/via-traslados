@@ -1350,8 +1350,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean newRequestEligible(JSONObject r){
-        return r!=null && "requested".equals(r.optString("status")) &&
-            r.optBoolean("canQuote",false) && !r.optString("id","").isEmpty();
+        return r!=null && RequestAlertQueue.eligible(r.optString("status"),r.optString("id",""),r.optBoolean("canQuote",false),r.optBoolean("canRelease",false));
     }
 
     private android.content.SharedPreferences newRequestPrefs(){
@@ -2670,8 +2669,6 @@ public final class MainActivity extends Activity {
         }else if(!next.isEmpty()){
             final String finalState=next,finalTitle=nextTitle;
             if("en_route".equals(finalState)||"arrived".equals(finalState)||"in_progress".equals(finalState)||"completed".equals(finalState)){
-                final boolean travelAction="in_progress".equals(finalState)||"completed".equals(finalState);
-                if(!travelAction)addLine(footer,"Deslizá para confirmar · "+("arrived".equals(finalState)?"Ya estoy en el punto de recogida":"Voy hacia el punto de recogida"),11,MUTED,false,5);
                 String sliderTitle="en_route".equals(finalState)?"Deslizá para ir a recoger":"arrived".equals(finalState)?"Deslizá para confirmar llegada":"in_progress".equals(finalState)?"Deslizá para iniciar viaje":"Deslizá para finalizar viaje";
                 SlideConfirmButton slider=new SlideConfirmButton(this,sliderTitle,()->withFreshTrip(pickupWatch,()->{
                     if(!panel.isShowing())return;
@@ -4418,6 +4415,7 @@ public final class MainActivity extends Activity {
         final String session=staffToken;
         if(data.optBoolean("canSend")&&session!=null&&BuildConfig.VIA_PRODUCTION&&!BuildConfig.VIA_DRIVER_PROFILE_QA){
             Button sendButton=commercialPrimary("Enviar propuesta",v->{});
+            final CommercialSendingEffect sendingEffect=new CommercialSendingEffect(sendButton,dp(14));
             views[1].addView(sendButton,new LinearLayout.LayoutParams(-1,dp(48)));spacer(views[1],8);
             final Button editButton=button("Volver a editar",false,v->d.dismiss());
             views[1].addView(editButton,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -4429,8 +4427,9 @@ public final class MainActivity extends Activity {
                         if(!session.equals(staffToken)||!"admin".equals(staffRole)||!sendButton.isEnabled())return;
                         try{
                             JSONObject p=new JSONObject().put("hotel",data.getString("hotel")).put("email",data.getString("email")).put("previewId",data.getString("previewId")).put("confirmation","ENVIAR").put("consent",true);
-                            sendButton.setEnabled(false);editButton.setEnabled(false);d.setCancelable(false);sendButton.setText("Enviando propuesta…");
+                            sendButton.setEnabled(false);editButton.setEnabled(false);d.setCancelable(false);sendButton.setText("Enviando propuesta…");sendingEffect.start();
                             api("POST","/api/admin/commercial-mail/send",p,(code,body,error)->{
+                                sendingEffect.stop();
                                 if(!session.equals(staffToken))return;
                                 d.setCancelable(true);editButton.setEnabled(true);
                                 if(code==200){
@@ -4449,7 +4448,7 @@ public final class MainActivity extends Activity {
                                     message(error.isEmpty()?"Envío no confirmado. Consultá con soporte antes de repetir.":error);
                                 }
                             });
-                        }catch(Exception ex){d.setCancelable(true);editButton.setEnabled(true);sendButton.setEnabled(true);sendButton.setText("Enviar propuesta");message("No se pudo preparar el envío.");}
+                        }catch(Exception ex){sendingEffect.stop();d.setCancelable(true);editButton.setEnabled(true);sendButton.setEnabled(true);sendButton.setText("Enviar propuesta");message("No se pudo preparar el envío.");}
                     });
             });
         }else views[1].addView(button("Volver a editar",false,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(44)));
