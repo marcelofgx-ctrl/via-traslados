@@ -62,3 +62,32 @@ export async function negotiationRoute(req,env,path,id,driver=false){
   return result?send({negotiation:visible(result)}):send({error:'La solicitud cambió o venció.'},409)
  }catch(e){return send({error:String(e?.message).includes('VIA_CHANGE_OVERLAP')?'El conductor tiene otro traslado en ese horario. Proponé una alternativa.':'La reserva cambió o el horario ya no está disponible.'},409)}
 }
+
+export async function annotateNegotiations(req,env,res,kind,id=null){
+ if(res.status!==200)return res;
+ const payload=await res.clone().json(),list=Array.isArray(payload)?payload:[payload];
+ let auth;
+ if(kind==='driver'){
+  const actor=await identity(req,env);if(!actor||actor.master||actor.status!=='approved')return res;
+  auth={sql:'a.driver_id=?',value:actor.id}
+ }else{
+  auth=await ownership(req,env);if(!auth)return res;
+ }
+ const ids=list.map(x=>x?.id).filter(x=>typeof x==='string'&&idRE.test(x));
+ if(!ids.length)return res;
+ const rows=new Map();
+ for(let i=0;i<ids.length;i+=40){
+  const group=ids.slice(i,i+40),marks=group.map(()=>'?').join(',');
+  const q="SELECT n.*,b.status AS current_status,b.trip_date AS current_date,b.trip_time AS current_time,b.price_uyu AS current_price FROM booking_schedule_negotiations n JOIN bookings b ON b.id=n.booking_id LEFT JOIN driver_assignments a ON a.booking_id=b.id WHERE "+auth.sql+" AND n.booking_id IN ("+marks+") AND n.id=(SELECT MAX(id) FROM booking_schedule_negotiations WHERE booking_id=n.booking_id)";
+  const data=await env.DB.prepare(q).bind(auth.value,...group).all();
+  for(const n of data.results||[])rows.set(n.booking_id,n);
+ }
+ for(const item of list){
+  const n=rows.get(item?.id);if(!n)continue;
+  const v=visible(n);
+  if(['pending_driver','pending_passenger'].includes(v.state)&&n.expires_at<=now())v.state='expired';
+  item.scheduleNegotiation=v;
+ }
+ const headers=new Headers(res.headers);headers.delete('content-length');headers.delete('content-encoding');headers.set('Cache-Control','no-store');
+ return new Response(JSON.stringify(payload),{status:res.status,headers});
+}
