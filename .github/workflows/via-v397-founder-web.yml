@@ -10,163 +10,62 @@ concurrency:
   group: via-v397-commercial-final
   cancel-in-progress: false
 jobs:
-  build:
+  verify-existing-build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: v397
-            revision: fc985a4e5545c4b4b510fa1a52e58fdbf8ab44e6
-            code: '3970'
-            version: '0.39.7'
-          - name: v396-recovery3971
-            revision: 7b7bca0ea0f3fb289804c9c84fe24448d9209732
-            code: '3971'
-            version: '0.39.6-rollback'
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.revision }}
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Fix AndroidX signature permission collision without trusting old key
-        env:
-          BUILD_CODE: ${{ matrix.code }}
-          BUILD_VERSION: ${{ matrix.version }}
+      - name: Confirm exact successful build and QA jobs and artifact provenance
         run: |
           python3 - <<'PY'
-          from pathlib import Path
-          import os
-          p=Path('android-driver/app/build.gradle')
-          s=p.read_text()
-          assert s.count("minSdk 26")==1
-          s=s.replace("minSdk 26","minSdk 28")
-          old_code,old_version=("3880","0.38.8")
-          assert s.count("viaProductionRelease ? "+old_code)==1
-          assert s.count("viaProductionRelease ? '"+old_version+"'")==1
-          s=s.replace("viaProductionRelease ? "+old_code,"viaProductionRelease ? "+os.environ["BUILD_CODE"])
-          s=s.replace("viaProductionRelease ? '"+old_version+"'","viaProductionRelease ? '"+os.environ["BUILD_VERSION"]+"'")
-          p.write_text(s)
-          m=Path('android-driver/app/src/main/AndroidManifest.xml')
-          t=m.read_text()
-          marker='<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
-          assert t.count(marker)==1
-          t=t.replace(marker,marker[:-1]+' xmlns:tools="http://schemas.android.com/tools">\n  <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />\n  <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />')
-          m.write_text(t)
+          import json,os,urllib.request
+          root='https://api.github.com/repos/marcelofgx-ctrl/via-traslados/actions/'
+          run_id=47025278819
+          def get(path):
+              req=urllib.request.Request(root+path,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+              with urllib.request.urlopen(req,timeout=30) as r:return json.load(r)
+          run=get('runs/'+str(run_id))
+          assert run['head_sha']=='bf087e3967dc62f848e74adc5c44c70922198cb2'
+          assert run['head_branch']=='via-v397-coherent-20261203'
+          jobs={j['id']:j for j in get('runs/'+str(run_id)+'/jobs?per_page=100')['jobs']}
+          for i in (143976521423,143976521761,143976522009,143976522017):
+              assert jobs[i]['conclusion']=='success',jobs[i]['name']
+          assert '2c80774053bf0f7f6f6ca8a5d407e9e5a807dfba' in jobs[143976522009]['name']
+          assert '7b7bca0ea0f3fb289804c9c84fe24448d9209732' in jobs[143976521761]['name']
+          artifacts={a['id']:a for a in get('runs/'+str(run_id)+'/artifacts?per_page=100')['artifacts']}
+          for i,name,digest in [
+             (15680168730,'via-unsigned-v397','sha256:2dbb652ca053985a8e81acb3f7627f3e78d0ed91c3574055bf7b4096054e40aa'),
+             (15679989115,'via-unsigned-v396-recovery3971','sha256:08e1e1176a3f5a4751ca5c47f79c855142c00406cfe461c865f61f2a54cc61fd')]:
+              a=artifacts[i]
+              assert a['name']==name and not a['expired'] and a['digest']==digest
+              print('VERIFIED_ARTIFACT',i,name)
+          print('PRIOR_BUILD_AND_QA_VERIFIED')
           PY
-          if grep -R -nE 'registerReceiver[[:space:]]*\(|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' android-driver/app/src/main/java; then
-            echo "App source uses a receiver fallback; manual compatibility review needed."
-            exit 1
-          fi
-      - name: Compile and verify unsigned application
-        env:
-          BUILD_NAME: ${{ matrix.name }}
-          BUILD_CODE: ${{ matrix.code }}
-          BUILD_VERSION: ${{ matrix.version }}
-        run: |
-          set -euo pipefail
-          epoch=$(date +%s)
-          for attempt in 1 2 3; do
-            if gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true -PviaBuildEpoch="$epoch" --no-daemon; then break; fi
-            test "$attempt" -lt 3 || exit 1
-            sleep 15
-          done
-          mkdir -p unsigned
-          printf '%s\n' "$epoch" > "unsigned/$BUILD_NAME.epoch"
-          cp android-driver/app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/$BUILD_NAME.apk"
-          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          "$aapt" dump badging "unsigned/$BUILD_NAME.apk" > /tmp/via-badging.txt
-          grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$BUILD_CODE' versionName='$BUILD_VERSION'" /tmp/via-badging.txt
-          grep -F "sdkVersion:'28'" /tmp/via-badging.txt
-          "$aapt" dump permissions "unsigned/$BUILD_NAME.apk" > /tmp/via-permissions.txt
-          cat /tmp/via-permissions.txt
-          if grep -F DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION /tmp/via-permissions.txt; then exit 1; fi
-          unzip -t "unsigned/$BUILD_NAME.apk" | tail -2
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: via-unsigned-${{ matrix.name }}
-          path: unsigned/*
-          if-no-files-found: error
-          retention-days: 7
-  greeting-tests:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false, ref: 'fc985a4e5545c4b4b510fa1a52e58fdbf8ab44e6'}
-      - uses: actions/setup-node@v4
-        with: {node-version: '22'}
-      - run: node --check backend/commercial-gmail.js && node --test tests/commercial*.test.mjs tests/admin-v38.test.mjs
-      - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: '17'}
-      - name: Verify founder-only UI source guards and neutral labels
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          s=Path('android-driver/app/src/main/java/uy/viatraslados/conductor/MainActivity.java').read_text()
-          assert 'Cuenta fundadora' not in s
-          assert 'if(canManageRoles){\n        LinearLayout service=card();' in s
-          assert 'if(canManageRoles) {\n            LinearLayout commercial=card();' in s
-          assert 'if(staffToken == null || !canManageRoles)' in s
-          assert 'else{canManageRoles=false;managedAdmins=new JSONArray();}' in s
-          assert 'final boolean allow=canManageRoles&&data.optBoolean("canDistribute",false);' in s
-          print('FOUNDER_UI_GUARDS_OK')
-          PY
-      - name: Verify new request eligibility and existing alert queue regressions
-        run: |
-          mkdir -p /tmp/via-alert-tests
-          javac -d /tmp/via-alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/RequestAlertQueue.java tests/RequestAlertQueueTest.java
-          java -cp /tmp/via-alert-tests uy.viatraslados.conductor.RequestAlertQueueTest
-  slider-qa:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false, ref: 'fc985a4e5545c4b4b510fa1a52e58fdbf8ab44e6'}
-      - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: '17'}
-      - uses: gradle/actions/setup-gradle@v4
-        with: {gradle-version: '8.9'}
-      - run: gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
-      - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          script: |
-            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-slider-tests.txt
-            grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-slider-tests.txt
   sign:
-    needs: [build, greeting-tests, slider-qa]
+    needs: verify-existing-build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: production-signing
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: via-unsigned-v397
           path: unsigned
+          github-token: ${{ github.token }}
+          run-id: 47025278819
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: via-unsigned-v396-recovery3971
           path: unsigned
+          github-token: ${{ github.token }}
+          run-id: 47025278819
       - name: Sign only the two verified packages using new certificate
         shell: bash
         env:
@@ -334,7 +233,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, ref: 'fc985a4e5545c4b4b510fa1a52e58fdbf8ab44e6'}
+        with: {persist-credentials: false, ref: '2c80774053bf0f7f6f6ca8a5d407e9e5a807dfba'}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: via-v397-and-recovery-signed
