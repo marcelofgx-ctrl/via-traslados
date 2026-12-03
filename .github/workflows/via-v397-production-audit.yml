@@ -1,0 +1,48 @@
+name: V39.7 read-only production audit
+on:
+  push:
+    branches: [via-v397-production-audit-20261203]
+    paths: ['.github/workflows/via-v397-production-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Inspect active API deployment and aggregate operational records without mutations
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'}
+          def cf(path, data=None):
+              req=urllib.request.Request(base+path,headers=headers,data=None if data is None else json.dumps(data).encode())
+              with urllib.request.urlopen(req,timeout=30) as response:
+                  body=json.load(response)
+              assert body['success']
+              return body['result']
+          deployments=cf('/workers/scripts/via-traslados-api/deployments')
+          if isinstance(deployments,dict): deployments=deployments.get('deployments',[])
+          assert isinstance(deployments,list) and deployments
+          d=sorted(deployments,key=lambda x:x.get('created_on',''),reverse=True)[0]
+          print('ACTIVE_API_DEPLOYMENT',json.dumps({'id':d.get('id'),'created_on':d.get('created_on'),'versions':d.get('versions',[])}))
+          def select(sql):
+              assert sql.strip().upper().startswith('SELECT ')
+              result=cf('/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',{'sql':sql,'params':[]})
+              assert all(row['success'] for row in result)
+              return result[0]['results']
+          checks={
+            'ACCOUNT_ROLES':"SELECT role,status,COUNT(*) AS total FROM staff_users WHERE email NOT LIKE '%@deleted.invalid' GROUP BY role,status",
+            'OPERATIONAL_PROFILES':"SELECT u.role,u.status,COALESCE(p.review_state,'missing') AS profile_state,CASE WHEN v.license_plate IS NOT NULL AND trim(v.license_plate)!='' AND v.passenger_capacity>0 AND v.luggage_capacity>=0 THEN 1 ELSE 0 END AS vehicle_complete,COUNT(*) AS total FROM staff_users u LEFT JOIN driver_identity_profiles p ON p.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id WHERE u.email NOT LIKE '%@deleted.invalid' GROUP BY u.role,u.status,profile_state,vehicle_complete",
+            'BOOKING_COUNTS':"SELECT status,COUNT(*) AS total FROM bookings GROUP BY status",
+            'VERSION_CATALOG':"SELECT setting_key FROM service_settings WHERE setting_key IN ('driver_app_candidate:3970','driver_app_candidate:3971') ORDER BY setting_key",
+          }
+          for label,sql in checks.items():
+              try: print(label,json.dumps(select(sql)))
+              except Exception as e: print(label,'UNAVAILABLE',type(e).__name__)
+          PY
