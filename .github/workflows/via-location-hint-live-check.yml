@@ -1,0 +1,48 @@
+name: Verify real production compass tooltip V31.4.12
+on:
+  push:
+    branches: [via-web-v31411-location-hint-20261203]
+    paths: ['.github/workflows/via-location-hint-live-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install --no-save --no-audit --no-fund playwright@1.56.1 && npx playwright install chromium
+      - name: Check deployed assets and actual mobile layout in light and dark
+        run: |
+          cat > live.mjs <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({headless:true});
+          try{
+           for(const colorScheme of ['light','dark'])for(const width of [360,393,412]){
+            const c=await browser.newContext({viewport:{width,height:780},deviceScaleFactor:3,isMobile:true,hasTouch:true,colorScheme,userAgent:'ViaTrasladosV35SignedRelease',serviceWorkers:'block'});
+            await c.addInitScript(()=>{window.geoCalls=0;Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(){window.geoCalls++},watchPosition(){window.geoCalls++}}})});
+            await c.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!=='https://viatraslados.com')return r.abort();if(u.pathname.startsWith('/api/'))return r.fulfill({status:503,body:'{}'});return r.continue({headers:{...r.request().headers(),'Cache-Control':'no-cache'}})});
+            const p=await c.newPage();await p.clock.install();
+            await p.goto('https://viatraslados.com/?v=31.4.12',{waitUntil:'domcontentloaded'});
+            const h=p.locator('#via-home-location-hint-v31411'),v=p.locator('#via-visible-web-version');await h.waitFor({state:'visible',timeout:10000});
+            assert.equal(await v.textContent(),'V31.4.12');
+            for(const elapsed of [0,1000,2500]){
+             await p.clock.runFor(elapsed);
+             const result=await p.evaluate(()=>{
+              const gps=document.querySelector('#location-shortcut'),hint=document.querySelector('#via-home-location-hint-v31411'),pointer=hint.querySelector('.via-hint-pointer');
+              const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,cx:r.x+r.width/2}};
+              return {gps:rect(gps),hint:rect(hint),pointer:rect(pointer),buttons:[...gps.parentElement.querySelectorAll('button')].map(e=>({id:e.id,...rect(e)})),legacy:getComputedStyle(document.querySelector('#via-location-hint')).display,geo:window.geoCalls};
+             });
+             console.log('LIVE_GEOMETRY',JSON.stringify({width,colorScheme,elapsed,...result}));
+             assert(Math.abs(result.pointer.cx-result.gps.cx)<=2,'pointer not on compass');
+             assert.equal(result.legacy,'none');assert.equal(result.geo,0);
+            }
+            await p.clock.runFor(1800);await h.waitFor({state:'detached'});
+            await c.close();
+           }
+           console.log('LIVE_COMPASS_ALIGNMENT_OK');
+          }finally{await browser.close()}
+          JS
+          node live.mjs
