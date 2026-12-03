@@ -3,9 +3,10 @@
  'use strict';
  function init(){
   const button=document.querySelector('.reference-home #location-shortcut');
-  if(!button||document.getElementById('via-location-hint'))return;
+  if(!button||document.getElementById('via-home-location-hint-v31411'))return;
+  const legacy=document.getElementById('via-location-hint');if(legacy)legacy.hidden=true;
   const hint=document.createElement('div');
-  hint.id='via-location-hint';hint.textContent='Mi ubicación';hint.setAttribute('aria-hidden','true');
+  hint.id='via-home-location-hint-v31411';hint.textContent='Mi ubicación';hint.setAttribute('aria-hidden','true');
   document.body.append(hint);
   let timer=0,removal=0,frame=0,finished=false,started=false;
   function place(){
@@ -20,7 +21,7 @@
    hint.style.left=x+'px';hint.style.top=(above?r.top-h-10:r.bottom+10)+'px';
    hint.style.setProperty('--via-hint-arrow',Math.max(12,Math.min(w-12,c-x))+'px');
    hint.style.visibility='visible';
-   if(!started){started=true;timer=setTimeout(hide,5000)}
+   if(!started){started=true;clearTimeout(timer);timer=setTimeout(hide,5000)}
   }
   function schedule(){if(!frame&&!finished)frame=requestAnimationFrame(place)}
   function hide(){
