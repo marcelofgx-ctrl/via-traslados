@@ -1,4 +1,4 @@
-name: Inspect live passenger date and time controls
+name: Inspect passenger capacity and date constraints
 on:
   push:
     branches: [via-web-v31411-location-hint-20261203]
@@ -21,14 +21,13 @@ jobs:
           try{
            const c=await browser.newContext({viewport:{width:393,height:780},deviceScaleFactor:3,isMobile:true,hasTouch:true,userAgent:'ViaTrasladosV35SignedRelease',serviceWorkers:'block'});
            await c.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!=='https://viatraslados.com')return r.abort();if(u.pathname.startsWith('/api/'))return r.fulfill({status:503,body:'{}'});return r.continue()});
-           const p=await c.newPage();await p.goto('https://viatraslados.com/?v=31.4.12',{waitUntil:'load'});await p.waitForTimeout(800);
+           const p=await c.newPage();await p.goto('https://viatraslados.com/?v=31.4.13',{waitUntil:'load'});await p.waitForTimeout(800);
            console.log('TIME_INSPECT',JSON.stringify(await p.evaluate(()=>{
             const el=document.querySelector('#home-time'),date=document.querySelector('#home-date');
             const rect=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,id:e.id,cls:e.className,text:e.textContent?.slice(0,150),value:e.value,w:r.width,h:r.height,display:s.display,padding:s.padding,overflow:s.overflow,font:s.fontSize,minWidth:s.minWidth,width:s.width,flex:s.flex,position:s.position}};
-            return {time:el?.parentElement?.parentElement?.outerHTML,date:date?.parentElement?.parentElement?.outerHTML,nodes:[el,date,...(el?.parentElement?.parentElement?.querySelectorAll('*')||[]),...(date?.parentElement?.parentElement?.querySelectorAll('*')||[])].filter(Boolean).map(rect)};
+            return {date:date?.closest('label')?.outerHTML,controls:[...document.querySelectorAll('input[type=date],select')].filter(e=>/date|passenger/i.test(e.id)).map(e=>({html:e.outerHTML,card:e.closest('label')?.outerHTML, min:e.min,max:e.max,value:e.value})),nodes:[el,date,...(el?.parentElement?.parentElement?.querySelectorAll('*')||[]),...(date?.parentElement?.parentElement?.querySelectorAll('*')||[])].filter(Boolean).map(rect)};
            })));
-           const req=await c.request.get('https://viatraslados.com/via-hour-v3144.css');console.log('HOUR_CSS',await req.text());
-           const js=await c.request.get('https://viatraslados.com/via-hour-v3144.js');console.log('HOUR_JS', (await js.text()).slice(0,18000));
+           for(const n of ['app.js','reference.js']){const t=await (await c.request.get('https://viatraslados.com/'+n)).text();console.log('CONSTRAINTS',n,t.split('\n').filter(l=>/home-passengers|home-date|passengers.{0,60}(max|[<>]|length)|(?:min|max).{0,60}date/i.test(l)).map(l=>l.slice(0,700)).slice(0,50).join('\n'));}
           }finally{await browser.close()}
           JS
           node inspect.mjs
