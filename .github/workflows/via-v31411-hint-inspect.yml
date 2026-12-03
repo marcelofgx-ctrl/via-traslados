@@ -1,0 +1,35 @@
+name: Inspect passenger home location hint
+on:
+  push:
+    branches: [via-web-v31411-location-hint-20261203]
+    paths: ['.github/workflows/via-v31411-hint-inspect.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect public HTML and relevant location hint code
+        run: |
+          python3 - <<'PY'
+          import urllib.request,re
+          from html.parser import HTMLParser
+          base='https://viatraslados.com/'
+          def get(n):
+              return urllib.request.urlopen(base+n,timeout=30).read().decode()
+          h=get('?via-inspect=31411')
+          print('VERSION',re.findall(r'V31\.4\.\d+|Versión 31\.4\.\d+',h))
+          class Tags(HTMLParser):
+              def handle_starttag(self,tag,attrs):
+                  d=dict(attrs)
+                  if tag in ('button','input') and any(re.search(r'ubicaci|location|geo|gps|origin|compass',str(x),re.I) for x in d.values()):print('TAG',tag,d)
+                  if tag=='script' and d.get('src'):print('SCRIPT',d['src'])
+                  if tag=='link' and d.get('rel')=='stylesheet':print('CSS',d.get('href'))
+          Tags().feed(h)
+          for name in ['app.js','reference.js','address-autocomplete.js']:
+              s=get(name)
+              for m in re.finditer(r'mi ubicaci[oó]n|locationHint|geoHint|gpsHint|location-tip|geo-tip|gps-tip|tooltip|home-origin',s,re.I):
+                  line=s[max(0,m.start()-90):m.end()+110].replace('\n',' ')
+                  if len(line)<300: print('MATCH',name,line)
+          PY
