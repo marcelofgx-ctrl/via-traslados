@@ -5,15 +5,15 @@ VERSION='31.4.20'
 CSS="""body[data-page="booking"] #status-container #cancel-btn,
 body[data-page="booking"] #status-container #refresh-status,
 body .topbar a.via-home-nav-v31420 {
-  box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center;
-  gap:7px; min-height:48px; border-radius:13px; font-weight:650; line-height:1.2;
-  text-decoration:none; box-shadow:none; padding:10px 12px; text-align:center;
+  box-sizing:border-box!important; display:inline-flex!important; align-items:center!important; justify-content:center!important;
+  gap:7px!important; min-height:48px!important; height:auto!important; border-radius:13px!important; font-weight:650!important; line-height:1.2!important;
+  text-decoration:none; box-shadow:none!important; padding:10px 12px!important; text-align:center!important;
 }
 body[data-page="booking"] #status-container #cancel-btn {
-  background:#fff1f1; color:#a62335; border:1px solid #cb8f99;
+  background:#fff1f1!important; color:#a62335!important; border:1px solid #cb8f99!important;
 }
 body[data-page="booking"] #status-container #refresh-status {
-  background:#08664f; color:#fff; border:1px solid #08664f;
+  background:#08664f!important; color:#fff!important; border:1px solid #08664f!important;
 }
 body[data-page="booking"] #status-container #refresh-status span {order:-1;font-size:1.25em;line-height:1}
 body[data-page="booking"] #status-container #cancel-btn::before {
@@ -22,8 +22,8 @@ body[data-page="booking"] #status-container #cancel-btn::before {
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m9 9 6 6m0-6-6 6'/%3E%3C/svg%3E") center/contain no-repeat;
 }
 body .topbar a.via-home-nav-v31420 {
-  min-height:44px; flex-shrink:0; color:#075c47; background:#e1f0e9;
-  border:1px solid #aacbbc; padding:8px 12px;
+  min-height:44px!important; flex-shrink:0; color:#075c47!important; background:#e1f0e9!important;
+  border:1px solid #aacbbc!important; padding:8px 12px!important;
 }
 body .topbar a.via-home-nav-v31420 svg {width:19px;height:19px;flex:0 0 19px}
 body[data-page="booking"] #status-container #cancel-btn:focus-visible,
@@ -35,8 +35,8 @@ body[data-page="booking"] #status-container #cancel-btn:disabled,
 body[data-page="booking"] #status-container #refresh-status:disabled {opacity:.5;cursor:not-allowed}
 @media (max-width:360px) {
   body[data-page="booking"] #status-container #cancel-btn,
-  body[data-page="booking"] #status-container #refresh-status {padding-inline:7px;font-size:13px;gap:5px}
-  body .topbar a.via-home-nav-v31420 {padding-inline:9px}
+  body[data-page="booking"] #status-container #refresh-status {padding-inline:7px!important;font-size:13px!important;gap:5px!important}
+  body .topbar a.via-home-nav-v31420 {padding-inline:9px!important}
 }
 body[data-page="booking"] .via-trip-facts .via-schedule-editable {padding-right:0!important}
 body[data-page="booking"] .via-trip-facts .via-schedule-edit {
@@ -47,8 +47,8 @@ body[data-page="booking"] .via-trip-facts .via-schedule-edit {
 }
 body[data-page="booking"] .via-schedule-edit svg{width:15px;height:15px;flex:none}
 @media(prefers-color-scheme:dark){
- body[data-page="booking"] #status-container #cancel-btn{background:#40282d;color:#ffb5bd;border-color:#99545e}
- body .topbar a.via-home-nav-v31420{background:#24463a;color:#bce5d2;border-color:#547d6b}
+ body[data-page="booking"] #status-container #cancel-btn{background:#40282d!important;color:#ffb5bd!important;border-color:#99545e!important}
+ body .topbar a.via-home-nav-v31420{background:#24463a!important;color:#bce5d2!important;border-color:#547d6b!important}
  body[data-page="booking"] .via-trip-facts .via-schedule-edit{background:#243d50;color:#b9dff8;border-color:#547e9b}
 }
 """
