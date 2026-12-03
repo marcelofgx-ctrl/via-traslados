@@ -56,3 +56,5 @@ jobs:
             cd /tmp/via-v31420-tools
             python3 "$GITHUB_WORKSPACE/scripts/via-tracking-web-release.py" rollback
           fi
+
+# Retry after corrected browser test; includes blue idle hints and explicit edit action.
