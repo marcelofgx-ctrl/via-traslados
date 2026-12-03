@@ -60,7 +60,7 @@ def activate():
    assert b"const DRAFT_KEY='via-passenger-draft-v2'" in P['get']('https://viatraslados.com/app.js?v=31.4.10')[0]
    assert b'via:booking-completed' in P['get']('https://viatraslados.com/reference.js?v=31.4.10')[0]
    assert b'via-traslados-v31.4.11-prod' in P['get']('https://viatraslados.com/sw.js?v=31.4.11')[0]
-   assert b'via-location-hint' in P['get']('https://viatraslados.com/via-gps-premium.js?v=31.4.11')[0]
+   assert b'via-home-location-hint-v31411' in P['get']('https://viatraslados.com/via-gps-premium.js?v=31.4.11')[0]
    break
   except Exception:
    if i==7:raise
