@@ -1359,7 +1359,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean newRequestEligible(JSONObject r){
-        return r!=null && RequestAlertQueue.eligible(r.optString("status"),r.optString("id",""),r.optBoolean("canQuote",false),r.optBoolean("canRelease",false));
+        return r!=null && r.optBoolean("newRequestAlertAllowed",true) && RequestAlertQueue.eligible(r.optString("status"),r.optString("id",""),r.optBoolean("canQuote",false),r.optBoolean("canRelease",false));
     }
 
     private android.content.SharedPreferences newRequestPrefs(){
@@ -1374,6 +1374,14 @@ public final class MainActivity extends Activity {
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||staffToken==null||!RequestMonitorService.desired(this,staffUserId))return;
         if(!visible||isFinishing()||rows==null||authFlow||reviewRequestsOnRefresh||permissionsGuideActive||tripWatch!=null||liveTripNotice!=null||
             (operatorKey==null&&staffToken==null))return;
+        // Consume only alerts suppressed by the central policy, never hide the actual booking.
+        for(int i=0;i<rows.length();i++){
+            JSONObject r=rows.optJSONObject(i);
+            if(r!=null&&!r.optBoolean("newRequestAlertAllowed",true)&&RequestAlertQueue.eligible(r.optString("status"),r.optString("id",""),r.optBoolean("canQuote",false),r.optBoolean("canRelease",false))){
+                String key=newRequestKey(r.optString("id"));
+                if(!key.isEmpty())newRequestPrefs().edit().putBoolean(key,true).apply();
+            }
+        }
         if(newRequestDialog!=null){
             boolean stillOpen=false;
             for(int i=0;i<rows.length();i++){
@@ -3489,6 +3497,47 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void openDriverAlertControls(){
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
+        LinearLayout[] panels=new LinearLayout[2];
+        Dialog dialog=premiumPage("GESTIÓN DE CONDUCTORES","Alertas de nuevas solicitudes","Control por cuenta","Administración",panels);
+        LinearLayout body=panels[0],footer=panels[1];
+        addLine(body,"Consultando usuarios…",13,MUTED,false,8);
+        footer.addView(button("Cerrar",false,v->dialog.dismiss()),new LinearLayout.LayoutParams(-1,dp(46)));
+        api("GET","/api/admin/new-request-alerts",null,(code,result,error)->{
+            if(!dialog.isShowing())return;
+            body.removeAllViews();
+            if(code!=200){addLine(body,error.isEmpty()?"No se pudo consultar el control de alertas.":error,13,ORANGE,false,8);return;}
+            addLine(body,"Silenciá nuevos pedidos sin afectar cotizaciones, disponibilidad ni avisos de viajes asignados.",13,MUTED,false,13);
+            try{
+                JSONArray users=new JSONObject(result).getJSONArray("users");
+                for(int i=0;i<users.length();i++){
+                    JSONObject u=users.optJSONObject(i);if(u==null)continue;
+                    final String id=u.getString("id"),name=u.optString("name","Conductor");
+                    LinearLayout tile=card(),line=row(),words=new LinearLayout(this);words.setOrientation(LinearLayout.VERTICAL);
+                    line.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+                    addLine(words,name,15,INK,true,4);
+                    final boolean[] saved={u.optBoolean("enabled",true)};
+                    TextView state=text(saved[0]?"Alertas habilitadas":"Alertas silenciadas",12,saved[0]?TEAL_DARK:MUTED,false);words.addView(state);
+                    android.widget.Switch sw=new android.widget.Switch(this);sw.setChecked(saved[0]);sw.setContentDescription("Alertas de nuevas solicitudes para "+name);
+                    line.addView(sw);tile.addView(line);appendCard(body,tile,9);
+                    final boolean[] reverting={false};
+                    sw.setOnCheckedChangeListener((button,on)->{
+                        if(reverting[0])return;sw.setEnabled(false);state.setText("Guardando…");
+                        JSONObject payload=new JSONObject();try{payload.put("enabled",on);}catch(Exception e){sw.setEnabled(true);return;}
+                        api("PATCH","/api/admin/new-request-alerts/"+Uri.encode(id),payload,(status,response,problem)->{
+                            if(!dialog.isShowing())return;
+                            boolean ok=false;try{ok=status==200&&new JSONObject(response).getBoolean("enabled")==on;}catch(Exception ignored){}
+                            if(ok){saved[0]=on;if(id.equals(staffUserId))fetchBookings(false);}
+                            else{reverting[0]=true;sw.setChecked(saved[0]);reverting[0]=false;message(problem.isEmpty()?"No se guardó el cambio":problem);}
+                            state.setText(saved[0]?"Alertas habilitadas":"Alertas silenciadas");state.setTextColor(saved[0]?TEAL_DARK:MUTED);sw.setEnabled(true);
+                        });
+                    });
+                }
+            }catch(Exception e){addLine(body,"Respuesta inválida del servidor.",13,ORANGE,false,8);}
+        });
+    }
+
     private void manage(LinearLayout content) {
         if(!"admin".equals(staffRole)){
             addLine(content,"Acceso restringido",19,ORANGE,true,0);
@@ -3579,6 +3628,13 @@ public final class MainActivity extends Activity {
             addLine(commercial,"Personalizá una propuesta institucional y revisá su contenido.",12,MUTED,false,10);
             commercial.addView(button("Propuesta comercial",true,v->openCommercialMail()),new LinearLayout.LayoutParams(-1,dp(48)));
             appendCard(content,commercial,16);
+        }
+        if(canManageRoles&&staffToken!=null){
+            LinearLayout alerts=card();
+            addLine(alerts,"ALERTAS DE NUEVOS VIAJES",11,TEAL_DARK,true,7);
+            addLine(alerts,"Elegí quién recibe avisos de nuevas solicitudes.",13,MUTED,false,10);
+            alerts.addView(button("Gestionar alertas por conductor",true,v->openDriverAlertControls()),new LinearLayout.LayoutParams(-1,dp(46)));
+            appendCard(content,alerts,12);
         }
         LinearLayout headerDrivers=row();
         TextView title=text("Conductores",21,INK,true);
