@@ -1,0 +1,36 @@
+name: V40 schedule negotiation isolated QA
+on:
+  push:
+    branches: [via-v400-reschedule-negotiation-20261203]
+    paths: ['.github/workflows/via-v400-negotiation-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          node --check backend/schedule-negotiation.js
+          node --check backend/v400-live-negotiation.mjs
+          node --check scripts/via-schedule-negotiation-v31421.js
+          python3 -m py_compile scripts/via-schedule-negotiation-v31421-patch.py
+          node --experimental-sqlite tests/schedule-negotiation.test.mjs
+          node --test tests/schedule-edit.test.mjs tests/new-request-alerts.test.mjs tests/admin-v38.test.mjs
+          python3 tests/schedule-edit-sql.py
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - run: gradle -p android-driver :app:assembleDebug --no-daemon
