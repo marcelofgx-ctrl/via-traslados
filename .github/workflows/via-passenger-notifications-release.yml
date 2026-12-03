@@ -59,3 +59,5 @@ jobs:
 # Validate exact pointer position after responsive layout changes.
 
 # Verify single left clock, complete date/time, and original circular selector before production.
+
+# Re-run protected release from corrected UTF-8 test fixtures.
