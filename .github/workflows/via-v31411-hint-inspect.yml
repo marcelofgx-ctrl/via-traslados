@@ -27,7 +27,9 @@ jobs:
                   if tag=='script' and d.get('src'):print('SCRIPT',d['src'])
                   if tag=='link' and d.get('rel')=='stylesheet':print('CSS',d.get('href'))
           Tags().feed(h)
-          for name in ['app.js','reference.js','address-autocomplete.js']:
+          for name in ['via-gps-premium.js','via-gps-premium.css']:
+              print('GPS_SOURCE',name,get(name))
+          for name in []:
               s=get(name)
               for m in re.finditer(r'mi ubicaci[oó]n|locationHint|geoHint|gpsHint|location-tip|geo-tip|gps-tip|tooltip|home-origin',s,re.I):
                   line=s[max(0,m.start()-90):m.end()+110].replace('\n',' ')
