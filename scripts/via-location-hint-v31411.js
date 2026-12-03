@@ -1,0 +1,39 @@
+/* V31.4.11: noninteractive home-only location hint. No location or storage access. */
+(()=>{
+ 'use strict';
+ function init(){
+  const button=document.querySelector('.reference-home #location-shortcut');
+  if(!button||document.getElementById('via-location-hint'))return;
+  const hint=document.createElement('div');
+  hint.id='via-location-hint';hint.textContent='Mi ubicación';hint.setAttribute('aria-hidden','true');
+  document.body.append(hint);
+  let timer=0,removal=0,frame=0,finished=false,started=false;
+  function place(){
+   frame=0;if(finished)return;
+   const r=button.getBoundingClientRect(),v=window.visualViewport;
+   const left=v?.offsetLeft||0,top=v?.offsetTop||0,width=v?.width||innerWidth,height=v?.height||innerHeight;
+   if(!r.width||!r.height||r.bottom<=top||r.top>=top+height||button.disabled||button.getAttribute('aria-busy')==='true'){hint.style.visibility='hidden';return}
+   const w=hint.offsetWidth,h=hint.offsetHeight,c=r.left+r.width/2;
+   const x=Math.max(left+8,Math.min(c-w/2,left+width-w-8));
+   const above=r.top-h-10>=top+4;
+   hint.dataset.side=above?'above':'below';
+   hint.style.left=x+'px';hint.style.top=(above?r.top-h-10:r.bottom+10)+'px';
+   hint.style.setProperty('--via-hint-arrow',Math.max(12,Math.min(w-12,c-x))+'px');
+   hint.style.visibility='visible';
+   if(!started){started=true;timer=setTimeout(hide,5000)}
+  }
+  function schedule(){if(!frame&&!finished)frame=requestAnimationFrame(place)}
+  function hide(){
+   if(finished)return;finished=true;clearTimeout(timer);cancelAnimationFrame(frame);
+   window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule,true);
+   window.visualViewport?.removeEventListener('resize',schedule);window.visualViewport?.removeEventListener('scroll',schedule);
+   window.removeEventListener('pagehide',hide);button.removeEventListener('pointerdown',hide);button.removeEventListener('click',hide);
+   hint.classList.add('via-location-hint-out');removal=setTimeout(()=>hint.remove(),180);
+  }
+  window.addEventListener('resize',schedule,{passive:true});window.addEventListener('scroll',schedule,{passive:true,capture:true});
+  window.visualViewport?.addEventListener('resize',schedule,{passive:true});window.visualViewport?.addEventListener('scroll',schedule,{passive:true});
+  window.addEventListener('pagehide',hide,{once:true});button.addEventListener('pointerdown',hide,{once:true});button.addEventListener('click',hide,{once:true});
+  place();if(!started)timer=setTimeout(hide,5000);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
