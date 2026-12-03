@@ -1,0 +1,60 @@
+"""Additive passenger tracking controls, preserving existing IDs and handlers."""
+from pathlib import Path
+import re
+VERSION='31.4.20'
+CSS="""body[data-page="booking"] #status-container #cancel-btn,
+body[data-page="booking"] #status-container #refresh-status,
+body .topbar a.via-home-nav-v31420 {
+  box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center;
+  gap:7px; min-height:48px; border-radius:13px; font-weight:650; line-height:1.2;
+  text-decoration:none; box-shadow:none; padding:10px 12px; text-align:center;
+}
+body[data-page="booking"] #status-container #cancel-btn {
+  background:#fff1f1; color:#a62335; border:1px solid #cb8f99;
+}
+body[data-page="booking"] #status-container #refresh-status {
+  background:#08664f; color:#fff; border:1px solid #08664f;
+}
+body[data-page="booking"] #status-container #refresh-status span {order:-1;font-size:1.25em;line-height:1}
+body[data-page="booking"] #status-container #cancel-btn::before {
+  content:""; display:inline-block; flex:0 0 16px; width:16px; height:16px;
+  background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m9 9 6 6m0-6-6 6'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+body .topbar a.via-home-nav-v31420 {
+  min-height:44px; flex-shrink:0; color:#075c47; background:#e1f0e9;
+  border:1px solid #aacbbc; padding:8px 12px;
+}
+body .topbar a.via-home-nav-v31420 svg {width:19px;height:19px;flex:0 0 19px}
+body[data-page="booking"] #status-container #cancel-btn:focus-visible,
+body[data-page="booking"] #status-container #refresh-status:focus-visible,
+body .topbar a.via-home-nav-v31420:focus-visible {
+  outline:3px solid #27846d; outline-offset:3px;
+}
+body[data-page="booking"] #status-container #cancel-btn:disabled,
+body[data-page="booking"] #status-container #refresh-status:disabled {opacity:.5;cursor:not-allowed}
+@media (max-width:360px) {
+  body[data-page="booking"] #status-container #cancel-btn,
+  body[data-page="booking"] #status-container #refresh-status {padding-inline:7px;font-size:13px;gap:5px}
+  body .topbar a.via-home-nav-v31420 {padding-inline:9px}
+}
+"""
+ICON='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/></svg>'
+def apply(assets):
+    assets=Path(assets)
+    # Change only known home navigation links. Do not alter other "Nuevo viaje" CTAs.
+    app=(assets/'app.js').read_text()
+    assert 'id="cancel-btn"' in app and 'id="refresh-status"' in app
+    changed=set()
+    for name in ('reserva.html','mis-reservas.html'):
+        p=assets/name; h=p.read_text()
+        pattern=r'(<a\b[^>]*\bclass=")([^"]*\btop-link\b[^"]*)("[^>]*\bhref="(?:\./)?index\.html"[^>]*>)(\s*(?:←\s*)?(?:Nuevo viaje|Inicio|Volver al inicio)\s*)(</a>)'
+        h,n=re.subn(pattern,lambda m:m[1]+m[2]+' via-home-nav-v31420'+m[3]+ICON+'<span>Inicio</span>'+m[5],h)
+        if name=='reserva.html': assert n==1, 'Tracking home link not recognized'
+        if n:
+            assert h.count('</head>')==1
+            h=h.replace('</head>','<link rel="stylesheet" href="./via-tracking-actions-v31420.css?v=31420"></head>')
+            p.write_text(h);changed.add(name)
+    (assets/'via-tracking-actions-v31420.css').write_text(CSS)
+    changed.add('via-tracking-actions-v31420.css')
+    return changed
