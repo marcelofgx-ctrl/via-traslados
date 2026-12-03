@@ -98,6 +98,7 @@ public final class MainActivity extends Activity {
             this.account=account;this.quoting=quoting;scheduleRevision=ScheduleAlert.revision(item);scheduleDate=item.optString("date");scheduleTime=item.optString("time");canQuote=item.optBoolean("canQuote",false);canRelease=item.optBoolean("canRelease",false);
         }
     }
+    private ScheduleNegotiationPanel schedulePanel;
     private Dialog newRequestDialog;
     private String newRequestDialogId="";
     private boolean reviewRequestsOnRefresh=false;
@@ -111,7 +112,7 @@ public final class MainActivity extends Activity {
     private boolean permissionsGuideActive=false;
     private final Runnable initialPermissionsGuide=()->maybeGuideAlertPermissions();
     private final Runnable monitorStatusTick=new Runnable(){ public void run(){ if(!visible)return; if(monitorStatusLabel!=null)monitorStatusLabel.setText(monitorStatusText());if(externalPermissionLabel!=null)externalPermissionLabel.setText(externalPermissionText()); handler.postDelayed(this,1500); }};
-    private final Runnable advanceRequestAlerts=()->{notifyAcceptedProposals(bookings);notifyTripReminder(bookings);notifyNewRequests(bookings);};
+    private final Runnable advanceRequestAlerts=()->{notifyScheduleNegotiations(bookings);notifyAcceptedProposals(bookings);notifyTripReminder(bookings);notifyNewRequests(bookings);};
     private void scheduleRequestAlerts(){
         handler.removeCallbacks(advanceRequestAlerts);
         if(visible&&!isFinishing()&&!isDestroyed())handler.postDelayed(advanceRequestAlerts,220);
@@ -1276,6 +1277,7 @@ public final class MainActivity extends Activity {
                         RequestMonitorService.stopIfOther(this,staffUserId);
                         if(RequestMonitorService.desired(this,staffUserId))startRequestMonitor();
                     }
+                    notifyScheduleNegotiations(next);
                     notifyAcceptedProposals(next);
                     notifyTripReminder(next);
                     notifyNewRequests(next);
@@ -1313,9 +1315,30 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void notifyScheduleNegotiations(JSONArray rows){
+        if(schedulePanel!=null||BuildConfig.VIA_PREVIEW||!visible||!hasWindowFocus()||authFlow||permissionsGuideActive||staffToken==null||staffUserId.isEmpty()||tripWatch!=null||liveTripNotice!=null||newRequestDialog!=null||acceptanceDialog!=null||tripReminderDialog!=null||rows==null)return;
+        for(int i=0;i<rows.length();i++){
+            JSONObject b=rows.optJSONObject(i);if(b==null||!staffUserId.equals(b.optString("assignedDriverId")))continue;
+            JSONObject n=b.optJSONObject("scheduleNegotiation");if(n==null||!"pending_driver".equals(n.optString("state")))continue;
+            String key=staffUserId+":"+n.optLong("id")+":"+n.optLong("revision");
+            if(!getSharedPreferences("via_schedule_negotiation_seen",MODE_PRIVATE).getBoolean(key,false)){openScheduleNegotiation(b,true);return;}
+        }
+    }
+    private void openScheduleNegotiation(JSONObject b,boolean alert){
+        if(schedulePanel!=null||staffToken==null||!staffUserId.equals(b.optString("assignedDriverId")))return;
+        JSONObject n=b.optJSONObject("scheduleNegotiation");if(n==null)return;
+        String account=staffUserId,id=b.optString("id"),key=account+":"+n.optLong("id")+":"+n.optLong("revision");
+        schedulePanel=new ScheduleNegotiationPanel(this,b,(payload,result)->{
+            if(!account.equals(staffUserId)){result.done(false,"La sesión cambió.");return;}
+            api("POST","/api/operator/requests/"+Uri.encode(id)+"/schedule-change",payload,(status,body,error)->{result.done(status==200,error);if(status==200||status==409)fetchBookings(false);});
+        },()->{getSharedPreferences("via_schedule_negotiation_seen",MODE_PRIVATE).edit().putBoolean(key,true).apply();schedulePanel=null;AlertSignal.stop(this);scheduleRequestAlerts();});
+        schedulePanel.show();
+        if(alert)AlertSignal.playInside(this,"schedule:"+key);
+    }
+
     // Acceptance is a separate event, scoped to the assigned driver and acknowledged by action.
     private void notifyAcceptedProposals(JSONArray rows) {
-        if(BuildConfig.VIA_PREVIEW||!visible||rows==null||staffToken==null||staffUserId.isEmpty()||tripWatch!=null||liveTripNotice!=null||newRequestDialog!=null)return;
+        if(schedulePanel!=null||BuildConfig.VIA_PREVIEW||!visible||rows==null||staffToken==null||staffUserId.isEmpty()||tripWatch!=null||liveTripNotice!=null||newRequestDialog!=null)return;
         if(tripReminderDialog!=null)return;
         if(acceptanceDialog!=null){
             boolean valid=false;
@@ -1346,6 +1369,7 @@ public final class MainActivity extends Activity {
     }
 
     private void notifyTripReminder(JSONArray rows){
+        if(schedulePanel!=null)return;
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||!visible||isFinishing()||authFlow||permissionsGuideActive||staffToken==null||staffUserId.isEmpty()||!hasWindowFocus()||tripWatch!=null||liveTripNotice!=null||newRequestDialog!=null||acceptanceDialog!=null||tripReminderDialog!=null)return;
         JSONObject trip=TripReminderNotice.next(this,rows,staffUserId);if(trip==null)return;
         final String account=staffUserId,id=trip.optString("id");
@@ -1371,6 +1395,7 @@ public final class MainActivity extends Activity {
     }
 
     private void notifyNewRequests(JSONArray rows){
+        if(schedulePanel!=null)return;
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||staffToken==null||!RequestMonitorService.desired(this,staffUserId))return;
         if(!visible||isFinishing()||rows==null||authFlow||reviewRequestsOnRefresh||permissionsGuideActive||tripWatch!=null||liveTripNotice!=null||
             (operatorKey==null&&staffToken==null))return;
@@ -2427,6 +2452,12 @@ public final class MainActivity extends Activity {
         facts.addView(metric,mp);
         body.addView(facts);
         spacer(body,10);
+        JSONObject negotiation=item.optJSONObject("scheduleNegotiation");
+        if(negotiation!=null&&staffUserId.equals(item.optString("assignedDriverId"))){
+            String ns=negotiation.optString("state");
+            Button change=button("pending_driver".equals(ns)?"Solicitud de modificación  ›":"Ver modificación de horario  ›",false,v->{panel.dismiss();openScheduleNegotiation(item,false);});
+            body.addView(change,new LinearLayout.LayoutParams(-1,dp(48)));spacer(body,8);
+        }
 
         LinearLayout itinerary=card();
         itinerary.setPadding(dp(13),dp(13),dp(13),dp(11));
