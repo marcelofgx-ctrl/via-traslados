@@ -1,7 +1,7 @@
-name: V31.4.16 candidate passenger notification regression
+name: V31.4.17 candidate passenger notification regression
 on:
   push:
-    branches: [via-web-v31416-notice-badge-fix-20261203]
+    branches: [via-web-v31417-smart-reminders-20261203]
 permissions:
   contents: read
 jobs:

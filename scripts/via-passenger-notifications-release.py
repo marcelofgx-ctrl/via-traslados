@@ -1,12 +1,12 @@
 import runpy,pathlib,json,urllib.parse,urllib.request,time,sys,subprocess,concurrent.futures,re,os
 m=runpy.run_path('scripts/via-resilience-api-build.py');P=m['P'];R=m['M'];WEB=m['WEB'];API=m['API'];v=R['version'];cf=R['cf'];H=m['H']
-W='57b09f79-7b9b-471c-9530-745083052e97';out=pathlib.Path('v31416');assets=out/'assets';state=out/'state.json';root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
+W='68156149-f150-4fda-bbe4-d1969e241876';out=pathlib.Path('v31417');assets=out/'assets';state=out/'state.json';root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
 def guard(s):assert v(WEB)==W and v(API)==s['api'],'Concurrent production change'
 def prepare():
  s={'api':v(API),'web':W};guard(s);assert P['latest_uploaded_version'](WEB)==W
  assets.mkdir(parents=True,exist_ok=True)
- live=P['get']('https://viatraslados.com/?via-release-check=31416')[0].decode();assert 'V31.4.15' in live and 'via-hour-v3144' in live and 'via-gps-premium.js' in live
- r=json.loads(pathlib.Path('home-return-prod/manifest.json').read_text());names=set(r['hashes'])|{'via-gps-premium.js','via-gps-premium.css','v31-tracking.css','via-brand-v312.css','via-brand-v313.css','via-brand-v314.css','via-hour-v3144.css','via-hour-v3144.js','via-passenger-notifications-v31415.js','via-passenger-notifications-v31415.css'}
+ live=P['get']('https://viatraslados.com/?via-release-check=31417')[0].decode();assert 'V31.4.16' in live and 'via-hour-v3144' in live and 'via-gps-premium.js' in live
+ r=json.loads(pathlib.Path('home-return-prod/manifest.json').read_text());names=set(r['hashes'])|{'via-gps-premium.js','via-gps-premium.css','v31-tracking.css','via-brand-v312.css','via-brand-v313.css','via-brand-v314.css','via-hour-v3144.css','via-hour-v3144.js','via-passenger-notifications-v31415.js','via-passenger-notifications-v31415.css','via-passenger-notifications-v31416.js','via-passenger-notifications-v31416.css'}
  for n in ['via-brand-v3141.css','via-brand-v3142.css','via-brand-v3143.css']:
   if n in live:names.add(n)
  def copy(n):
@@ -19,22 +19,22 @@ def prepare():
  import hashlib
  before={str(p.relative_to(assets)):hashlib.sha256(p.read_bytes()).hexdigest() for p in assets.rglob('*') if p.is_file()}
  for ext in ['js','css']:
-  name='via-passenger-notifications-v31416.'+ext
+  name='via-passenger-notifications-v31417.'+ext
   (assets/name).write_bytes((root/'scripts'/('via-passenger-notifications-v31415.'+ext)).read_bytes())
  for name in ['index.html','mis-reservas.html','reserva.html']:
   p=assets/name;h=p.read_text()
   assert '</head>' in h and '</body>' in h and 'store.js' in h and 'app.js' in h
   if name=='index.html':
-   assert h.count('V31.4.15')==1 and 'alert-link' in h and 'reference-tabs' in h
-   h=h.replace('V31.4.15','V31.4.16').replace('Versión 31.4.15','Versión 31.4.16')
-  assert h.count('via-passenger-notifications-v31415.css')==1 and h.count('via-passenger-notifications-v31415.js')==1
-  h=h.replace('via-passenger-notifications-v31415.css','via-passenger-notifications-v31416.css').replace('via-passenger-notifications-v31415.js','via-passenger-notifications-v31416.js')
+   assert h.count('V31.4.16')==1 and 'alert-link' in h and 'reference-tabs' in h
+   h=h.replace('V31.4.16','V31.4.17').replace('Versión 31.4.16','Versión 31.4.17')
+  assert h.count('via-passenger-notifications-v31416.css')==1 and h.count('via-passenger-notifications-v31416.js')==1
+  h=h.replace('via-passenger-notifications-v31416.css','via-passenger-notifications-v31417.css').replace('via-passenger-notifications-v31416.js','via-passenger-notifications-v31417.js')
   p.write_text(h)
- p=assets/'sw.js';sw=p.read_text();sw,n=re.subn(r"const VERSION='[^']+'","const VERSION='via-traslados-v31.4.16-prod'",sw,count=1);assert n==1;p.write_text(sw)
+ p=assets/'sw.js';sw=p.read_text();sw,n=re.subn(r"const VERSION='[^']+'","const VERSION='via-traslados-v31.4.17-prod'",sw,count=1);assert n==1;p.write_text(sw)
  changed={str(p.relative_to(assets)) for p in assets.rglob('*') if p.is_file() and before.get(str(p.relative_to(assets)))!=hashlib.sha256(p.read_bytes()).hexdigest()}
- assert changed=={'index.html','mis-reservas.html','reserva.html','sw.js','via-passenger-notifications-v31416.js','via-passenger-notifications-v31416.css'},changed
- for p in [assets/'app.js',assets/'reference.js',assets/'sw.js',assets/'via-gps-premium.js',assets/'via-hour-v3144.js',assets/'via-passenger-notifications-v31416.js']:subprocess.run(['node','--check',str(p)],check=True)
- for test,args in [('via-pwa-cold-resume-browser.mjs',[]),('via-location-hint-v31411.mjs',['V31.4.16']),('via-premium-date-v31414.mjs',[]),('via-home-time-v31413.mjs',[]),('via-passenger-notifications-v31415.mjs',[])]:
+ assert changed=={'index.html','mis-reservas.html','reserva.html','sw.js','via-passenger-notifications-v31417.js','via-passenger-notifications-v31417.css'},changed
+ for p in [assets/'app.js',assets/'reference.js',assets/'sw.js',assets/'via-gps-premium.js',assets/'via-hour-v3144.js',assets/'via-passenger-notifications-v31417.js']:subprocess.run(['node','--check',str(p)],check=True)
+ for test,args in [('via-pwa-cold-resume-browser.mjs',[]),('via-location-hint-v31411.mjs',['V31.4.17']),('via-premium-date-v31414.mjs',[]),('via-home-time-v31413.mjs',[]),('via-passenger-notifications-v31415.mjs',[])]:
   subprocess.run(['node',str(root/'tests'/test),str(assets.resolve()),*args],check=True)
  print('PASSENGER_NOTICE_ASSETS',sorted(changed),'ROLLBACK',W,flush=True)
  (out/'web.mjs').write_text(R['O']['get_live_worker_source']());b=m['contract'](WEB,W);uid=b['POI_CACHE'].get('id') or b['POI_CACHE'].get('database_id');rt=m['meta'](WEB,W)['resources']['script_runtime']
@@ -59,17 +59,17 @@ def activate():
  promote(t,W,s)
  for i in range(8):
   try:
-   assert b'V31.4.16' in P['get']('https://viatraslados.com/?v=31.4.16')[0]
+   assert b'V31.4.17' in P['get']('https://viatraslados.com/?v=31.4.17')[0]
    assert b"const DRAFT_KEY='via-passenger-draft-v2'" in P['get']('https://viatraslados.com/app.js?v=31.4.10')[0]
    assert b'via:booking-completed' in P['get']('https://viatraslados.com/reference.js?v=31.4.10')[0]
-   assert b'via-traslados-v31.4.16-prod' in P['get']('https://viatraslados.com/sw.js?v=31.4.16')[0]
+   assert b'via-traslados-v31.4.17-prod' in P['get']('https://viatraslados.com/sw.js?v=31.4.17')[0]
    assert b'via-home-location-hint-v31411' in P['get']('https://viatraslados.com/via-gps-premium.js?v=31.4.12')[0]
    assert b'via-home-value-readout' in P['get']('https://viatraslados.com/via-hour-v3144.js?v=31.4.14')[0]
    assert b'p.passengers>4' in P['get']('https://viatraslados.com/app.js?v=31.4.14')[0]
    assert b'via-date-dialog' in P['get']('https://viatraslados.com/via-hour-v3144.js?v=31.4.14')[0]
-   assert b'via-passenger-notifications-v31416.js' in P['get']('https://viatraslados.com/?v=31.4.16')[0]
-   assert b'via-pn-progress' in P['get']('https://viatraslados.com/via-passenger-notifications-v31416.js')[0]
-   assert b'via-pn-state-pulse' in P['get']('https://viatraslados.com/via-passenger-notifications-v31416.css')[0]
+   assert b'via-passenger-notifications-v31417.js' in P['get']('https://viatraslados.com/?v=31.4.17')[0]
+   assert b'reminderRules' in P['get']('https://viatraslados.com/via-passenger-notifications-v31417.js')[0]
+   assert b'via-pn-state-pulse' in P['get']('https://viatraslados.com/via-passenger-notifications-v31417.css')[0]
    break
   except Exception:
    if i==7:raise
