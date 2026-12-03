@@ -14,9 +14,9 @@ await p.waitForFunction(()=>Object.keys(localStorage).some(k=>k.startsWith('via-
 const nav=p.locator('.reference-tabs a').nth(1),bell=p.locator('.alert-link'),toast=p.locator('.via-pn-toast');
 assert(!(await nav.locator('.via-pn-badge').isVisible()));assert(!(await bell.locator('.via-pn-badge').isVisible()));
 await p.evaluate(()=>{window.rows=[{id:'VIA-TEST-A',status:'quoted',price:850}];window.dispatchEvent(new Event('pageshow'))});
-await toast.waitFor({state:'visible'});assert.match(await toast.textContent(),/nueva propuesta/i);
+await toast.waitFor({state:'visible'});assert.match(await toast.textContent(),/nueva propuesta/i);assert(await toast.locator('.via-pn-kicker').isVisible());assert(await toast.locator('.via-pn-symbol svg').isVisible());assert(await toast.locator('.via-pn-foot .via-pn-action').isVisible());assert(await toast.locator('.via-pn-toast-close svg').isVisible());
 assert.equal(await nav.locator('.via-pn-badge').textContent(),'1');assert.equal(await bell.locator('.via-pn-badge').textContent(),'1');
-assert.equal(await nav.locator('.via-pn-badge').evaluate(e=>e.getBoundingClientRect().height),14);
+assert.equal(await nav.locator('.via-pn-badge').evaluate(e=>getComputedStyle(e).height),'14px');
 assert.equal(await nav.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
 const r=await toast.boundingBox(),n=await nav.boundingBox();assert(r&&n&&r.x>=0&&r.x+r.width<=360&&r.y+r.height<n.y);
 assert.equal(await p.evaluate(()=>window.vibrations),1);
