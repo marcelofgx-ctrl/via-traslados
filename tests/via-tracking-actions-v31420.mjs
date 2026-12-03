@@ -12,7 +12,7 @@ try{
   const page=await browser.newPage({viewport:{width,height:800},isMobile:true,hasTouch:true});
   await page.route('https://tracking.test/**',async r=>{
    const name=new URL(r.request().url()).pathname.slice(1)||'reserva.html';
-   if(name==='reserva.html')return r.fulfill({contentType:'text/html',body:html.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,'').replace('<p>Cargando la reserva...</p>','<div class="via-trip-summary"><div class="status-actions">'+buttons+'</div></div>')});
+   if(name==='reserva.html')return r.fulfill({contentType:'text/html',body:html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace('<p>Cargando la reserva...</p>','<div class="via-trip-summary"><div class="status-actions">'+buttons+'</div></div>')});
    if(name.endsWith('.css')&&fs.existsSync(path.join(root,name)))return r.fulfill({contentType:'text/css',body:fs.readFileSync(path.join(root,name))});
    return r.fulfill({status:404,body:''});
   });
