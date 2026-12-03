@@ -1,0 +1,59 @@
+name: V31.4.13 passenger home full date and time protected web release
+on:
+  push:
+    branches: [via-web-v31411-location-hint-20261203]
+    paths: ['.github/workflows/via-home-time-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Install browser for synthetic verification
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.56.1
+          npx playwright install chromium
+      - name: Prepare exact production assets and pass mobile browser regression before uploading
+        run: |
+          git worktree add --detach /tmp/via-cold-resume-tools 00611bbde4333203e1b2809863099293c572ce83
+          cp -r home-return-prod /tmp/via-cold-resume-tools/
+          cd /tmp/via-cold-resume-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-home-time-release.py" prepare
+      - name: Upload inactive web version and verify all assets
+        run: |
+          cd /tmp/via-cold-resume-tools
+          npx --yes wrangler@4.160.1 versions upload --config v31413/wrangler.jsonc --keep-vars
+          python3 "$GITHUB_WORKSPACE/scripts/via-home-time-release.py" verify
+      - name: Activate only verified candidate and verify public files
+        run: |
+          cd /tmp/via-cold-resume-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-home-time-release.py" activate
+      - name: Restore previous web if production smoke fails
+        if: failure()
+        run: |
+          if test -d /tmp/via-cold-resume-tools; then
+            cd /tmp/via-cold-resume-tools
+            python3 "$GITHUB_WORKSPACE/scripts/via-home-time-release.py" rollback
+          fi
+
+# Retry with isolated overlay after legacy hidden tooltip regression.
+
+# Validate exact pointer position after responsive layout changes.
