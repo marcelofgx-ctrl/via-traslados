@@ -1,11 +1,11 @@
 import runpy,pathlib,json,urllib.parse,urllib.request,time,sys,subprocess,concurrent.futures,re,os
 m=runpy.run_path('scripts/via-resilience-api-build.py');P=m['P'];R=m['M'];WEB=m['WEB'];API=m['API'];v=R['version'];cf=R['cf'];H=m['H']
-W='ee96ea8e-c1a8-4a20-95a6-b07ea0b2841b';out=pathlib.Path('v31411');assets=out/'assets';state=out/'state.json';root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
+W='6853b610-705f-472f-a0f6-b8833ee66003';out=pathlib.Path('v31412');assets=out/'assets';state=out/'state.json';root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
 def guard(s):assert v(WEB)==W and v(API)==s['api'],'Concurrent production change'
 def prepare():
  s={'api':v(API),'web':W};guard(s);assert P['latest_uploaded_version'](WEB)==W
  assets.mkdir(parents=True,exist_ok=True)
- live=P['get']('https://viatraslados.com/?via-release-check=31411')[0].decode();assert 'V31.4.10' in live and 'via-hour-v3144' in live and 'via-gps-premium.js' in live
+ live=P['get']('https://viatraslados.com/?via-release-check=31412')[0].decode();assert 'V31.4.11' in live and 'via-hour-v3144' in live and 'via-gps-premium.js' in live
  r=json.loads(pathlib.Path('home-return-prod/manifest.json').read_text());names=set(r['hashes'])|{'via-gps-premium.js','via-gps-premium.css','v31-tracking.css','via-brand-v312.css','via-brand-v313.css','via-brand-v314.css','via-hour-v3144.css','via-hour-v3144.js'}
  for n in ['via-brand-v3141.css','via-brand-v3142.css','via-brand-v3143.css']:
   if n in live:names.add(n)
@@ -20,14 +20,15 @@ def prepare():
  before={str(p.relative_to(assets)):hashlib.sha256(p.read_bytes()).hexdigest() for p in assets.rglob('*') if p.is_file()}
  for ext in ['js','css']:
   p=assets/('via-gps-premium.'+ext);old=p.read_text()
-  assert 'location-shortcut' in old and 'via-location-hint' not in old
-  p.write_text(old+'\n'+(root/'scripts'/('via-location-hint-v31411.'+ext)).read_text())
+  original=subprocess.check_output(['git','-C',str(root),'show','daf67f3c99375316d64463c025a53655989ff376:scripts/via-location-hint-v31411.'+ext],text=True)
+  assert old.endswith('\n'+original),'Unexpected live GPS asset; do not overwrite'
+  p.write_text(old[:-len(original)]+(root/'scripts'/('via-location-hint-v31411.'+ext)).read_text())
  p=assets/'index.html';h=p.read_text()
- assert h.count('V31.4.10')==1 and 'id="location-shortcut"' in h
- h=h.replace('V31.4.10','<span id="via-visible-web-version">V31.4.11</span>').replace('Versión 31.4.10','Versión 31.4.11')
- h,n=re.subn(r'(via-gps-premium\.(?:js|css)\?v=)[^"\x27\s<>]+',r'\g<1>31.4.11',h);assert n==2,n
+ assert h.count('V31.4.11')==1 and 'id="location-shortcut"' in h
+ h=h.replace('V31.4.11','V31.4.12').replace('Versión 31.4.11','Versión 31.4.12')
+ h,n=re.subn(r'(via-gps-premium\.(?:js|css)\?v=)[^"\x27\s<>]+',r'\g<1>31.4.12',h);assert n==2,n
  p.write_text(h)
- p=assets/'sw.js';sw=p.read_text();sw,n=re.subn(r"const VERSION='[^']+'","const VERSION='via-traslados-v31.4.11-prod'",sw,count=1);assert n==1;p.write_text(sw)
+ p=assets/'sw.js';sw=p.read_text();sw,n=re.subn(r"const VERSION='[^']+'","const VERSION='via-traslados-v31.4.12-prod'",sw,count=1);assert n==1;p.write_text(sw)
  changed={str(p.relative_to(assets)) for p in assets.rglob('*') if p.is_file() and before[str(p.relative_to(assets))]!=hashlib.sha256(p.read_bytes()).hexdigest()}
  assert changed=={'index.html','sw.js','via-gps-premium.js','via-gps-premium.css'},changed
  for p in [assets/'app.js',assets/'reference.js',assets/'sw.js',assets/'via-gps-premium.js']:subprocess.run(['node','--check',str(p)],check=True)
@@ -56,11 +57,11 @@ def activate():
  promote(t,W,s)
  for i in range(8):
   try:
-   assert b'V31.4.11' in P['get']('https://viatraslados.com/?v=31.4.11')[0]
+   assert b'V31.4.12' in P['get']('https://viatraslados.com/?v=31.4.12')[0]
    assert b"const DRAFT_KEY='via-passenger-draft-v2'" in P['get']('https://viatraslados.com/app.js?v=31.4.10')[0]
    assert b'via:booking-completed' in P['get']('https://viatraslados.com/reference.js?v=31.4.10')[0]
-   assert b'via-traslados-v31.4.11-prod' in P['get']('https://viatraslados.com/sw.js?v=31.4.11')[0]
-   assert b'via-home-location-hint-v31411' in P['get']('https://viatraslados.com/via-gps-premium.js?v=31.4.11')[0]
+   assert b'via-traslados-v31.4.12-prod' in P['get']('https://viatraslados.com/sw.js?v=31.4.12')[0]
+   assert b'via-home-location-hint-v31411' in P['get']('https://viatraslados.com/via-gps-premium.js?v=31.4.12')[0]
    break
   except Exception:
    if i==7:raise
