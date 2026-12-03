@@ -3,12 +3,23 @@ m=runpy.run_path('scripts/via-resilience-api-build.py');P=m['P'];R=m['M'];WEB=m[
 W='b2e78234-a8c7-46a2-b047-5438afe5c6db';out=pathlib.Path('v31419');assets=out/'assets';state=out/'state.json';root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
 def guard(s):assert v(WEB)==W and v(API)==s['api'],'Concurrent production change'
 def prepare():
- # New endpoint must be active before the edit button can be published.
- req=urllib.request.Request('https://via-traslados-api.marcelof-gx.workers.dev/api/requests/VIA-00000000-000/schedule',data=b'{}',headers={'Content-Type':'application/json'},method='PATCH')
- try:
-  urllib.request.urlopen(req,timeout=20);raise AssertionError('Unexpected anonymous edit response')
- except urllib.error.HTTPError as e:
-  assert e.code==404 and 'Reserva no encontrada o no autorizada' in e.read().decode(),'Schedule API not active'
+ # Same anonymous read-only smoke client already validated by the API deployment.
+ # Retry transient network failures; never accept an unexpected status or body.
+ for attempt in range(6):
+  req=urllib.request.Request('https://via-traslados-api.marcelof-gx.workers.dev/api/requests/VIA-00000000-000/schedule',data=b'{}',headers={'Content-Type':'application/json','Cache-Control':'no-cache','User-Agent':'Via-V381-ReadOnly-Smoke/1'},method='PATCH')
+  try:
+   with urllib.request.urlopen(req,timeout=25) as response:
+    raise AssertionError('Unexpected anonymous edit response: '+str(response.status))
+  except urllib.error.HTTPError as e:
+   payload=e.read().decode('utf-8',errors='replace')
+   if e.code==404 and 'Reserva no encontrada o no autorizada' in payload:
+    print('SCHEDULE_API_PRODUCTION_PREFLIGHT_OK',flush=True)
+    break
+   print('Schedule preflight HTTP '+str(e.code),flush=True)
+  except (OSError,urllib.error.URLError) as e:
+   print('Schedule preflight transport failure: '+type(e).__name__,flush=True)
+  if attempt==5:raise AssertionError('Schedule API preflight could not be verified; no web activation')
+  time.sleep(3*(attempt+1))
  s={'api':v(API),'web':W};guard(s);assert P['latest_uploaded_version'](WEB)==W,'Unexpected uploaded candidate'
  assets.mkdir(parents=True,exist_ok=True)
  live=P['get']('https://viatraslados.com/?via-release-check=31419')[0].decode();assert 'V31.4.18' in live and 'via-hour-v3144' in live and 'via-gps-premium.js' in live

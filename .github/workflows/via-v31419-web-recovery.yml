@@ -1,0 +1,58 @@
+name: V31.4.19 production web-only recovery
+on:
+  push:
+    branches: [via-v399-schedule-final-20261203]
+    paths: ['.github/workflows/via-v31419-web-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v399-schedule-final
+  cancel-in-progress: false
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Install browser for synthetic verification
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.56.1
+          npx playwright install chromium
+      - name: Preserve exact live web and test the editing control
+        run: |
+          git worktree add --detach /tmp/via-v399-web-tools 00611bbde4333203e1b2809863099293c572ce83
+          git worktree add --detach /tmp/via-v31418-web-source c2617715a6c10be69994d933968327019a7e4e96
+          ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/via-v31418-web-source/node_modules
+          cp -r home-return-prod /tmp/via-v399-web-tools/
+          cd /tmp/via-v399-web-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-schedule-web-release.py" prepare
+      - name: Upload and verify inactive web
+        run: |
+          cd /tmp/via-v399-web-tools
+          npx --yes wrangler@4.160.1 versions upload --config v31419/wrangler.jsonc --keep-vars
+          python3 "$GITHUB_WORKSPACE/scripts/via-schedule-web-release.py" verify
+      - name: Activate verified web
+        run: |
+          cd /tmp/via-v399-web-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-schedule-web-release.py" activate
+      - name: Restore previous web on failure
+        if: failure()
+        run: |
+          if test -d /tmp/via-v399-web-tools; then
+            cd /tmp/via-v399-web-tools
+            python3 "$GITHUB_WORKSPACE/scripts/via-schedule-web-release.py" rollback
+          fi
