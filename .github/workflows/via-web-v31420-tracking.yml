@@ -58,3 +58,5 @@ jobs:
           fi
 
 # Retry after corrected browser test; includes blue idle hints and explicit edit action.
+
+# Retry with scoped important rules for legacy action sizing.
