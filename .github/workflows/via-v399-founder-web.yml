@@ -1,14 +1,14 @@
 name: V39.9 individual new-request alerts protected release
 on:
   push:
-    branches: [via-v399-schedule-edit-20261203]
+    branches: [via-v399-schedule-final-20261203]
     paths: ['.github/workflows/via-v399-founder-web.yml']
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: via-v399-alert-control
+  group: via-v399-schedule-final
   cancel-in-progress: false
 jobs:
   build:
@@ -153,7 +153,7 @@ jobs:
             adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-slider-tests.txt
             grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-slider-tests.txt
   sign:
-    needs: [build, greeting-tests, slider-qa]
+    needs: [build, greeting-tests, slider-qa, web-qa]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: production-signing
@@ -491,3 +491,27 @@ jobs:
             cd /tmp/via-v399-web-tools
             python3 "$GITHUB_WORKSPACE/scripts/via-schedule-web-release.py" rollback
           fi
+
+  web-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false,fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify exact store patch and browser editing behavior using synthetic data
+        run: |
+          mkdir -p /tmp/via-schedule-qa
+          git show 00611bbde4333203e1b2809863099293c572ce83:scripts/v30-web-store.js > /tmp/via-schedule-qa/store.js
+          git show 00611bbde4333203e1b2809863099293c572ce83:design/via/booking-v25/reserva.html > /tmp/via-schedule-qa/reserva.html
+          python3 - <<'PY'
+          import pathlib,runpy
+          root=pathlib.Path.cwd()
+          runpy.run_path('scripts/via-schedule-v31419-patch.py')['apply'](pathlib.Path('/tmp/via-schedule-qa'),root)
+          PY
+          node --check /tmp/via-schedule-qa/store.js
+          node --check /tmp/via-schedule-qa/via-schedule-v31419.js
+          npm install --no-save --no-audit --no-fund playwright@1.56.1
+          npx playwright install chromium
+          node tests/via-schedule-v31419.mjs /tmp/via-schedule-qa

@@ -11,8 +11,8 @@ def apply(assets,root):
 async function accept(id){""").replace('accept,cancel,resume,customer','accept,cancel,reschedule,resume,customer')
  store.write_text(s)
  p=assets/'reserva.html';h=p.read_text()
- h,n=re.subn(r'(<script\\s+src="(?:\\./)?store\\.js)(?:\\?[^"]*)?(")',r'\\1?v=31419\\2',h,count=1);assert n==1
- h,n=re.subn(r'(<script\\s+src="(?:\\./)?app\\.js(?:\\?[^"]*)?">)',r'<script src="./via-schedule-v31419.js?v=31419"></script>\\1',h,count=1);assert n==1
+ h,n=re.subn(r'(<script\s+src="(?:\./)?store\.js)(?:\?[^"]*)?(")',r'\1?v=31419\2',h,count=1);assert n==1
+ h,n=re.subn(r'(<script\s+src="(?:\./)?app\.js(?:\?[^"]*)?">)',r'<script src="./via-schedule-v31419.js?v=31419"></script>\1',h,count=1);assert n==1
  assert h.count('</head>')==1
  h=h.replace('</head>','<link rel="stylesheet" href="./via-schedule-v31419.css?v=31419"></head>')
  p.write_text(h)

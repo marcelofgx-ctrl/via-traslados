@@ -26,10 +26,11 @@ def prepare():
  before={str(p.relative_to(assets)):hashlib.sha256(p.read_bytes()).hexdigest() for p in assets.rglob('*') if p.is_file()}
  home=assets/'index.html';h=home.read_text();assert h.count('V31.4.18')==1
  home.write_text(h.replace('V31.4.18','V31.4.19').replace('Versión 31.4.18','Versión 31.4.19'))
+ mine=assets/'mis-reservas.html';mh=mine.read_text();assert 'V31.4.18' in mh;mine.write_text(mh.replace('V31.4.18','V31.4.19').replace('Versión 31.4.18','Versión 31.4.19'))
  runpy.run_path(str(root/'scripts/via-schedule-v31419-patch.py'))['apply'](assets,root)
  p=assets/'sw.js';sw=p.read_text();sw,n=re.subn(r"const VERSION='[^']+'","const VERSION='via-traslados-v31.4.19-prod'",sw,count=1);assert n==1;p.write_text(sw)
  changed={str(p.relative_to(assets)) for p in assets.rglob('*') if p.is_file() and before.get(str(p.relative_to(assets)))!=hashlib.sha256(p.read_bytes()).hexdigest()}
- assert changed=={'index.html','reserva.html','store.js','sw.js','via-schedule-v31419.js','via-schedule-v31419.css'},changed
+ assert changed=={'index.html','mis-reservas.html','reserva.html','store.js','sw.js','via-schedule-v31419.js','via-schedule-v31419.css'},changed
  for p in [assets/'app.js',assets/'reference.js',assets/'sw.js',assets/'via-gps-premium.js',assets/'via-hour-v3144.js',assets/'via-passenger-notifications-v31417.js',assets/'via-mine-v31418.js',assets/'via-schedule-v31419.js',assets/'store.js']:subprocess.run(['node','--check',str(p)],check=True)
  for test,args in [('via-pwa-cold-resume-browser.mjs',[]),('via-location-hint-v31411.mjs',['V31.4.19']),('via-premium-date-v31414.mjs',[]),('via-home-time-v31413.mjs',[]),('via-passenger-notifications-v31415.mjs',[]),('via-mine-v31418.mjs',[])]:
   subprocess.run(['node',str(pathlib.Path('/tmp/via-v31418-web-source')/'tests'/test),str(assets.resolve()),*args],check=True)
