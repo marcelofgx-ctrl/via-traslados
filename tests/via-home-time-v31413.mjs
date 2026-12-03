@@ -21,10 +21,18 @@ try{
   for(const [id,value] of [['home-date','04/12/2030'],['home-time','10:05']]){
    const output=p.locator('#'+id+'').locator('..').locator('.via-home-value-readout');
    await output.waitFor({state:'visible'});assert.equal(await output.textContent(),value);
-   const geometry=await output.evaluate(e=>{const r=document.createRange();r.selectNodeContents(e);const a=r.getBoundingClientRect(),b=e.getBoundingClientRect();return {text:a.width,available:b.width,overflow:a.right-b.right,font:getComputedStyle(e).fontSize}});
+   const geometry=await output.evaluate(e=>{const r=document.createRange();r.selectNodeContents(e);const a=r.getBoundingClientRect(),b=e.getBoundingClientRect();return {text:a.width,available:b.width,overflow:Math.max(a.right-b.right,b.left-a.left,a.width-b.width),font:getComputedStyle(e).fontSize}});
    console.log('DATE_TIME_LAYOUT',JSON.stringify({width,colorScheme,id,...geometry}));
    assert(geometry.overflow<=1,'date/time text clipped '+JSON.stringify(geometry));
   }
+  const card=p.locator('.via-home-time-card');
+  assert.equal(await card.locator('> svg').count(),1);
+  assert(await card.locator('> svg').isVisible(),'original left clock must be visible');
+  assert(!(await card.locator('.via-clock-trigger').isVisible()),'right clock must be hidden');
+  const icon=await card.locator('> svg').boundingBox(),box=await card.boundingBox();
+  assert(icon&&box&&icon.x-box.x<16,'clock must be on left');
+  await card.locator('strong').click();await p.locator('.via-hour-dialog[open] .via-clock-face').waitFor({state:'visible'});
+  await p.locator('.via-hour-dialog [data-action=cancel]').last().click();
   await time.click();await p.locator('.via-hour-dialog[open] .via-clock-face').waitFor({state:'visible'});
   await p.locator('.via-hour-dialog [data-part=h]').evaluate(e=>e.value='23');
   await p.locator('.via-hour-dialog [data-part=m]').evaluate(e=>e.value='47');
@@ -33,5 +41,5 @@ try{
   await time.evaluate(e=>e.value='08:09');await p.waitForFunction(()=>document.querySelector('#home-time').parentElement.querySelector('.via-home-value-readout').textContent==='08:09');
   await c.close();
  }
- console.log('HOME_DATE_TIME_OK: full date and HH:mm, no clipping, original clock confirmation, programmatic recovery, light/dark, 320-430px');
+ console.log('HOME_DATE_TIME_OK: full date and HH:mm, no clipping, single left clock, entire card opens, original clock confirmation, programmatic recovery, light/dark, 320-430px');
 }finally{await browser.close()}
