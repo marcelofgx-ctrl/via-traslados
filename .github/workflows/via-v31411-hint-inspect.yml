@@ -17,7 +17,7 @@ jobs:
           from html.parser import HTMLParser
           base='https://viatraslados.com/'
           def get(n):
-              return urllib.request.urlopen(base+n,timeout=30).read().decode()
+              return urllib.request.urlopen(urllib.request.Request(base+n,headers={'User-Agent':'ViaTrasladosV35SignedRelease','Cache-Control':'no-cache','Accept-Encoding':'identity'}),timeout=30).read().decode()
           h=get('?via-inspect=31411')
           print('VERSION',re.findall(r'V31\.4\.\d+|Versión 31\.4\.\d+',h))
           class Tags(HTMLParser):
