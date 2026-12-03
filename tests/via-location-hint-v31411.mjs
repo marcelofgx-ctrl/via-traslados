@@ -18,13 +18,23 @@ try {
   const p=await c.newPage();await p.clock.install();
   await p.goto('https://hint.test/',{waitUntil:'domcontentloaded'});
   const h=p.locator('#via-home-location-hint-v31411'),v=p.locator('#via-visible-web-version');
-  await h.waitFor({state:'visible'});assert.equal(await h.textContent(),'Mi ubicación');assert.equal(await v.textContent(),'V31.4.11');assert(await v.isVisible());
+  await h.waitFor({state:'visible'});assert.equal(await h.textContent(),'Mi ubicación');assert.equal(await v.textContent(),'V31.4.12');assert(await v.isVisible());
   const hr=await h.boundingBox(),br=await p.locator('#location-shortcut').boundingBox();
   assert(hr&&br&&hr.x>=0&&hr.x+hr.width<=width&&Math.abs(hr.x+hr.width/2-(br.x+br.width/2))<40,'hint must point to GPS and fit viewport');
+  async function assertPointer(){
+   const a=await p.locator('#via-home-location-hint-v31411 .via-hint-pointer').boundingBox(),g=await p.locator('#location-shortcut').boundingBox();
+   assert(a&&g&&Math.abs((a.x+a.width/2)-(g.x+g.width/2))<=2,'pointer must target exact compass center');
+  }
+  await assertPointer();
+  // Simulate late mobile layout changes: shift compass left without resize or scroll.
+  await p.locator('#location-shortcut').evaluate(e=>e.style.setProperty('transform','translateX(-32px)','important'));
+  await p.clock.runFor(100);await assertPointer();
+  await p.locator('#location-shortcut').evaluate(e=>e.style.removeProperty('transform'));
+  await p.clock.runFor(100);await assertPointer();
   assert.equal(await h.evaluate(e=>getComputedStyle(e).pointerEvents),'none');
   assert.equal(await p.evaluate(()=>window.geoCalls),0);
-  await p.clock.fastForward(4900);assert(await h.isVisible());
-  await p.clock.fastForward(400);await h.waitFor({state:'detached'});
+  await p.clock.fastForward(4600);assert(await h.isVisible());
+  await p.clock.fastForward(700);await h.waitFor({state:'detached'});
   assert.equal(await p.evaluate(()=>window.geoCalls),0);
   await p.reload({waitUntil:'domcontentloaded'});await h.waitFor({state:'visible'});
   assert.equal(await p.evaluate(()=>window.geoCalls),0);await c.close();
