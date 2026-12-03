@@ -1,4 +1,4 @@
-name: V31.4.11 passenger home location hint protected web release
+name: V31.4.12 passenger home location hint protected web release
 on:
   push:
     branches: [via-web-v31411-location-hint-20261203]
@@ -40,7 +40,7 @@ jobs:
       - name: Upload inactive web version and verify all assets
         run: |
           cd /tmp/via-cold-resume-tools
-          npx --yes wrangler@4.160.1 versions upload --config v31411/wrangler.jsonc --keep-vars
+          npx --yes wrangler@4.160.1 versions upload --config v31412/wrangler.jsonc --keep-vars
           python3 "$GITHUB_WORKSPACE/scripts/via-location-hint-release.py" verify
       - name: Activate only verified candidate and verify public files
         run: |
@@ -55,3 +55,5 @@ jobs:
           fi
 
 # Retry with isolated overlay after legacy hidden tooltip regression.
+
+# Validate exact pointer position after responsive layout changes.
