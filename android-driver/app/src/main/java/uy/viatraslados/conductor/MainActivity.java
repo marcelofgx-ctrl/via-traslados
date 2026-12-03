@@ -1141,7 +1141,7 @@ public final class MainActivity extends Activity {
         TextView admin = actionText("Ayuda para ingresar", MUTED, v ->
             new AlertDialog.Builder(this)
                 .setTitle("Acceso a Vía Traslados")
-                .setMessage("Si sos el titular fundador, ingresá con tu celular y contraseña. Tu rol de administrador se reconocerá automáticamente cuando esté habilitado en el servidor. La clave maestra anterior solo se usa para recuperación excepcional.")
+                .setMessage("Ingresá con tu celular y contraseña. Los permisos de tu cuenta se reconocerán automáticamente. La clave maestra anterior solo se usa para recuperación excepcional.")
                 .setNegativeButton("Cerrar", null)
                 .setPositiveButton("Recuperación avanzada", (d,w) -> adminMasterDialog())
                 .show());
@@ -3437,7 +3437,9 @@ public final class MainActivity extends Activity {
     }
 
     private void loadAdmin() {
+        final String session=staffToken;
         api("GET", "/api/admin/drivers", null, (status, result, error) -> {
+            if(!java.util.Objects.equals(session,staffToken)||!"admin".equals(staffRole))return;
             if (status != 200) { message(error.isEmpty()?"No se pudieron consultar conductores":error); return; }
             try { managedDrivers = new JSONObject(result).getJSONArray("drivers"); }
             catch (Exception e) { message("Lista de conductores inválida"); return; }
@@ -3454,6 +3456,7 @@ public final class MainActivity extends Activity {
                     });
             }
             api("GET", "/api/admin/settings", null, (code, data, err) -> {
+                if(!java.util.Objects.equals(session,staffToken)||!"admin".equals(staffRole))return;
                 if (code != 200) { message(err.isEmpty()?"No se pudo consultar configuración":err); return; }
                 try {
                     siteEnabled = new JSONObject(data).getBoolean("publicEnabled");
@@ -3464,13 +3467,14 @@ public final class MainActivity extends Activity {
                         adminLoaded = true;
                         if ("administrar".equals(tab)) dashboard();
                     } else api("GET", "/api/admin/team", null, (teamStatus, teamResult, teamError) -> {
+                        if(!java.util.Objects.equals(session,staffToken)||!"admin".equals(staffRole))return;
                         if(teamStatus == 200) {
                             try {
                                 JSONObject dataTeam = new JSONObject(teamResult);
                                 managedAdmins = dataTeam.getJSONArray("admins");
                                 canManageRoles = dataTeam.optBoolean("canManageRoles", false);
                             } catch(Exception ignored) { canManageRoles = false; }
-                        }
+                        }else{canManageRoles=false;managedAdmins=new JSONArray();}
                         adminLoaded = true;
                         if("administrar".equals(tab)) dashboard();
                     });
@@ -3536,6 +3540,7 @@ public final class MainActivity extends Activity {
         }
         spacer(content,18);
 
+        if(canManageRoles){
         LinearLayout service=card();
         LinearLayout header=row();
         TextView label=text("WEB DE PASAJEROS",12,MUTED,true);
@@ -3558,6 +3563,7 @@ public final class MainActivity extends Activity {
             !siteEnabled,v->confirmServiceSwitch());
         service.addView(toggle,new LinearLayout.LayoutParams(-1,dp(46)));
         appendCard(content,service,24);
+        }
 
         if("admin".equals(staffRole)&&appUpdates!=null){LinearLayout versions=card();versionAction(versions,"Centro de versiones",canManageRoles?"Gestionar compilaciones y distribución":"Consultar versiones informadas",()->openAppVersions());appendCard(content,versions,10);}
         if("admin".equals(staffRole)||BuildConfig.VIA_DRIVER_PROFILE_QA){
@@ -3661,7 +3667,7 @@ public final class MainActivity extends Activity {
                 boolean founder=id.equals(staffUserId);
                 addLine(a,admin.optString("name","Administrador"),16,INK,true,5);
                 addLine(a,admin.optString("phone",""),13,MUTED,false,4);
-                addLine(a,founder?"Cuenta fundadora":"Administrador autorizado",
+                addLine(a,"Administrador",
                     12,TEAL_DARK,false,9);
                 if(!founder){
                     a.addView(button("Retirar permiso de administración",false,
@@ -4172,6 +4178,7 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmServiceSwitch() {
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         boolean target=!siteEnabled;
         if (!target) {
             LinearLayout form=formContainer();
@@ -4196,6 +4203,7 @@ public final class MainActivity extends Activity {
     }
 
     private void changeSite(boolean enabled) {
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         try {
             JSONObject patch=new JSONObject().put("publicEnabled",enabled);
             api("PATCH","/api/admin/settings",patch,(status,result,error)->{
@@ -4297,7 +4305,7 @@ public final class MainActivity extends Activity {
             api("GET","/api/admin/commercial-mail/status",null,(code,body,error)->{
                 if(!d.isShowing()||!session.equals(staffToken))return;
                 if(code!=200){connection.setText("Vista previa disponible · Envío no disponible");tech.setVisibility(View.GONE);return;}
-                try{JSONObject data=new JSONObject(body);connection.setText(data.optBoolean("canSend")?"✓  Envíos habilitados":"Vista previa disponible · Consultá al fundador");tech.setVisibility(canManageRoles&&data.optBoolean("canManageGmail")?View.VISIBLE:View.GONE);}
+                try{JSONObject data=new JSONObject(body);connection.setText(data.optBoolean("canSend")?"✓  Envíos habilitados":"Vista previa disponible · Envíos no habilitados");tech.setVisibility(canManageRoles&&data.optBoolean("canManageGmail")?View.VISIBLE:View.GONE);}
                 catch(Exception ex){connection.setText("No se pudo consultar el servicio");tech.setVisibility(View.GONE);}
             });
         };
@@ -4435,10 +4443,10 @@ public final class MainActivity extends Activity {
                                         }
                                         if(result.optBoolean("drafted")){sendButton.setText("Borrador anterior detectado");message("Esta vista previa ya se utilizó. No se realizó otro envío.");return;}
                                     }catch(Exception ignored){}
-                                    sendButton.setText("Envío sin confirmar");message("Resultado no confirmado. Consultá al fundador antes de repetir.");
+                                    sendButton.setText("Envío sin confirmar");message("Resultado no confirmado. Consultá con soporte antes de repetir.");
                                 }else{
                                     sendButton.setText(code==409?"Operación bloqueada":"Envío sin confirmar");
-                                    message(error.isEmpty()?"Envío no confirmado. Consultá al fundador antes de repetir.":error);
+                                    message(error.isEmpty()?"Envío no confirmado. Consultá con soporte antes de repetir.":error);
                                 }
                             });
                         }catch(Exception ex){d.setCancelable(true);editButton.setEnabled(true);sendButton.setEnabled(true);sendButton.setText("Enviar propuesta");message("No se pudo preparar el envío.");}
