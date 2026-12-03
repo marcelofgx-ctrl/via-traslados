@@ -27,13 +27,14 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             checkCommercialSending();
             for(int width:new int[]{320,360,384,411})for(float font:new float[]{1f,1.3f}){
                 for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);
+                checkSchedule(width,font,false);checkSchedule(width,font,true);
                 checkSlider(width,font,"Deslizá para iniciar viaje");
                 checkSlider(width,font,"Deslizá para finalizar viaje");
             }
         }catch(Throwable t){error[0]=t;}});
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases, 16 slider gesture cases, 2 Samsung guide crops and commercial send background lifecycle\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases, 16 schedule comparison cases, 16 slider gesture cases, 2 Samsung guide crops and commercial send background lifecycle\n");finish(-1,result);}
     }
     private void checkCommercialSending(){
         android.widget.Button b=new android.widget.Button(getTargetContext());
@@ -79,6 +80,26 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         LinearLayout full=card.column();card.metrics(full,r,route);measure(full,card,width);
         require(find(full,"Distancia")!=null&&find(full,"Duración")!=null&&find(full,"Pasajero")!=null&&find(full,"Valija")!=null,"four metrics");
         require(full.getHeight()<card.dp(160),"metrics overflow");
+    }
+    private void checkSchedule(int width,float font,boolean differentDate)throws Exception{
+        Configuration cfg=new Configuration(getTargetContext().getResources().getConfiguration());
+        cfg.screenWidthDp=width;cfg.fontScale=font;
+        PremiumAlertCard card=new PremiumAlertCard(getTargetContext().createConfigurationContext(cfg));
+        String oldDate=differentDate?"2026-12-14":"2026-12-15";
+        JSONObject r=new JSONObject().put("name","Pasajero de prueba").put("date","2026-12-15").put("time","09:00").put("origin","Origen de prueba, Localidad").put("destination","Destino de prueba, Localidad").put("scheduleRevision",19).put("scheduleChange",new JSONObject().put("oldDate",oldDate).put("oldTime","09:30"));
+        LinearLayout summary=card.column();card.summary(summary,r,false,null);measure(summary,card,width);
+        TextView time=find(summary,"09:00 h");require(time!=null&&time.getCurrentTextColor()==PremiumAlertCard.SCHEDULE_BLUE,"modified main time blue");
+        require(find(summary,"Horario modificado")!=null,"modified label");
+        View box=summary.getChildAt(summary.getChildCount()-1);
+        TextView old=find(box,"09:30 h"),next=find(box,"09:00 h"),arrow=find(box,"→");
+        require(old!=null&&next!=null&&arrow!=null,"comparison row");
+        require(old.getWidth()>0&&next.getWidth()>0&&old.getHeight()>0&&next.getHeight()>0,"both times fit");
+        require(next.getCurrentTextColor()==PremiumAlertCard.SCHEDULE_BLUE,"new time blue");
+        require(box.getHeight()<card.dp(differentDate?180:145),"schedule card compact");
+        if(differentDate)require(find(box,"14 dic. 2026")!=null&&find(box,"15 dic. 2026")!=null,"both dates displayed");
+        require(find(box,differentDate?"Cambio de fecha y horario":"Cambio de horario")!=null,"schedule label");
+        LinearLayout accepted=card.column();card.summary(accepted,r,true,null);measure(accepted,card,width);
+        require(find(accepted,"Horario modificado")==null,"acceptance presentation unchanged");
     }
     private void checkSlider(int width,float font,String title){
         Configuration cfg=new Configuration(getTargetContext().getResources().getConfiguration());

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 /** Shared native alert presentation. Does not own event, account or acknowledgement state. */
 final class PremiumAlertCard {
     static final int INK=0xff102f27, MUTED=0xff526b63, GREEN=0xff008c6a, DARK=0xff006d55, BORDER=0xffb7dcd0;
+    static final int SCHEDULE_BLUE=0xff1554ad, SCHEDULE_EDGE=0xffb5d3f4, SCHEDULE_PALE=0xffe7f2ff;
     final Context c;
     PremiumAlertCard(Context c){this.c=c;}
     int dp(float n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
@@ -69,7 +70,14 @@ final class PremiumAlertCard {
         person.addView(ring,new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout names=column();LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,-2,1);np.leftMargin=dp(8);person.addView(names,np);TextView nt=text(name,16,INK,true);nt.setMaxLines(2);nt.setEllipsize(android.text.TextUtils.TruncateAt.END);names.addView(nt,new LinearLayout.LayoutParams(-1,-2));names.addView(text(accepted?"Aceptó tu cotización":"Pasajero",12,MUTED,false),new LinearLayout.LayoutParams(-1,-2));
         View div=new View(c);div.setBackgroundColor(BORDER);LinearLayout.LayoutParams dl=new LinearLayout.LayoutParams(dp(1),dp(34));dl.leftMargin=dp(5);dl.rightMargin=dp(7);person.addView(div,dl);
-        LinearLayout when=column();iconLine(when,"calendar",date(r));gap(when,3);iconLine(when,"clock",time(r));int whenWidth=dp(116*Math.max(1f,c.getResources().getConfiguration().fontScale));
+        JSONObject change=!accepted&&ScheduleAlert.changed(r)?r.optJSONObject("scheduleChange"):null;
+        boolean dateChanged=change!=null&&!change.optString("oldDate").equals(r.optString("date"));
+        boolean timeChanged=change!=null&&!change.optString("oldTime").equals(r.optString("time"));
+        LinearLayout when=column();
+        scheduleIconLine(when,"calendar",date(r),dateChanged);gap(when,3);
+        scheduleIconLine(when,"clock",time(r),timeChanged);
+        if(change!=null){gap(when,2);TextView mark=text("Horario modificado",10,SCHEDULE_BLUE,true);mark.setPadding(dp(3),dp(1),dp(3),dp(1));when.addView(mark,new LinearLayout.LayoutParams(-1,-2));}
+        int whenWidth=dp(116*Math.max(1f,c.getResources().getConfiguration().fontScale));
         if(c.getResources().getConfiguration().screenWidthDp<360||c.getResources().getConfiguration().fontScale>1.2f){person.removeView(div);parent.addView(person,new LinearLayout.LayoutParams(-1,-2));when.setPadding(dp(56),0,0,dp(4));parent.addView(when,new LinearLayout.LayoutParams(-1,-2));}else{person.addView(when,new LinearLayout.LayoutParams(whenWidth,-2));parent.addView(person,new LinearLayout.LayoutParams(-1,-2));}gap(parent,5);
         if(accepted){int price=r.optInt("price",0);if(price>0){TextView amount=text(String.format(new Locale("es","UY"),"$ %,d",price),17,DARK,true);parent.addView(amount);}parent.addView(text("Pendiente de tu confirmación definitiva",11,MUTED,false));gap(parent,5);}
         FrameLayout panel=new ContentSizedFrame(c);panel.setBackground(gradient(Color.WHITE,0xfff7fcfa,15,BORDER));panel.setClipToOutline(true);
@@ -82,6 +90,47 @@ final class PremiumAlertCard {
             final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas canvas){float x=dp(22),y1=points.getTop()+a.getTop()+dp(10),y2=points.getTop()+b.getTop()+dp(10);p.setColor(DARK);p.setStrokeWidth(dp(1));p.setPathEffect(new DashPathEffect(new float[]{dp(3),dp(3)},0));canvas.drawLine(x,y1+dp(9),x,y2-dp(6),p);p.setPathEffect(null);pin(canvas,p,x,y1,GREEN);pin(canvas,p,x,y2,DARK);}
         },new FrameLayout.LayoutParams(-1,-1));parent.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+        if(change!=null){gap(parent,6);scheduleComparison(parent,r,change,dateChanged);}
+    }
+    private void scheduleIconLine(LinearLayout p,String icon,String value,boolean highlight){
+        if(!highlight){iconLine(p,icon,value);return;}
+        LinearLayout line=row();line.setPadding(dp(3),dp(2),dp(3),dp(2));
+        line.setBackground(gradient(SCHEDULE_PALE,0xffd4e9ff,9,0));
+        line.addView(new AlertGlyph(c,icon,SCHEDULE_BLUE),new LinearLayout.LayoutParams(dp(17),dp(17)));
+        TextView t=text(value,13,SCHEDULE_BLUE,true);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(4);line.addView(t,lp);
+        p.addView(line,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private String compareDate(String value){
+        try{return java.time.LocalDate.parse(value).format(java.time.format.DateTimeFormatter.ofPattern("d MMM uuuu",new Locale("es","UY")));}
+        catch(Exception ignored){return value;}
+    }
+    private String compareTime(String value){
+        try{return java.time.LocalTime.parse(value).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))+" h";}
+        catch(Exception ignored){return value;}
+    }
+    private LinearLayout scheduleTile(String label,String day,String hour,boolean next,boolean showDate){
+        LinearLayout tile=column();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(4),dp(5),dp(4),dp(5));
+        tile.setBackground(next?gradient(0xffdceeff,0xffc7e1fa,10,0):gradient(Color.WHITE,0xffeef3f7,10,0));
+        TextView tag=text(label,10,next?SCHEDULE_BLUE:MUTED,true);tag.setGravity(Gravity.CENTER);tile.addView(tag);
+        if(showDate){TextView dateLabel=text(compareDate(day),11,next?SCHEDULE_BLUE:INK,false);dateLabel.setGravity(Gravity.CENTER);tile.addView(dateLabel);}
+        TextView clock=text(compareTime(hour),17,next?SCHEDULE_BLUE:INK,true);clock.setGravity(Gravity.CENTER);tile.addView(clock);
+        return tile;
+    }
+    private void scheduleComparison(LinearLayout parent,JSONObject r,JSONObject change,boolean dateChanged){
+        LinearLayout box=column();box.setPadding(dp(8),dp(6),dp(8),dp(6));
+        box.setBackground(gradient(0xfff0f7ff,SCHEDULE_PALE,13,SCHEDULE_EDGE));
+        LinearLayout title=row();title.addView(new AlertGlyph(c,"calendar",SCHEDULE_BLUE),new LinearLayout.LayoutParams(dp(18),dp(18)));
+        TextView heading=text(dateChanged?"Cambio de fecha y horario":"Cambio de horario",12,SCHEDULE_BLUE,true);
+        LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(-2,-2);titleParams.leftMargin=dp(5);title.addView(heading,titleParams);
+        box.addView(title);gap(box,4);
+        LinearLayout comparison=row();comparison.setBaselineAligned(false);
+        LinearLayout old=scheduleTile("Anterior",change.optString("oldDate"),change.optString("oldTime"),false,dateChanged);
+        LinearLayout next=scheduleTile("Nuevo",r.optString("date"),r.optString("time"),true,dateChanged);
+        comparison.addView(old,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow=text("→",20,SCHEDULE_BLUE,true);arrow.setGravity(Gravity.CENTER);comparison.addView(arrow,new LinearLayout.LayoutParams(dp(26),-2));
+        comparison.addView(next,new LinearLayout.LayoutParams(0,-2,1));
+        box.addView(comparison,new LinearLayout.LayoutParams(-1,-2));parent.addView(box,new LinearLayout.LayoutParams(-1,-2));
     }
     void pin(Canvas canvas,Paint p,float x,float y,int color){float r=dp(7);p.setColor(color);p.setStyle(Paint.Style.FILL);Path path=new Path();path.moveTo(x,y+r*1.7f);path.cubicTo(x-r*1.3f,y+r*.3f,x-r,y-r,x,y-r);path.cubicTo(x+r,y-r,x+r*1.3f,y+r*.3f,x,y+r*1.7f);path.close();canvas.drawPath(path,p);p.setColor(Color.WHITE);canvas.drawCircle(x,y,dp(2.7f),p);}
     LinearLayout point(String tag,String address,boolean origin){

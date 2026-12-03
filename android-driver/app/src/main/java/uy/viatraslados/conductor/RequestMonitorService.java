@@ -341,7 +341,6 @@ public final class RequestMonitorService extends Service {
         JSONObject r=selected;summaryBody.removeAllViews();fullBody.removeAllViews();
         PremiumAlertCard card=new PremiumAlertCard(this);
         card.summary(summaryBody,r,acceptanceBatch,photo(r));
-        if(!acceptanceBatch&&ScheduleAlert.changed(r)){metric(summaryBody,"Horario anterior",ScheduleAlert.previous(r));metric(summaryBody,"Nuevo horario",ScheduleAlert.updated(r));}
         gap(fullBody,7);card.metrics(fullBody,r,r.optJSONObject("route"));gap(fullBody,7);
         String notes=value(r,"notes","");if(!notes.isEmpty())metric(fullBody,"Observaciones",notes);
 
