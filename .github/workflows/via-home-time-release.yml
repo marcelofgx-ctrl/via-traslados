@@ -57,3 +57,5 @@ jobs:
 # Retry with isolated overlay after legacy hidden tooltip regression.
 
 # Validate exact pointer position after responsive layout changes.
+
+# Verify single left clock, complete date/time, and original circular selector before production.
