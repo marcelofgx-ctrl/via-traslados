@@ -3,7 +3,7 @@ m=runpy.run_path('scripts/via-resilience-api-build.py');P=m['P'];R=m['M'];WEB=m[
 W='317bc20a-c04f-43a9-8c18-5d1672e968de';out=pathlib.Path('v31418');assets=out/'assets';state=out/'state.json';root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
 def guard(s):assert v(WEB)==W and v(API)==s['api'],'Concurrent production change'
 def prepare():
- s={'api':v(API),'web':W};guard(s);assert P['latest_uploaded_version'](WEB)==W
+ s={'api':v(API),'web':W};guard(s);assert P['latest_uploaded_version'](WEB) in {W,'cf2f194d-7337-4ca8-84ce-780036690340'},'Unexpected uploaded candidate'
  assets.mkdir(parents=True,exist_ok=True)
  live=P['get']('https://viatraslados.com/?via-release-check=31418')[0].decode();assert 'V31.4.17' in live and 'via-hour-v3144' in live and 'via-gps-premium.js' in live
  r=json.loads(pathlib.Path('home-return-prod/manifest.json').read_text());names=set(r['hashes'])|{'via-gps-premium.js','via-gps-premium.css','v31-tracking.css','via-brand-v312.css','via-brand-v313.css','via-brand-v314.css','via-hour-v3144.css','via-hour-v3144.js','via-passenger-notifications-v31415.js','via-passenger-notifications-v31415.css','via-passenger-notifications-v31416.js','via-passenger-notifications-v31416.css','via-passenger-notifications-v31417.js','via-passenger-notifications-v31417.css'}
@@ -53,7 +53,7 @@ def activate():
    assert b'V31.4.18' in P['get']('https://viatraslados.com/?v=31.4.18')[0]
    assert b"const DRAFT_KEY='via-passenger-draft-v2'" in P['get']('https://viatraslados.com/app.js?v=31.4.10')[0]
    assert b'via:booking-completed' in P['get']('https://viatraslados.com/reference.js?v=31.4.10')[0]
-   assert b'via-traslados-v31.4.17-prod' in P['get']('https://viatraslados.com/sw.js?v=31.4.18')[0]
+   assert b'via-traslados-v31.4.18-prod' in P['get']('https://viatraslados.com/sw.js?v=31.4.18')[0]
    assert b'via-home-location-hint-v31411' in P['get']('https://viatraslados.com/via-gps-premium.js?v=31.4.12')[0]
    assert b'via-home-value-readout' in P['get']('https://viatraslados.com/via-hour-v3144.js?v=31.4.14')[0]
    assert b'p.passengers>4' in P['get']('https://viatraslados.com/app.js?v=31.4.14')[0]

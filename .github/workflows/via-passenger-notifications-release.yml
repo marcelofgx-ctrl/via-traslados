@@ -61,3 +61,5 @@ jobs:
 # Verify single left clock, complete date/time, and original circular selector before production.
 
 # Re-run protected release from corrected UTF-8 test fixtures.
+
+# Retry after verified rollback; correct cache smoke check to the new release version.
