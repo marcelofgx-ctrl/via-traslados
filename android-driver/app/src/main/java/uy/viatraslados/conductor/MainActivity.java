@@ -1157,7 +1157,7 @@ public final class MainActivity extends Activity {
         spacer(page, 14);
 
         TextView foot = text(BuildConfig.VIA_PRODUCTION
-            ? "V"+BuildConfig.VERSION_NAME.substring(2)+" · PRODUCCIÓN · DATOS REALES" : "ACCESO SEGURO  ·  VÍA TRASLADOS",
+            ? "V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME)+" · PRODUCCIÓN · DATOS REALES" : "ACCESO SEGURO  ·  VÍA TRASLADOS",
             10, MUTED, true);
         foot.setGravity(Gravity.CENTER);
         foot.setLetterSpacing(0.10f);
@@ -1744,7 +1744,7 @@ public final class MainActivity extends Activity {
             root.addView(qa,new LinearLayout.LayoutParams(-1,-2));
         }else if(BuildConfig.VIA_PRODUCTION){
             // Banner independiente del APK de demostración; evita confusiones en Samsung.
-            TextView prod=text("V"+BuildConfig.VERSION_NAME.substring(2)+" · PRODUCCIÓN · API REAL",10,TEAL_DARK,true);
+            TextView prod=text("V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME)+" · PRODUCCIÓN · API REAL",10,TEAL_DARK,true);
             prod.setGravity(Gravity.CENTER);
             prod.setPadding(dp(7),dp(8),dp(7),dp(8));
             prod.setBackgroundColor(SOFT);
@@ -4537,14 +4537,14 @@ public final class MainActivity extends Activity {
         int code=r.optInt("code");boolean active=current!=null&&current.optInt("code")==code;
         LinearLayout item=card();item.setPadding(dp(12),dp(10),dp(12),dp(10));
         LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout words=column();addLine(words,"V"+r.optString("version").replaceFirst("^0\\.",""),18,INK,true,3);
+        LinearLayout words=column();addLine(words,"V"+AppUpdateFlow.displayVersion(r.optString("version")),18,INK,true,3);
         addLine(words,"Compilación "+code+" · "+versionDate(r.optLong("builtAt")),11,MUTED,false,0);top.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         TextView flag=text(active?"ACTIVA":recoveryVersion(r)?"ROLLBACK":registered?"REGISTRADA":"NUEVA",10,TEAL_DARK,true);flag.setPadding(dp(8),dp(5),dp(8),dp(5));flag.setBackground(bg(SOFT,10,0));top.addView(flag);item.addView(top);
         addLine(item,r.optString("notes"),12,MUTED,false,5);
         if(allow){TextView action=actionText(registered?(active?"Cambiar modalidad  ›":"Distribuir  ›"):"Registrar  ›",TEAL_DARK,v->{
             if(!canManageRoles)return;
-            if(!registered){new AlertDialog.Builder(this).setTitle("Registrar "+r.optString("version")).setMessage("La compilación quedará registrada sin enviar avisos.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar",(x,w)->versionChange(d,"register",code,"")).show();return;}
-            new AlertDialog.Builder(this).setTitle("Autorizar "+r.optString("version")).setItems(new String[]{"Opcional","Recomendada (cada hora)"},(x,w)->new AlertDialog.Builder(this).setTitle(recoveryVersion(r)?"Confirmar recuperación técnica":"Confirmar distribución").setMessage("Se avisará a los usuarios con una versión anterior.").setNegativeButton("Cancelar",null).setPositiveButton("Autorizar",(y,z)->versionChange(d,"activate",code,w==0?"optional":"recommended")).show()).setNegativeButton("Cancelar",null).show();
+            if(!registered){new AlertDialog.Builder(this).setTitle("Registrar "+AppUpdateFlow.displayVersion(r.optString("version"))).setMessage("La compilación quedará registrada sin enviar avisos.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar",(x,w)->versionChange(d,"register",code,"")).show();return;}
+            new AlertDialog.Builder(this).setTitle("Autorizar "+AppUpdateFlow.displayVersion(r.optString("version"))).setItems(new String[]{"Opcional","Recomendada (cada hora)"},(x,w)->new AlertDialog.Builder(this).setTitle(recoveryVersion(r)?"Confirmar recuperación técnica":"Confirmar distribución").setMessage("Se avisará a los usuarios con una versión anterior.").setNegativeButton("Cancelar",null).setPositiveButton("Autorizar",(y,z)->versionChange(d,"activate",code,w==0?"optional":"recommended")).show()).setNegativeButton("Cancelar",null).show();
         });action.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);item.addView(action,new LinearLayout.LayoutParams(-1,dp(44)));}
         appendCard(parent,item,8);
     }
@@ -4553,7 +4553,7 @@ public final class MainActivity extends Activity {
         sections[1].setVisibility(View.GONE);LinearLayout list=card();int count=0;
         if(devices!=null)for(int i=0;i<devices.length();i++){JSONObject u=devices.optJSONObject(i);if(u==null)continue;if(count++>0)versionDivider(list);
             addLine(list,u.optString("name","Usuario"),15,INK,true,3);
-            addLine(list,u.optInt("code")>0?u.optString("version")+" · "+u.optInt("code"):"Sin informe todavía",12,MUTED,false,3);
+            addLine(list,u.optInt("code")>0?AppUpdateFlow.displayVersion(u.optString("version"))+" · "+u.optInt("code"):"Sin informe todavía",12,MUTED,false,3);
             if(u.optLong("at")>0)addLine(list,"Último reporte: "+versionDate(u.optLong("at")),11,MUTED,false,8);else spacer(list,8);
         }
         if(count==0)addLine(list,"No hay conductores habilitados para informar versiones.",13,MUTED,false,0);appendCard(sections[0],list,8);
@@ -4569,9 +4569,9 @@ public final class MainActivity extends Activity {
                 final boolean allow=canManageRoles&&data.optBoolean("canDistribute",false);
                 LinearLayout[] views=new LinearLayout[2];Dialog d=premiumPage("","Centro de versiones",allow?"Gestión de actualizaciones":"Consulta de actualizaciones","",views);LinearLayout content=views[0],footer=views[1];
                 LinearLayout status=card();status.setBackground(bg(SOFT,16,0));status.setPadding(dp(14),dp(12),dp(14),dp(12));
-                addLine(status,"VERSIÓN INSTALADA",10,TEAL_DARK,true,3);addLine(status,"V"+BuildConfig.VERSION_NAME.replaceFirst("^0\\.",""),25,TEAL_DARK,true,4);
+                addLine(status,"VERSIÓN INSTALADA",10,TEAL_DARK,true,3);addLine(status,"V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME),25,TEAL_DARK,true,4);
                 addLine(status,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),11,MUTED,false,6);
-                if(allow){versionDivider(status);addLine(status,current==null?"Sin distribución activa":"En distribución · "+current.optString("version"),13,INK,true,3);
+                if(allow){versionDivider(status);addLine(status,current==null?"Sin distribución activa":"En distribución · "+AppUpdateFlow.displayVersion(current.optString("version")),13,INK,true,3);
                     if(current!=null)versionAction(status,"Suspender avisos","No modifica las instalaciones",()->new AlertDialog.Builder(this).setTitle("Suspender avisos").setMessage("No modifica las APK instaladas.").setNegativeButton("Cancelar",null).setPositiveButton("Suspender",(x,w)->versionChange(d,"suspend",0,"")).show());}
                 appendCard(content,status,10);
                 if(allow){
@@ -4966,7 +4966,7 @@ public final class MainActivity extends Activity {
             return;
         }
         addLine(body,"Cuenta, seguridad y aplicación",13,MUTED,false,19);
-        if(appUpdates!=null){LinearLayout update=card();addLine(update,"ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(update,"Versión "+BuildConfig.VERSION_NAME,15,INK,true,4);addLine(update,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),11,MUTED,false,8);update.addView(button("Buscar actualizaciones",false,v->appUpdates.check(true)),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(body,update,14);}
+        if(appUpdates!=null){LinearLayout update=card();addLine(update,"ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(update,"Versión "+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME),15,INK,true,4);addLine(update,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),11,MUTED,false,8);update.addView(button("Buscar actualizaciones",false,v->appUpdates.check(true)),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(body,update,14);}
 
         LinearLayout account=card();
         addLine(account,"MI CUENTA",11,MUTED,true,10);
