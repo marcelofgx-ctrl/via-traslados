@@ -4673,6 +4673,11 @@ public final class MainActivity extends Activity {
                     else for(int i=0;i<Math.min(20,list.length());i++){JSONObject country=list.optJSONObject(i);if(country==null)continue;String cc=country.optString("country","XX");String name="XX".equals(cc)?"Desconocido":new java.util.Locale("",cc).getDisplayCountry(new java.util.Locale("es","UY"));addLine(geo,name+"   ·   "+trafficValue(country,"visits"),14,INK,true,7);}
                     addLine(geo,"Ubicación aproximada · VPN y redes compartidas pueden alterarla.",11,MUTED,false,0);appendCard(results,geo,10);
                     LinearLayout secure=card();addLine(secure,"SEGURIDAD · OBSERVACIÓN",11,TEAL_DARK,true,8);
+                    JSONObject ipStats=data.optJSONObject("ip");
+                    addLine(secure,"IPs únicas observadas · "+trafficValue(ipStats,"unique"),17,INK,true,5);
+                    addLine(secure,"IPs recurrentes · "+trafficValue(ipStats,"recurrentIps"),13,MUTED,false,4);
+                    if(ipStats!=null&&ipStats.optBoolean("budgetReached"))addLine(secure,"Límite diario alcanzado · datos parciales",12,ORANGE,true,5);
+                    addLine(secure,"Recurrencia de conexión, no de personas. Registro parcial.",11,MUTED,false,5);
                     versionAction(secure,"Actividad e IPs","Registro técnico seleccionado",()->openTrafficActivity(values[Math.max(0,Math.min(4,selected))],false));
                     versionAction(secure,"Alertas de seguridad","Patrones observados, sin bloqueos",()->openTrafficActivity(values[Math.max(0,Math.min(4,selected))],true));appendCard(results,secure,10);
                     String updated=data.optString("updatedAt");

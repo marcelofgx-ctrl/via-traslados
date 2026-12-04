@@ -15,3 +15,16 @@ CREATE TABLE IF NOT EXISTS traffic_access_log (
  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, actor TEXT NOT NULL, ip_key TEXT NOT NULL,
  reason TEXT NOT NULL
 );
+
+-- Atomic accepted-event cap across both Workers, UTC day, independent of cleanup.
+CREATE TABLE IF NOT EXISTS traffic_daily_budget (day INTEGER PRIMARY KEY, accepted INTEGER NOT NULL);
+CREATE TRIGGER IF NOT EXISTS traffic_global_cap BEFORE INSERT ON traffic_events
+WHEN COALESCE((SELECT accepted FROM traffic_daily_budget WHERE day=CAST(NEW.ts/86400 AS INTEGER)),0)>=1500
+BEGIN
+ SELECT RAISE(IGNORE);
+END;
+CREATE TRIGGER IF NOT EXISTS traffic_count_accepted AFTER INSERT ON traffic_events
+BEGIN
+ INSERT INTO traffic_daily_budget(day,accepted) VALUES(CAST(NEW.ts/86400 AS INTEGER),1)
+ ON CONFLICT(day) DO UPDATE SET accepted=accepted+1;
+END;

@@ -40,7 +40,8 @@ export async function recordTraffic(req,res,env,source,now=Math.floor(Date.now()
  if(env.VIA_TRAFFIC_CAPTURE!=='true'||!env.TRAFFIC_DB||!env.TRAFFIC_BUDGET||!env.VIA_TRAFFIC_HMAC_KEY||!env.VIA_TRAFFIC_AES_KEY)return;
  try{
  const e=classifyTraffic(req,res,source);if(!e)return;
- // Local approximate write budget; deployment remains gated on measured account usage.
+ // Local approximate prefilter + atomic global accepted-event cap in dedicated schema.
+ // Rejected attempts still consume reads/invocations; never treat this as a full account quota guarantee.
  const budget=await env.TRAFFIC_BUDGET.limit({key:'via-telemetry'});if(!budget.success)return;
  const p=await protectIp(e.ip,env);
  await env.TRAFFIC_DB.prepare('INSERT INTO traffic_events(ts,ip_key,ip_cipher,country,route,method,status,kind,source) VALUES(?,?,?,?,?,?,?,?,?)').bind(now,p.id,p.cipher,e.country,e.route,e.method,e.status,e.kind,e.source).run();
@@ -52,6 +53,7 @@ export function withTraffic(base,source){
 export async function purgeTraffic(env,now=Math.floor(Date.now()/1000)){
  if(!env.TRAFFIC_DB)return;
  // Bounded cleanup; schedule separately with no public endpoint.
+ await env.TRAFFIC_DB.prepare('DELETE FROM traffic_daily_budget WHERE day<?').bind(Math.floor(now/day)-31).run();
  for(const table of ['traffic_events','traffic_reviews','traffic_access_log']){
  const cutoff=now-(table==='traffic_access_log'?90*day:retention);
  await env.TRAFFIC_DB.prepare('DELETE FROM '+table+' WHERE rowid IN (SELECT rowid FROM '+table+' WHERE ts<? LIMIT 500)').bind(cutoff).run();
@@ -67,6 +69,12 @@ export async function technicalTraffic(req,env,path,range,actor,now=Math.floor(D
  if(!meta?.value)return {state:'not_collected'};
  const start=Math.max(from,Number(meta.value)),coverage={from:new Date(start*1000).toISOString(),partial:start>Math.floor(Date.parse(range.from)/1000),scope:'selected_requests_budget_limited'};
  const url=new URL(req.url);
+ if(path.endsWith('/summary')&&req.method==='GET'){
+ const total=await db.prepare("SELECT COUNT(*) requests,COUNT(DISTINCT ip_key) uniqueIps,COALESCE(SUM(kind='page'),0) observedPages,MAX(ts) lastSeen FROM traffic_events WHERE ts BETWEEN ? AND ?").bind(start,to).first();
+ const recurrent=await db.prepare('SELECT COUNT(*) n FROM (SELECT ip_key FROM traffic_events WHERE ts BETWEEN ? AND ? GROUP BY ip_key HAVING COUNT(*)>1)').bind(start,to).first();
+ const cap=await db.prepare('SELECT COUNT(*) n FROM traffic_daily_budget WHERE day BETWEEN ? AND ? AND accepted>=1500').bind(Math.floor(start/day),Math.floor(to/day)).first();
+ return {state:'available',coverage,unique:total?.uniqueIps??0,requests:total?.requests??0,observedPages:total?.observedPages??0,recurrentIps:recurrent?.n??0,lastSeen:total?.lastSeen??null,budgetReached:(cap?.n??0)>0};
+ }
  if(path.endsWith('/activity')&&req.method==='GET'){
  const page=Number(url.searchParams.get('page')||'0');if(!Number.isInteger(page)||page<0||page>20)throw Error('invalid_filter');
  const rows=await resultRows(db,'SELECT id,ts,ip_key,country,route,method,status,kind,source FROM traffic_events WHERE ts BETWEEN ? AND ? ORDER BY ts DESC,id DESC LIMIT 26 OFFSET ?',[start,to,page*25]);

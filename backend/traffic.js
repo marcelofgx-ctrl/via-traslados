@@ -35,7 +35,8 @@ async function loadSummary(env,range,fetcher){
  const commercial=rum.rows?{state:rum.state,visits:summed(rum.rows,'visits'),pageviews:summed(rum.rows,'count'),source:'cloudflare_rum',estimated:true,uniqueVisitors:null,sessions:null,returning:null}:rum;
  const metric=x=>x.rows?{state:x.state,requests:summed(x.rows,'requests'),errors:summed(x.rows,'errors'),source:'cloudflare_workers',estimated:true}:x;
  const geo=countries.rows?{state:countries.state,estimated:true,limited:countries.rows.length>=100,items:countries.rows.map(x=>({country:/^[A-Z]{2}$/.test(x.dimensions?.countryName||'')?x.dimensions.countryName:'XX',visits:finite(x.sum?.visits)})).sort((a,b)=>(b.visits??-1)-(a.visits??-1))}:countries;
- return {countries:geo,range,updatedAt:new Date().toISOString(),commercial,technical:{web:metric(web),api:metric(api)},security:{state:'not_collected',blocked:null,alerts:null},ip:{state:'not_collected',unique:null},mode:'observation'};
+ let ip={state:'not_collected',unique:null};try{ip=await technicalTraffic(new Request('https://internal.invalid/api/admin/traffic/summary'),env,'/api/admin/traffic/summary',range,null,Math.floor(Date.parse(range.to)/1000));}catch{ip=missing('capture_unavailable');}
+ return {countries:geo,range,updatedAt:new Date().toISOString(),commercial,technical:{web:metric(web),api:metric(api)},security:{state:'not_collected',blocked:null,alerts:null},ip,mode:'observation'};
 }
 export async function trafficRoutes(req,env,path,send,err,authorized,{fetcher=fetch,now=Date.now(),actor=null}={}){
  if(!authorized)return err('No disponible',403);
