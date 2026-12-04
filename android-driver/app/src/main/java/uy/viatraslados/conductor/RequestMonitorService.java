@@ -134,7 +134,19 @@ public final class RequestMonitorService extends Service {
         String t=token;
         try(Response r=client.newCall(new Request.Builder().url(API).header("Authorization","Bearer "+t).header("Accept","application/json").header("Cache-Control","no-cache").build()).execute()){
             if(!valid(a)||foreground)return;
-            if(r.code()==401||r.code()==403){if(!t.equals(token))return;ui.post(()->{if(valid(a)&&t.equals(token)){state="sesión expirada · volver a ingresar";shutdown();}});return;}
+            if(r.code()==401||r.code()==403){
+                if(!t.equals(token))return;
+                if(BuildConfig.VIA_PRODUCTION){
+                    StaffSession.Saved saved=StaffSession.read(this);
+                    if(saved!=null&&a.equals(saved.actor)){
+                        StaffSession.Result renewed=StaffSession.renew(getApplicationContext(),saved,t);
+                        if(!valid(a)||!t.equals(token))return;
+                        if(renewed.ok()){token=renewed.token;state="activo";return;}
+                        if(!renewed.denied()){state="reconectando sesión";return;}
+                    }
+                }
+                ui.post(()->{if(valid(a)&&t.equals(token)){state="sesión expirada · volver a ingresar";shutdown();}});return;
+            }
             if(!r.isSuccessful()||r.body()==null||r.body().contentLength()>2000000)return;
             String raw=r.body().string();if(raw.length()>2000000)return;
             JSONArray rows=new JSONArray(raw);
