@@ -65,3 +65,5 @@ jobs:
       - name: Remove temporary secret material
         if: always()
         run: rm -f "$RUNNER_TEMP/via-crypto.json" "$RUNNER_TEMP/via-upload.log"
+
+# Retry with complete traffic regression suite copied from tested API branch.
