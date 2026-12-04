@@ -1,0 +1,25 @@
+/* V31.4.22: scoped compact schedule edit and premium pickers */
+body[data-page="booking"] .via-trip-facts .via-schedule-editable{position:relative!important;padding-right:8px!important}
+body[data-page="booking"] .via-trip-facts .via-schedule-editable>small{display:block!important;padding-right:42px!important;min-height:34px!important}
+body[data-page="booking"] .via-trip-facts .via-schedule-edit{position:absolute!important;top:4px!important;right:5px!important;transform:none!important;width:40px!important;height:40px!important;min-height:40px!important;min-width:40px!important;display:grid!important;place-items:center!important;margin:0!important;padding:0!important;border-radius:10px!important;color:#285d80!important;background:#e5eff8!important;border:1px solid #a8c8d8!important}
+body[data-page="booking"] .via-trip-facts .via-schedule-edit svg{width:18px!important;height:18px!important}
+.via-editor-changed>strong{color:#28649a!important}
+.via-editor-history{margin:6px 0 2px;padding:6px 7px;border-radius:8px;background:#e7f1fa;color:#285d80;font:650 11px/1.4 system-ui;overflow-wrap:anywhere}
+.via-editor-field{display:grid;gap:6px}.via-editor-label{font-weight:650;font-size:13px}
+.via-editor-trigger{width:100%;min-height:48px;border:1px solid #a8c9bd;border-radius:12px;background:#eff8f4;color:#164e43;font:650 18px system-ui;cursor:pointer}
+.via-editor-picker{box-sizing:border-box;width:min(380px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:16px;border:1px solid #a5c9bd;border-radius:20px;background:#f5fbf8;color:#164e43;box-shadow:0 12px 40px #0004}
+.via-editor-picker::backdrop{background:#102a2466;backdrop-filter:blur(2px)}
+.via-editor-picker h3{margin:0 0 14px;font:700 18px system-ui;text-align:center}
+.via-editor-picker button{cursor:pointer;font-family:inherit}.via-editor-picker button:disabled{opacity:.35;cursor:default}
+.via-editor-content{display:grid;gap:12px;margin-bottom:15px}
+.via-editor-month,.via-editor-clock-parts{display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:center}
+.via-editor-month button{width:42px;height:42px;border:1px solid #b7d6ca;border-radius:10px;background:#e7f2ed;color:inherit;font-size:24px}
+.via-editor-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.via-editor-calendar span{font-size:12px;align-self:center}.via-editor-calendar button{padding:0;min-width:0;min-height:36px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:14px}
+.via-editor-picker button[aria-pressed=true]{background:#087c69!important;color:#fff!important}
+.via-editor-clock-parts{justify-content:center;font-size:26px}.via-editor-clock-parts button{font-size:30px;font-weight:700;padding:8px 20px;border:0;border-radius:10px;background:#e0f0e9;color:inherit}
+.via-editor-face{position:relative;margin:auto;width:min(100%,258px);aspect-ratio:1;border-radius:50%;background:#e0f0e9}
+.via-editor-face button{position:absolute;transform:translate(-50%,-50%);width:32px;height:32px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font-size:13px;font-weight:650}
+.via-editor-fine{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px}.via-editor-fine input{width:62px;min-height:34px;border:1px solid #a8c9bd;border-radius:8px;background:transparent;color:inherit;text-align:center;font-size:16px}
+body .topbar a.via-home-nav-v31420 span{color:inherit!important}
+@media(prefers-color-scheme:dark){.via-editor-picker{background:#192f29;color:#e6f5ee;border-color:#52766b}.via-editor-trigger,.via-editor-month button,.via-editor-face,.via-editor-clock-parts button{background:#26463b;color:#e6f5ee;border-color:#52766b}.via-editor-history{background:#243d50;color:#b9dff8}.via-editor-changed>strong{color:#a8d2ee!important}body[data-page="booking"] .via-trip-facts .via-schedule-edit{background:#243d50!important;color:#b9dff8!important;border-color:#547e9b!important}}
