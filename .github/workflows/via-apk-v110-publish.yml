@@ -1,0 +1,109 @@
+name: Via 1.1.0 publish verified APKs without distribution
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-apk-v110-publish.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v110-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: '${{ github.sha }}'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-v110-and-recovery-signed
+          path: signed
+          run-id: 47334001323
+          github-token: ${{ github.token }}
+      - name: Confirm exact successful source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/runs/47334001323 | jq -e '.conclusion=="success" and .head_sha=="4b1ce6fb7ebe29a93d424f20c72b40154b5bcde6"' >/dev/null
+          gh api repos/${{ github.repository }}/actions/runs/47334001323/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
+      - name: Prepare immutable verified APKs and date metadata
+        run: |
+          cd signed
+          sha256sum -c SHA256SUMS.txt
+          echo '0503fdb97e143e61a7d7c3e1d425826b4cd7c081dfee309dd612939b3012a955  via-traslados-conductor-v110.apk' | sha256sum -c -
+          echo 'ccd63cf0f6fa75d3caa47c9071ef051e5ba9a48b3cd821c457bb0fc9b52b0f0c  via-traslados-conductor-v110-recovery4105.apk' | sha256sum -c -
+          for apk in *.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > verify.txt
+            grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' verify.txt
+            grep -F '08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994' verify.txt
+          done
+          cd ..
+          python3 - <<'PY'
+          import pathlib,json,hashlib
+          root=pathlib.Path('apk110-download');assets=root/'assets';assets.mkdir(parents=True,exist_ok=True)
+          manifest={};chunk=16*1024*1024;rows=[]
+          for code,version,item,notes in [(4104,'0.1.1.0','v110','Vía Traslados 1.1.0: nuevo centro de tráfico y seguridad; conserva sesiones y funciones operativas.'),(4105,'0.1.0.0-rollback','v110-recovery4105','Recuperación técnica a 1.0.0 con continuidad de sesión; solo ante incidencias.')]:
+           n='via-traslados-conductor-'+item+'.apk'
+           p=pathlib.Path('signed')/n
+           sha=hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+           epoch=int((pathlib.Path('signed')/(item+'.epoch')).read_text())
+           parts=[]
+           with p.open('rb') as f:
+            while b:=f.read(chunk):
+             name=n+'.part'+str(len(parts));(assets/name).write_bytes(b);parts.append(name)
+           manifest[n]={'sha':sha,'size':p.stat().st_size,'chunk':chunk,'parts':parts}
+           rows.append({'code':code,'version':version,'url':'https://via-traslados-apk-v110.marcelof-gx.workers.dev/'+n,'sha256':sha,'builtAt':epoch,'notes':notes})
+          (root/'manifest.json').write_text(json.dumps(manifest))
+          (root/'wrangler.jsonc').write_text(json.dumps({'name':'via-traslados-apk-v110','main':'./worker.mjs','compatibility_date':'2026-11-10','workers_dev':True,'assets':{'directory':'./assets','binding':'ASSETS','run_worker_first':True}}))
+          pathlib.Path('signed/catalog.json').write_text(json.dumps(rows))
+          PY
+          cp scripts/v384-download-worker.mjs apk110-download/worker.mjs
+      - name: Publish isolated direct APK and rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.160.1 deploy --config apk110-download/wrangler.jsonc
+      - name: Verify public downloads byte-for-byte
+        run: |
+          set -euo pipefail
+          for apk in via-traslados-conductor-v110.apk via-traslados-conductor-v110-recovery4105.apk; do
+            url="https://via-traslados-apk-v110.marcelof-gx.workers.dev/$apk"
+            curl -fLsS --retry 8 --retry-all-errors --retry-delay 5 --max-time 180 "$url" -o "/tmp/$apk"
+            cmp "signed/$apk" "/tmp/$apk"
+            echo "VERIFIED_DIRECT_APK $url"
+          done
+      - name: Register verified candidates without activating distribution
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          cd signed
+          python3 - <<'PY'
+          import json,os,urllib.request
+          from pathlib import Path
+          rows=json.loads(Path('catalog.json').read_text())
+          url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          def query(sql,params=[]):
+              req=urllib.request.Request(url,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as r:j=json.load(r)
+              assert j['success'] and all(x['success'] for x in j['result'])
+              return j['result'][0]['results']
+          before=query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")
+          existing=query("SELECT setting_key,setting_value FROM service_settings WHERE setting_key LIKE 'driver_app_candidate:%' OR setting_key LIKE 'driver_app_release:%' OR setting_key='driver_app_active'")
+          for e in existing:
+              v=json.loads(e['setting_value']);code=int(v['code'])
+              assert code<4104 or (e['setting_key']=='driver_app_candidate:'+str(code) and v in rows),'Catalog changed; stop'
+          for row in rows:
+              key='driver_app_candidate:'+str(row['code'])
+              query("INSERT OR IGNORE INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES(?,?,unixepoch(),'system')",[key,json.dumps(row)])
+              stored=query("SELECT setting_value FROM service_settings WHERE setting_key=?",[key])
+              assert len(stored)==1 and json.loads(stored[0]['setting_value'])==row
+          assert query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")==before
+          print('CATALOG_4104_4105_REGISTERED_WITHOUT_DISTRIBUTION')
+          PY
