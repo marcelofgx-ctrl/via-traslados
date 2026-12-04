@@ -1,0 +1,84 @@
+name: Via telemetry isolated retention worker
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-telemetry-retention.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: via-telemetry-retention
+  cancel-in-progress: false
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify isolated database and prepare retention worker (no public routes)
+        run: |
+          python3 - <<'PY'
+          import os,json,pathlib,urllib.request
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          uid='1cdec3de-5faf-4b24-9b30-81830d748d65'
+          def call(path,payload=None):
+              req=urllib.request.Request(base+path,data=None if payload is None else json.dumps(payload).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as res:j=json.load(res)
+              assert j['success']
+              return j['result']
+          d=call('/d1/database/'+uid)
+          assert d['name']=='via-traffic-prod' and d['uuid']==uid
+          def sql(statement):
+              r=call('/d1/database/'+uid+'/query',{'sql':statement})
+              assert all(x['success'] for x in r)
+              return r[0].get('results',[])
+          assert sql("SELECT COUNT(*) n FROM traffic_events")[0]['n']==0
+          assert not sql("SELECT value FROM traffic_meta WHERE key='capture_since'")
+          sql("CREATE INDEX IF NOT EXISTS traffic_reviews_ts ON traffic_reviews(ts)")
+          sql("CREATE INDEX IF NOT EXISTS traffic_access_ts ON traffic_access_log(ts)")
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'via-retention';out.mkdir()
+          (out/'worker.mjs').write_text("""
+          export default {
+            async fetch(){return new Response('Not found',{status:404})},
+            async scheduled(event,env,ctx){
+              const now=Math.floor(Date.now()/1000),day=86400,db=env.TRAFFIC_DB;
+              const jobs=[['traffic_events',7],['traffic_reviews',7],['traffic_access_log',90]];
+              for(const [table,days] of jobs){
+                await db.prepare('DELETE FROM '+table+' WHERE rowid IN (SELECT rowid FROM '+table+' WHERE ts < ? ORDER BY ts LIMIT 500)').bind(now-days*day).run();
+              }
+              await db.prepare('DELETE FROM traffic_daily_budget WHERE day < ?').bind(Math.floor(now/day)-31).run();
+              const checks=await db.batch(jobs.map(([table,days])=>db.prepare('SELECT 1 FROM '+table+' WHERE ts < ? LIMIT 1').bind(now-days*day)));
+              const backlog=checks.some(x=>x.results?.length);
+              await db.prepare("INSERT INTO traffic_meta(key,value) VALUES('purge_last_run',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(now).run();
+              await db.prepare("INSERT INTO traffic_meta(key,value) VALUES('purge_backlog',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(backlog?1:0).run();
+            }
+          };""")
+          (out/'wrangler.jsonc').write_text(json.dumps({'name':'via-traffic-retention-prod','main':'worker.mjs','compatibility_date':'2026-11-10','workers_dev':False,'preview_urls':False,'triggers':{'crons':['17 * * * *']},'d1_databases':[{'binding':'TRAFFIC_DB','database_name':'via-traffic-prod','database_id':uid,'jurisdiction':'eu'}]}))
+          print('RETENTION_CONFIG_READY_NO_PUBLIC_ROUTES')
+          PY
+      - name: Deploy isolated scheduled cleanup
+        run: |
+          cd "$RUNNER_TEMP/via-retention"
+          node --check worker.mjs
+          npx --yes wrangler@4.160.1 deploy --config wrangler.jsonc
+      - name: Verify schedule and sole database binding; no public subdomain
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/via-traffic-retention-prod'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+              with urllib.request.urlopen(req,timeout=20) as r:j=json.load(r)
+              assert j['success']
+              return j['result']
+          s=get('/schedules');assert any(x['cron']=='17 * * * *' for x in s)
+          d=get('/subdomain');assert d['enabled'] is False and d.get('previews_enabled') is False
+          b=get('/settings')['bindings'];assert len(b)==1 and b[0]['name']=='TRAFFIC_DB' and b[0]['type']=='d1' and (b[0].get('id') or b[0].get('database_id'))=='1cdec3de-5faf-4b24-9b30-81830d748d65'
+          print('RETENTION_SCHEDULE_VERIFIED_HOURLY_CAPTURE_OFF')
+          PY
