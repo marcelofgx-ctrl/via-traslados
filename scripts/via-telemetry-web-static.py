@@ -45,7 +45,7 @@ def prepare():
  import shutil
  shutil.copytree(root/'backend',out/'backend',dirs_exist_ok=True)
  source=R['O']['get_live_worker_source']()
- (out/'web.mjs').write_text(m['split'](source,'__viaPageBase')+"\nimport {wrapTrafficBeacon} from './backend/traffic-beacon.mjs';\nexport default wrapTrafficBeacon(__viaPageBase);\n")
+ (out/'web.mjs').write_text(m['split'](source,'__viaBeaconBase20261204')+"\nimport {wrapTrafficBeacon} from './backend/traffic-beacon.mjs';\nexport default wrapTrafficBeacon(__viaBeaconBase20261204);\n")
  subprocess.run(['node','--check',str(out/'web.mjs')],check=True)
  b=m['contract'](WEB,W);uid=b['POI_CACHE'].get('id') or b['POI_CACHE'].get('database_id');rt=m['meta'](WEB,W)['resources']['script_runtime']
  c={'name':WEB,'main':'web.mjs','compatibility_date':rt['compatibility_date'],'compatibility_flags':rt.get('compatibility_flags') or [],'workers_dev':True,'keep_vars':True,'vars':{'VIA_PLACES_ENABLED':'true','VIA_TRAFFIC_CAPTURE':'false','VIA_TRAFFIC_ENABLED':'false'},'services':[{'binding':'VIA_POI_API','service':API}],'d1_databases':[{'binding':'POI_CACHE','database_name':'via-poi-cache-prod','database_id':uid}],'assets':{'directory':'./assets','binding':'ASSETS','run_worker_first':['/api/*']}}
