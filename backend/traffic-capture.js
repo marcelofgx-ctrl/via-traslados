@@ -12,11 +12,12 @@ export function classifyTraffic(req,res,source){
  if(!['GET','POST','PATCH','HEAD','OPTIONS','PUT','DELETE'].includes(method)||method==='OPTIONS'||method==='HEAD')return null;
  if(/^\/(api\/admin(?:\/|$)|api\/operator(?:\/|$)|api\/staff(?:\/|$)|api\/app(?:\/|$)|oauth(?:\/|$)|cdn-cgi(?:\/|$))/.test(p))return null;
  if(/\.(?:js|css|png|jpe?g|webp|svg|ico|woff2?|map|avif|gif|json|webmanifest)$/i.test(p))return null;
- const page=source==='web'&&method==='GET'&&['/','/index.html','/mis-reservas','/mis-reservas.html','/reserva','/reserva.html'].includes(p)&&status>=200&&status<300;
+ const signal=source==='web'&&method==='POST'&&p==='/api/via-traffic-view'&&status===204&&['inicio','mis_reservas','reserva'].includes(req.headers.get('X-Via-Page'));
+ const page=signal||source==='web'&&method==='GET'&&['/','/index.html','/mis-reservas','/mis-reservas.html','/reserva','/reserva.html'].includes(p)&&status>=200&&status<300;
  const error=[401,403,404,429].includes(status)||status>=500;
  if(!page&&!error)return null;
  // Only categorical route names: no user supplied paths or identifiers.
- const route=page?(p==='/'||p==='/index.html'?'inicio':(p==='/mis-reservas.html'||p==='/mis-reservas')?'mis_reservas':'reserva'):p.startsWith('/api/auth/')?'autenticacion':p.startsWith('/api/')?'api_otra':'ruta_otra';
+ const route=signal?req.headers.get('X-Via-Page'):page?(p==='/'||p==='/index.html'?'inicio':(p==='/mis-reservas.html'||p==='/mis-reservas')?'mis_reservas':'reserva'):p.startsWith('/api/auth/')?'autenticacion':p.startsWith('/api/')?'api_otra':'ruta_otra';
  const ip=req.headers.get('CF-Connecting-IP')||'';
  if(!/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-f:]{2,45}$/i.test(ip))return null;
  const country=/^[A-Z]{2}$/.test(req.cf?.country||'')?req.cf.country:'XX';
