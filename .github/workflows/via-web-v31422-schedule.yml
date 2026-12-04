@@ -60,3 +60,5 @@ jobs:
 # Retry after corrected browser test; includes blue idle hints and explicit edit action.
 
 # Retry with scoped important rules for legacy action sizing.
+
+# Retry: load actual premium CSS in browser test; verify active and unread counters separately and compact notification panel.
