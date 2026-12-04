@@ -1264,10 +1264,11 @@ public final class MainActivity extends Activity {
         final StaffSession.Saved saved=StaffSession.read(this);
         if(saved==null){loginScreen();return;}
         final String old=staffToken;
+        // signInPending advances the generation; capture it only after the UI transition.
+        if(login&&old==null)signInPending();
         final long generation=sessionGeneration;
         renewingSession=true;
         lastSessionRenewal=android.os.SystemClock.elapsedRealtime();
-        if(login&&old==null)signInPending();
         executor.execute(()->{
             StaffSession.Result result=StaffSession.renew(getApplicationContext(),saved,old);
             handler.post(()->{
