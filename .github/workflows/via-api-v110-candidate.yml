@@ -1,0 +1,24 @@
+name: Via 1.1.0 API production candidate (dry-run only)
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-api-v110-candidate.yml','scripts/via-api-v110-candidate.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Prepare exact production candidate with telemetry off
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-v110-api-tools 00611bbde4333203e1b2809863099293c572ce83
+          python3 scripts/via-api-v110-candidate.py
