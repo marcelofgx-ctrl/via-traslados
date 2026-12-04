@@ -1,0 +1,97 @@
+name: Via 1.1.0 - traffic capability audit (read only)
+on:
+  push:
+    branches: [via-v110-traffic-audit-20261204]
+    paths: [".github/workflows/via-v110-traffic-audit.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Probe only read operations; never print response bodies or personal data
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,urllib.parse,re
+          from datetime import datetime,timedelta,timezone
+          account=os.environ.get('CLOUDFLARE_ACCOUNT_ID','')
+          token=os.environ.get('CLOUDFLARE_API_TOKEN','')
+          if not re.fullmatch(r'[a-fA-F0-9]{32}',account) or not token:
+              print('CREDENTIALS=UNAVAILABLE')
+              raise SystemExit(1)
+          base='https://api.cloudflare.com/client/v4'
+          A='/accounts/'+account
+          def call(path, payload=None):
+              # POST is allowed only for GraphQL queries or the fixed read-only D1 SELECT below.
+              if payload is not None:
+                  assert path=='/graphql' or (path==A+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query' and payload.get('sql')==CATALOG_SQL)
+              req=urllib.request.Request(base+path, data=None if payload is None else json.dumps(payload).encode(),
+                  headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','User-Agent':'ViaReadOnlyCapabilityAudit/1.0'})
+              try:
+                  with urllib.request.urlopen(req, timeout=18) as response:
+                      data=json.load(response)
+                      return ('OK',data) if data.get('success',True) and not data.get('errors') else ('API_ERROR',{})
+              except urllib.error.HTTPError as e:
+                  return ('HTTP_'+str(e.code),{})
+              except Exception:
+                  return ('UNAVAILABLE',{})
+          def get(label,path):
+              status,data=call(path);print(label+'='+status)
+              return data.get('result') if status=='OK' else None
+          def settings(scope, tag, node):
+              key='zoneTag' if scope=='zones' else 'accountTag'
+              query='query Audit($tag: string){viewer{'+scope+'(filter:{'+key+':$tag}){settings{'+node+'{enabled notOlderThan maxDuration}}}}}'
+              status,data=call('/graphql',{'query':query,'variables':{'tag':tag}})
+              if status=='OK':
+                  try:
+                      v=data['data']['viewer'][scope][0]['settings'][node]
+                      status='ENABLED' if v['enabled'] else 'DISABLED'
+                      if v['enabled']:
+                          status+=' HISTORY_HOURS='+str(int(v['notOlderThan'])//3600)+' WINDOW_HOURS='+str(int(v['maxDuration'])//3600)
+                  except (KeyError,IndexError,TypeError,ValueError):status='UNKNOWN'
+              print('DATASET_'+node+'='+status)
+          CATALOG_SQL="SELECT MAX(CAST(json_extract(setting_value,'$.code') AS INTEGER)) AS max_code FROM service_settings WHERE setting_key LIKE 'driver_app_candidate:%' OR setting_key LIKE 'driver_app_release:%' OR setting_key='driver_app_active'"
+          zone=get('ZONE_ACCESS','/zones?name=viatraslados.com&per_page=5')
+          if isinstance(zone,list) and len(zone)==1 and zone[0].get('name')=='viatraslados.com':
+              z=zone[0]
+              print('ZONE_FREE_PLAN='+('YES' if z.get('plan',{}).get('is_subscribed') is False or z.get('plan',{}).get('name','').lower() in ('free','free website') else 'NO_OR_UNKNOWN'))
+              for node in ['httpRequestsAdaptiveGroups','httpRequestsAdaptive','firewallEventsAdaptive','firewallEventsAdaptiveGroups']:
+                  settings('zones',z['id'],node)
+          subs=get('ACCOUNT_SUBSCRIPTIONS_ACCESS',A+'/subscriptions')
+          if isinstance(subs,list):
+              plans=[str(s.get('rate_plan',{}).get('id',''))+' '+str(s.get('rate_plan',{}).get('public_name','')) for s in subs]
+              worker_plans=[p.lower() for p in plans if 'worker' in p.lower()]
+              print('WORKERS_PLAN='+('PAID_INDICATED' if any(re.search(r'paid|standard|unbound',p) for p in worker_plans) else 'FREE_INDICATED' if any('free' in p for p in worker_plans) else 'UNKNOWN'))
+          rum=get('RUM_ACCESS',A+'/rum/site_info/list?per_page=100')
+          if isinstance(rum,list):
+              matched=any(s.get('host') in ['viatraslados.com','www.viatraslados.com'] or (isinstance(zone,list) and len(zone)==1 and s.get('zone_tag')==zone[0].get('id')) for s in rum)
+              print('RUM_SITE_MATCH='+('YES' if matched else 'NOT_FOUND_ON_PAGE'))
+          for node in ['rumPageloadEventsAdaptiveGroups','workersInvocationsAdaptive','workersOverviewDataAdaptiveGroups','d1AnalyticsAdaptiveGroups']:
+              settings('accounts',account,node)
+          for worker,label in [('via-traslados-web-prod','WEB'),('via-traslados-api','API')]:
+              deployments=get(label+'_DEPLOYMENTS_ACCESS',A+'/workers/scripts/'+worker+'/deployments')
+              if isinstance(deployments,dict):
+                  versions=deployments.get('deployments',[])
+                  if versions:
+                      active=versions[0].get('versions',[])
+                      print(label+'_ACTIVE_DEPLOYMENT='+('PRESENT' if active else 'UNKNOWN'))
+                      if label=='WEB':
+                          print('WEB_EXPECTED_VERSION='+('MATCH' if any(v.get('version_id')=='ca31c30e-6ef9-43a0-959f-e4956dd46f7a' and v.get('percentage')==100 for v in active) else 'DIFFERENT_OR_UNKNOWN'))
+              cfg=get(label+'_SETTINGS_ACCESS',A+'/workers/scripts/'+worker+'/settings')
+              if isinstance(cfg,dict):
+                  obs=cfg.get('observability')
+                  print(label+'_OBSERVABILITY='+('ENABLED' if isinstance(obs,dict) and obs.get('enabled') is True else 'DISABLED' if isinstance(obs,dict) and obs.get('enabled') is False else 'UNKNOWN'))
+          status,data=call(A+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',{'sql':CATALOG_SQL,'params':[]})
+          print('D1_CATALOG_READ='+status)
+          if status=='OK':
+              try:
+                  code=data['result'][0]['results'][0]['max_code']
+                  print('CATALOG_MAX_CODE='+str(int(code)) if code is not None else 'CATALOG_MAX_CODE=UNKNOWN')
+              except (KeyError,IndexError,TypeError,ValueError): print('CATALOG_MAX_CODE=UNKNOWN')
+          print('AUDIT_FINISHED_NO_DEPLOY_NO_DATA_MUTATION')
+          PY
