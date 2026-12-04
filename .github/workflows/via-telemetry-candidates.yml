@@ -1,0 +1,63 @@
+name: Via telemetry encrypted inactive candidates — no capture
+on:
+  push:
+    branches: [via-web-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-telemetry-candidates.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Install browser
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.56.1
+          npx playwright install chromium
+      - name: Snapshot current production and run synthetic regression tests
+        run: |
+          git worktree add --detach /tmp/via-v31420-tools 00611bbde4333203e1b2809863099293c572ce83
+          git worktree add --detach /tmp/via-v31418-web-source c2617715a6c10be69994d933968327019a7e4e96
+          ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/via-v31418-web-source/node_modules
+          cp -r home-return-prod /tmp/via-v31420-tools/
+          cd /tmp/via-v31420-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-telemetry-web-candidate.py" prepare
+      - name: Generate separate ephemeral cryptographic keys
+        run: |
+          python3 - <<'PY'
+          import os,secrets,base64,json,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'via-crypto.json'
+          fd=os.open(p,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+          with os.fdopen(fd,'w') as f:json.dump({k:base64.b64encode(secrets.token_bytes(32)).decode() for k in ('VIA_TRAFFIC_HMAC_KEY','VIA_TRAFFIC_AES_KEY')},f)
+          print('TWO_DISTINCT_CRYPTO_KEYS_GENERATED')
+          PY
+      - name: Upload and verify inactive API candidate
+        run: |
+          cd /tmp/via-v31420-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-telemetry-api-candidate.py"
+      - name: Upload and verify inactive web candidate using same protected keys
+        run: |
+          cd /tmp/via-v31420-tools
+          npx --yes wrangler@4.160.1 versions upload --config v31420/wrangler.jsonc --keep-vars --secrets-file "$RUNNER_TEMP/via-crypto.json" > "$RUNNER_TEMP/via-upload.log" 2>&1 || { echo 'Inactive web upload failed'; exit 1; }
+          python3 "$GITHUB_WORKSPACE/scripts/via-telemetry-web-candidate.py" verify
+      - name: Remove temporary secret material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/via-crypto.json" "$RUNNER_TEMP/via-upload.log"
