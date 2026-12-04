@@ -1,0 +1,35 @@
+name: Via telemetry check actual cleanup execution
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-telemetry-retention-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Verify scheduler execution and no visitor data capture
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,time
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          def call(path,data=None):
+              req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=25) as res:j=json.load(res)
+              assert j['success'];return j['result']
+          uid='1cdec3de-5faf-4b24-9b30-81830d748d65'
+          assert call('/d1/database/'+uid)['name']=='via-traffic-prod'
+          def sql(q):
+              return call('/d1/database/'+uid+'/query',{'sql':q})[0]['results']
+          v={x['key']:x['value'] for x in sql("SELECT key,value FROM traffic_meta WHERE key IN ('purge_last_run','purge_backlog','capture_since')")}
+          print('PURGE_EXECUTED',bool(v.get('purge_last_run')),'RECENT',0<=time.time()-v.get('purge_last_run',0)<=7200,'BACKLOG',v.get('purge_backlog','unknown'),'CAPTURE_STARTED',bool(v.get('capture_since')))
+          assert sql("SELECT COUNT(*) n FROM traffic_events")[0]['n']==0
+          assert v.get('purge_last_run',0)>0 and 0<=time.time()-v['purge_last_run']<=7200 and v.get('purge_backlog')==0,'Cleanup not proven'
+          print('RETENTION_EXECUTION_PROVEN')
+          PY
