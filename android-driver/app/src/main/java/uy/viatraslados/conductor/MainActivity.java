@@ -4679,7 +4679,7 @@ public final class MainActivity extends Activity {
                     addLine(secure,"IPs recurrentes · "+trafficValue(ipStats,"recurrentIps"),13,MUTED,false,4);
                     if(ipStats!=null&&ipStats.optBoolean("budgetReached"))addLine(secure,"Límite diario alcanzado · datos parciales",12,ORANGE,true,5);
                     addLine(secure,"Recurrencia de conexión, no de personas. Registro parcial.",11,MUTED,false,5);
-                    versionAction(secure,"Actividad e IPs","Registro técnico seleccionado",()->openTrafficActivity(values[Math.max(0,Math.min(4,selected))],false));
+                    versionAction(secure,"Actividad por IP","Contador de accesos e historial",()->openGroupedTraffic(values[Math.max(0,Math.min(4,selected))]));
                     versionAction(secure,"Alertas de seguridad","Patrones observados, sin bloqueos",()->openTrafficActivity(values[Math.max(0,Math.min(4,selected))],true));appendCard(results,secure,10);
                     String updated=data.optString("updatedAt");
                     try{updated=java.time.Instant.parse(updated).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm:ss"));}catch(Exception ignored){updated="no disponible";}
@@ -4694,6 +4694,102 @@ public final class MainActivity extends Activity {
         });
         Runnable tick=new Runnable(){public void run(){if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;load.run();handler.postDelayed(this,60000);}};
         handler.post(tick);
+    }
+    private String trafficTime(long epoch){
+        if(epoch<=0)return "—";
+        java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm:ss",new java.util.Locale("es","UY"));
+        f.setTimeZone(java.util.TimeZone.getTimeZone("America/Montevideo"));return f.format(new java.util.Date(epoch*1000L));
+    }
+    private String trafficCountry(String cc){
+        if(!cc.matches("[A-Z]{2}")||"XX".equals(cc))return "País desconocido";
+        return new String(Character.toChars(0x1F1E6+cc.charAt(0)-'A'))+new String(Character.toChars(0x1F1E6+cc.charAt(1)-'A'))+"  "+new java.util.Locale("",cc).getDisplayCountry(new java.util.Locale("es","UY"));
+    }
+    private boolean trafficAllowed(Dialog d,String account){
+        return d.isShowing()&&canManageRoles&&"admin".equals(staffRole)&&staffToken!=null&&java.util.Objects.equals(account,staffUserId);
+    }
+    private void openGroupedTraffic(String period){
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
+        final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];
+        Dialog d=premiumPage("","Actividad por IP","Mayor a menor cantidad de accesos · UYT","",sections);
+        d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);sections[1].setVisibility(View.GONE);
+        LinearLayout controls=card();addLine(controls,"REGISTRO TÉCNICO · NO EXHAUSTIVO",11,TEAL_DARK,true,5);
+        addLine(controls,"Tocá una IP para consultar su dirección completa e historial. La consulta de IP queda auditada.",12,MUTED,false,5);
+        appendCard(sections[0],controls,10);
+        LinearLayout list=column();sections[0].addView(list);
+        final int[] page={0};final long[] snapshot={0};final boolean[] busy={false};final Runnable[] reload={null};
+        Runnable load=()->{
+            if(busy[0]||!trafficAllowed(d,account))return;busy[0]=true;
+            list.removeAllViews();addLine(list,"Consultando…",13,MUTED,false,8);
+            api("GET","/api/admin/traffic/groups?period="+period+"&page="+page[0]+(snapshot[0]>0?"&until="+snapshot[0]:""),null,(code,body,error)->{
+                busy[0]=false;if(!trafficAllowed(d,account))return;list.removeAllViews();
+                if(code!=200){addLine(list,"No se pudo consultar. Actualizá para reintentar.",13,MUTED,false,8);return;}
+                try{
+                    JSONObject data=new JSONObject(body);JSONArray items=data.optJSONArray("items");
+                    if(items==null){addLine(list,"Telemetría todavía no habilitada",13,MUTED,false,8);return;}
+                    snapshot[0]=data.optLong("until");JSONObject coverage=data.optJSONObject("coverage");
+                    if(coverage!=null&&coverage.optBoolean("partial"))addLine(list,"Período parcial · solo registros conservados.",11,MUTED,false,7);
+                    if(items.length()==0)addLine(list,"Sin accesos registrados en el período.",14,MUTED,false,8);
+                    for(int i=0;i<items.length();i++){
+                        JSONObject item=items.optJSONObject(i);if(item==null)continue;String key=item.optString("ip_key");if(!key.matches("[a-f0-9]{64}"))continue;
+                        LinearLayout c=card(),line=row(),words=column(),detail=column();
+                        TextView label=text("IP · "+key.substring(0,8),16,INK,true);words.addView(label);
+                        addLine(words,trafficCountry(item.optString("country","XX")),12,MUTED,false,3);
+                        if(item.optInt("suspicious")==1)addLine(words,"Actividad para revisar",11,ORANGE,true,0);
+                        line.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+                        TextView count=text("×"+trafficValue(item,"requests"),19,TEAL_DARK,true);count.setGravity(Gravity.CENTER);count.setPadding(dp(8),dp(5),dp(8),dp(5));line.addView(count);
+                        TextView arrow=text("⌄",22,TEAL_DARK,true);arrow.setGravity(Gravity.CENTER);line.addView(arrow,new LinearLayout.LayoutParams(dp(32),dp(48)));
+                        line.setMinimumHeight(dp(56));line.setContentDescription("Consultar IP e historial, "+item.optLong("requests")+" accesos");
+                        c.addView(line);detail.setVisibility(View.GONE);c.addView(detail);
+                        final boolean[] loaded={false},pending={false};
+                        line.setOnClickListener(v->{
+                            if(!trafficAllowed(d,account))return;
+                            if(detail.getVisibility()==View.VISIBLE){detail.setVisibility(View.GONE);arrow.setText("⌄");return;}
+                            detail.setVisibility(View.VISIBLE);arrow.setText("⌃");
+                            if(!loaded[0]&&!pending[0]){
+                                detail.removeAllViews();versionDivider(detail);
+                                addLine(detail,"Primer acceso: "+trafficTime(item.optLong("firstSeen")),12,MUTED,false,4);
+                                addLine(detail,"Último acceso: "+trafficTime(item.optLong("lastSeen")),12,MUTED,false,6);
+                                addLine(detail,"Páginas: "+trafficValue(item,"pages")+" · Eventos registrados: "+trafficValue(item,"requests"),12,MUTED,false,8);
+                                loadGroupedHistory(d,account,period,key,snapshot[0],0,detail,label,loaded,pending);
+                            }
+                        });
+                        appendCard(list,c,8);
+                    }
+                    LinearLayout nav=row();Button prev=button("Anterior",false,v->{if(page[0]>0){page[0]--;reload[0].run();}});prev.setEnabled(page[0]>0);
+                    nav.addView(prev,new LinearLayout.LayoutParams(0,dp(46),1));Button next=button("Siguiente",false,v->{page[0]++;reload[0].run();});next.setEnabled(data.optBoolean("hasMore"));nav.addView(next,new LinearLayout.LayoutParams(0,dp(46),1));list.addView(nav);
+                }catch(Exception ignored){addLine(list,"Respuesta no disponible.",13,MUTED,false,8);}
+            });
+        };
+        reload[0]=load;controls.addView(button("Actualizar",false,v->{if(!busy[0]){page[0]=0;snapshot[0]=0;load.run();}}),new LinearLayout.LayoutParams(-1,dp(46)));handler.post(load);
+    }
+    private void loadGroupedHistory(Dialog d,String account,String period,String key,long snapshot,int page,LinearLayout target,TextView label,boolean[] loaded,boolean[] pending){
+        if(pending[0]||!trafficAllowed(d,account))return;pending[0]=true;
+        TextView loading=text("Consultando accesos…",12,MUTED,false);target.addView(loading);
+        try{
+            JSONObject p=new JSONObject().put("ipKey",key);if(page==0)p.put("reveal",true).put("reason","security_review");
+            api("POST","/api/admin/traffic/history?period="+period+"&until="+snapshot+"&page="+page,p,(code,body,error)->{
+                pending[0]=false;if(!trafficAllowed(d,account))return;target.removeView(loading);
+                try{
+                    if(code!=200)throw new Exception();
+                    JSONObject data=new JSONObject(body);JSONArray items=data.optJSONArray("items");if(items==null)throw new Exception();
+                    if(page==0){String ip=data.optString("ip","");if(!ip.isEmpty()&&!"null".equals(ip))label.setText(ip);loaded[0]=true;}
+                    if(items.length()==0)addLine(target,"No quedan accesos en el período.",12,MUTED,false,5);
+                    for(int i=0;i<items.length();i++){
+                        JSONObject e=items.optJSONObject(i);if(e==null)continue;int status=e.optInt("status");LinearLayout event=row(),description=column();
+                        addLine(description,trafficTime(e.optLong("ts")),13,INK,true,2);
+                        String route=e.optString("route").replace('_',' ');addLine(description,route+" · "+e.optString("source").toUpperCase(java.util.Locale.ROOT)+" · "+e.optString("method"),11,MUTED,false,3);
+                        event.addView(description,new LinearLayout.LayoutParams(0,-2,1));
+                        TextView result=text("HTTP "+status,11,status>=400?ORANGE:TEAL_DARK,true);event.addView(result);target.addView(event);versionDivider(target);
+                    }
+                    if(data.optBoolean("hasMore")){
+                        Button more=button("Ver más accesos",false,v->{target.removeView(v);loadGroupedHistory(d,account,period,key,snapshot,page+1,target,label,loaded,pending);});
+                        target.addView(more,new LinearLayout.LayoutParams(-1,dp(44)));
+                    }
+                }catch(Exception ignored){
+                    Button retry=button("Reintentar historial",false,v->{target.removeView(v);loadGroupedHistory(d,account,period,key,snapshot,page,target,label,loaded,pending);});target.addView(retry,new LinearLayout.LayoutParams(-1,dp(44)));
+                }
+            });
+        }catch(Exception ignored){pending[0]=false;target.removeView(loading);addLine(target,"No disponible.",12,MUTED,false,5);}
     }
     private void openTrafficActivity(String period,boolean security){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
