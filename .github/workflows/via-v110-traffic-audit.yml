@@ -35,7 +35,11 @@ jobs:
               try:
                   with urllib.request.urlopen(req, timeout=18) as response:
                       data=json.load(response)
-                      return ('OK',data) if data.get('success',True) and not data.get('errors') else ('API_ERROR',{})
+                      if data.get('success',True) and not data.get('errors'): return ('OK',data)
+                      msg=' '.join(str(e.get('message','')) for e in data.get('errors',[]) if isinstance(e,dict)).lower()
+                      if 'does not have access' in msg or 'not authorized' in msg or 'permission' in msg or 'forbidden' in msg: return ('ACCESS_DENIED',{})
+                      if 'cannot query field' in msg or 'unknown argument' in msg or 'not defined' in msg or 'unknown type' in msg: return ('SCHEMA_MISMATCH',{})
+                      return ('API_ERROR',{})
               except urllib.error.HTTPError as e:
                   return ('HTTP_'+str(e.code),{})
               except Exception:
@@ -59,7 +63,7 @@ jobs:
           zone=get('ZONE_ACCESS','/zones?name=viatraslados.com&per_page=5')
           if isinstance(zone,list) and len(zone)==1 and zone[0].get('name')=='viatraslados.com':
               z=zone[0]
-              print('ZONE_FREE_PLAN='+('YES' if z.get('plan',{}).get('is_subscribed') is False or z.get('plan',{}).get('name','').lower() in ('free','free website') else 'NO_OR_UNKNOWN'))
+              print('ZONE_FREE_PLAN='+('YES' if z.get('plan',{}).get('name','').lower() in ('free','free website') else 'NO_OR_UNKNOWN'))
               for node in ['httpRequestsAdaptiveGroups','httpRequestsAdaptive','firewallEventsAdaptive','firewallEventsAdaptiveGroups']:
                   settings('zones',z['id'],node)
           subs=get('ACCOUNT_SUBSCRIPTIONS_ACCESS',A+'/subscriptions')
@@ -93,5 +97,38 @@ jobs:
                   code=data['result'][0]['results'][0]['max_code']
                   print('CATALOG_MAX_CODE='+str(int(code)) if code is not None else 'CATALOG_MAX_CODE=UNKNOWN')
               except (KeyError,IndexError,TypeError,ValueError): print('CATALOG_MAX_CODE=UNKNOWN')
+          # Direct aggregate probes, scoped to the domain. No metric values or site IDs go to logs.
+          now=datetime.now(timezone.utc)
+          stamp=lambda d:d.strftime('%Y-%m-%dT%H:%M:%SZ')
+          def probe(label, node, filters, selection, scope='accounts', tag=account):
+              key='accountTag' if scope=='accounts' else 'zoneTag'
+              query='query Audit($tag: string){viewer{'+scope+'(filter:{'+key+':$tag}){'+node+'(limit:100,filter:'+filters+'){'+selection+'}}}}'
+              status,data=call('/graphql',{'query':query,'variables':{'tag':tag}})
+              if status=='OK':
+                  try: rows=data['data']['viewer'][scope][0][node]
+                  except (KeyError,IndexError,TypeError):status='UNKNOWN';rows=None
+              else:rows=None
+              print(label+'='+status)
+              return rows
+          since=stamp(now-timedelta(days=7));until=stamp(now)
+          interval='datetime_geq:'+json.dumps(since)+',datetime_leq:'+json.dumps(until)
+          for host in ['viatraslados.com','www.viatraslados.com']:
+              rows=probe('RUM_HOST_PROBE_'+('ROOT' if host=='viatraslados.com' else 'WWW'),'rumPageloadEventsAdaptiveGroups','{'+interval+',requestHost:'+json.dumps(host)+'}','count sum{visits} dimensions{siteTag}')
+              if isinstance(rows,list):
+                  print('RUM_'+('ROOT' if host=='viatraslados.com' else 'WWW')+'_ROWS='+('PRESENT' if rows else 'NONE_IN_WINDOW'))
+                  print('RUM_'+('ROOT' if host=='viatraslados.com' else 'WWW')+'_SITE_TAGS='+('MULTIPLE' if len({r.get('dimensions',{}).get('siteTag') for r in rows})>1 else 'AT_MOST_ONE'))
+          if isinstance(zone,list) and len(zone)==1 and zone[0].get('name')=='viatraslados.com':
+              probe('ZONE_HTTP_DIRECT','httpRequestsAdaptiveGroups','{'+interval+',requestSource:"eyeball",clientRequestHTTPHost:"viatraslados.com"}','count','zones',zone[0]['id'])
+          yesterday=(now-timedelta(days=1)).strftime('%Y-%m-%d')
+          week=(now-timedelta(days=7)).strftime('%Y-%m-%d')
+          rows=probe('D1_USAGE_PROBE','d1AnalyticsAdaptiveGroups','{date_geq:'+json.dumps(week)+',date_leq:'+json.dumps(yesterday)+'}','sum{rowsRead rowsWritten} dimensions{date}')
+          if isinstance(rows,list) and rows:
+              try:
+                  peak=max(r['sum']['rowsWritten'] for r in rows)
+                  reads=max(r['sum']['rowsRead'] for r in rows)
+                  print('D1_FREE_REFERENCE_HEADROOM='+('AT_LEAST_50_PERCENT' if peak<=50000 and reads<=2500000 else 'REVIEW_REQUIRED'))
+              except (KeyError,TypeError,ValueError):print('D1_FREE_REFERENCE_HEADROOM=UNKNOWN')
+          for worker,label in [('via-traslados-web-prod','WEB'),('via-traslados-api','API')]:
+              probe(label+'_METRICS_PROBE','workersInvocationsAdaptive','{'+interval+',scriptName:'+json.dumps(worker)+'}','sum{requests errors subrequests}')
           print('AUDIT_FINISHED_NO_DEPLOY_NO_DATA_MUTATION')
           PY
