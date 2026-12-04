@@ -1,0 +1,49 @@
+name: Via 1.1.0 read-only candidate preview diagnosis
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-api-v110-preview-diagnosis.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Check version settings and HTTP response classes without changing production
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-v110-api-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/via-v110-api-tools
+          python3 - <<'PY'
+          import runpy,urllib.request,urllib.error,json
+          m=runpy.run_path('scripts/via-resilience-api-build.py')
+          P=m['P'];M=m['M'];api=m['API'];web=m['WEB']
+          active=M['version'](api);candidate=P['latest_uploaded_version'](api)
+          print('ACTIVE_API',active,'LATEST_API',candidate,'ACTIVE_WEB',M['version'](web))
+          assert active!=candidate
+          before=m['contract'](api,active);after=m['contract'](api,candidate)
+          added={'VIA_TRAFFIC_ENABLED','VIA_TRAFFIC_CAPTURE','VIA_TRAFFIC_PURGE','VIA_TRAFFIC_READ_TOKEN','VIA_TRAFFIC_ACCOUNT_ID'}
+          assert {k:v for k,v in after.items() if k not in added}=={k:v for k,v in before.items() if k not in added}
+          assert all(after.get(k,{}).get('type')=='secret_text' for k in ('VIA_TRAFFIC_READ_TOKEN','VIA_TRAFFIC_ACCOUNT_ID'))
+          print('CANDIDATE_CONTRACT_OK')
+          try:
+              cfg=M['cf'](api,'/subdomain')
+              print('SUBDOMAIN_FLAGS',json.dumps({k:cfg.get(k) for k in ('enabled','previews_enabled')}))
+          except Exception:print('SUBDOMAIN_FLAGS_UNAVAILABLE')
+          for name,host in [('LIVE','via-traslados-api.marcelof-gx.workers.dev'),('ACTIVE_VERSION',active[:8]+'-via-traslados-api.marcelof-gx.workers.dev'),('CANDIDATE_VERSION',candidate[:8]+'-via-traslados-api.marcelof-gx.workers.dev')]:
+              req=urllib.request.Request('https://'+host+'/api/health',headers={'Accept':'application/json','User-Agent':'Via-V381-ReadOnly-Smoke/1','Cache-Control':'no-cache'})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r:code=r.status;body=r.read(4096);headers=r.headers
+              except urllib.error.HTTPError as e:code=e.code;body=e.read(4096);headers=e.headers
+              except Exception:print(name,'UNAVAILABLE');continue
+              kind='JSON' if 'application/json' in headers.get('Content-Type','') else 'HTML_OR_OTHER'
+              flags=[x for x in ('cloudflare access','error 1014','error 1020','error 1031','error 1003','preview','forbidden') if x.encode() in body.lower()]
+              print(name,code,kind,'MARKERS',','.join(flags),'MITIGATED',headers.get('cf-mitigated') is not None)
+          print('DIAGNOSIS_NO_MUTATION')
+          PY
