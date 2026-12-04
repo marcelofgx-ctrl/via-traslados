@@ -27,12 +27,13 @@ def prepare():
  p=assets/'sw.js';sw=p.read_text();sw,n=re.subn(r"const VERSION='[^']+'","const VERSION='via-traslados-v31.4.22-prod'",sw,count=1);assert n==1;p.write_text(sw)
  changed={str(p.relative_to(assets)) for p in assets.rglob('*') if p.is_file() and before.get(str(p.relative_to(assets)))!=hashlib.sha256(p.read_bytes()).hexdigest()}
  assert changed==({'index.html','mis-reservas.html','sw.js'}|patched),changed
- for p in [assets/'app.js',assets/'reference.js',assets/'sw.js',assets/'via-gps-premium.js',assets/'via-hour-v3144.js',assets/'via-passenger-notifications-v31417.js',assets/'via-mine-v31418.js',assets/'via-schedule-v31422.js',assets/'store.js']:subprocess.run(['node','--check',str(p)],check=True)
+ for p in [assets/'app.js',assets/'reference.js',assets/'sw.js',assets/'via-gps-premium.js',assets/'via-hour-v3144.js',assets/'via-passenger-notifications-v31422.js',assets/'via-mine-v31418.js',assets/'via-schedule-v31422.js',assets/'store.js']:subprocess.run(['node','--check',str(p)],check=True)
  for test,args in [('via-pwa-cold-resume-browser.mjs',[]),('via-premium-date-v31414.mjs',[]),('via-home-time-v31413.mjs',[]),('via-mine-v31418.mjs',[])]:
   subprocess.run(['node',str(pathlib.Path('/tmp/via-v31418-web-source')/'tests'/test),str(assets.resolve()),*args],check=True)
  subprocess.run(['node',str(root/'tests/via-location-v31421.mjs'),str(assets.resolve()),'V31.4.22'],check=True)
  if 'via-passenger-notifications-v31421.js' not in live:
   subprocess.run(['node',str(root/'tests/via-notice-v31421.mjs'),str(assets.resolve())],check=True)
+ subprocess.run(['node',str(root/'tests/via-notice-v31422.mjs'),str(assets.resolve())],check=True)
  subprocess.run(['node',str(root/'tests/via-schedule-v31422.mjs'),str(assets.resolve())],check=True)
  subprocess.run(['node',str(root/'tests/via-tracking-actions-v31420.mjs'),str(assets.resolve())],check=True)
  print('TRACKING_WEB_ASSETS',sorted(changed),'ROLLBACK',W,flush=True)
@@ -66,7 +67,9 @@ def activate():
    assert b'via-home-value-readout' in P['get']('https://viatraslados.com/via-hour-v3144.js?v=31.4.14')[0]
    assert b'p.passengers>4' in P['get']('https://viatraslados.com/app.js?v=31.4.14')[0]
    assert b'via-date-dialog' in P['get']('https://viatraslados.com/via-hour-v3144.js?v=31.4.14')[0]
-   assert b'via-passenger-notifications-v31417.js' in P['get']('https://viatraslados.com/?v=31.4.17')[0]
+   assert b'via-passenger-notifications-v31422.js' in P['get']('https://viatraslados.com/?v=31.4.22')[0]
+   assert b'badge(nav,activeCount' in P['get']('https://viatraslados.com/via-passenger-notifications-v31422.js?v=31422')[0]
+   assert b'max-height:min(58dvh,460px)' in P['get']('https://viatraslados.com/via-passenger-notifications-v31422.css?v=31422')[0]
    assert b'reminderRules' in P['get']('https://viatraslados.com/via-passenger-notifications-v31417.js')[0]
    assert b'via-pn-state-pulse' in P['get']('https://viatraslados.com/via-passenger-notifications-v31417.css')[0]
    assert b'via-mine-v31418.css' in P['get']('https://viatraslados.com/mis-reservas.html?v=31.4.19')[0]
