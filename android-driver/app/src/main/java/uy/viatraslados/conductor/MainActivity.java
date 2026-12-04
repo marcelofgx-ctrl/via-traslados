@@ -3690,6 +3690,7 @@ public final class MainActivity extends Activity {
         appendCard(content,service,24);
         }
 
+        if(canManageRoles&&"admin".equals(staffRole)&&staffToken!=null){LinearLayout traffic=card();versionAction(traffic,"Tráfico y seguridad","Visitas, actividad y protección",()->openTraffic());appendCard(content,traffic,10);}
         if("admin".equals(staffRole)&&appUpdates!=null){LinearLayout versions=card();versionAction(versions,"Centro de versiones",canManageRoles?"Gestionar compilaciones y distribución":"Consultar versiones informadas",()->openAppVersions());appendCard(content,versions,10);}
         if("admin".equals(staffRole)||BuildConfig.VIA_DRIVER_PROFILE_QA){
             LinearLayout commercial=card();
@@ -4625,6 +4626,65 @@ public final class MainActivity extends Activity {
             if(u.optLong("at")>0)addLine(list,"Último reporte: "+versionDate(u.optLong("at")),11,MUTED,false,8);else spacer(list,8);
         }
         if(count==0)addLine(list,"No hay conductores habilitados para informar versiones.",13,MUTED,false,0);appendCard(sections[0],list,8);
+    }
+    private void openTraffic(){
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
+        final String account=staffUserId;
+        LinearLayout[] sections=new LinearLayout[2];
+        Dialog d=premiumPage("","Tráfico y seguridad","Estadísticas de navegación y servicios","",sections);
+        sections[1].setVisibility(View.GONE);
+        LinearLayout filters=card();
+        String[] names={"Última hora","Hoy","Últimas 24 horas","Últimos 7 días","Últimos 30 días"};
+        String[] values={"1h","today","24h","7d","30d"};
+        android.widget.Spinner filter=new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names);
+        filter.setAdapter(adapter);filter.setSelection(2);
+        filters.addView(filter,new LinearLayout.LayoutParams(-1,dp(48)));
+        appendCard(sections[0],filters,10);
+        LinearLayout results=column();sections[0].addView(results);
+        final boolean[] busy={false}; final int[] sequence={0};
+        Runnable load=()->{
+            if(!d.isShowing()||!canManageRoles||staffToken==null||!java.util.Objects.equals(account,staffUserId)||busy[0])return;
+            int seq=++sequence[0];busy[0]=true;
+            results.removeAllViews();addLine(results,"Consultando estadísticas…",13,MUTED,false,10);
+            int selected=filter.getSelectedItemPosition();
+            api("GET","/api/admin/traffic/summary?period="+values[Math.max(0,Math.min(4,selected))],null,(code,body,error)->{
+                busy[0]=false;
+                if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId)||sequence[0]!=seq)return;
+                if(filter.getSelectedItemPosition()!=selected){handler.post(()->{if(d.isShowing())filter.setSelection(filter.getSelectedItemPosition());});results.removeAllViews();addLine(results,"Período cambiado. Actualizá para consultar.",13,MUTED,false,10);return;}
+                results.removeAllViews();
+                if(code!=200){addLine(results,code==403?"No disponible":code==503?"Módulo aún no habilitado":"Estadísticas no disponibles. Reintentá.",14,MUTED,false,8);return;}
+                try{
+                    JSONObject data=new JSONObject(body),commercial=data.optJSONObject("commercial"),technical=data.optJSONObject("technical");
+                    LinearLayout c=card();addLine(c,"NAVEGACIÓN WEB",11,TEAL_DARK,true,8);
+                    addLine(c,"Visitas Cloudflare   "+trafficValue(commercial,"visits"),20,INK,true,8);
+                    addLine(c,"Páginas vistas   "+trafficValue(commercial,"pageviews"),17,INK,true,8);
+                    addLine(c,"Estimaciones RUM · No equivalen a personas únicas ni sesiones propias.",12,MUTED,false,2);appendCard(results,c,10);
+                    LinearLayout t=card();addLine(t,"INFRAESTRUCTURA",11,TEAL_DARK,true,8);
+                    JSONObject w=technical==null?null:technical.optJSONObject("web"),a=technical==null?null:technical.optJSONObject("api");
+                    addLine(t,"Worker web · "+trafficValue(w,"requests")+" solicitudes",15,INK,true,5);
+                    addLine(t,"Errores de ejecución · "+trafficValue(w,"errors"),12,MUTED,false,8);
+                    addLine(t,"Worker API · "+trafficValue(a,"requests")+" solicitudes",15,INK,true,5);
+                    addLine(t,"Errores de ejecución · "+trafficValue(a,"errors"),12,MUTED,false,2);appendCard(results,t,10);
+                    LinearLayout secure=card();addLine(secure,"SEGURIDAD · OBSERVACIÓN",11,TEAL_DARK,true,8);
+                    addLine(secure,"IPs, recurrencia y eventos de seguridad: todavía no recopilados.",13,MUTED,false,0);appendCard(results,secure,10);
+                    String updated=data.optString("updatedAt");
+                    try{updated=java.time.Instant.parse(updated).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm:ss"));}catch(Exception ignored){updated="no disponible";}
+                    addLine(results,"Última consulta: "+updated+" UYT",11,MUTED,false,8);
+                }catch(Exception ignored){addLine(results,"Respuesta de estadísticas no disponible.",13,MUTED,false,8);}
+            });
+        };
+        filters.addView(button("Actualizar",false,v->load.run()),new LinearLayout.LayoutParams(-1,dp(46)));
+        filter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){load.run();}
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+        });
+        Runnable tick=new Runnable(){public void run(){if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;load.run();handler.postDelayed(this,60000);}};
+        handler.post(tick);
+    }
+    private String trafficValue(JSONObject data,String key){
+        if(data==null||data.isNull(key)||!data.has(key))return "—";
+        return java.text.NumberFormat.getIntegerInstance(new java.util.Locale("es","UY")).format(data.optLong(key));
     }
     private void openAppVersions(){
         if(!"admin".equals(staffRole)||staffToken==null)return;

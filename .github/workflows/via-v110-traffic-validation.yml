@@ -1,0 +1,27 @@
+name: Via 1.1.0 traffic source validation (no deployment)
+on:
+  push:
+    branches: [via-v110-traffic-implementation-20261204]
+    paths: ['.github/workflows/via-v110-traffic-validation.yml','backend/traffic.js','backend/staff.js','tests/traffic.test.mjs','android-driver/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: node --check backend/traffic.js && node --check backend/staff.js && node --test tests/traffic.test.mjs tests/admin-v38.test.mjs tests/new-request-alerts.test.mjs tests/schedule-edit.test.mjs
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - run: gradle -p android-driver :app:assembleRelease -PviaProductionRelease --no-daemon
