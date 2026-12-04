@@ -1,0 +1,79 @@
+name: Via 1.1.0 dedicated analytics token validation
+on:
+  push:
+    branches: [via-v110-traffic-audit-20261204]
+    paths: ['.github/workflows/via-v110-read-token-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Resolve exact zone identifier without exposing credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,re,pathlib
+          q=urllib.request.Request('https://api.cloudflare.com/client/v4/zones?name=viatraslados.com',headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+          with urllib.request.urlopen(q,timeout=20) as r:j=json.load(r)
+          z=[x['id'] for x in j['result'] if x['name']=='viatraslados.com']
+          assert len(z)==1 and re.fullmatch('[a-f0-9]{32}',z[0])
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'via-zone-id'
+          p.write_text(z[0]);p.chmod(0o600)
+          print('ZONE_RESOLVED')
+          PY
+      - name: Validate dedicated read token only; never print responses or traffic values
+        env:
+          VIA_TRAFFIC_READ_TOKEN: ${{ secrets.VIA_TRAFFIC_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,pathlib,re
+          from datetime import datetime,timedelta,timezone
+          token=os.environ.get('VIA_TRAFFIC_READ_TOKEN','')
+          account=os.environ.get('CLOUDFLARE_ACCOUNT_ID','')
+          if not token or not re.fullmatch('[a-fA-F0-9]{32}',account):
+              print('DEDICATED_TOKEN_OR_ACCOUNT=MISSING');raise SystemExit(1)
+          print('DEDICATED_TOKEN_PRESENT')
+          zone=(pathlib.Path(os.environ['RUNNER_TEMP'])/'via-zone-id').read_text()
+          def call(path,payload=None):
+              req=urllib.request.Request('https://api.cloudflare.com/client/v4'+path,data=None if payload is None else json.dumps(payload).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r:j=json.load(r)
+              except urllib.error.HTTPError as e:return ('HTTP_'+str(e.code),{})
+              except Exception:return ('UNAVAILABLE',{})
+              if j.get('errors') or j.get('success') is False:
+                  msg=' '.join(str(x.get('message','')) for x in j.get('errors',[]) if isinstance(x,dict)).lower()
+                  return ('ACCESS_DENIED' if any(s in msg for s in ['access','authorized','permission','forbidden']) else 'API_ERROR',{})
+              return ('OK',j)
+          status,j=call('/user/tokens/verify')
+          print('TOKEN_STATUS='+('ACTIVE' if status=='OK' and j.get('result',{}).get('status')=='active' else status))
+          now=datetime.now(timezone.utc)
+          fmt=lambda x:x.strftime('%Y-%m-%dT%H:%M:%SZ')
+          interval='datetime_geq:'+json.dumps(fmt(now-timedelta(days=7)))+',datetime_leq:'+json.dumps(fmt(now))
+          def probe(label,node,filters,selection,scope='accounts',tag=account):
+              key='accountTag' if scope=='accounts' else 'zoneTag'
+              q='query Audit($tag: string){viewer{'+scope+'(filter:{'+key+':$tag}){'+node+'(limit:100,filter:'+filters+'){'+selection+'}}}}'
+              status,data=call('/graphql',{'query':q,'variables':{'tag':tag}})
+              if status=='OK':
+                  try:
+                      rows=data['data']['viewer'][scope][0][node]
+                      if not isinstance(rows,list):status='UNKNOWN'
+                  except (KeyError,IndexError,TypeError):status='UNKNOWN'
+              print(label+'='+status)
+              return status=='OK'
+          ok=[
+            probe('RUM_VISITS','rumPageloadEventsAdaptiveGroups','{'+interval+',requestHost:"viatraslados.com"}','count sum{visits}'),
+            probe('RUM_COUNTRIES','rumPageloadEventsAdaptiveGroups','{'+interval+',requestHost:"viatraslados.com"}','count sum{visits} dimensions{countryName}'),
+            probe('WEB_METRICS','workersInvocationsAdaptive','{'+interval+',scriptName:"via-traslados-web-prod"}','sum{requests errors}'),
+            probe('API_METRICS','workersInvocationsAdaptive','{'+interval+',scriptName:"via-traslados-api"}','sum{requests errors}'),
+          ]
+          probe('ZONE_HTTP','httpRequestsAdaptiveGroups','{'+interval+',requestSource:"eyeball",clientRequestHTTPHost:"viatraslados.com"}','count','zones',zone)
+          probe('ZONE_FIREWALL','firewallEventsAdaptiveGroups','{'+interval+'}','count','zones',zone)
+          print('CORE_ANALYTICS='+('PASS' if all(ok) else 'FAIL'))
+          print('NO_DEPLOY_NO_MUTATION')
+          if not all(ok):raise SystemExit(1)
+          PY
