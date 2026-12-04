@@ -130,5 +130,10 @@ jobs:
               except (KeyError,TypeError,ValueError):print('D1_FREE_REFERENCE_HEADROOM=UNKNOWN')
           for worker,label in [('via-traslados-web-prod','WEB'),('via-traslados-api','API')]:
               probe(label+'_METRICS_PROBE','workersInvocationsAdaptive','{'+interval+',scriptName:'+json.dumps(worker)+'}','sum{requests errors subrequests}')
+          # Probe country schema only. Never emit real values.
+          for field in ['countryName','country','clientCountryName']:
+              rows=probe('RUM_COUNTRY_FIELD_'+field,'rumPageloadEventsAdaptiveGroups','{'+interval+',requestHost:"viatraslados.com"}','count sum{visits} dimensions{'+field+'}')
+              if isinstance(rows,list):
+                  print('RUM_COUNTRY_FORMAT_'+field+'='+('ISO2' if rows and all(re.fullmatch(r'[A-Z]{2}',str(x.get('dimensions',{}).get(field,''))) for x in rows) else 'OTHER_OR_EMPTY'))
           print('AUDIT_FINISHED_NO_DEPLOY_NO_DATA_MUTATION')
           PY
