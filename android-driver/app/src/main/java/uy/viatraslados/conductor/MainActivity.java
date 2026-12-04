@@ -4666,8 +4666,15 @@ public final class MainActivity extends Activity {
                     addLine(t,"Errores de ejecución · "+trafficValue(w,"errors"),12,MUTED,false,8);
                     addLine(t,"Worker API · "+trafficValue(a,"requests")+" solicitudes",15,INK,true,5);
                     addLine(t,"Errores de ejecución · "+trafficValue(a,"errors"),12,MUTED,false,2);appendCard(results,t,10);
+                    LinearLayout geo=card();addLine(geo,"PAÍSES · VISITAS ESTIMADAS",11,TEAL_DARK,true,8);
+                    JSONObject countries=data.optJSONObject("countries");JSONArray list=countries==null?null:countries.optJSONArray("items");
+                    if(list==null)addLine(geo,"Fuente geográfica no disponible",13,MUTED,false,4);
+                    else if(list.length()==0)addLine(geo,"Sin registros en el período",13,MUTED,false,4);
+                    else for(int i=0;i<Math.min(20,list.length());i++){JSONObject country=list.optJSONObject(i);if(country==null)continue;String cc=country.optString("country","XX");String name="XX".equals(cc)?"Desconocido":new java.util.Locale("",cc).getDisplayCountry(new java.util.Locale("es","UY"));addLine(geo,name+"   ·   "+trafficValue(country,"visits"),14,INK,true,7);}
+                    addLine(geo,"Ubicación aproximada · VPN y redes compartidas pueden alterarla.",11,MUTED,false,0);appendCard(results,geo,10);
                     LinearLayout secure=card();addLine(secure,"SEGURIDAD · OBSERVACIÓN",11,TEAL_DARK,true,8);
-                    addLine(secure,"IPs, recurrencia y eventos de seguridad: todavía no recopilados.",13,MUTED,false,0);appendCard(results,secure,10);
+                    versionAction(secure,"Actividad e IPs","Registro técnico seleccionado",()->openTrafficActivity(values[Math.max(0,Math.min(4,selected))],false));
+                    versionAction(secure,"Alertas de seguridad","Patrones observados, sin bloqueos",()->openTrafficActivity(values[Math.max(0,Math.min(4,selected))],true));appendCard(results,secure,10);
                     String updated=data.optString("updatedAt");
                     try{updated=java.time.Instant.parse(updated).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm:ss"));}catch(Exception ignored){updated="no disponible";}
                     addLine(results,"Última consulta: "+updated+" UYT",11,MUTED,false,8);
@@ -4681,6 +4688,49 @@ public final class MainActivity extends Activity {
         });
         Runnable tick=new Runnable(){public void run(){if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;load.run();handler.postDelayed(this,60000);}};
         handler.post(tick);
+    }
+    private void openTrafficActivity(String period,boolean security){
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
+        final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];
+        Dialog d=premiumPage("",security?"Alertas de seguridad":"Actividad reciente","Registro técnico seleccionado · No exhaustivo","",sections);
+        sections[1].setVisibility(View.GONE);LinearLayout list=column();sections[0].addView(list);
+        final int[] page={0};final boolean[] busy={false};
+        Runnable load=()->{
+            if(busy[0]||!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;busy[0]=true;
+            list.removeAllViews();addLine(list,"Consultando…",13,MUTED,false,8);
+            api("GET","/api/admin/traffic/"+(security?"security":"activity")+"?period="+period+(security?"":"&page="+page[0]),null,(code,body,error)->{
+                busy[0]=false;if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;list.removeAllViews();
+                if(code!=200){addLine(list,"No disponible",13,MUTED,false,8);return;}
+                try{JSONObject data=new JSONObject(body);JSONArray items=data.optJSONArray("items");
+                    if(items==null){addLine(list,"Telemetría todavía no habilitada",13,MUTED,false,8);return;}
+                    if(items.length()==0)addLine(list,security?"Sin alertas observadas":"Sin actividad registrada",13,MUTED,false,8);
+                    for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item==null)continue;LinearLayout c=card();String key=item.optString("ip_key");
+                        addLine(c,"IP · "+key.substring(0,Math.min(8,key.length())),15,INK,true,5);
+                        if(security){addLine(c,"Atención · "+("404_repeated".equals(item.optString("reason"))?"Respuestas 404 repetidas":"Respuestas de autorización o frecuencia repetidas"),13,ORANGE,true,5);addLine(c,"Solicitudes observadas: "+item.optInt("requests")+" · "+item.optString("review"),12,MUTED,false,5);}
+                        else{addLine(c,item.optString("country")+" · "+item.optString("route")+" · HTTP "+item.optInt("status"),13,MUTED,false,5);addLine(c,versionDate(item.optLong("ts")),11,MUTED,false,4);}
+                        versionAction(c,"Consultar detalle","Actividad asociada",()->openTrafficIp(period,key));appendCard(list,c,8);
+                    }
+                    if(!security&&data.optBoolean("hasMore"))addLine(list,"Más registros disponibles mediante paginación de la API.",11,MUTED,false,4);
+                }catch(Exception ignored){addLine(list,"Respuesta no disponible",13,MUTED,false,8);}
+            });
+        };sections[0].addView(button("Actualizar",false,v->load.run()),new LinearLayout.LayoutParams(-1,dp(46)));handler.post(load);
+    }
+    private void openTrafficIp(String period,String key){
+        if(!canManageRoles||staffToken==null||!key.matches("[a-f0-9]{64}"))return;
+        final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];Dialog d=premiumPage("","Detalle de IP","Actividad observada · No identifica una persona","",sections);
+        d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);sections[1].setVisibility(View.GONE);LinearLayout c=card();appendCard(sections[0],c,10);
+        try{JSONObject p=new JSONObject().put("ipKey",key);api("POST","/api/admin/traffic/ip-detail?period="+period,p,(code,body,error)->{
+            if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;
+            if(code!=200){addLine(c,"No disponible",13,MUTED,false,0);return;}
+            try{JSONObject obj=new JSONObject(body),detail=obj.optJSONObject("detail");if(detail==null){addLine(c,"Sin datos",13,MUTED,false,0);return;}
+                addLine(c,"IP · "+key.substring(0,8),18,INK,true,7);
+                for(String[] metric:new String[][]{{"Solicitudes","requests"},{"Páginas","pages"},{"403","errors403"},{"404","errors404"},{"429","errors429"}})addLine(c,metric[0]+" · "+trafficValue(detail,metric[1]),14,INK,true,5);
+                addLine(c,"Primera actividad: "+versionDate(detail.optLong("firstSeen")),12,MUTED,false,4);addLine(c,"Última actividad: "+versionDate(detail.optLong("lastSeen")),12,MUTED,false,8);
+                c.addView(button("Revelar IP · revisión de seguridad",false,v->new AlertDialog.Builder(this).setTitle("Consultar IP completa").setMessage("La consulta quedará registrada por motivos de seguridad.").setNegativeButton("Cancelar",null).setPositiveButton("Consultar",(x,w)->{
+                    try{JSONObject reveal=new JSONObject().put("ipKey",key).put("reveal",true).put("reason","security_review");api("POST","/api/admin/traffic/ip-detail?period="+period,reveal,(status,response,problem)->{if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;try{String ip=new JSONObject(response).optString("ip","");if(status==200&&!ip.isEmpty()&&!"null".equals(ip))new AlertDialog.Builder(this).setTitle("IP consultada").setMessage(ip).setPositiveButton("Cerrar",null).show();else message("No disponible");}catch(Exception ignored){message("No disponible");}});}catch(Exception ignored){message("No disponible");}
+                }).show()),new LinearLayout.LayoutParams(-1,dp(48)));
+            }catch(Exception ignored){addLine(c,"No disponible",13,MUTED,false,0);}
+        });}catch(Exception ignored){addLine(c,"No disponible",13,MUTED,false,0);}
     }
     private String trafficValue(JSONObject data,String key){
         if(data==null||data.isNull(key)||!data.has(key))return "—";

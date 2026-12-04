@@ -1,3 +1,4 @@
+import {technicalTraffic} from './traffic-capture.js';
 // Read-only first slice. No production deployment, secrets or writes.
 const periods=new Set(['1h','today','24h','7d','30d']);
 const host='viatraslados.com';
@@ -27,19 +28,23 @@ function summed(rows,field){let total=0;for(const row of rows){const value=finit
 const cache=new Map(),pending=new Map();
 async function loadSummary(env,range,fetcher){
  const filter='datetime_geq:'+JSON.stringify(range.from)+',datetime_leq:'+JSON.stringify(range.to);
- const [rum,web,api]=await Promise.all([
+ const [rum,web,api,countries]=await Promise.all([
  gql(env,'rumPageloadEventsAdaptiveGroups','{'+filter+',requestHost:'+JSON.stringify(host)+'}','count sum{visits}',fetcher),
- ...['via-traslados-web-prod','via-traslados-api'].map(script=>gql(env,'workersInvocationsAdaptive','{'+filter+',scriptName:'+JSON.stringify(script)+'}','sum{requests errors}',fetcher))]);
+ ...['via-traslados-web-prod','via-traslados-api'].map(script=>gql(env,'workersInvocationsAdaptive','{'+filter+',scriptName:'+JSON.stringify(script)+'}','sum{requests errors}',fetcher)),
+ gql(env,'rumPageloadEventsAdaptiveGroups','{'+filter+',requestHost:'+JSON.stringify(host)+'}','count sum{visits} dimensions{countryName}',fetcher)]);
  const commercial=rum.rows?{state:rum.state,visits:summed(rum.rows,'visits'),pageviews:summed(rum.rows,'count'),source:'cloudflare_rum',estimated:true,uniqueVisitors:null,sessions:null,returning:null}:rum;
  const metric=x=>x.rows?{state:x.state,requests:summed(x.rows,'requests'),errors:summed(x.rows,'errors'),source:'cloudflare_workers',estimated:true}:x;
- return {range,updatedAt:new Date().toISOString(),commercial,technical:{web:metric(web),api:metric(api)},security:{state:'not_collected',blocked:null,alerts:null},ip:{state:'not_collected',unique:null},mode:'observation'};
+ const geo=countries.rows?{state:countries.state,estimated:true,limited:countries.rows.length>=100,items:countries.rows.map(x=>({country:/^[A-Z]{2}$/.test(x.dimensions?.countryName||'')?x.dimensions.countryName:'XX',visits:finite(x.sum?.visits)})).sort((a,b)=>(b.visits??-1)-(a.visits??-1))}:countries;
+ return {countries:geo,range,updatedAt:new Date().toISOString(),commercial,technical:{web:metric(web),api:metric(api)},security:{state:'not_collected',blocked:null,alerts:null},ip:{state:'not_collected',unique:null},mode:'observation'};
 }
-export async function trafficRoutes(req,env,path,send,err,authorized,{fetcher=fetch,now=Date.now()}={}){
+export async function trafficRoutes(req,env,path,send,err,authorized,{fetcher=fetch,now=Date.now(),actor=null}={}){
  if(!authorized)return err('No disponible',403);
  if(env.VIA_TRAFFIC_ENABLED!=='true')return err('Módulo no disponible',503);
- if(req.method!=='GET'||path!=='/api/admin/traffic/summary')return err('No disponible',404);
+ const technical=['activity','ip-detail','security'].some(x=>path==='/api/admin/traffic/'+x);
+ if(!technical&&(req.method!=='GET'||path!=='/api/admin/traffic/summary'))return err('No disponible',404);
  const url=new URL(req.url);const range=trafficRange(url.searchParams.get('period')||'24h',now);
- if(!range||[...url.searchParams.keys()].some(k=>k!=='period'))return err('Período inválido',400);
+ if(!range||[...url.searchParams.keys()].some(k=>k!=='period'&&!(path.endsWith('/activity')&&k==='page')))return err('Período inválido',400);
+ if(technical){try{return send(await technicalTraffic(req,env,path,range,actor,Math.floor(now/1000)));}catch(e){return err(e.message==='invalid_filter'?'Datos inválidos':'Estadísticas no disponibles',e.message==='invalid_filter'?400:503);}}
  // Isolate-local cache only; no public cache and no secret in response.
  const key=range.period;const cached=cache.get(key);
  if(cached&&now-cached.at<60000&&fetcher===fetch)return send(cached.value);
