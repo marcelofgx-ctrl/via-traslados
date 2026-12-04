@@ -32,8 +32,9 @@ final class AppUpdateFlow {
  AppUpdateFlow(Activity a,Api api,Busy busy){this.a=a;this.api=api;this.busy=busy;prefs=a.getSharedPreferences("via_updates_v38",0);}
  private int dp(int n){return Math.round(n*a.getResources().getDisplayMetrics().density);}
  private int installed(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionCode;}catch(Exception e){return Integer.MAX_VALUE;}}
+ static String displayVersion(String version){if("0.39.11".equals(version))return "1.0.0";return version.startsWith("0.")?version.substring(2):version;}
  private String installedName(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}catch(Exception e){return "";}}
- void resume(){visible=true;check(false);schedule();int attempted=prefs.getInt("install_attempt",0);if(attempted>0&&installed()>=attempted){prefs.edit().remove("install_attempt").apply();new AlertDialog.Builder(a).setTitle("¡Estás al día!").setMessage("Vía Traslados "+installedName()+" se actualizó correctamente.").setPositiveButton("Continuar",null).show();io.execute(()->{File dir=new File(a.getCacheDir(),"updates");File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();});}}
+ void resume(){visible=true;check(false);schedule();int attempted=prefs.getInt("install_attempt",0);if(attempted>0&&installed()>=attempted){prefs.edit().remove("install_attempt").apply();new AlertDialog.Builder(a).setTitle("¡Estás al día!").setMessage("Vía Traslados "+displayVersion(installedName())+" se actualizó correctamente.").setPositiveButton("Continuar",null).show();io.execute(()->{File dir=new File(a.getCacheDir(),"updates");File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();});}}
  void pause(){visible=false;ui.removeCallbacks(tick);}
  void close(){closed=true;pause();io.shutdownNow();if(dialog!=null)dialog.dismiss();}
  void account(String id){String next=id==null?"":id;if(!next.equals(account)){account=next;lastReport=0;check(false);}report();}
@@ -55,7 +56,7 @@ final class AppUpdateFlow {
  private void notice(String title,String text){if(visible&&!closed)new AlertDialog.Builder(a).setTitle(title).setMessage(text).setPositiveButton("Entendido",null).show();}
  private void snooze(JSONObject r){prefs.edit().putLong("remind_"+r.optInt("code"),System.currentTimeMillis()+("recommended".equals(r.optString("mode"))?3600000:86400000)).apply();}
  private void offer(JSONObject r){
-  AlertDialog d=new AlertDialog.Builder(a).setTitle("Nueva versión disponible").setMessage("Vía Traslados "+installedName()+" → "+r.optString("version")+"\n\n"+r.optString("notes")+"\n\nTus datos se mantienen.").setPositiveButton("Descargar actualización",(x,w)->download(r)).setNegativeButton("Más tarde",(x,w)->snooze(r)).create();dialog=d;d.setOnCancelListener(x->snooze(r));d.show();
+  AlertDialog d=new AlertDialog.Builder(a).setTitle("Nueva versión disponible").setMessage("Vía Traslados "+displayVersion(installedName())+" → "+displayVersion(r.optString("version"))+"\n\n"+r.optString("notes")+"\n\nTus datos se mantienen.").setPositiveButton("Descargar actualización",(x,w)->download(r)).setNegativeButton("Más tarde",(x,w)->snooze(r)).create();dialog=d;d.setOnCancelListener(x->snooze(r));d.show();
  }
  private static String hex(byte[] d){StringBuilder s=new StringBuilder();for(byte b:d)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
  private static boolean allowedHost(HttpUrl u){return u.isHttps()&&(u.host().equals("github.com")||u.host().equals("release-assets.githubusercontent.com")||u.host().equals("objects.githubusercontent.com")||u.host().matches("via-traslados-apk-v\\d+\\.marcelof-gx\\.workers\\.dev"));}
