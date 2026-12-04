@@ -11,7 +11,7 @@ names=['via-traslados-api','via-traslados-web-prod']
 before={n:p['worker_version'](n) for n in names}
 assert all(p['latest_uploaded_version'](n)==before[n] for n in names), 'Latest uploaded differs from active; source ambiguous'
 # API and Web helpers validated in previous releases.
-sources=[p['api_source'](),o['get_live_worker_source']()]
+sources=[runpy.run_path(str(root/'scripts/v371-api-source.py'))['active_source'](),o['get_live_worker_source']()]
 with tempfile.TemporaryDirectory() as tmp:
  d=pathlib.Path(tmp)
  for n in ['traffic.js','traffic-capture.js','traffic-live-adapter.mjs']:
