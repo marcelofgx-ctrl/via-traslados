@@ -25,6 +25,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 }
             }
             checkCommercialSending();
+            checkSessionVault();
             for(int width:new int[]{320,360,384,411})for(float font:new float[]{1f,1.3f}){
                 for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);
                 checkSchedule(width,font,false);checkSchedule(width,font,true);
@@ -34,7 +35,25 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         }catch(Throwable t){error[0]=t;}});
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases, 16 schedule comparison cases, 16 slider gesture cases, 2 Samsung guide crops and commercial send background lifecycle\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases, 16 schedule comparison cases, 16 slider gesture cases, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+    }
+    private void checkSessionVault(){
+        Context c=getTargetContext();
+        String refresh=new String(new char[64]).replace('\0','a');
+        StaffSession.clear(c);
+        try{
+            require(StaffSession.read(c)==null,"empty vault");
+            require(!StaffSession.save(c,"qa-actor","invalid"),"reject malformed token");
+            require(StaffSession.save(c,"qa-actor",refresh),"encrypted session saved");
+            StaffSession.Saved saved=StaffSession.read(c);
+            require(saved!=null&&saved.actor.equals("qa-actor")&&saved.refresh.equals(refresh),"session restored");
+            require(!c.getSharedPreferences("via_active_staff_session_v1",Context.MODE_PRIVATE).getAll().toString().contains(refresh),"no plaintext refresh credential");
+            require(new StaffSession.Result(0,"","",null).denied()==false,"network failure must not revoke");
+            require(new StaffSession.Result(503,"","",null).denied()==false,"server failure must not revoke");
+            require(new StaffSession.Result(401,"","",null).denied(),"expired credential denied");
+            require(new StaffSession.Result(403,"","",null).denied(),"revoked credential denied");
+        }finally{StaffSession.clear(c);}
+        require(StaffSession.read(c)==null,"explicit logout erases credential");
     }
     private void checkCommercialSending(){
         android.widget.Button b=new android.widget.Button(getTargetContext());
