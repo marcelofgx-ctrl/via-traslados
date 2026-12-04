@@ -2,7 +2,7 @@ name: Via 1.1.0 traffic source validation (no deployment)
 on:
   push:
     branches: [via-v110-traffic-implementation-20261204]
-    paths: ['.github/workflows/via-v110-traffic-validation.yml','backend/traffic.js','backend/traffic-capture.js','backend/telemetry/**','backend/staff.js','tests/traffic.test.mjs','android-driver/**']
+    paths: ['.github/workflows/via-v110-traffic-validation.yml','backend/traffic.js','backend/traffic-capture.js','backend/telemetry/**','backend/staff.js','tests/traffic.test.mjs','tests/traffic-sql.py','android-driver/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - run: node --check backend/traffic.js && node --check backend/traffic-capture.js && node --check backend/staff.js && node --test tests/traffic.test.mjs tests/admin-v38.test.mjs tests/new-request-alerts.test.mjs tests/schedule-edit.test.mjs
+      - run: python3 tests/traffic-sql.py
   android:
     runs-on: ubuntu-latest
     steps:

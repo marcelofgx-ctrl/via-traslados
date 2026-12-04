@@ -87,7 +87,8 @@ export async function technicalTraffic(req,env,path,range,actor,now=Math.floor(D
  }
  if(path.endsWith('/security')&&req.method==='GET'){
  const rows=await resultRows(db,"SELECT ip_key,CAST(ts/300 AS INTEGER) bucket,COUNT(*) requests,SUM(status=404) errors404,SUM(status IN (401,403)) authErrors,SUM(status=429) errors429 FROM traffic_events WHERE ts BETWEEN ? AND ? AND kind='error' AND status<500 GROUP BY ip_key,bucket HAVING errors404>=15 OR authErrors>=10 OR errors429>=10 ORDER BY bucket DESC LIMIT 50",[start,to]);
- const items=[];for(const row of rows.slice(0,20)){const eventKey=row.ip_key+':'+row.bucket;const review=await db.prepare('SELECT status FROM traffic_reviews WHERE event_key=?').bind(eventKey).first();items.push({...row,eventKey,level:'attention',reason:row.errors404>=15?'404_repeated':row.authErrors>=10?'auth_responses':'rate_responses',review:review?.status||'pending'});}
+ const items=[];for(const row of rows.slice(0,20)){const eventKey=row.ip_key+':'+row.bucket;items.push({...row,eventKey,level:'attention',reason:row.errors404>=15?'404_repeated':row.authErrors>=10?'auth_responses':'rate_responses',review:'pending'});}
+ if(items.length){const reviews=await resultRows(db,'SELECT event_key,status FROM traffic_reviews WHERE event_key IN ('+items.map(()=>'?').join(',')+')',items.map(x=>x.eventKey));const states=new Map(reviews.map(x=>[x.event_key,x.status]));for(const x of items)x.review=states.get(x.eventKey)||'pending';}
  return {state:'available',coverage,items,limited:rows.length>20};
  }
  if(path.endsWith('/security')&&req.method==='PATCH'){

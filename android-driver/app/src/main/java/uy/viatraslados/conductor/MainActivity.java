@@ -4694,7 +4694,7 @@ public final class MainActivity extends Activity {
         final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];
         Dialog d=premiumPage("",security?"Alertas de seguridad":"Actividad reciente","Registro técnico seleccionado · No exhaustivo","",sections);
         sections[1].setVisibility(View.GONE);LinearLayout list=column();sections[0].addView(list);
-        final int[] page={0};final boolean[] busy={false};
+        final int[] page={0};final boolean[] busy={false};final Runnable[] reload={null};
         Runnable load=()->{
             if(busy[0]||!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;busy[0]=true;
             list.removeAllViews();addLine(list,"Consultando…",13,MUTED,false,8);
@@ -4708,12 +4708,17 @@ public final class MainActivity extends Activity {
                         addLine(c,"IP · "+key.substring(0,Math.min(8,key.length())),15,INK,true,5);
                         if(security){addLine(c,"Atención · "+("404_repeated".equals(item.optString("reason"))?"Respuestas 404 repetidas":"Respuestas de autorización o frecuencia repetidas"),13,ORANGE,true,5);addLine(c,"Solicitudes observadas: "+item.optInt("requests")+" · "+item.optString("review"),12,MUTED,false,5);}
                         else{addLine(c,item.optString("country")+" · "+item.optString("route")+" · HTTP "+item.optInt("status"),13,MUTED,false,5);addLine(c,versionDate(item.optLong("ts")),11,MUTED,false,4);}
-                        versionAction(c,"Consultar detalle","Actividad asociada",()->openTrafficIp(period,key));appendCard(list,c,8);
+                        versionAction(c,"Consultar detalle","Actividad asociada",()->openTrafficIp(period,key));
+                        if(security){String eventKey=item.optString("eventKey");versionAction(c,"Revisar alerta","Marcar revisada, observar o descartar",()->new AlertDialog.Builder(this).setTitle("Revisión de alerta").setItems(new String[]{"Marcar revisada","Mantener en observación","Descartar falsa alarma"},(dialog,which)->{
+                            if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;
+                            try{JSONObject p=new JSONObject().put("eventKey",eventKey).put("status",new String[]{"reviewed","watch","dismissed"}[which]);api("PATCH","/api/admin/traffic/security?period="+period,p,(status,response,problem)->{if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;if(status==200&&reload[0]!=null)reload[0].run();else message("No se pudo actualizar la revisión");});}catch(Exception ignored){message("No disponible");}
+                        }).setNegativeButton("Cancelar",null).show());}
+                        appendCard(list,c,8);
                     }
-                    if(!security&&data.optBoolean("hasMore"))addLine(list,"Más registros disponibles mediante paginación de la API.",11,MUTED,false,4);
+                    if(!security){LinearLayout nav=row();Button prev=button("Anterior",false,v->{if(page[0]>0&&reload[0]!=null){page[0]--;reload[0].run();}});prev.setEnabled(page[0]>0);nav.addView(prev,new LinearLayout.LayoutParams(0,dp(46),1));Button next=button("Siguiente",false,v->{if(page[0]<20&&reload[0]!=null){page[0]++;reload[0].run();}});next.setEnabled(data.optBoolean("hasMore")&&page[0]<20);nav.addView(next,new LinearLayout.LayoutParams(0,dp(46),1));list.addView(nav);}
                 }catch(Exception ignored){addLine(list,"Respuesta no disponible",13,MUTED,false,8);}
             });
-        };sections[0].addView(button("Actualizar",false,v->load.run()),new LinearLayout.LayoutParams(-1,dp(46)));handler.post(load);
+        };reload[0]=load;sections[0].addView(button("Actualizar",false,v->load.run()),new LinearLayout.LayoutParams(-1,dp(46)));handler.post(load);
     }
     private void openTrafficIp(String period,String key){
         if(!canManageRoles||staffToken==null||!key.matches("[a-f0-9]{64}"))return;
@@ -4727,7 +4732,7 @@ public final class MainActivity extends Activity {
                 for(String[] metric:new String[][]{{"Solicitudes","requests"},{"Páginas","pages"},{"403","errors403"},{"404","errors404"},{"429","errors429"}})addLine(c,metric[0]+" · "+trafficValue(detail,metric[1]),14,INK,true,5);
                 addLine(c,"Primera actividad: "+versionDate(detail.optLong("firstSeen")),12,MUTED,false,4);addLine(c,"Última actividad: "+versionDate(detail.optLong("lastSeen")),12,MUTED,false,8);
                 c.addView(button("Revelar IP · revisión de seguridad",false,v->new AlertDialog.Builder(this).setTitle("Consultar IP completa").setMessage("La consulta quedará registrada por motivos de seguridad.").setNegativeButton("Cancelar",null).setPositiveButton("Consultar",(x,w)->{
-                    try{JSONObject reveal=new JSONObject().put("ipKey",key).put("reveal",true).put("reason","security_review");api("POST","/api/admin/traffic/ip-detail?period="+period,reveal,(status,response,problem)->{if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;try{String ip=new JSONObject(response).optString("ip","");if(status==200&&!ip.isEmpty()&&!"null".equals(ip))new AlertDialog.Builder(this).setTitle("IP consultada").setMessage(ip).setPositiveButton("Cerrar",null).show();else message("No disponible");}catch(Exception ignored){message("No disponible");}});}catch(Exception ignored){message("No disponible");}
+                    try{JSONObject reveal=new JSONObject().put("ipKey",key).put("reveal",true).put("reason","security_review");api("POST","/api/admin/traffic/ip-detail?period="+period,reveal,(status,response,problem)->{if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;try{String ip=new JSONObject(response).optString("ip","");if(status==200&&!ip.isEmpty()&&!"null".equals(ip)){AlertDialog shown=new AlertDialog.Builder(this).setTitle("IP consultada").setMessage(ip).setPositiveButton("Cerrar",null).create();shown.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);shown.show();}else message("No disponible");}catch(Exception ignored){message("No disponible");}});}catch(Exception ignored){message("No disponible");}
                 }).show()),new LinearLayout.LayoutParams(-1,dp(48)));
             }catch(Exception ignored){addLine(c,"No disponible",13,MUTED,false,0);}
         });}catch(Exception ignored){addLine(c,"No disponible",13,MUTED,false,0);}
