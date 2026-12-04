@@ -5,8 +5,8 @@ const root=process.argv[2],js=fs.readFileSync(path.join(root,'via-passenger-noti
 const browser=await chromium.launch({headless:true});
 try{for(const width of [320,393,430])for(const colorScheme of ['light','dark']){
  const p=await browser.newPage({viewport:{width,height:800},isMobile:true,hasTouch:true,colorScheme});
- await p.route('https://notice.test/**',r=>{const n=new URL(r.request().url()).pathname.slice(1)||'index.html';if(n==='index.html')return r.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(root,n),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});return r.abort()});
- await p.goto('https://notice.test/');for(const name of fs.readdirSync(root).filter(n=>n.endsWith('.css')&&!n.startsWith('via-passenger-notifications')&&!n.startsWith('via-schedule')))await p.addStyleTag({content:fs.readFileSync(path.join(root,name),'utf8')});await p.addStyleTag({content:css});
+ await p.route('https://notice.test/**',r=>{const n=new URL(r.request().url()).pathname.slice(1)||'index.html';if(n==='index.html')return r.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(root,n),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')});if(n.endsWith('.css')&&fs.existsSync(path.join(root,n)))return r.fulfill({contentType:'text/css',body:fs.readFileSync(path.join(root,n),'utf8')});return r.abort()});
+ await p.goto('https://notice.test/');await p.addStyleTag({content:css});
  await p.evaluate(()=>{window.rows=[{id:'VIA-A',status:'requested'},{id:'VIA-B',status:'confirmed'},{id:'VIA-C',status:'confirmed'}];window.ViaStore={isDemo:()=>false,customer:()=>({profile:{id:'synthetic'}}),mine:async()=>window.rows}});
  await p.addScriptTag({content:js});
  const nav=p.locator('.reference-tabs .via-pn-badge'),bell=p.locator('.alert-link .via-pn-badge');
