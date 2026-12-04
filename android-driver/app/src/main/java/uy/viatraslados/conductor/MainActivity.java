@@ -72,6 +72,8 @@ public final class MainActivity extends Activity {
     private String staffToken;
     private long sessionGeneration=0;
     private String staffRefreshToken;
+    private boolean renewingSession=false, restoredSession=false;
+    private long lastSessionRenewal=0;
     private String staffRole = "driver";
     private String staffName = "";
     private JSONArray approvedDrivers = new JSONArray();
@@ -162,6 +164,7 @@ public final class MainActivity extends Activity {
             dashboard();
         } else {
             loginScreen();
+            if(BuildConfig.VIA_PRODUCTION&&StaffSession.read(this)!=null)renewStaffSession(true);
         }
     }
 
@@ -965,6 +968,7 @@ public final class MainActivity extends Activity {
                     canManageRoles = "admin".equals(staffRole) && capabilities != null &&
                         capabilities.optBoolean("manageTeam", false);
                     staffName = user.optString("name", "");
+                    rememberActiveSession();
                     getSharedPreferences("via_preferences", MODE_PRIVATE)
                         .edit().putString("last_phone", phone.trim()).apply();
                     tab = "admin".equals(staffRole) ? "administrar" : "viajes";
@@ -1017,6 +1021,7 @@ public final class MainActivity extends Activity {
 
     private void loginScreen() {
         sessionGeneration++;
+        renewingSession=false;restoredSession=false;lastSessionRenewal=0;
         adminLoaded=false;loading=false;lastPayload="";siteEnabled=false;
         managedDrivers=new JSONArray();approvedDrivers=new JSONArray();bookings=new JSONArray();
         if(acceptanceDialog!=null)acceptanceDialog.dismiss();
@@ -1242,8 +1247,57 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void rememberActiveSession(){
+        if(BuildConfig.VIA_PRODUCTION&&staffRefreshToken!=null&&!staffUserId.isEmpty())
+            StaffSession.save(this,staffUserId,staffRefreshToken);
+    }
+
+    private void sessionRetryScreen(String detail){
+        LinearLayout page=authPage("SESIÓN · VÍA TRASLADOS","Volver a conectar",detail);
+        page.addView(button("Reintentar",true,v->{if(staffToken!=null)fetchBookings(true);else renewStaffSession(true);}),new LinearLayout.LayoutParams(-1,dp(48)));
+        spacer(page,10);
+        page.addView(button("Usar otra cuenta",false,v->{StaffSession.clear(this);BiometricVault.clear(this);RequestMonitorService.stop(this);loginScreen();}),new LinearLayout.LayoutParams(-1,dp(46)));
+    }
+
+    private void renewStaffSession(boolean login){
+        if(!BuildConfig.VIA_PRODUCTION||renewingSession)return;
+        final StaffSession.Saved saved=StaffSession.read(this);
+        if(saved==null){loginScreen();return;}
+        final String old=staffToken;
+        final long generation=sessionGeneration;
+        renewingSession=true;
+        lastSessionRenewal=android.os.SystemClock.elapsedRealtime();
+        if(login&&old==null)signInPending();
+        executor.execute(()->{
+            StaffSession.Result result=StaffSession.renew(getApplicationContext(),saved,old);
+            handler.post(()->{
+                if(isDestroyed()||isFinishing()||sessionGeneration!=generation)return;
+                renewingSession=false;
+                if(result.ok()){
+                    boolean initial=staffToken==null;
+                    staffToken=result.token;staffRefreshToken=result.refresh;
+                    staffUserId=saved.actor;operatorKey=null;
+                    staffRole=result.user.optString("role","driver");
+                    staffName=result.user.optString("name","");
+                    JSONObject caps=result.user.optJSONObject("capabilities");
+                    canManageRoles="admin".equals(staffRole)&&caps!=null&&caps.optBoolean("manageTeam",false);
+                    adminLoaded=false;loading=false;authFlow=false;
+                    if(initial){tab="admin".equals(staffRole)?"administrar":"viajes";restoredSession=true;}
+                    RequestMonitorService.updateToken(staffUserId,staffToken);
+                    fetchBookings(login||initial);
+                }else if(result.denied()){
+                    BiometricVault.clear(this);
+                    RequestMonitorService.stop(this);RequestMonitorService.clearAlerts(this);
+                    loginScreen();message("Tu sesión venció o fue revocada. Ingresá nuevamente.");
+                }else if(login||old==null){
+                    sessionRetryScreen("No se pudo recuperar la conexión. Tu sesión se conserva.");
+                }
+            });
+        });
+    }
+
     private void fetchBookings(boolean login) {
-        if ((operatorKey == null && staffToken == null) || loading) return;
+        if ((operatorKey == null && staffToken == null) || loading || renewingSession) return;
         loading = true;
         api("GET", "/api/operator/requests", null, (status, result, error) -> {
             loading = false;
@@ -1263,6 +1317,7 @@ public final class MainActivity extends Activity {
                         }
                     }
                     bookings = next;
+                    restoredSession=false;lastSessionRenewal=0;
                     validateTripWatch(next);
                     boolean review=reviewRequestsOnRefresh&&(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA);
                     if(review){reviewRequestsOnRefresh=false;tab="solicitudes";subtab="nuevas";requestFilter="all";requestSearch="";}
@@ -1288,6 +1343,11 @@ public final class MainActivity extends Activity {
                     }
                 }
             } else if (status == 401 || status == 403) {
+                if(BuildConfig.VIA_PRODUCTION&&staffToken!=null&&StaffSession.read(this)!=null){
+                    if(android.os.SystemClock.elapsedRealtime()-lastSessionRenewal>15000||lastSessionRenewal==0)renewStaffSession(login);
+                    else if(login)sessionRetryScreen("No se pudo validar el acceso a las solicitudes.");
+                    return;
+                }
                 if(BuildConfig.VIA_ONBOARD_QA){
                     message("La sesión de prueba expiró. Ingresá nuevamente.");
                     qaWelcome();
@@ -1306,7 +1366,8 @@ public final class MainActivity extends Activity {
             } else {
                 message(error.isEmpty() ? "No fue posible actualizar las solicitudes." : error);
                 if(login){
-                    if(BuildConfig.VIA_ONLINE_QA)startQaSession(BuildConfig.VIA_DRIVER_PROFILE_QA?"driver":"admin");
+                    if(BuildConfig.VIA_PRODUCTION&&staffToken!=null&&StaffSession.read(this)!=null)sessionRetryScreen("Sin conexión. Tu sesión se conserva.");
+                    else if(BuildConfig.VIA_ONLINE_QA)startQaSession(BuildConfig.VIA_DRIVER_PROFILE_QA?"driver":"admin");
                     else loginScreen();
                 }
             }
@@ -3045,7 +3106,11 @@ public final class MainActivity extends Activity {
                             staffRefreshToken=response.getString("refreshToken");
                             operatorKey=null;
                             staffRole=user.getString("role");
+                            staffUserId=user.optString("id","");
+                            JSONObject capabilities=user.optJSONObject("capabilities");
+                            canManageRoles="admin".equals(staffRole)&&capabilities!=null&&capabilities.optBoolean("manageTeam",false);
                             staffName=user.optString("name","");
+                            rememberActiveSession();
                             tab="solicitudes";
                             adminLoaded=false;
                             fetchBookings(true);
@@ -3097,13 +3162,15 @@ public final class MainActivity extends Activity {
                         canManageRoles="admin".equals(staffRole)&&capabilities!=null&&
                             capabilities.optBoolean("manageTeam",false);
                         staffName=user.optString("name","");
+                        rememberActiveSession();
                         tab="admin".equals(staffRole)?"administrar":"viajes";
                         adminLoaded=false;
                         fetchBookings(true);
                     }catch(Exception e){loginScreen();message("No se pudo abrir la sesión.");}
                 }else{
-                    BiometricVault.clear(this);
+                    if(status==401||status==403){BiometricVault.clear(this);StaffSession.clear(this);}
                     loginScreen();
+                    if(status!=401&&status!=403){message("No se pudo conectar. Tu acceso con huella se conserva.");return;}
                     new AlertDialog.Builder(this)
                         .setTitle("Reingreso necesario")
                         .setMessage("La sesión biométrica venció o fue revocada. Ingresá con tu celular y contraseña.")
@@ -3300,6 +3367,7 @@ public final class MainActivity extends Activity {
                 pass.setText("");repeat.setText("");code.setText("");
                 if(status==200){
                     BiometricVault.clear(this);
+                    StaffSession.clear(this);
                     LinearLayout done=authPage("ACCESO RESTABLECIDO","Todo pronto.",
                         "Tu contraseña fue actualizada. Ya podés ingresar con tu celular y la nueva clave.");
                     LinearLayout success=card();
@@ -5002,6 +5070,7 @@ public final class MainActivity extends Activity {
                 api("POST","/api/staff/logout-device",payload,(status,response,error)->{});
             }
             BiometricVault.clear(this);
+            StaffSession.clear(this);
             operatorKey=null;
             staffToken=null;
             staffRefreshToken=null;
