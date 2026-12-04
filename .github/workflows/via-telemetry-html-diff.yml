@@ -1,0 +1,54 @@
+name: Via telemetry inspect HTML structure and plan usage
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-telemetry-html-diff.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Inspect HTML structural differences without logging content or values
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          VIA_TRAFFIC_READ_TOKEN: ${{ secrets.VIA_TRAFFIC_READ_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-check-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/via-check-tools
+          python3 - <<'PY'
+          import runpy,urllib.request,urllib.error,urllib.parse,json,os,difflib,time
+          from datetime import datetime,timedelta,timezone
+          m=runpy.run_path('scripts/via-resilience-api-build.py');P=m['P'];H=m['H'];v=m['M']['version'];web=m['WEB']
+          assert v(web)=='5279c224-adf7-4c7c-9b88-3ff6301adbdb' and P['latest_uploaded_version'](web)=='03400e41-0034-4a8e-b627-7b8f75370c0f'
+          def desc(t):
+              if t[0]=='start':
+                  a=dict(t[2]);src=a.get('src','') or '';host=urllib.parse.urlsplit(src).hostname
+                  return [t[0],t[1],sorted(a),('CF_BEACON' if host=='static.cloudflareinsights.com' else 'OTHER_SRC' if src else None)]
+              return [t[0],t[1] if t[0]=='end' else None]
+          for path in ('/','/mis-reservas','/reserva'):
+              x=H['html_tokens'](P['get']('https://viatraslados.com'+path)[0]);y=H['html_tokens'](P['get']('https://03400e41-via-traslados-web-prod.marcelof-gx.workers.dev'+path)[0])
+              sm=difflib.SequenceMatcher(a=[repr(t) for t in x],b=[repr(t) for t in y],autojunk=False)
+              print('PATH',path,'MATCH',x==y,flush=True)
+              for tag,i,j,k,l in sm.get_opcodes():
+                  if tag!='equal':print('DIFF',tag,i,j,k,l,json.dumps([desc(t) for t in x[i:j]][:12]),json.dumps([desc(t) for t in y[k:l]][:12]),flush=True)
+          now=datetime.now(timezone.utc)
+          fmt=lambda x:x.strftime('%Y-%m-%dT%H:%M:%SZ')
+          interval='datetime_geq:'+json.dumps(fmt(now-timedelta(days=7)))+',datetime_leq:'+json.dumps(fmt(now))
+          q='query Budget($tag: string){viewer{accounts(filter:{accountTag:$tag}){workersInvocationsAdaptive(limit:100,filter:{'+interval+'}){sum{requests} dimensions{date}}}}}'
+          req=urllib.request.Request('https://api.cloudflare.com/client/v4/graphql',data=json.dumps({'query':q,'variables':{'tag':os.environ['CLOUDFLARE_ACCOUNT_ID']}}).encode(),headers={'Authorization':'Bearer '+os.environ['VIA_TRAFFIC_READ_TOKEN'],'Content-Type':'application/json'})
+          with urllib.request.urlopen(req,timeout=20) as r:j=json.load(r)
+          if not j.get('errors') and j.get('data'):
+              rows=j['data']['viewer']['accounts'][0]['workersInvocationsAdaptive']
+              total={}
+              for row in rows:
+                  d=row['dimensions']['date'];total[d]=total.get(d,0)+row['sum']['requests']
+              print('WORKERS_FREE_REFERENCE_HEADROOM',bool(total) and len(rows)<100 and max(total.values())<=50000)
+          else:print('WORKERS_USAGE_QUERY_UNAVAILABLE')
+          print('READ_ONLY_DONE')
+          PY
