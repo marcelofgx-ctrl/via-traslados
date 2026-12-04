@@ -32,7 +32,7 @@ final class AppUpdateFlow {
  AppUpdateFlow(Activity a,Api api,Busy busy){this.a=a;this.api=api;this.busy=busy;prefs=a.getSharedPreferences("via_updates_v38",0);}
  private int dp(int n){return Math.round(n*a.getResources().getDisplayMetrics().density);}
  private int installed(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionCode;}catch(Exception e){return Integer.MAX_VALUE;}}
- static String displayVersion(String version){if("0.39.11".equals(version))return "1.0.0";return version.startsWith("0.")?version.substring(2):version;}
+ static String displayVersion(String version){if("0.39.11".equals(version)||"0.39.12".equals(version))return "1.0.0";return version.startsWith("0.")?version.substring(2):version;}
  private String installedName(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}catch(Exception e){return "";}}
  void resume(){visible=true;check(false);schedule();int attempted=prefs.getInt("install_attempt",0);if(attempted>0&&installed()>=attempted){prefs.edit().remove("install_attempt").apply();new AlertDialog.Builder(a).setTitle("¡Estás al día!").setMessage("Vía Traslados "+displayVersion(installedName())+" se actualizó correctamente.").setPositiveButton("Continuar",null).show();io.execute(()->{File dir=new File(a.getCacheDir(),"updates");File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();});}}
  void pause(){visible=false;ui.removeCallbacks(tick);}
