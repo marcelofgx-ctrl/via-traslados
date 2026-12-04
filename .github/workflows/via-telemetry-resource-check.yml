@@ -1,0 +1,49 @@
+name: Via telemetry identify extra local resources and verify cleanup execution
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-telemetry-resource-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Compare only public asset paths and verify scheduled cleanup
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-check-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/via-check-tools
+          python3 - <<'PY'
+          import os,runpy,json,urllib.request,urllib.parse,difflib,time,re
+          m=runpy.run_path('scripts/via-resilience-api-build.py');P=m['P'];H=m['H'];web=m['WEB']
+          assert m['M']['version'](web)=='5279c224-adf7-4c7c-9b88-3ff6301adbdb'
+          assert P['latest_uploaded_version'](web)=='03400e41-0034-4a8e-b627-7b8f75370c0f'
+          x=H['html_tokens'](P['get']('https://viatraslados.com/')[0]);y=H['html_tokens'](P['get']('https://03400e41-via-traslados-web-prod.marcelof-gx.workers.dev/')[0])
+          def safe(t):
+              if t[0]!='start':return t[0]
+              a=dict(t[2]);u=urllib.parse.urlsplit(a.get('src') or a.get('href') or '')
+              return (t[1],u.path if re.fullmatch(r'/?[a-zA-Z0-9_.-]+\.(js|css)',u.path) and not u.netloc else 'nonlocal_or_other')
+          for tag,i,j,k,l in difflib.SequenceMatcher(a=[repr(t) for t in x],b=[repr(t) for t in y],autojunk=False).get_opcodes():
+              if tag!='equal':print('RESOURCE_DIFF',tag,[safe(t) for t in x[i:j]],[safe(t) for t in y[k:l]])
+          account='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          def call(path,data=None):
+              req=urllib.request.Request(account+path,data=None if data is None else json.dumps(data).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=25) as res:j=json.load(res)
+              assert j['success'];return j['result']
+          vals={x['key']:x['value'] for x in call('/d1/database/1cdec3de-5faf-4b24-9b30-81830d748d65/query',{'sql':"SELECT key,value FROM traffic_meta WHERE key IN ('purge_last_run','purge_backlog','capture_since')"})[0]['results']}
+          print('PURGE_EXECUTED',bool(vals.get('purge_last_run')),'RECENT',0<=time.time()-vals.get('purge_last_run',0)<=7200,'BACKLOG',vals.get('purge_backlog','unknown'))
+          print('CAPTURE_STARTED',bool(vals.get('capture_since')))
+          # Inspect existing public privacy destinations without exposing page content.
+          for t in x:
+              if t[0]=='start' and t[1]=='a':
+                  href=dict(t[2]).get('href') or ''
+                  u=urllib.parse.urlsplit(href)
+                  if re.search('privacidad|privacy|datos-personales',u.path,re.I):print('PRIVACY_LINK',u.path if not u.netloc else 'external')
+          PY
