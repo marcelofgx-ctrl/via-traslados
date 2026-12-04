@@ -1,0 +1,63 @@
+name: Via telemetry diagnose preview and verify retention read-only
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-telemetry-recheck.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Check exact preview differences and retention state without changes
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-check-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/via-check-tools
+          python3 - <<'PY'
+          import os,runpy,json,urllib.request,urllib.error,urllib.parse,hashlib,time
+          m=runpy.run_path('scripts/via-resilience-api-build.py');P=m['P'];M=m['M'];H=m['H'];api=m['API'];web=m['WEB'];v=M['version']
+          olda=v(api);oldw=v(web);a=P['latest_uploaded_version'](api);w=P['latest_uploaded_version'](web)
+          print('ACTIVE_API',olda,'CANDIDATE_API',a,'ACTIVE_WEB',oldw,'CANDIDATE_WEB',w,flush=True)
+          assert olda=='5372666a-5cf6-4472-b11f-852aac1952aa' and oldw=='5279c224-adf7-4c7c-9b88-3ff6301adbdb'
+          assert a=='9b2ba56b-b309-454e-882a-0e4880531d43'
+          host='https://'+w[:8]+'-via-traslados-web-prod.marcelof-gx.workers.dev'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):return None
+          op=urllib.request.build_opener(NoRedirect)
+          def probe(url):
+              req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'Via-V381-ReadOnly-Smoke/1'})
+              try:
+                  with op.open(req,timeout=20) as r:return r.status,r.headers,r.read()
+              except urllib.error.HTTPError as e:return e.code,e.headers,e.read()
+          for path in ('/','/index.html','/mis-reservas.html','/reserva.html','/app.js','/sw.js'):
+              x=probe('https://viatraslados.com'+path);y=probe(host+path)
+              print('COMPARE',path,x[0],y[0],x[1].get('Content-Type'),y[1].get('Content-Type'),'REDIRECT_PATH',urllib.parse.urlsplit(y[1].get('Location','')).path if y[1].get('Location') else '-',flush=True)
+              if x[0]==y[0]==200:
+                  if path.endswith('.js'):print('BYTE_MATCH',x[2]==y[2])
+                  else:
+                      t1=H['html_tokens'](x[2]);t2=H['html_tokens'](y[2]);i=next((i for i,(p,q) in enumerate(zip(t1,t2)) if p!=q),min(len(t1),len(t2)))
+                      print('HTML_MATCH',t1==t2,'TOKEN_LENGTHS',len(t1),len(t2),'FIRST_DIFF',i,'TOKEN_TYPES',str(t1[i][0]) if i<len(t1) else '-',str(t2[i][0]) if i<len(t2) else '-')
+          account='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          def call(path,data=None):
+              req=urllib.request.Request(account+path,data=None if data is None else json.dumps(data).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=25) as res:j=json.load(res)
+              assert j['success'];return j['result']
+          p='/workers/scripts/via-traffic-retention-prod'
+          s=call(p+'/schedules')
+          if isinstance(s,dict):s=s.get('schedules',[])
+          print('RETENTION_CRONS',[x.get('cron') for x in s if isinstance(x,dict)])
+          assert any(isinstance(x,dict) and x.get('cron')=='17 * * * *' for x in s)
+          d=call(p+'/subdomain');assert d['enabled'] is False and d.get('previews_enabled') is False
+          bindings=call(p+'/settings')['bindings'];assert len(bindings)==1 and bindings[0]['name']=='TRAFFIC_DB' and bindings[0]['type']=='d1' and (bindings[0].get('id') or bindings[0].get('database_id'))=='1cdec3de-5faf-4b24-9b30-81830d748d65'
+          rows=call('/d1/database/1cdec3de-5faf-4b24-9b30-81830d748d65/query',{'sql':"SELECT key,value FROM traffic_meta WHERE key IN ('purge_last_run','purge_backlog','capture_since')"})[0]['results']
+          vals={r['key']:r['value'] for r in rows}
+          print('RETENTION_CONFIG_VERIFIED','LAST_RUN_PRESENT',bool(vals.get('purge_last_run')),'RECENT',0<=time.time()-vals.get('purge_last_run',0)<=7200,'BACKLOG',vals.get('purge_backlog','unknown'),'CAPTURE_STARTED',bool(vals.get('capture_since')),flush=True)
+          assert v(api)==olda and v(web)==oldw
+          PY
