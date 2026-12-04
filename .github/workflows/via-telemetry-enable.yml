@@ -1,0 +1,64 @@
+name: Via telemetry activate limited security capture with rollback
+on:
+  push:
+    branches: [via-web-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-telemetry-enable.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-home-return-prod-candidate
+          run-id: 45848410987
+          github-token: ${{ github.token }}
+          path: home-return-prod
+      - name: Install browser
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.56.1
+          npx playwright install chromium
+      - name: Snapshot current production and run synthetic regression tests
+        run: |
+          git worktree add --detach /tmp/via-v31420-tools 00611bbde4333203e1b2809863099293c572ce83
+          git worktree add --detach /tmp/via-v31418-web-source c2617715a6c10be69994d933968327019a7e4e96
+          ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/via-v31418-web-source/node_modules
+          cp -r home-return-prod /tmp/via-v31420-tools/
+          cd /tmp/via-v31420-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-telemetry-web-enable.py" prepare
+      - name: Test preservation of public HTML and canonical route classification
+        run: |
+          node --test tests/traffic.test.mjs tests/traffic-page-preserve.test.mjs tests/traffic-beacon.test.mjs
+          python3 tests/traffic-sql.py
+      - name: Upload and verify inactive API candidate
+        run: |
+          cd /tmp/via-v31420-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-telemetry-api-enable.py"
+      - name: Upload and verify web candidate retaining existing keys
+        run: |
+          cd /tmp/via-v31420-tools
+          npx --yes wrangler@4.160.1 versions upload --config v31420/wrangler.jsonc --keep-vars > "$RUNNER_TEMP/via-upload.log" 2>&1 || { echo 'Inactive web upload failed'; exit 1; }
+          python3 "$GITHUB_WORKSPACE/scripts/via-telemetry-web-enable.py" verify
+      - name: Activate limited capture, verify real encrypted event, rollback on failure
+        run: |
+          cd /tmp/via-v31420-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-telemetry-activate.py"
+      - name: Remove temporary secret material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/via-crypto.json" "$RUNNER_TEMP/via-upload.log"
+
+# Retry with complete traffic regression suite copied from tested API branch.
