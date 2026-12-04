@@ -1,0 +1,83 @@
+name: Via telemetry isolated D1 preparation and quota audit
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-telemetry-provision.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: via-telemetry-provision
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Audit quota headroom and provision empty isolated D1 only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          VIA_TRAFFIC_READ_TOKEN: ${{ secrets.VIA_TRAFFIC_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,sqlite3,pathlib
+          from datetime import datetime,timedelta,timezone
+          A=os.environ['CLOUDFLARE_ACCOUNT_ID'];base='https://api.cloudflare.com/client/v4';prefix='/accounts/'+A
+          def call(path,payload=None,analytics=False):
+              req=urllib.request.Request(base+path,data=None if payload is None else json.dumps(payload).encode(),headers={'Authorization':'Bearer '+os.environ['VIA_TRAFFIC_READ_TOKEN' if analytics else 'CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as r:j=json.load(r)
+              except urllib.error.HTTPError as e:raise RuntimeError('HTTP_'+str(e.code)) from None
+              assert j.get('success',True) and not j.get('errors'),'API error'
+              return j
+          try:
+              s=call(prefix+'/subscriptions')['result']
+              names=[str(x.get('rate_plan',{}).get('id',''))+' '+str(x.get('rate_plan',{}).get('public_name','')) for x in s]
+              workers=[x.lower() for x in names if 'worker' in x.lower()]
+              print('WORKERS_PLAN='+('PAID_INDICATED' if any('paid' in x or 'standard' in x for x in workers) else 'FREE_INDICATED' if any('free' in x for x in workers) else 'UNKNOWN'),flush=True)
+          except Exception as e:print('WORKERS_PLAN_UNVERIFIED',str(e),flush=True)
+          now=datetime.now(timezone.utc);today=now.strftime('%Y-%m-%d');week=(now-timedelta(days=7)).strftime('%Y-%m-%d')
+          q='query Budget($tag: string){viewer{accounts(filter:{accountTag:$tag}){d1AnalyticsAdaptiveGroups(limit:100,filter:{date_geq:'+json.dumps(week)+',date_leq:'+json.dumps(today)+'}){sum{rowsRead rowsWritten} dimensions{date}}}}}'
+          data=call('/graphql',{'query':q,'variables':{'tag':A}},True)
+          rows=data['data']['viewer']['accounts'][0]['d1AnalyticsAdaptiveGroups']
+          assert rows and len(rows)<100,'D1 usage unavailable'
+          totals={}
+          for row in rows:
+              d=row['dimensions']['date'];v=totals.setdefault(d,[0,0]);v[0]+=row['sum']['rowsRead'];v[1]+=row['sum']['rowsWritten']
+          assert max(x[0] for x in totals.values())<=2500000 and max(x[1] for x in totals.values())<=50000,'Insufficient reference headroom'
+          print('D1_FREE_REFERENCE_HEADROOM_AT_LEAST_50_PERCENT',flush=True)
+          # Count account databases and ensure below Free account limits. No plan purchase or upgrade.
+          j=call(prefix+'/d1/database?per_page=100&page=1');dbs=j['result']
+          assert len(dbs)<10 and j.get('result_info',{}).get('total_count',len(dbs))==len(dbs),'Database count exceeds conservative limit or incomplete list'
+          matches=[d for d in dbs if d['name']=='via-traffic-prod']
+          assert len(matches)<=1
+          if not matches:
+              # EU jurisdiction, empty database only; no visitor data until privacy gate.
+              d=call(prefix+'/d1/database',{'name':'via-traffic-prod','jurisdiction':'eu'})['result']
+          else:d=matches[0]
+          uid=d['uuid'];assert uid not in [x['uuid'] for x in dbs if x['name']!='via-traffic-prod']
+          assert uid!='dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'
+          assert d.get('jurisdiction')=='eu','Unexpected jurisdiction'
+          print('DEDICATED_D1',uid,'EU',flush=True)
+          def sql(q,p=[]):
+              j=call(prefix+'/d1/database/'+uid+'/query',{'sql':q,'params':p})
+              assert all(x['success'] for x in j['result'])
+              return j['result'][0].get('results',[])
+          # Guard name and schema; never touch other databases.
+          tables=sql("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")
+          assert all(x['name'].startswith('traffic_') for x in tables),'Existing database unexpected'
+          assert not tables or all(x['name'] in {'traffic_meta','traffic_events','traffic_reviews','traffic_access_log','traffic_daily_budget'} for x in tables)
+          schema=pathlib.Path('backend/telemetry/schema.sql').read_text()
+          buf=''
+          for line in schema.splitlines(True):
+              buf+=line
+              if sqlite3.complete_statement(buf):sql(buf);buf=''
+          assert not buf.strip()
+          assert sql("SELECT COUNT(*) n FROM traffic_events")[0]['n']==0
+          assert sql("SELECT COUNT(*) n FROM traffic_meta WHERE key='capture_since'")[0]['n']==0
+          assert len(sql("SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('traffic_global_cap','traffic_count_accepted')"))==2
+          print('D1_SCHEMA_VERIFIED_EMPTY_CAPTURE_OFF',flush=True)
+          PY
