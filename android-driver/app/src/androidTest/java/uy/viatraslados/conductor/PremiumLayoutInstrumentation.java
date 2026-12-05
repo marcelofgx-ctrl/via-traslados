@@ -64,8 +64,15 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 for(String label:new String[]{"Tráfico y seguridad","Centro de versiones","Presentación a hoteles","Alertas por conductor","Equipo y conductores","Despacho y tarifas","Administradores","Conductores","Por aprobar","Habilitados","Suspender solicitudes"}){
                     TextView t=find(body,label);require(t!=null&&t.getHeight()>0&&t.getWidth()>0,"missing compact element: "+label);
                     require(t.getLayout()!=null&&t.getLayout().getLineCount()>0,"unmeasured text: "+label);
+                    android.text.Layout layout=t.getLayout();int last=layout.getLineCount()-1;
+                    require(layout.getLineEnd(last)==t.getText().length()&&layout.getEllipsisCount(last)==0,"clipped compact label: "+label);
+                    if(label.equals("Suspender solicitudes"))require(t.getHeight()>=Math.round(48*density),"service action below 48dp");
+                    else if(label.equals("Despacho y tarifas")||label.equals("Equipo y conductores")||label.equals("Tráfico y seguridad")||label.equals("Centro de versiones")||label.equals("Presentación a hoteles")||label.equals("Alertas por conductor")){
+                        View target=(View)t.getParent().getParent();require(target.isClickable()&&target.getHeight()>=Math.round(48*density),"module touch target below 48dp: "+label);
+                    }
                 }
                 require(body.getHeight()<=Math.round(440*density),"compact dashboard exceeds 440dp at "+width+": "+body.getHeight()/density);
+                android.util.Log.i("ViaCompactQA","COMPACT_BODY_DP width="+width+" height="+body.getHeight()/density);
                 if(width==384){
                     android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
                     android.graphics.Canvas canvas=new android.graphics.Canvas(image);canvas.drawColor(0xfff2f8f6);body.draw(canvas);
