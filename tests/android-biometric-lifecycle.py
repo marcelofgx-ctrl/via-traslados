@@ -21,7 +21,7 @@ def finger():
 def enroll_android():
     adb("shell","settings","put","system","screen_off_timeout","2147483647")
     out=adb("shell","locksettings","set-pin",PIN)
-    assert "success" in out.lower(),out
+    assert "success" in out.lower() or "pin set to" in out.lower(), "Android rejected test PIN"
     adb("shell","am","start","-a","android.settings.BIOMETRIC_ENROLL","--ei","android.provider.extra.BIOMETRIC_AUTHENTICATORS_ALLOWED","15")
     until=time.monotonic()+150
     pin_attempts=0
