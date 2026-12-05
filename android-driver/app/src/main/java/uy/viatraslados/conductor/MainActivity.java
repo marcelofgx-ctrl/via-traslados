@@ -3727,11 +3727,16 @@ public final class MainActivity extends Activity {
         TextView words=text(label,13,TEAL_DARK,true);LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(-2,-2);w.leftMargin=dp(7);line.addView(words,w);
         line.setContentDescription(label);line.setOnClickListener(v->action.run());line.setFocusable(true);return line;
     }
+    // Remove redundant font padding, never shrink the configured font scale or clip labels.
+    private void compactLine(LinearLayout parent,String label,float size,int color,boolean bold,int bottom){
+        TextView view=text(label,size,color,bold);view.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(bottom);parent.addView(view,p);
+    }
     private LinearLayout compactTile(String kind,String title,String detail,int tint,Runnable action){
-        LinearLayout tile=row();dashboardSurface(tile,Color.WHITE,tint,7);
-        tile.setMinimumHeight(dp(54));tile.addView(dashboardIcon(kind,false,30),new LinearLayout.LayoutParams(dp(30),dp(30)));
-        LinearLayout words=column();LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,-2,1);w.leftMargin=dp(6);
-        addLine(words,title,12,INK,true,1);addLine(words,detail,10,MUTED,false,0);tile.addView(words,w);
+        LinearLayout tile=row();dashboardSurface(tile,Color.WHITE,tint,5);
+        tile.setMinimumHeight(dp(50));tile.addView(dashboardIcon(kind,false,28),new LinearLayout.LayoutParams(dp(28),dp(28)));
+        LinearLayout words=column();LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,-2,1);w.leftMargin=dp(5);
+        compactLine(words,title,12,INK,true,1);compactLine(words,detail,10,MUTED,false,0);tile.addView(words,w);
         TextView arrow=text("›",17,TEAL_DARK,true);arrow.setGravity(Gravity.CENTER);tile.addView(arrow,new LinearLayout.LayoutParams(dp(12),-2));
         tile.setContentDescription(title+". "+detail);tile.setOnClickListener(v->action.run());tile.setFocusable(true);return tile;
     }
@@ -3742,29 +3747,29 @@ public final class MainActivity extends Activity {
         appendCard(parent,line,margin);
     }
     private LinearLayout compactMetric(String kind,String value,String label,boolean attention){
-        LinearLayout tile=row();dashboardSurface(tile,Color.WHITE,0xffedf8f3,7);
+        LinearLayout tile=row();dashboardSurface(tile,Color.WHITE,0xffedf8f3,5);
         tile.setMinimumHeight(dp(48));tile.addView(dashboardIcon(kind,false,30),new LinearLayout.LayoutParams(dp(30),dp(30)));
         LinearLayout words=column();LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,-2,1);w.leftMargin=dp(8);
-        addLine(words,value,19,attention?ORANGE:INK,true,0);addLine(words,label,11,MUTED,false,0);tile.addView(words,w);return tile;
+        compactLine(words,value,19,attention?ORANGE:INK,true,0);compactLine(words,label,11,MUTED,false,0);tile.addView(words,w);return tile;
     }
     private void compactManage(LinearLayout content){
-        addLine(content,"Gestión de traslados",21,INK,true,1);
-        addLine(content,"Servicio, conductores y autorizaciones",11,MUTED,false,7);
-        if(!adminLoaded){addLine(content,"Consultando estado del servicio…",13,MUTED,false,7);loadAdmin();return;}
+        compactLine(content,"Gestión de traslados",21,INK,true,1);
+        compactLine(content,"Servicio, conductores y autorizaciones",11,MUTED,false,5);
+        if(!adminLoaded){compactLine(content,"Consultando estado del servicio…",13,MUTED,false,7);loadAdmin();return;}
         int pending=0,approved=0;
         for(int i=0;i<managedDrivers.length();i++){JSONObject d=managedDrivers.optJSONObject(i);if(d==null)continue;
             if("pending".equals(d.optString("status")))pending++;else if("approved".equals(d.optString("status")))approved++;}
-        compactPair(content,compactMetric("document",""+pending,"Por aprobar",pending>0),compactMetric("people",""+approved,"Habilitados",false),7);
+        compactPair(content,compactMetric("document",""+pending,"Por aprobar",pending>0),compactMetric("people",""+approved,"Habilitados",false),5);
         if(canManageRoles){
         LinearLayout service=card();
-            dashboardSurface(service,Color.WHITE,0xffe6f5ee,7);
+            dashboardSurface(service,Color.WHITE,0xffe6f5ee,5);
             LinearLayout line=row();line.addView(dashboardIcon("screen",true,33),new LinearLayout.LayoutParams(dp(33),dp(33)));
-            LinearLayout words=column();LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,-2,1);w.leftMargin=dp(8);
-            addLine(words,"WEB DE PASAJEROS",10,MUTED,true,2);addLine(words,siteEnabled?"Servicio habilitado":"Servicio suspendido",13,INK,true,0);line.addView(words,w);
+            LinearLayout words=column();LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,-2,1);w.leftMargin=dp(6);
+            compactLine(words,"WEB DE PASAJEROS",10,MUTED,true,2);compactLine(words,siteEnabled?"Servicio habilitado":"Servicio suspendido",13,INK,true,0);line.addView(words,w);
             LinearLayout actions=column();actions.setGravity(Gravity.CENTER);
-            TextView status=text(siteEnabled?"ACTIVA":"SUSPENDIDA",10,siteEnabled?TEAL_DARK:ORANGE,true);status.setGravity(Gravity.CENTER);actions.addView(status);
-            TextView toggle=actionText(siteEnabled?"Suspender solicitudes":"Reactivar servicio",TEAL_DARK,v->confirmServiceSwitch());toggle.setTextSize(11);toggle.setPadding(dp(5),dp(2),dp(5),dp(2));toggle.setBackground(ripple(0xfff6fcf9,0xff9dd7c6,12));
-            actions.addView(toggle,new LinearLayout.LayoutParams(-1,-2));line.addView(actions,new LinearLayout.LayoutParams(dp(126),-2));service.addView(line);appendCard(content,service,7);
+            TextView status=text(siteEnabled?"ACTIVA":"SUSPENDIDA",10,siteEnabled?TEAL_DARK:ORANGE,true);status.setGravity(Gravity.CENTER);status.setIncludeFontPadding(false);actions.addView(status);
+            TextView toggle=actionText(siteEnabled?"Suspender solicitudes":"Reactivar servicio",TEAL_DARK,v->confirmServiceSwitch());toggle.setTextSize(11);toggle.setIncludeFontPadding(false);toggle.setMinHeight(dp(48));toggle.setPadding(dp(5),dp(2),dp(5),dp(2));toggle.setBackground(ripple(0xfff6fcf9,0xff9dd7c6,12));
+            actions.addView(toggle,new LinearLayout.LayoutParams(-1,-2));line.addView(actions,new LinearLayout.LayoutParams(dp(126),-2));service.addView(line);appendCard(content,service,5);
         }
         java.util.ArrayList<LinearLayout> tiles=new java.util.ArrayList<>();
         if(canManageRoles&&"admin".equals(staffRole)&&staffToken!=null)tiles.add(compactTile("shield","Tráfico y seguridad","Visitas y protección",0xffe8f2f7,()->openTraffic()));
@@ -3773,8 +3778,8 @@ public final class MainActivity extends Activity {
         if(canManageRoles&&staffToken!=null)tiles.add(compactTile("bell","Alertas por conductor","Nuevas solicitudes",0xffe9f6f0,()->openDriverAlertControls()));
         tiles.add(compactTile("people","Equipo y conductores","Roles y autorizaciones",0xffeaf5f1,()->openCompactTeam()));
         if(canManageRoles&&staffToken!=null)tiles.add(compactTile("calculator","Despacho y tarifas","Precios y comisiones",0xffe8f1f7,()->openCompactDispatch()));
-        for(int i=0;i<tiles.size();i+=2)compactPair(content,tiles.get(i),i+1<tiles.size()?tiles.get(i+1):null,7);
-        LinearLayout summary=row();dashboardSurface(summary,Color.WHITE,0xffedf8f3,5);
+        for(int i=0;i<tiles.size();i+=2)compactPair(content,tiles.get(i),i+1<tiles.size()?tiles.get(i+1):null,5);
+        LinearLayout summary=row();dashboardSurface(summary,Color.WHITE,0xffedf8f3,0);
         if(canManageRoles){LinearLayout m=compactMetric("shield",""+managedAdmins.length(),"Administradores",false);m.setBackgroundColor(Color.TRANSPARENT);m.setElevation(0);summary.addView(m,new LinearLayout.LayoutParams(0,-2,1));View divider=new View(this);divider.setBackgroundColor(0xffd6e8e3);summary.addView(divider,new LinearLayout.LayoutParams(dp(1),dp(30)));}
         LinearLayout m=compactMetric("people",""+managedDrivers.length(),"Conductores",false);m.setBackgroundColor(Color.TRANSPARENT);m.setElevation(0);summary.addView(m,new LinearLayout.LayoutParams(0,-2,1));
         summary.setOnClickListener(v->openCompactTeam());summary.setFocusable(true);summary.setContentDescription("Consultar equipo y conductores");appendCard(content,summary,2);
