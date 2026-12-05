@@ -3339,7 +3339,7 @@ public final class MainActivity extends Activity {
             if(!biometricEnrollmentQueued||biometricSavePending||!visible||!hasWindowFocus()||isDestroyed()||isFinishing())return;
             if(generation!=sessionGeneration||!account.equals(staffUserId)||staffToken==null||staffRefreshToken==null){biometricEnrollmentQueued=false;return;}
             biometricEnrollmentQueued=false;biometricSavePending=true;
-            BiometricVault.save(this,account,staffRefreshToken,(saved,detail)->{
+            BiometricVault.save(this,account,staffRefreshToken,()->generation==sessionGeneration&&account.equals(staffUserId)&&staffToken!=null,(saved,detail)->{
                 biometricSavePending=false;
                 if(isDestroyed()||isFinishing()||generation!=sessionGeneration||!account.equals(staffUserId))return;
                 boolean confirmed=saved&&BiometricVault.hasSavedFor(this,account);
@@ -3359,8 +3359,8 @@ public final class MainActivity extends Activity {
     private boolean autoBiometricPending=false,biometricLoginPending=false;
     private void maybeAutoBiometric(){
         if(!autoBiometricPending||!visible||!hasWindowFocus()||staffToken!=null||isFinishing()||isDestroyed())return;
-        autoBiometricPending=false;final long generation=sessionGeneration;
-        root.post(()->{if(!isDestroyed()&&!isFinishing()&&visible&&hasWindowFocus()&&staffToken==null&&sessionGeneration==generation)biometricLogin();});
+        final long generation=sessionGeneration;
+        root.post(()->{if(autoBiometricPending&&!isDestroyed()&&!isFinishing()&&visible&&hasWindowFocus()&&staffToken==null&&sessionGeneration==generation)biometricLogin();});
     }
     private void biometricLogin(){
         if(biometricLoginPending||staffToken!=null||isFinishing()||isDestroyed())return;
