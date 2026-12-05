@@ -36,6 +36,7 @@ public final class BiometricVault {
     private static final String DATA = "encrypted_refresh";
     private static final String IV = "initialization_vector";
     private static final String OWNER = "account_id";
+    private static final String LAST_EVENT = "last_binding_event";
     private BiometricVault(){}
 
     public interface Callback {
@@ -67,6 +68,9 @@ public final class BiometricVault {
     private static SharedPreferences prefs(Activity a){
         return a.getSharedPreferences(STORAGE,Context.MODE_PRIVATE);
     }
+    static boolean hasBinding(Activity a){return prefs(a).contains(DATA)&&prefs(a).contains(IV);}
+    static String bindingEvent(Activity a){return prefs(a).getString(LAST_EVENT,"Sin registro de activación");}
+    static boolean belongsTo(Activity a,String account){return hasBinding(a)&&account!=null&&!account.isEmpty()&&account.equals(owner(a));}
     public static boolean hasSaved(Activity a) {
         try {
             String data=prefs(a).getString(DATA,""),iv=prefs(a).getString(IV,"");
@@ -76,8 +80,9 @@ public final class BiometricVault {
     }
     static String owner(Activity a){return prefs(a).getString(OWNER,"");}
     static boolean hasSavedFor(Activity a,String account){return hasSaved(a)&&account!=null&&!account.isEmpty()&&account.equals(owner(a));}
-    public static void clear(Activity a){
-        prefs(a).edit().remove(DATA).remove(IV).remove(OWNER).commit();
+    public static void clear(Activity a){clear(a,"Vinculación eliminada");}
+    static void clear(Activity a,String reason){
+        prefs(a).edit().remove(DATA).remove(IV).remove(OWNER).putString(LAST_EVENT,reason).commit();
         try{
             KeyStore store=KeyStore.getInstance("AndroidKeyStore");
             store.load(null);
@@ -154,7 +159,7 @@ public final class BiometricVault {
                         byte[] ciphertext=opened.doFinal(refreshToken.getBytes(StandardCharsets.UTF_8));
                         String encoded=Base64.encodeToString(ciphertext,Base64.NO_WRAP);
                         String iv=Base64.encodeToString(opened.getIV(),Base64.NO_WRAP);
-                        boolean stored=prefs(activity).edit().putString(DATA,encoded).putString(IV,iv).putString(OWNER,account).commit();
+                        boolean stored=prefs(activity).edit().putString(DATA,encoded).putString(IV,iv).putString(OWNER,account).putString(LAST_EVENT,"Vinculación guardada").commit();
                         boolean verified=stored&&hasSavedFor(activity,account)&&encoded.equals(prefs(activity).getString(DATA,""))&&iv.equals(prefs(activity).getString(IV,""));
                         finish.complete(verified,verified?"Ingreso con huella activado.":"No se pudo verificar la sesión biométrica guardada. Intentá nuevamente.");
                     }catch(Exception e){finish.complete(false,"No se pudo proteger la sesión. Intentá nuevamente.");}
@@ -168,13 +173,17 @@ public final class BiometricVault {
     public static void unlock(Activity activity,Callback callback){
         AtomicBoolean completed=new AtomicBoolean(false);
         Callback finish=(token,error)->{if(completed.compareAndSet(false,true))callback.complete(token,error);};
-        if(!alive(activity)||!supported(activity)||!hasSaved(activity)){
-            finish.complete(null,"No hay una sesión biométrica disponible. Ingresá con contraseña y activá la huella en Ajustes.");return;
+        if(!alive(activity)){finish.complete(null,"La pantalla de acceso se cerró.");return;}
+        if(!hasBinding(activity)){
+            finish.complete(null,"No existe una vinculación biométrica guardada. Estado: "+bindingEvent(activity)+". Ingresá con contraseña y activá la huella.");return;
         }
+        // Availability can fluctuate on Samsung; let the native strong CryptoObject prompt report the exact failure.
+        // Never use the monitor session or a non-authenticated key as an alternative.
         final CancellationSignal signal=new CancellationSignal();
         try {
             final String blob=prefs(activity).getString(DATA,"");
             final byte[] iv=Base64.decode(prefs(activity).getString(IV,""),Base64.NO_WRAP);
+            if(iv.length!=12||Base64.decode(blob,Base64.NO_WRAP).length!=80)throw new IllegalArgumentException("Invalid encrypted binding");
             final Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,iv));
             BiometricPrompt.AuthenticationCallback auth=new BiometricPrompt.AuthenticationCallback(){
@@ -186,9 +195,11 @@ public final class BiometricVault {
                         String secret=new String(plain,StandardCharsets.UTF_8);
                         if(!secret.matches("[a-fA-F0-9]{64}"))throw new IllegalStateException("Invalid credential");
                         finish.complete(secret,null);
+                    }catch(javax.crypto.AEADBadTagException invalidated){
+                        clear(activity,"Credencial cifrada dañada");
+                        finish.complete(null,"La credencial biométrica se dañó. Ingresá con contraseña y volvé a activar la huella.");
                     }catch(Exception e){
-                        clear(activity);
-                        finish.complete(null,"La sesión biométrica ya no se puede abrir. Ingresá con contraseña y volvé a activar la huella.");
+                        finish.complete(null,"Android no pudo descifrar la credencial ("+e.getClass().getSimpleName()+"). La vinculación se conserva. Reintentá.");
                     }
                 }
                 @Override public void onAuthenticationError(int code,CharSequence message){finish.complete(null,errorDetail(code));}
@@ -196,10 +207,10 @@ public final class BiometricVault {
             prompt(activity,()->{finish.complete(null,"Autenticación cancelada. Podés volver a intentar.");signal.cancel();})
                 .authenticate(new BiometricPrompt.CryptoObject(cipher),signal,activity.getMainExecutor(),auth);
         }catch(KeyPermanentlyInvalidatedException|IllegalStateException|IllegalArgumentException invalidated){
-            clear(activity);
-            finish.complete(null,"La sesión biométrica se invalidó. Ingresá con contraseña y volvé a activar la huella.");
+            clear(activity,"Clave biométrica invalidada o ausente");
+            finish.complete(null,"La clave biométrica se invalidó o ya no existe. Ingresá con contraseña y volvé a activar la huella.");
         }catch(Exception e){
-            finish.complete(null,"No se pudo abrir el acceso biométrico. Volvé a intentar o ingresá con contraseña.");
+            finish.complete(null,"Android no pudo abrir el acceso biométrico ("+e.getClass().getSimpleName()+"). La vinculación se conserva. Volvé a intentar o ingresá con contraseña.");
         }
     }
 }
