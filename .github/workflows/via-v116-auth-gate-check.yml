@@ -1,0 +1,17 @@
+name: Via 1.1.6 startup authentication source checks
+on:
+  push:
+    branches: [via-v116-auth-gate-20261205]
+    paths: ['.github/workflows/via-v116-auth-gate-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auth-gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: node --test tests/auth-startup-gate.test.mjs
