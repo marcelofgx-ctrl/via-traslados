@@ -22,11 +22,11 @@ jobs:
           set -euo pipefail
           test "${{ github.ref }}" = refs/heads/via-production-release
           for attempt in $(seq 1 100); do
-            result=$(gh api repos/${{ github.repository }}/actions/runs/47521573069)
-            echo "$result" | jq -e '.head_sha=="279e83628eea5491336d9a056bce52902ff795a4" and .head_branch=="via-v115-premium-20261205"' >/dev/null
+            result=$(gh api repos/${{ github.repository }}/actions/runs/47526432267)
+            echo "$result" | jq -e '.head_sha=="416770d5f0f24ed814ec52ca2fea6b2e66ae1bfd" and .head_branch=="via-v115-premium-20261205"' >/dev/null
             if test "$(echo "$result" | jq -r .status)" = completed; then
               echo "$result" | jq -e '.conclusion=="success"' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/47521573069/jobs | jq -e '[.jobs[]] | length==5 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47526432267/jobs | jq -e '[.jobs[]] | length==5 and all(.[]; .conclusion=="success")' >/dev/null
               echo EXACT_CANDIDATE_VERIFIED
               exit 0
             fi
@@ -46,13 +46,13 @@ jobs:
         with:
           name: via-unsigned-v115
           path: unsigned
-          run-id: 47521573069
+          run-id: 47526432267
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: via-unsigned-v115-recovery4115
+          name: via-unsigned-v115-recovery4117
           path: unsigned
-          run-id: 47521573069
+          run-id: 47526432267
           github-token: ${{ github.token }}
       - name: Sign only the two verified packages using protected production certificate
         shell: bash
@@ -80,10 +80,10 @@ jobs:
           grep -Fi "$old" "$secure/lineage-check"
           grep -Fi "$new" "$secure/lineage-check"
           mkdir -p signed
-          for item in v115 v115-recovery4115; do
+          for item in v115 v115-recovery4117; do
             case "$item" in
-              v115) code=4114; version=0.1.1.5 ;;
-              v115-recovery4115) code=4115; version=0.1.1.4-rollback ;;
+              v115) code=4116; version=0.1.1.5 ;;
+              v115-recovery4117) code=4117; version=0.1.1.4-rollback ;;
             esac
             input="unsigned/$item.apk"
             output="signed/via-traslados-conductor-$item.apk"
@@ -108,7 +108,7 @@ jobs:
           name: via-v115-and-recovery-signed
           path: |
             signed/via-traslados-conductor-v115.apk
-            signed/via-traslados-conductor-v115-recovery4115.apk
+            signed/via-traslados-conductor-v115-recovery4117.apk
             signed/SHA256SUMS.txt
             signed/*.epoch
           if-no-files-found: error
@@ -145,13 +145,13 @@ jobs:
           adb logcat -c
           adb install -r --no-streaming signed/via-traslados-conductor-v115.apk || { adb logcat -d -t 3000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|permission' | tail -150; exit 1; }
           adb shell dumpsys package "$pkg" > /tmp/new-package.txt
-          grep -F 'versionCode=4114' /tmp/new-package.txt
+          grep -F 'versionCode=4116' /tmp/new-package.txt
           grep -F "$original" /tmp/new-package.txt
           adb shell am start -W -n "$activity"
           adb shell pidof "$pkg"
-          adb install -r --no-streaming signed/via-traslados-conductor-v115-recovery4115.apk
+          adb install -r --no-streaming signed/via-traslados-conductor-v115-recovery4117.apk
           adb shell dumpsys package "$pkg" > /tmp/recovery-package.txt
-          grep -F 'versionCode=4115' /tmp/recovery-package.txt
+          grep -F 'versionCode=4117' /tmp/recovery-package.txt
           grep -F "$original" /tmp/recovery-package.txt
           adb shell am start -W -n "$activity"
           adb shell pidof "$pkg"
