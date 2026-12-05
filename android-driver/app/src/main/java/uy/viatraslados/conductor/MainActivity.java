@@ -2465,7 +2465,16 @@ public final class MainActivity extends Activity {
         page.setBackgroundColor(LIGHT);
         LinearLayout header=row();
         boolean refined=BuildConfig.VIA_PRODUCTION&&("Equipo y conductores".equals(title)||"Detalle del traslado".equals(title)||"Cotizar traslado".equals(title));
-        if(refined)header.setBackground(dashboardBackdrop(0xfff7fcfd,0xffd8edf1,0,0));else header.setBackgroundColor(Color.WHITE);
+        if(refined){
+            LinearLayout brand=row();brand.setGravity(Gravity.CENTER);brand.setPadding(dp(8),dp(3),dp(8),dp(2));
+            brand.setBackground(dashboardBackdrop(0xfffcfefe,0xffdbeef1,0,0));
+            android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);
+            brand.addView(logo,new LinearLayout.LayoutParams(dp(26),dp(26)));
+            TextView brandName=text("Vía Traslados",14,TEAL_DARK,true);brandName.setPadding(dp(6),0,0,0);brand.addView(brandName);
+            page.addView(brand,new LinearLayout.LayoutParams(-1,-2));
+            View gold=new View(this);gold.setBackgroundColor(0xffdcc38a);page.addView(gold,new LinearLayout.LayoutParams(-1,dp(1)));
+            header.setBackground(dashboardBackdrop(0xfff7fcfd,0xffd8edf1,0,0));
+        }else header.setBackgroundColor(Color.WHITE);
         header.setPadding(dp(10),dp(5),dp(12),dp(5));
         TextView back=actionText("‹",TEAL_DARK,v->dialog.dismiss());
         back.setTextSize(28);
@@ -2539,7 +2548,10 @@ public final class MainActivity extends Activity {
         TextView pin=text(marker,11,origin?Color.WHITE:TEAL_DARK,true);
         pin.setGravity(Gravity.CENTER);
         pin.setBackground(bg(origin?TEAL_DARK:SOFT,22,0));
-        row.addView(pin,new LinearLayout.LayoutParams(dp(27),dp(27)));
+        android.widget.FrameLayout markerBox=new android.widget.FrameLayout(this);
+        if(origin){View connector=new View(this);connector.setBackgroundColor(0xff8bcfbd);android.widget.FrameLayout.LayoutParams line=new android.widget.FrameLayout.LayoutParams(dp(2),-1,Gravity.CENTER_HORIZONTAL);line.topMargin=dp(26);markerBox.addView(connector,line);}
+        markerBox.addView(pin,new android.widget.FrameLayout.LayoutParams(dp(27),dp(27),Gravity.TOP|Gravity.CENTER_HORIZONTAL));
+        row.addView(markerBox,new LinearLayout.LayoutParams(dp(27),-1));
         LinearLayout content=column();
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
         lp.leftMargin=dp(10);
@@ -2552,6 +2564,12 @@ public final class MainActivity extends Activity {
         parent.addView(row);
     }
 
+    private LinearLayout metricFact(String kind,String label,String value,int tint,int color){
+        LinearLayout line=row();dashboardSurface(line,Color.WHITE,tint,7);
+        line.addView(dashboardIcon(kind,false,29),new LinearLayout.LayoutParams(dp(29),dp(29)));
+        LinearLayout words=column();LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,-2,1);w.leftMargin=dp(6);
+        compactLine(words,label,10,MUTED,true,3);compactLine(words,value,14,color,true,0);line.addView(words,w);return line;
+    }
     private void details(JSONObject item) {
         final String id=item.optString("id","");
         final String state=item.optString("status","");
@@ -2561,21 +2579,12 @@ public final class MainActivity extends Activity {
         LinearLayout body=views[0],footer=views[1];
 
         LinearLayout facts=row();
-        LinearLayout date=column();
-        date.setPadding(dp(12),dp(9),dp(10),dp(10));
-        date.setBackground(dashboardBackdrop(0xfff9fcff,0xffdfedf6,12,0xffdae8f0));
-        addLine(date,"FECHA Y HORA",10,MUTED,true,4);
-        addLine(date,compactDate(item.optString("date"))+" · "+item.optString("time"),14,INK,true,0);
+        LinearLayout date=metricFact("calendar","FECHA Y HORA",compactDate(item.optString("date"))+" · "+item.optString("time"),0xffdfedf6,INK);
         facts.addView(date,new LinearLayout.LayoutParams(0,-2,1));
         JSONObject route=routeResults.get(id);
         if(route==null)route=item.optJSONObject("route");
         final JSONObject measured=route;
-        LinearLayout metric=column();
-        metric.setPadding(dp(12),dp(9),dp(10),dp(10));
-        metric.setBackground(dashboardBackdrop(0xfff6fcfa,0xffdcefe9,12,0xffdae9e3));
-        addLine(metric,"DISTANCIA / TIEMPO",10,MUTED,true,4);
-        addLine(metric,measured==null?"Pendiente":routeMetrics(measured),14,
-            measured==null?MUTED:TEAL_DARK,true,0);
+        LinearLayout metric=metricFact("route","DISTANCIA / TIEMPO",measured==null?"Pendiente":routeMetrics(measured),0xffdcefe9,measured==null?MUTED:TEAL_DARK);
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(0,-2,1);
         mp.leftMargin=dp(7);
         facts.addView(metric,mp);
@@ -2596,10 +2605,12 @@ public final class MainActivity extends Activity {
         int passengerCount=item.optInt("passengers",1),luggageCount=item.optInt("bags",0);
         String paxText=passengerCount+" "+(passengerCount==1?"pasajero":"pasajeros");
         String luggageText=luggageCount+" "+(luggageCount==1?"valija":"valijas");
-        LinearLayout serviceData=row();
-        TextView pax=text(paxText,12,INK,true);
+        LinearLayout serviceData=row();dashboardSurface(serviceData,0xfffdfbf7,0xfff5ead5,6);
+        serviceData.addView(new AlertGlyph(this,"person",TEAL_DARK),new LinearLayout.LayoutParams(dp(19),dp(19)));
+        TextView pax=text("  "+paxText,12,INK,true);
         serviceData.addView(pax,new LinearLayout.LayoutParams(0,-2,1));
-        TextView baggage=text(luggageText,12,INK,true);
+        serviceData.addView(new AlertGlyph(this,"bag",TEAL_DARK),new LinearLayout.LayoutParams(dp(19),dp(19)));
+        TextView baggage=text("  "+luggageText,12,INK,true);
         serviceData.addView(baggage);
         itinerary.addView(serviceData);
         // La tarjeta mantiene la misma estructura tanto antes como después de cotizar.
@@ -2609,7 +2620,8 @@ public final class MainActivity extends Activity {
         fare.setGravity(Gravity.CENTER_VERTICAL);
         fare.setPadding(dp(12),dp(11),dp(12),dp(11));
         fare.setBackground(dashboardBackdrop(Color.WHITE,item.optInt("price",0)>0?0xfff8dfd9:0xffdeedf5,12,item.optInt("price",0)>0?0xfff1d9d3:0xffdceaf0));
-        LinearLayout fareInfo=column();
+        fare.addView(dashboardIcon("wallet",false,29),new LinearLayout.LayoutParams(dp(29),dp(29)));
+        LinearLayout fareInfo=column();fareInfo.setPadding(dp(7),0,0,0);
         String fareTitle="PRESUPUESTO";
         String fareSubtitle="Pendiente de cotización";
         if(item.optInt("price",0)>0){
@@ -2640,7 +2652,7 @@ public final class MainActivity extends Activity {
                 "%,d",item.optInt("price"))+" UYU":"Sin precio",16,
             item.optInt("price",0)>0?0xffad443d:INK,true);
         fareAmount.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        fareAmount.setSingleLine(true);
+        fareAmount.setMaxLines(2);
         LinearLayout.LayoutParams priceParams=new LinearLayout.LayoutParams(-2,-2);
         priceParams.leftMargin=dp(10);
         fare.addView(fareAmount,priceParams);
@@ -2679,7 +2691,8 @@ public final class MainActivity extends Activity {
         LinearLayout people=card();
         dashboardSurface(people,Color.WHITE,0xffe7f2f7,10);
         LinearLayout customerHeader=row();
-        TextView customerTag=text("PASAJERO",11,TEAL_DARK,true);
+        customerHeader.addView(new AlertGlyph(this,"person",TEAL_DARK),new LinearLayout.LayoutParams(dp(20),dp(20)));
+        TextView customerTag=text("  PASAJERO",11,TEAL_DARK,true);
         customerTag.setGravity(Gravity.CENTER_VERTICAL);
         customerHeader.addView(customerTag,new LinearLayout.LayoutParams(0,dp(30),1));
         String phone=item.optString("phone","");
@@ -2698,23 +2711,20 @@ public final class MainActivity extends Activity {
         if(!phone.isEmpty())addLine(people,phone,12,MUTED,false,3);
         String email=item.optString("email","");
         if(!email.isEmpty())addLine(people,email,12,MUTED,false,9);
-        spacer(people,7);
-        View peopleLine=new View(this);
-        peopleLine.setBackgroundColor(BORDER);
-        people.addView(peopleLine,new LinearLayout.LayoutParams(-1,dp(1)));
-        spacer(people,12);
-        addLine(people,"CONDUCTOR ASIGNADO",11,TEAL_DARK,true,6);
+        appendCard(body,people,7);
+        LinearLayout driverCard=card();dashboardSurface(driverCard,Color.WHITE,0xfff5ead5,9);
+        addLine(driverCard,"CONDUCTOR ASIGNADO",11,0xff896126,true,5);
         final boolean assignable="admin".equals(staffRole)&&(
             "requested".equals(state)||"quoted".equals(state)||
             "accepted".equals(state)||"confirmed".equals(state));
         String assigned=item.optString("assignedDriverName","");
         if("null".equals(assigned))assigned="";
         final boolean hasDriver=!assigned.isEmpty();
-        addLine(people,hasDriver?assigned:"Sin asignar",15,INK,true,4);
-        addLine(people,hasDriver?
+        addLine(driverCard,hasDriver?assigned:"Sin asignar",15,INK,true,4);
+        addLine(driverCard,hasDriver?
             "Adjudicado al traslado · ubicación aún no verificada":
             "Pendiente de adjudicación",11,MUTED,false,0);
-        appendCard(body,people,10);
+        appendCard(body,driverCard,8);
 
         String notes=item.optString("notes","");
         if(!notes.isEmpty()&&!"null".equals(notes)&&
@@ -3008,6 +3018,7 @@ public final class MainActivity extends Activity {
             public void onTextChanged(CharSequence s,int start,int before,int count){
                 try{
                     long value=Long.parseLong(s.toString());
+                    for(int i=0;i<bands.getChildCount();i++){View band=bands.getChildAt(i);boolean selected=band.getTag() instanceof Integer&&((Integer)band.getTag()).longValue()==value;band.setSelected(selected);band.setBackground(dashboardBackdrop(selected?0xffe0f4ed:Color.WHITE,selected?0xffc7e8dc:0xfff5ebd7,12,selected?0xff359783:0xffe5dfd2));}
                     double fee=value*feeBps[0]/10000.0;
                     financials.setText("Importe neto estimado para vos: $ "+
                         String.format(new java.util.Locale("es","UY"),"%,.2f",value-fee)+
@@ -3057,6 +3068,7 @@ public final class MainActivity extends Activity {
                         15,i==1?TEAL_DARK:INK,true);
                     sum.setGravity(Gravity.CENTER);
                     box.addView(sum);
+                    box.setTag(value);box.setFocusable(true);
                     box.setContentDescription(labels[i]+": "+value+" pesos. Usar esta tarifa.");
                     box.setOnClickListener(v->price.setText(String.valueOf(value)));
                     LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(62),1);
