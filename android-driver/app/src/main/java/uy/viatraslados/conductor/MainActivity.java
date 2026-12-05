@@ -1413,11 +1413,11 @@ public final class MainActivity extends Activity {
         final String account=staffUserId,id=trip.optString("id");
         Dialog dialog=new Dialog(this);PremiumAlertCard card=new PremiumAlertCard(this);LinearLayout sheet=card.column();sheet.setPadding(dp(14),dp(5),dp(14),dp(12));sheet.setBackground(card.sheet());
         sheet.addView(card.grip(),new LinearLayout.LayoutParams(-1,dp(14)));LinearLayout header=card.row();header.addView(card.bell(),new LinearLayout.LayoutParams(dp(44),dp(44)));
-        LinearLayout words=card.column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(10);header.addView(words,wp);words.addView(card.text("Traslado próximo",18,PremiumAlertCard.INK,true));words.addView(card.text("Recordatorio de servicio confirmado",12,PremiumAlertCard.MUTED,false));sheet.addView(header);
+        LinearLayout words=card.column();LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(10);header.addView(words,wp);words.addView(card.text(trip.optInt("_reminderStage")==1?"Traslado próximo":"Prepará tu traslado",18,PremiumAlertCard.INK,true));words.addView(card.text(TripReminderNotice.label(this,account,trip),12,PremiumAlertCard.MUTED,false));sheet.addView(header);
         card.gap(sheet,8);ScrollView reminderScroll=new ScrollView(this);LinearLayout reminderContent=card.column();card.summary(reminderContent,trip,false,authorizedPassengerPhoto(trip));reminderScroll.addView(reminderContent);int cap=Math.max(dp(100),getResources().getDisplayMetrics().heightPixels-dp(170));reminderContent.measure(View.MeasureSpec.makeMeasureSpec(Math.max(dp(100),getResources().getDisplayMetrics().widthPixels-dp(28)),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));sheet.addView(reminderScroll,new LinearLayout.LayoutParams(-1,Math.min(cap,reminderContent.getMeasuredHeight())));card.gap(sheet,8);
-        TextView seen=card.action("Visto",false),open=card.action("Ver reserva  ›",true);Runnable ack=()->{if(account.equals(staffUserId))TripReminderNotice.acknowledge(this,account,trip);};seen.setOnClickListener(v->{ack.run();dialog.dismiss();});open.setOnClickListener(v->{ack.run();dialog.dismiss();JSONObject current=findTrip(bookings,id);if(TripReminderNotice.eligible(current,account,System.currentTimeMillis()/1000)){tab="viajes";dashboard();details(current);}else fetchBookings(false);});sheet.addView(card.actions(seen,open));
+        TextView seen=card.action("Entendido",false),open=card.action(trip.optInt("_reminderStage")==1?"Ver traslado  ›":"Preparar traslado  ›",true);Runnable ack=()->{if(account.equals(staffUserId))TripReminderNotice.acknowledge(this,account,trip);};seen.setOnClickListener(v->{ack.run();dialog.dismiss();});open.setOnClickListener(v->{ack.run();dialog.dismiss();JSONObject current=findTrip(bookings,id);if(TripReminderNotice.assigned(current,account)){tab="viajes";dashboard();details(current);}else fetchBookings(false);});sheet.addView(card.actions(seen,open));
         dialog.setContentView(sheet);tripReminderDialog=dialog;dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->ack.run());dialog.setOnDismissListener(d->{if(tripReminderDialog==dialog)tripReminderDialog=null;AlertSignal.stop(this);scheduleRequestAlerts();});dialog.show();
-        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);WindowManager.LayoutParams lp=w.getAttributes();lp.width=-1;lp.height=-2;lp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;lp.dimAmount=.18f;w.setAttributes(lp);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);}AlertSignal.playInside(this,"reminder:"+account+":"+id);
+        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);WindowManager.LayoutParams lp=w.getAttributes();lp.width=-1;lp.height=-2;lp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;lp.dimAmount=.18f;w.setAttributes(lp);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);}if(!TripReminderNotice.posted(this,account,trip)){AlertSignal.playInside(this,"reminder:"+account+":"+TripReminderNotice.key(trip));TripReminderNotice.markPosted(this,account,trip);}
     }
 
     private boolean newRequestEligible(JSONObject r){
@@ -2863,7 +2863,7 @@ public final class MainActivity extends Activity {
                     }catch(Exception ex){pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message("No se pudo registrar el cambio.");}
                 }));
                 pickupWatch.submit=slider;
-                footer.addView(slider,new LinearLayout.LayoutParams(-1,dp(56)));
+                if("en_route".equals(finalState))pickupPreparation(panel,footer,item,slider);else footer.addView(slider,new LinearLayout.LayoutParams(-1,dp(56)));
             }else footer.addView(button(finalTitle+"   →",true,v->{
                 panel.dismiss();confirmStatus(item,finalState,finalTitle);
             }),new LinearLayout.LayoutParams(-1,dp(46)));
@@ -2872,6 +2872,45 @@ public final class MainActivity extends Activity {
             // siempre está disponible desde la flecha del encabezado.
             footer.setVisibility(View.GONE);
         }
+    }
+
+    // A manual approximation is explicitly identified as such. Never reuse the passenger trip ETA.
+    private void pickupPreparation(Dialog panel,LinearLayout footer,JSONObject trip,SlideConfirmButton slider){
+        final String account=staffUserId;
+        TextView countdown=text("",12,MUTED,true);countdown.setGravity(Gravity.CENTER);countdown.setPadding(0,0,0,dp(6));footer.addView(countdown);
+        final boolean[] early={false};
+        LinearLayout actions=row();Button prepare=button("Preparar salida",false,v->reminderSettings(account,()->{}));
+        Button advance=button("Salir antes",false,v->new AlertDialog.Builder(this).setTitle("Habilitar recogida anticipada")
+            .setMessage("Solo habilita el deslizador. El pasajero no recibirá un aviso hasta que inicies efectivamente la recogida.")
+            .setNegativeButton("Volver",null).setPositiveButton("Habilitar",(d,w)->{if(panel.isShowing()&&account.equals(staffUserId))early[0]=true;}).show());
+        actions.addView(prepare,new LinearLayout.LayoutParams(0,dp(48),1));LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,dp(48),1);ap.leftMargin=dp(6);actions.addView(advance,ap);footer.addView(actions);
+        footer.addView(slider,new LinearLayout.LayoutParams(-1,dp(56)));
+        Runnable tick=new Runnable(){public void run(){
+            if(!panel.isShowing()||!account.equals(staffUserId))return;
+            long remaining=TripReminderNotice.remaining(trip,System.currentTimeMillis()/1000);
+            int lead=TripReminderNotice.travel(MainActivity.this,account)+TripReminderNotice.margin(MainActivity.this,account);
+            boolean ready=early[0]||TripReminderPolicy.ready(remaining,lead);
+            slider.setVisibility(ready?View.VISIBLE:View.GONE);actions.setVisibility(ready?View.GONE:View.VISIBLE);
+            if(remaining==Long.MIN_VALUE)countdown.setText("Horario no disponible · prepará o habilitá manualmente");
+            else if(remaining<=0)countdown.setText("Horario de recogida alcanzado · verificá la llegada");
+            else {long minutes=(remaining+59)/60;countdown.setText("Recogida en "+(minutes/60>0?(minutes/60)+" h ":"")+(minutes%60)+" min · "+(ready?"Listo para salir":"Antelación manual: "+lead+" min"));}
+            footer.postDelayed(this,1000);
+        }};tick.run();
+    }
+    private void reminderSettings(String account,Runnable done){
+        if(account==null||account.isEmpty()||!account.equals(staffUserId))return;
+        LinearLayout form=column();form.setPadding(dp(18),dp(9),dp(18),dp(5));
+        String[] labels={"Primer aviso (min)","Segundo aviso (min)","Aproximación manual (min)","Margen de seguridad (min)"};
+        int[] values={TripReminderNotice.first(this,account),TripReminderNotice.second(this,account),TripReminderNotice.travel(this,account),TripReminderNotice.margin(this,account)};
+        EditText[] fields=new EditText[4];addLine(form,"Los avisos y la preparación no inician el viaje. La aproximación es manual, sin tráfico en vivo.",12,MUTED,false,7);
+        for(int i=0;i<4;i++){addLine(form,labels[i],12,INK,true,2);fields[i]=new EditText(this);fields[i].setInputType(InputType.TYPE_CLASS_NUMBER);fields[i].setText(""+values[i]);form.addView(fields[i],new LinearLayout.LayoutParams(-1,dp(48)));}
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Preparación de traslados").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null).create();d.show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{
+            int a=Integer.parseInt(fields[0].getText().toString()),b=Integer.parseInt(fields[1].getText().toString()),t=Integer.parseInt(fields[2].getText().toString()),m=Integer.parseInt(fields[3].getText().toString());
+            if(a<=b||b<1||a>1440||t<0||t>720||m<0||m>120||!account.equals(staffUserId))throw new IllegalArgumentException();
+            TripReminderNotice.configure(this,account,a,b,t,m);d.dismiss();done.run();
+        }catch(Exception e){message("Revisá los minutos: el primer aviso debe ser mayor al segundo.");}});
     }
 
     private void openMaps(JSONObject item) {
@@ -5559,7 +5598,8 @@ public final class MainActivity extends Activity {
                 11,MUTED,false,0);
             return;
         }
-        addLine(body,"Cuenta, seguridad y aplicación",13,MUTED,false,19);
+        addLine(body,"Cuenta, seguridad y aplicación",13,MUTED,false,12);
+        if(staffToken!=null&&!staffUserId.isEmpty()){LinearLayout reminder=card();dashboardSurface(reminder,Color.WHITE,0xffe7f1f6,9);compactLine(reminder,"Traslados programados",15,INK,true,3);compactLine(reminder,"Avisos y antelación de salida",12,MUTED,false,6);reminder.addView(button("Configurar recordatorios",false,v->reminderSettings(staffUserId,()->dashboard())),new LinearLayout.LayoutParams(-1,dp(48)));appendCard(body,reminder,9);}
         if(appUpdates!=null){LinearLayout update=card();addLine(update,"ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(update,"Versión "+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME),15,INK,true,4);addLine(update,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),11,MUTED,false,8);update.addView(button("Buscar actualizaciones",false,v->appUpdates.check(true)),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(body,update,14);}
 
         LinearLayout account=card();
