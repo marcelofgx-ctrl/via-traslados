@@ -7,7 +7,7 @@ test('fresh production UI starts on login and cannot silently restore a monitor 
  const start=section('public void onCreate(Bundle state)','protected void onNewIntent');
  assert.match(start,/loginScreen\(\);\s*\/\/ The monitor/);
  assert.doesNotMatch(start,/renewStaffSession\(/);
- assert.match(start,/BuildConfig\.VIA_PRODUCTION&&BiometricVault\.hasSaved\(this\)&&BiometricVault\.supported\(this\)/);
+ assert.match(start,/BuildConfig\.VIA_PRODUCTION&&BiometricVault\.hasBinding\(this\)/);
  const deferred=section("private void maybeAutoBiometric()","private void biometricLogin()");
  assert.match(deferred,/!visible\|\|!hasWindowFocus\(\)/);
  assert.match(deferred,/sessionGeneration==generation\)biometricLogin\(\)/);
@@ -39,7 +39,7 @@ test('native password fallback completes both save and unlock exactly once',()=>
  assert.match(vault,/catch\(KeyPermanentlyInvalidatedException invalidated\)/);
 });
 test('biometric enrollment cannot silently be reused across accounts',()=>{
- assert.match(source,/hasSavedFor\(this,staffUserId\)/);
+ assert.match(source,/belongsTo\(this,staffUserId\)/);
  assert.match(source,/!enrolledOwner.isEmpty\(\)&&!enrolledOwner.equals\(actor\)/);
  assert.match(vault,/putString\(OWNER,account\)/);
 });
@@ -54,7 +54,11 @@ test('enrollment waits for modal dismissal, verifies persistence, and does not e
  const lock=section('button("Bloquear acceso · conservar huella"','Button leave=button("Cerrar sesión"');
  assert.match(lock,/loginScreen\(true\)/);
  assert.doesNotMatch(lock,/BiometricVault.clear|StaffSession.clear|logout-device/);
- const logout=section('Button leave=button("Cerrar sesión"','account.addView(leave');
- assert.match(logout,/elimina el acceso con huella/);
- assert.match(logout,/BiometricVault.clear\(this\)/);
+ const logout=section('private void closeStaffSession(boolean unlink)','private void loginScreen()');
+ assert.match(logout,/keep=!unlink&&BiometricVault.belongsTo\(this,staffUserId\)/);
+ assert.match(logout,/if\(!keep&&staffRefreshToken!=null\)payload.put\("refreshToken",staffRefreshToken\)/);
+ assert.match(logout,/if\(!keep\)BiometricVault.clear/);
+ assert.match(logout,/StaffSession.clear\(this\)/);
+ assert.match(source,/closeStaffSession\(false\)/);
+ assert.match(source,/closeStaffSession\(true\)/);
 });
