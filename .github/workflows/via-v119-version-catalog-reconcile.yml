@@ -1,0 +1,144 @@
+name: Via 1.1.9 verify and reconcile version catalog without activation
+on:
+  push:
+    branches: [via-v119-biometric-logout-20261205]
+    paths: ['.github/workflows/via-v119-version-catalog-reconcile.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v119-version-catalog-reconcile
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: '${{ github.sha }}'}
+      - name: Require successful exact source run before retrieving signed artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 100); do
+            state=$(gh api repos/${{ github.repository }}/actions/runs/47560616657)
+            echo "$state" | jq -e '.head_sha=="7f04412445259d0cf3f9f1cffc196df07aea4770"' >/dev/null
+            if test "$(echo "$state" | jq -r .status)" = completed; then
+              echo "$state" | jq -e '.conclusion=="success"' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47560616657/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
+              echo SOURCE_RUN_VERIFIED
+              exit 0
+            fi
+            sleep 25
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-v119-and-recovery-signed
+          path: signed
+          run-id: 47560616657
+          github-token: ${{ github.token }}
+      - name: Confirm exact successful source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/runs/47560616657 | jq -e '.conclusion=="success" and .head_sha=="7f04412445259d0cf3f9f1cffc196df07aea4770"' >/dev/null
+          gh api repos/${{ github.repository }}/actions/runs/47560616657/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
+      - name: Prepare immutable verified APKs and date metadata
+        run: |
+          cd signed
+          sha256sum -c SHA256SUMS.txt
+          for apk in *.apk; do
+            case "$apk" in
+              via-traslados-conductor-v119.apk) code=4126; ver=0.1.1.9 ;;
+              via-traslados-conductor-v119-recovery4127.apk) code=4127; ver=0.1.1.8-rollback ;;
+              *) exit 1 ;;
+            esac
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > /tmp/via-badging.txt
+            grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$code' versionName='$ver'" /tmp/via-badging.txt
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > verify.txt
+            grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' verify.txt
+            grep -F '08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994' verify.txt
+          done
+          cd ..
+          python3 - <<'PY'
+          import pathlib,json,hashlib
+          root=pathlib.Path('apk119-download');assets=root/'assets';assets.mkdir(parents=True,exist_ok=True)
+          manifest={};chunk=16*1024*1024;rows=[]
+          for code,version,item,notes in [(4126,'0.1.1.9','v119','Vía Traslados 1.1.9: cierre de sesión sin eliminar la vinculación biométrica; desvinculación independiente.'),(4127,'0.1.1.8-rollback','v119-recovery4127','Recuperación técnica a 1.1.8; solo ante incidencias.')]:
+           n='via-traslados-conductor-'+item+'.apk'
+           p=pathlib.Path('signed')/n
+           sha=hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+           epoch=int((pathlib.Path('signed')/(item+'.epoch')).read_text())
+           parts=[]
+           with p.open('rb') as f:
+            while b:=f.read(chunk):
+             name=n+'.part'+str(len(parts));(assets/name).write_bytes(b);parts.append(name)
+           manifest[n]={'sha':sha,'size':p.stat().st_size,'chunk':chunk,'parts':parts}
+           rows.append({'code':code,'version':version,'url':'https://via-traslados-apk-v119.marcelof-gx.workers.dev/'+n,'sha256':sha,'builtAt':epoch,'notes':notes})
+          (root/'manifest.json').write_text(json.dumps(manifest))
+          (root/'wrangler.jsonc').write_text(json.dumps({'name':'via-traslados-apk-v119','main':'./worker.mjs','compatibility_date':'2026-11-10','workers_dev':True,'assets':{'directory':'./assets','binding':'ASSETS','run_worker_first':True}}))
+          pathlib.Path('signed/catalog.json').write_text(json.dumps(rows))
+          PY
+          cp scripts/v384-download-worker.mjs apk119-download/worker.mjs
+      - name: Verify public downloads byte-for-byte
+        run: |
+          set -euo pipefail
+          for apk in via-traslados-conductor-v119.apk via-traslados-conductor-v119-recovery4127.apk; do
+            url="https://via-traslados-apk-v119.marcelof-gx.workers.dev/$apk"
+            curl -fLsS --retry 8 --retry-all-errors --retry-delay 5 --max-time 180 "$url" -o "/tmp/$apk"
+            cmp "signed/$apk" "/tmp/$apk"
+            echo "VERIFIED_DIRECT_APK $url"
+          done
+
+      - name: Diagnose live release and driver reports, register only verified candidates
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,hashlib,time,pathlib
+          url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          def query(sql,params=[]):
+              req=urllib.request.Request(url,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as r:j=json.load(r)
+              assert j['success'] and all(x['success'] for x in j['result'])
+              return j['result'][0]
+          def active():
+              rows=query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")['results']
+              return json.loads(rows[0]['setting_value']) if rows else None
+          before=active()
+          print('ACTIVE_BEFORE',json.dumps({k:before.get(k) for k in ('code','version','mode')} if isinstance(before,dict) else None))
+          reports=query("SELECT u.status,u.role,json_extract(s.setting_value,'$.code') AS code,json_extract(s.setting_value,'$.version') AS version,json_extract(s.setting_value,'$.at') AS last_report FROM staff_users u LEFT JOIN service_settings s ON s.setting_key='driver_app_seen:'||u.id WHERE lower(u.display_name) LIKE '%lvaro%' AND u.email NOT LIKE '%@deleted.invalid'")['results']
+          print('ALVARO_REPORTS',json.dumps(reports))
+          public='https://via-traslados-api.marcelof-gx.workers.dev/api/app/version'
+          try:
+              with urllib.request.urlopen(urllib.request.Request(public,headers={'Cache-Control':'no-cache'}),timeout=20) as r:
+                  v=json.load(r).get('release')
+                  print('PUBLIC_RELEASE_BEFORE',json.dumps({k:v.get(k) for k in ('code','version','mode')} if isinstance(v,dict) else None))
+          except Exception as e:print('PUBLIC_RELEASE_QUERY_ERROR',type(e).__name__)
+          for p in json.loads(pathlib.Path('signed/catalog.json').read_text()):
+              code=p['code'];assert code in (4126,4127)
+              n=p['url'].rsplit('/',1)[-1]
+              assert hashlib.file_digest(pathlib.Path('/tmp',n).open('rb'),'sha256').hexdigest()==p['sha256']
+              assert p['builtAt']>0 and p['builtAt']<=int(time.time())+300
+              key='driver_app_candidate:'+str(code)
+              rows=query("SELECT setting_key,setting_value FROM service_settings WHERE setting_key IN (?,?)",[key,'driver_app_release:'+str(code)])['results']
+              print('CATALOG_BEFORE',code,[row['setting_key'] for row in rows])
+              for row in rows:
+                  existing=json.loads(row['setting_value'])
+                  assert all(existing.get(k)==p[k] for k in ('code','version','url','sha256')), 'Immutable release conflict'
+              if not any(row['setting_key']==key for row in rows):
+                  query("INSERT OR IGNORE INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES(?,?,unixepoch(),'system')",[key,json.dumps(p)])
+              rows=query("SELECT setting_value FROM service_settings WHERE setting_key=?",[key])['results']
+              assert len(rows)==1 and all(json.loads(rows[0]['setting_value']).get(k)==p[k] for k in ('code','version','url','sha256'))
+              print('CANDIDATE_AVAILABLE',code,p['version'])
+          after=active()
+          assert after==before,'Active release changed concurrently; no activation performed by this workflow'
+          print('ACTIVE_UNCHANGED',json.dumps({k:after.get(k) for k in ('code','version','mode')} if isinstance(after,dict) else None))
+          PY
