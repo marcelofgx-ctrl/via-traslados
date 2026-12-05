@@ -1127,7 +1127,7 @@ public final class MainActivity extends Activity {
             page.addView(authFingerprintAction(),new LinearLayout.LayoutParams(-1,dp(62)));spacer(page,8);
         }
         LinearLayout enter=row();enter.setGravity(Gravity.CENTER);enter.setBackground(AuthPremium.surface(this,2));enter.setElevation(dp(3));
-        TextView enterLabel=text("Ingresar",19,Color.WHITE,true);enter.addView(enterLabel);View separator=new View(this);separator.setBackgroundColor(AuthPremium.GOLD);LinearLayout.LayoutParams div=new LinearLayout.LayoutParams(dp(1),dp(25));div.leftMargin=dp(18);div.rightMargin=dp(12);enter.addView(separator,div);enter.addView(new AuthPremium.Door(this),new LinearLayout.LayoutParams(dp(32),dp(36)));
+        TextView enterLabel=text("Ingresar",19,Color.WHITE,true);enter.addView(enterLabel);View separator=new View(this);separator.setBackgroundColor(AuthPremium.GOLD);LinearLayout.LayoutParams div=new LinearLayout.LayoutParams(dp(1),dp(25));div.leftMargin=dp(18);div.rightMargin=dp(12);enter.addView(separator,div);enter.addView(new AuthPremium.Door(this),new LinearLayout.LayoutParams(dp(36),dp(40)));
         enter.setContentDescription("Ingresar");enter.setFocusable(true);enter.setOnClickListener(v->{hidePasswordControls();loginPhone(phone.getText().toString(),password.getText().toString());});
         page.addView(enter,new LinearLayout.LayoutParams(-1,dp(52)));spacer(page,9);
         View line=new View(this);line.setBackgroundColor(BORDER);page.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
@@ -1170,7 +1170,7 @@ public final class MainActivity extends Activity {
         view.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);view.setImageBitmap(bitmap);view.setContentDescription(description);return view;
     }
     private void styleAuthInput(LinearLayout shell,String glyph){
-        shell.setBackground(AuthPremium.surface(this,3));shell.setElevation(dp(2));
+        shell.setBackground(AuthPremium.field(this));shell.setElevation(dp(3));
         shell.removeViewAt(0);shell.addView(new AlertGlyph(this,glyph,AuthPremium.TEAL),0,new LinearLayout.LayoutParams(dp(24),dp(48)));
     }
     private LinearLayout authFingerprintAction(){
