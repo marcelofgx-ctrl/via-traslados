@@ -11,6 +11,7 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.security.keystore.KeyPermanentlyInvalidatedException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import android.util.Base64;
 
 import java.nio.charset.StandardCharsets;
@@ -67,7 +68,11 @@ public final class BiometricVault {
         return a.getSharedPreferences(STORAGE,Context.MODE_PRIVATE);
     }
     public static boolean hasSaved(Activity a) {
-        return !prefs(a).getString(DATA,"").isEmpty()&&!prefs(a).getString(IV,"").isEmpty();
+        try {
+            String data=prefs(a).getString(DATA,""),iv=prefs(a).getString(IV,"");
+            if(data.isEmpty()||iv.isEmpty()||Base64.decode(iv,Base64.NO_WRAP).length!=12||Base64.decode(data,Base64.NO_WRAP).length!=80)return false;
+            KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);return store.containsAlias(KEY_ALIAS);
+        }catch(Exception e){return false;}
     }
     static String owner(Activity a){return prefs(a).getString(OWNER,"");}
     static boolean hasSavedFor(Activity a,String account){return hasSaved(a)&&account!=null&&!account.isEmpty()&&account.equals(owner(a));}
@@ -128,10 +133,10 @@ public final class BiometricVault {
         }
         return cipher;
     }
-    public static void save(Activity activity,String account,String refreshToken,SaveCallback callback){
+    public static void save(Activity activity,String account,String refreshToken,BooleanSupplier stillCurrent,SaveCallback callback){
         AtomicBoolean completed=new AtomicBoolean(false);
         SaveCallback finish=(ok,detail)->{if(completed.compareAndSet(false,true))callback.complete(ok,detail);};
-        if(!alive(activity)||!supported(activity)){
+        if(!alive(activity)||!stillCurrent.getAsBoolean()||!supported(activity)){
             finish.complete(false,"La huella no está disponible en Android. Revisá las huellas registradas y el bloqueo de pantalla.");return;
         }
         if(account==null||account.isEmpty()||refreshToken==null||!refreshToken.matches("[a-fA-F0-9]{64}")){
@@ -143,13 +148,15 @@ public final class BiometricVault {
             BiometricPrompt.AuthenticationCallback auth=new BiometricPrompt.AuthenticationCallback(){
                 @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
                     if(completed.get()||!alive(activity))return;
+                    if(!stillCurrent.getAsBoolean()){finish.complete(false,"La cuenta cambió antes de finalizar la activación.");return;}
                     try {
                         Cipher opened=result.getCryptoObject().getCipher();
                         byte[] ciphertext=opened.doFinal(refreshToken.getBytes(StandardCharsets.UTF_8));
                         String encoded=Base64.encodeToString(ciphertext,Base64.NO_WRAP);
                         String iv=Base64.encodeToString(opened.getIV(),Base64.NO_WRAP);
                         boolean stored=prefs(activity).edit().putString(DATA,encoded).putString(IV,iv).putString(OWNER,account).commit();
-                        finish.complete(stored,stored?"Ingreso con huella activado.":"No se pudo guardar la sesión biométrica. Intentá nuevamente.");
+                        boolean verified=stored&&hasSavedFor(activity,account)&&encoded.equals(prefs(activity).getString(DATA,""))&&iv.equals(prefs(activity).getString(IV,""));
+                        finish.complete(verified,verified?"Ingreso con huella activado.":"No se pudo verificar la sesión biométrica guardada. Intentá nuevamente.");
                     }catch(Exception e){finish.complete(false,"No se pudo proteger la sesión. Intentá nuevamente.");}
                 }
                 @Override public void onAuthenticationError(int code,CharSequence msg){finish.complete(false,errorDetail(code));}
