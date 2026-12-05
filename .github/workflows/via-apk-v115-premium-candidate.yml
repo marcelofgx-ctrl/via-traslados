@@ -1,4 +1,4 @@
-name: V1.1.5 premium staging — compile and isolated tests
+name: V1.1.5 premium final visual candidate — compile and isolated tests
 on:
   push:
     branches: [via-v115-premium-20261205]
@@ -27,7 +27,7 @@ jobs:
           with urllib.request.urlopen(req,timeout=30) as res:j=json.load(res)
           assert j['success'] and j['result'][0]['success']
           code=int(j['result'][0]['results'][0]['max_code'])
-          assert code<4114,'Catalog changed, choose a higher version code'
+          assert code<4116,'Catalog changed, choose a higher version code'
           print('CATALOG_PREFLIGHT_OK_MAX',code)
           PY
   build:
@@ -40,11 +40,11 @@ jobs:
         include:
           - name: v115
             revision: ${{ github.sha }}
-            code: '4114'
+            code: '4116'
             version: '0.1.1.5'
-          - name: v115-recovery4115
+          - name: v115-recovery4117
             revision: a5c8823ec20b1505fb1bbd708e1272ddd8b8bc4a
-            code: '4115'
+            code: '4117'
             version: '0.1.1.4-rollback'
     steps:
       - uses: actions/checkout@v4
@@ -166,7 +166,7 @@ jobs:
         with: {persist-credentials: false, ref: '${{ github.sha }}'}
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
-      - run: node --check backend/commercial-gmail.js && node --test tests/commercial*.test.mjs tests/admin-v38.test.mjs tests/new-request-alerts.test.mjs tests/schedule-edit.test.mjs tests/traffic.test.mjs tests/traffic-groups.test.mjs && python3 tests/schedule-edit-sql.py && python3 tests/traffic-sql.py && python3 tests/traffic-groups-sql.py
+      - run: node --check backend/commercial-gmail.js && node --test tests/commercial*.test.mjs tests/admin-v38.test.mjs tests/team-directory-live.test.mjs tests/new-request-alerts.test.mjs tests/schedule-edit.test.mjs tests/traffic.test.mjs tests/traffic-groups.test.mjs && python3 tests/schedule-edit-sql.py && python3 tests/traffic-sql.py && python3 tests/traffic-groups-sql.py
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - name: Verify founder-only UI source guards and neutral labels
@@ -263,9 +263,15 @@ jobs:
             adb logcat -d -s ViaCompactQA:I | grep 'COMPACT_BODY_DP'
             adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/compact-dashboard-384.png > compact-dashboard-384.png
             test -s compact-dashboard-384.png
+            adb logcat -d -s ViaAuthQA:I | grep 'AUTH_MASKING_AND_ART_OK'
+            for img in premium-login-synthetic.png premium-loading-synthetic.png premium-biometric-synthetic.png; do adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/$img > "$img"; test -s "$img"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: via-v115-compact-layout-synthetic
-          path: compact-dashboard-384.png
+          name: via-v115-premium-layout-synthetic
+          path: |
+            compact-dashboard-384.png
+            premium-login-synthetic.png
+            premium-loading-synthetic.png
+            premium-biometric-synthetic.png
           if-no-files-found: error
           retention-days: 7
