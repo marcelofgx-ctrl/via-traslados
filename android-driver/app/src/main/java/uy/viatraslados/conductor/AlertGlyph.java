@@ -24,6 +24,13 @@ final class AlertGlyph extends View {
         case "layers":a.moveTo(2,8);a.lineTo(12,3);a.lineTo(22,8);a.lineTo(12,13);a.close();c.drawPath(a,p);a.reset();a.moveTo(2,12);a.lineTo(12,17);a.lineTo(22,12);a.moveTo(2,16);a.lineTo(12,21);a.lineTo(22,16);c.drawPath(a,p);break;
         case "globe":c.drawCircle(12,12,9,p);c.drawOval(8,3,16,21,p);c.drawLine(3,12,21,12,p);break;
         case "hotel":c.drawRoundRect(4,4,20,21,1,1,p);c.drawRect(10,16,14,21,p);for(int x=7;x<=17;x+=5)for(int y=8;y<=12;y+=4)c.drawPoint(x,y,p);break;
+        case "calculator":c.drawRoundRect(5,2,19,22,2,2,p);c.drawRect(8,5,16,9,p);for(int x=8;x<=16;x+=4)for(int y=13;y<=19;y+=3)c.drawPoint(x,y,p);break;
+        case "percent":c.drawCircle(7,7,3,p);c.drawCircle(17,17,3,p);c.drawLine(5,19,19,5,p);break;
+        case "wallet":c.drawRoundRect(3,5,21,20,2,2,p);c.drawRoundRect(14,10,22,15,1,1,p);c.drawPoint(17,12.5f,p);break;
+        case "management":a.moveTo(12,3);a.lineTo(21,12);a.lineTo(12,21);a.lineTo(3,12);a.close();c.drawPath(a,p);a.reset();a.moveTo(12,8);a.lineTo(16,12);a.lineTo(12,16);a.lineTo(8,12);a.close();c.drawPath(a,p);break;
+        case "requests":for(int y=5;y<=19;y+=7){c.drawLine(4,y,7,y,p);c.drawLine(11,y,21,y,p);}break;
+        case "trips":c.drawRoundRect(4,3,20,21,1,1,p);for(int y=8;y<=16;y+=4)c.drawLine(4,y,20,y,p);break;
+        case "settings":c.drawCircle(12,12,6,p);c.drawCircle(12,12,2.5f,p);for(int i=0;i<8;i++){c.save();c.rotate(i*45,12,12);c.drawLine(12,3,12,6,p);c.restore();}break;
         case "bag":c.drawRoundRect(3,8,21,21,2,2,p);c.drawRoundRect(8,3,16,8,2,2,p);break;
         case "car":c.drawRoundRect(3,11,21,19,2,2,p);a.moveTo(5,11);a.lineTo(7,6);a.lineTo(17,6);a.lineTo(19,11);c.drawPath(a,p);c.drawLine(6,19,6,22,p);c.drawLine(18,19,18,22,p);c.drawLine(6,15,8,15,p);c.drawLine(16,15,18,15,p);break;
         default:c.drawCircle(9,7,3,p);c.drawCircle(17,8,2.5f,p);a.moveTo(3,20);a.lineTo(3,17);a.cubicTo(3,11,15,11,15,17);a.lineTo(15,20);c.drawPath(a,p);a.reset();a.moveTo(16,13);a.cubicTo(20,13,22,15,22,19);c.drawPath(a,p);break;
