@@ -782,7 +782,7 @@ public final class MainActivity extends Activity {
         int start=input.getSelectionStart(),end=input.getSelectionEnd();
         input.setTransformationMethod(show?null:android.text.method.PasswordTransformationMethod.getInstance());
         int len=input.length();if(start>=0&&end>=0)input.setSelection(Math.min(start,len),Math.min(end,len));
-        eye.setText(show?"Ocultar":"Mostrar");
+        eye.setText(show?"Ocultar":"Mostrar");eye.setCompoundDrawables(AuthPremium.eye(this,show),null,null,null);eye.setCompoundDrawablePadding(dp(4));
         eye.setContentDescription(show?"Ocultar contraseña":"Mostrar contraseña");
     }
     private void hidePasswordControls(){
@@ -1186,7 +1186,7 @@ public final class MainActivity extends Activity {
         root.addView(c,new LinearLayout.LayoutParams(-1,-1));
         View top=new View(this);c.addView(top,new LinearLayout.LayoutParams(1,0,1));
         c.addView(authImage(AuthArt.hero(),"Vía Traslados · Montevideo"),new LinearLayout.LayoutParams(-1,dp(165)));
-        android.widget.ImageView vehicle=authImage(AuthArt.car(),"Vehículo en la rambla");c.addView(vehicle,new LinearLayout.LayoutParams(-1,dp(112)));
+        android.widget.FrameLayout road=new android.widget.FrameLayout(this);road.setClipChildren(true);AuthPremium.MovingPhoto vehicle=new AuthPremium.MovingPhoto(this,AuthArt.car());vehicle.setContentDescription("Vehículo en la rambla");road.addView(vehicle,new android.widget.FrameLayout.LayoutParams(-1,-1));c.addView(road,new LinearLayout.LayoutParams(-1,dp(112)));
         spacer(c,20);
         android.widget.ImageView mark=new android.widget.ImageView(this);mark.setImageResource(R.drawable.driver_icon);c.addView(mark,new LinearLayout.LayoutParams(dp(46),dp(46)));
         spacer(c,12);
@@ -3284,6 +3284,9 @@ public final class MainActivity extends Activity {
 
     private void offerBiometric(){
         if(staffRefreshToken==null||BiometricVault.hasSaved(this)||!BiometricVault.supported(this))return;
+        showBiometricOffer();
+    }
+    private Dialog showBiometricOffer(){
         final String account=staffUserId;
         final Dialog dialog=new Dialog(this);
         LinearLayout panel=column();panel.setBackground(AuthPremium.surface(this,3));panel.setPadding(dp(14),dp(12),dp(14),dp(14));
@@ -3297,7 +3300,7 @@ public final class MainActivity extends Activity {
         LinearLayout actions=row();Button later=button("Ahora no",false,v->dialog.dismiss());later.setTextSize(13);actions.addView(later,new LinearLayout.LayoutParams(0,dp(48),1));Button activate=button("Activar huella",true,v->{dialog.dismiss();if(account.equals(staffUserId))saveBiometric();});activate.setTextSize(13);activate.setBackground(AuthPremium.surface(this,2));LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,dp(48),1.25f);right.leftMargin=dp(8);actions.addView(activate,right);panel.addView(actions);
         ScrollView scroll=new ScrollView(this);scroll.addView(panel);dialog.setContentView(scroll);dialog.show();
         Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(24),dp(380)),-2);w.setDimAmount(.42f);}
-
+        return dialog;
     }
 
     private void saveBiometric(){
