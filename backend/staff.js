@@ -148,16 +148,22 @@ export async function staffRoutes(req,env,path,send,err){
  if(path.startsWith('/api/admin/commercial-mail/'))return commercialRoutes(req,env,path,send,err,actor,await founderAuthorized());
  if(path==='/api/admin/app-versions')return versionRoutes(req,env,path,send,err,actor,await founderAuthorized());
  const lifecycle=path.match(/^\/api\/admin\/drivers\/([a-f0-9-]{36})\/lifecycle$/i);
- if(lifecycle&&req.method==='PATCH'){if(!await founderAuthorized())return err('Solo el administrador fundador puede revocar o eliminar cuentas',403);return driverLifecycle(req,env,lifecycle[1],actor,send,err);}
+ if(lifecycle&&req.method==='PATCH'){if(!await founderAuthorized())return err('Operación no autorizada',403);return driverLifecycle(req,env,lifecycle[1],actor,send,err);}
+ // Read-only directory: same minimal public identity for all approved admins.
+ // Privileged team management remains on the existing separately authorized endpoint.
+ if(path==='/api/admin/team-directory'&&req.method==='GET'){
+  const result=await env.DB.prepare("SELECT u.display_name,c.phone FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id WHERE u.role='admin' AND u.status='approved' ORDER BY u.created_at ASC LIMIT 50").all();
+  return send({admins:result.results.map(u=>({name:u.display_name,phone:u.phone?String(u.phone).slice(0,-4)+'****':null,role:'admin'}))});
+ }
  if(path==='/api/admin/team'&&req.method==='GET'){
-  if(!await founderAuthorized())return err('Solo el administrador fundador puede gestionar otros administradores',403);
+  if(!await founderAuthorized())return err('Operación no autorizada',403);
   const result=await env.DB.prepare("SELECT u.id,u.email,u.display_name,u.role,u.status,u.created_at,u.updated_at,c.phone,c.email_verified_at FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id WHERE u.role='admin' ORDER BY u.created_at ASC LIMIT 50").all();
   return send({admins:result.results.map(publicStaff),canManageRoles:true,founderId:actor.id});
  }
  const roleMatch=path.match(/^\/api\/admin\/team\/([a-f0-9-]{36})\/role$/i);
  if(roleMatch&&req.method==='PATCH'){
-  if(!await founderAuthorized())return err('Solo el administrador fundador puede gestionar otros administradores',403);
-  if(roleMatch[1]===actor.id)return err('No podés retirar tu propia cuenta fundadora',409);
+  if(!await founderAuthorized())return err('Operación no autorizada',403);
+  if(roleMatch[1]===actor.id)return err('No podés modificar tu propio permiso administrativo',409);
   let p;try{p=await bodyLimit(req)}catch{return err('Datos inválidos',400)}
   if(p.role!=='admin'&&p.role!=='driver')return err('Rol inválido',400);
   const target=await env.DB.prepare('SELECT u.id,u.role,u.status,c.email_verified_at FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id WHERE u.id=?').bind(roleMatch[1]).first();
@@ -210,11 +216,11 @@ export async function staffRoutes(req,env,path,send,err){
    return send({bookingId:settlement[1],status:'paid'});
  }
  if(path==='/api/admin/pricing'&&req.method==='GET'){
-   if(!await founderAuthorized())return err('Solo el administrador fundador puede editar las tarifas',403);
+   if(!await founderAuthorized())return err('Operación no autorizada',403);
    return send({currency:'UYU',config:await pricingSettings(env),advisory:true});
  }
  if(path==='/api/admin/pricing'&&req.method==='PATCH'){
-   if(!await founderAuthorized())return err('Solo el administrador fundador puede editar las tarifas',403);
+   if(!await founderAuthorized())return err('Operación no autorizada',403);
    let p;try{p=await bodyLimit(req)}catch{return err('Datos incorrectos',400)}
    const result=await savePricingSettings(env,p,actor);
    if(result.error)return err(result.error,result.status);
@@ -222,7 +228,7 @@ export async function staffRoutes(req,env,path,send,err){
    return send(result);
  }
  if(path==='/api/admin/commercial-drivers'&&req.method==='GET'){
-  if(!await founderAuthorized())return err('Solo el administrador fundador puede ver estas modalidades',403);
+  if(!await founderAuthorized())return err('Operación no autorizada',403);
   const data=await env.DB.prepare(
     "SELECT u.id,u.display_name,u.status,p.mode,p.can_quote_all,p.can_release,p.commission_bps "+
     "FROM staff_users u LEFT JOIN driver_commercial_profiles p ON p.staff_id=u.id "+
@@ -236,7 +242,7 @@ export async function staffRoutes(req,env,path,send,err){
  }
  const commercial=path.match(/^\/api\/admin\/drivers\/([a-f0-9-]{36})\/commercial$/i);
  if(commercial&&req.method==='PATCH'){
-  if(!await founderAuthorized())return err('Solo el administrador fundador puede modificar condiciones comerciales',403);
+  if(!await founderAuthorized())return err('Operación no autorizada',403);
   let p;try{p=await bodyLimit(req)}catch{return err('Condiciones inválidas',400)}
   if(!['partner','contractor'].includes(p.mode)
     ||typeof p.canQuoteAll!=='boolean'||typeof p.canRelease!=='boolean')
