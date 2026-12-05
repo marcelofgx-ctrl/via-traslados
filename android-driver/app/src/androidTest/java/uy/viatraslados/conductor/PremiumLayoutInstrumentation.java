@@ -113,6 +113,12 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         java.lang.reflect.Method loading=MainActivity.class.getDeclaredMethod("signInPending");loading.setAccessible(true);loading.invoke(activity);
         require(find(root,"Preparando tu espacio…")!=null,"loading title missing");capture(activity,root,"premium-loading-synthetic.png");
         login.invoke(activity);
+        java.lang.reflect.Method offer=MainActivity.class.getDeclaredMethod("showBiometricOffer");offer.setAccessible(true);
+        android.app.Dialog modal=(android.app.Dialog)offer.invoke(activity);try{
+            View dialogRoot=modal.getWindow().getDecorView();require(find(dialogRoot,"Ingresar con huella")!=null&&find(dialogRoot,"Ahora no")!=null&&find(dialogRoot,"Activar huella")!=null,"biometric modal incomplete");
+            capture(activity,dialogRoot,"premium-biometric-synthetic.png");
+            find(dialogRoot,"Ahora no").performClick();require(!modal.isShowing(),"dismiss biometric offer");
+        }finally{if(modal.isShowing())modal.dismiss();}
         android.util.Log.i("ViaAuthQA","AUTH_MASKING_AND_ART_OK");
     }
     private void checkSessionVault(){
