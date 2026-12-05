@@ -76,6 +76,7 @@ def phase(name,action=None):
 enroll_android()
 phase("probe")
 phase("enroll","finger")
+phase("logout","cancel")
 phase("unlock","finger")
 phase("cancel","cancel")
 phase("unlock","finger")
