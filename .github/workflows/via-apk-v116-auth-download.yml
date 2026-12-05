@@ -1,0 +1,102 @@
+name: Via 1.1.6 auth signed APK download without distribution
+on:
+  push:
+    branches: [via-v116-auth-gate-20261205]
+    paths: ['.github/workflows/via-apk-v116-auth-download.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v116-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: '${{ github.sha }}'}
+      - name: Require successful exact source run before retrieving signed artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 100); do
+            state=$(gh api repos/${{ github.repository }}/actions/runs/47530060509)
+            echo "$state" | jq -e '.head_sha=="0ed652fd11b759f28710693baca948727013acd7"' >/dev/null
+            if test "$(echo "$state" | jq -r .status)" = completed; then
+              echo "$state" | jq -e '.conclusion=="success"' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47530060509/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
+              echo SOURCE_RUN_VERIFIED
+              exit 0
+            fi
+            sleep 25
+          done
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-v116-and-recovery-signed
+          path: signed
+          run-id: 47530060509
+          github-token: ${{ github.token }}
+      - name: Confirm exact successful source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/runs/47530060509 | jq -e '.conclusion=="success" and .head_sha=="0ed652fd11b759f28710693baca948727013acd7"' >/dev/null
+          gh api repos/${{ github.repository }}/actions/runs/47530060509/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
+      - name: Prepare immutable verified APKs and date metadata
+        run: |
+          cd signed
+          sha256sum -c SHA256SUMS.txt
+          for apk in *.apk; do
+            case "$apk" in
+              via-traslados-conductor-v116.apk) code=4120; ver=0.1.1.6 ;;
+              via-traslados-conductor-v116-recovery4121.apk) code=4121; ver=0.1.1.5-rollback ;;
+              *) exit 1 ;;
+            esac
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > /tmp/via-badging.txt
+            grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$code' versionName='$ver'" /tmp/via-badging.txt
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > verify.txt
+            grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' verify.txt
+            grep -F '08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994' verify.txt
+          done
+          cd ..
+          python3 - <<'PY'
+          import pathlib,json,hashlib
+          root=pathlib.Path('apk116-download');assets=root/'assets';assets.mkdir(parents=True,exist_ok=True)
+          manifest={};chunk=16*1024*1024;rows=[]
+          for code,version,item,notes in [(4120,'0.1.1.6','v116','Vía Traslados 1.1.6: acceso biométrico obligatorio al arrancar si está activado.'),(4121,'0.1.1.5-rollback','v116-recovery4121','Recuperación técnica a 1.1.5; solo ante incidencias.')]:
+           n='via-traslados-conductor-'+item+'.apk'
+           p=pathlib.Path('signed')/n
+           sha=hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+           epoch=int((pathlib.Path('signed')/(item+'.epoch')).read_text())
+           parts=[]
+           with p.open('rb') as f:
+            while b:=f.read(chunk):
+             name=n+'.part'+str(len(parts));(assets/name).write_bytes(b);parts.append(name)
+           manifest[n]={'sha':sha,'size':p.stat().st_size,'chunk':chunk,'parts':parts}
+           rows.append({'code':code,'version':version,'url':'https://via-traslados-apk-v116.marcelof-gx.workers.dev/'+n,'sha256':sha,'builtAt':epoch,'notes':notes})
+          (root/'manifest.json').write_text(json.dumps(manifest))
+          (root/'wrangler.jsonc').write_text(json.dumps({'name':'via-traslados-apk-v116','main':'./worker.mjs','compatibility_date':'2026-11-10','workers_dev':True,'assets':{'directory':'./assets','binding':'ASSETS','run_worker_first':True}}))
+          pathlib.Path('signed/catalog.json').write_text(json.dumps(rows))
+          PY
+          cp scripts/v384-download-worker.mjs apk116-download/worker.mjs
+      - name: Publish isolated direct APK and rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.160.1 deploy --config apk116-download/wrangler.jsonc
+      - name: Verify public downloads byte-for-byte
+        run: |
+          set -euo pipefail
+          for apk in via-traslados-conductor-v116.apk via-traslados-conductor-v116-recovery4121.apk; do
+            url="https://via-traslados-apk-v116.marcelof-gx.workers.dev/$apk"
+            curl -fLsS --retry 8 --retry-all-errors --retry-delay 5 --max-time 180 "$url" -o "/tmp/$apk"
+            cmp "signed/$apk" "/tmp/$apk"
+            echo "VERIFIED_DIRECT_APK $url"
+          done
