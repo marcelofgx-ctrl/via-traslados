@@ -71,6 +71,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                         View target=(View)t.getParent().getParent();require(target.isClickable()&&target.getHeight()>=Math.round(48*density),"module touch target below 48dp: "+label);
                     }
                 }
+                require(find(body,"ACTIVA")==null&&find(body,"● Servicio activo")!=null,"redundant web status or missing integrated state");
                 require(body.getHeight()<=Math.round(440*density),"compact dashboard exceeds 440dp at "+width+": "+body.getHeight()/density);
                 android.util.Log.i("ViaCompactQA","COMPACT_BODY_DP width="+width+" height="+body.getHeight()/density);
                 if(width==384){
@@ -81,7 +82,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 // A delegated admin must not see founder-only controls.
                 setField(activity,"canManageRoles",false);
                 LinearLayout restricted=new LinearLayout(activity);restricted.setOrientation(LinearLayout.VERTICAL);render.invoke(activity,restricted);
-                for(String label:new String[]{"Tráfico y seguridad","Despacho y tarifas","Suspender solicitudes","Administradores","Alertas por conductor"})require(find(restricted,label)==null,"founder control leaked: "+label);
+                for(String label:new String[]{"Tráfico y seguridad","Despacho y tarifas","Suspender solicitudes","Administradores","Alertas por conductor","Centro de versiones"})require(find(restricted,label)==null,"founder control leaked: "+label);
                 setField(activity,"canManageRoles",true);
             }
         }catch(Throwable t){failure[0]=t;}finally{
