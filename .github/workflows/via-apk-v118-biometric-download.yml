@@ -26,11 +26,11 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 100); do
-            state=$(gh api repos/${{ github.repository }}/actions/runs/47541068474)
-            echo "$state" | jq -e '.head_sha=="0108e0904d5cba41dcb7ecbbeffab73243c3f42c"' >/dev/null
+            state=$(gh api repos/${{ github.repository }}/actions/runs/47542795382)
+            echo "$state" | jq -e '.head_sha=="03d9115186fef822563833da1c1348adc17acaa7"' >/dev/null
             if test "$(echo "$state" | jq -r .status)" = completed; then
               echo "$state" | jq -e '.conclusion=="success"' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/47541068474/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47542795382/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
               echo SOURCE_RUN_VERIFIED
               exit 0
             fi
@@ -41,14 +41,14 @@ jobs:
         with:
           name: via-v118-and-recovery-signed
           path: signed
-          run-id: 47541068474
+          run-id: 47542795382
           github-token: ${{ github.token }}
       - name: Confirm exact successful source run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/${{ github.repository }}/actions/runs/47541068474 | jq -e '.conclusion=="success" and .head_sha=="0108e0904d5cba41dcb7ecbbeffab73243c3f42c"' >/dev/null
-          gh api repos/${{ github.repository }}/actions/runs/47541068474/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
+          gh api repos/${{ github.repository }}/actions/runs/47542795382 | jq -e '.conclusion=="success" and .head_sha=="03d9115186fef822563833da1c1348adc17acaa7"' >/dev/null
+          gh api repos/${{ github.repository }}/actions/runs/47542795382/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
       - name: Prepare immutable verified APKs and date metadata
         run: |
           cd signed
