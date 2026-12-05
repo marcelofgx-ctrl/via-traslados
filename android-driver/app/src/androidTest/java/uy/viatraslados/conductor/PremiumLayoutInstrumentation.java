@@ -101,8 +101,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(activity.getFilesDir(),name))){bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}bmp.recycle();
     }
     private void checkAuthVisuals(MainActivity activity)throws Exception{
-        require(AuthArt.hero()!=null&&AuthArt.hero().getWidth()==256,"hero reference image decode");
-        require(AuthArt.car()!=null&&AuthArt.car().getWidth()==240,"vehicle reference image decode");
+        require(AuthArt.hero(activity)!=null&&AuthArt.hero(activity).getWidth()==768,"high-resolution hero reference image decode");
+        require(AuthArt.car(activity)!=null&&AuthArt.car(activity).getWidth()==768,"high-resolution vehicle reference image decode");
         java.lang.reflect.Method login=MainActivity.class.getDeclaredMethod("loginScreen");login.setAccessible(true);login.invoke(activity);
         java.lang.reflect.Field rootField=MainActivity.class.getDeclaredField("root");rootField.setAccessible(true);View root=(View)rootField.get(activity);
         require(find(root,"Bienvenido")!=null&&find(root,"Ingresar")!=null&&find(root,"Mostrar")!=null,"login controls absent");
