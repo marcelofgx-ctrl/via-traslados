@@ -179,7 +179,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
-        maybeAutoBiometric();
+        maybeAutoBiometric();maybeLaunchBiometricEnrollment();
         if(commercialStatusRefresh!=null)commercialStatusRefresh.run();
         if(appUpdates!=null)appUpdates.resume();
         RequestMonitorService.setForeground(true);
@@ -193,7 +193,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(focused){maybeAutoBiometric();scheduleRequestAlerts();schedulePermissionsGuide();if(driverProfile!=null)scheduleProfileCheck(800);}
+        if(focused){maybeAutoBiometric();maybeLaunchBiometricEnrollment();scheduleRequestAlerts();schedulePermissionsGuide();if(driverProfile!=null)scheduleProfileCheck(800);}
     }
     @Override protected void onPause() {
         hidePasswordControls();
@@ -1041,8 +1041,10 @@ public final class MainActivity extends Activity {
             }).show();
     }
 
-    private void loginScreen() {
-        autoBiometricPending=false;
+    private void loginScreen(){loginScreen(false);}
+    private void loginScreen(boolean preserveMonitor) {
+        autoBiometricPending=false;biometricEnrollmentQueued=false;
+        if(biometricOfferDialog!=null)biometricOfferDialog.dismiss();
         sessionGeneration++;
         renewingSession=false;restoredSession=false;lastSessionRenewal=0;
         adminLoaded=false;loading=false;lastPayload="";siteEnabled=false;
@@ -1053,7 +1055,7 @@ public final class MainActivity extends Activity {
         if(driverProfile!=null)driverProfile.clearAccount();
         clearTripWatch();if(liveTripNotice!=null)liveTripNotice.dismiss();
         if(newRequestDialog!=null)newRequestDialog.dismiss();
-        if(!staffUserId.isEmpty())RequestMonitorService.stop(this);
+        if(!preserveMonitor&&!staffUserId.isEmpty())RequestMonitorService.stop(this);
         alertServiceAttempted=false;
         authFlow = false;
         root.removeAllViews();
@@ -1389,6 +1391,7 @@ public final class MainActivity extends Activity {
 
     // Acceptance is a separate event, scoped to the assigned driver and acknowledged by action.
     private void notifyAcceptedProposals(JSONArray rows) {
+        if(biometricBusy())return;
         if(BuildConfig.VIA_PREVIEW||!visible||rows==null||staffToken==null||staffUserId.isEmpty()||tripWatch!=null||liveTripNotice!=null||newRequestDialog!=null)return;
         if(tripReminderDialog!=null)return;
         if(acceptanceDialog!=null){
@@ -1420,6 +1423,7 @@ public final class MainActivity extends Activity {
     }
 
     private void notifyTripReminder(JSONArray rows){
+        if(biometricBusy())return;
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||!visible||isFinishing()||authFlow||permissionsGuideActive||staffToken==null||staffUserId.isEmpty()||!hasWindowFocus()||tripWatch!=null||liveTripNotice!=null||newRequestDialog!=null||acceptanceDialog!=null||tripReminderDialog!=null)return;
         JSONObject trip=TripReminderNotice.next(this,rows,staffUserId);if(trip==null)return;
         final String account=staffUserId,id=trip.optString("id");
@@ -1445,6 +1449,7 @@ public final class MainActivity extends Activity {
     }
 
     private void notifyNewRequests(JSONArray rows){
+        if(biometricBusy())return;
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||staffToken==null||!RequestMonitorService.desired(this,staffUserId))return;
         if(!visible||isFinishing()||rows==null||authFlow||reviewRequestsOnRefresh||permissionsGuideActive||tripWatch!=null||liveTripNotice!=null||
             (operatorKey==null&&staffToken==null))return;
@@ -1630,6 +1635,7 @@ public final class MainActivity extends Activity {
         if((BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)&&visible&&!isFinishing()&&!isDestroyed())handler.postDelayed(initialPermissionsGuide,350);
     }
     private void maybeGuideAlertPermissions(){
+        if(staffToken==null||biometricBusy())return;
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||!visible||isFinishing()||isDestroyed()||!hasWindowFocus()||permissionsGuideActive||newRequestDialog!=null||acceptanceDialog!=null||tripWatch!=null||liveTripNotice!=null)return;
         if(getSharedPreferences(GUIDE_PREF,MODE_PRIVATE).getBoolean("explained",false))return;
         if(requestNotificationPermission()&&overlayAllowed()){
@@ -3285,7 +3291,7 @@ public final class MainActivity extends Activity {
     }
 
     private void offerBiometric(){
-        if(staffRefreshToken==null||!BiometricVault.supported(this))return;
+        if(staffRefreshToken==null||!BiometricVault.supported(this)||biometricBusy())return;
         if(BiometricVault.hasSavedFor(this,staffUserId))return;
         // Legacy or other-account enrollment must be rebound only after password login.
         if(BiometricVault.hasSaved(this))BiometricVault.clear(this);
@@ -3293,7 +3299,8 @@ public final class MainActivity extends Activity {
     }
     private Dialog showBiometricOffer(){
         final String account=staffUserId;
-        final Dialog dialog=new Dialog(this);
+        final Dialog dialog=new Dialog(this);biometricOfferDialog=dialog;
+        dialog.setOnDismissListener(d->{if(biometricOfferDialog==dialog)biometricOfferDialog=null;maybeLaunchBiometricEnrollment();});
         LinearLayout panel=column();panel.setBackground(AuthPremium.surface(this,3));panel.setPadding(dp(14),dp(12),dp(14),dp(14));
         LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.setBackground(AuthPremium.surface(this,2));top.setPadding(dp(10),0,dp(5),0);
         android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);top.addView(logo,new LinearLayout.LayoutParams(dp(28),dp(28)));
@@ -3302,25 +3309,53 @@ public final class MainActivity extends Activity {
         TextView title=text("Ingresar con huella",19,AuthPremium.DEEP,true);title.setGravity(Gravity.CENTER);panel.addView(title);spacer(panel,6);
         TextView ask=text("¿Querés activar la huella para futuros ingresos?",14,INK,false);ask.setGravity(Gravity.CENTER);panel.addView(ask);spacer(panel,10);
         LinearLayout secure=row();secure.setPadding(dp(10),dp(9),dp(10),dp(9));secure.setBackground(bg(0xffe2f0f3,12,0));secure.addView(new AlertGlyph(this,"lock",TEAL_DARK),new LinearLayout.LayoutParams(dp(25),dp(28)));TextView explanation=text("Solo se guarda una sesión cifrada con Android Keystore; nunca tu contraseña.",12,INK,false);explanation.setPadding(dp(9),0,0,0);secure.addView(explanation,new LinearLayout.LayoutParams(0,-2,1));panel.addView(secure);spacer(panel,12);
-        LinearLayout actions=row();Button later=button("Ahora no",false,v->dialog.dismiss());later.setTextSize(13);actions.addView(later,new LinearLayout.LayoutParams(0,dp(48),1));Button activate=button("Activar huella",true,v->{dialog.dismiss();if(account.equals(staffUserId))saveBiometric();});activate.setTextSize(13);activate.setBackground(AuthPremium.surface(this,2));LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,dp(48),1.25f);right.leftMargin=dp(8);actions.addView(activate,right);panel.addView(actions);
+        LinearLayout actions=row();Button later=button("Ahora no",false,v->dialog.dismiss());later.setTextSize(13);actions.addView(later,new LinearLayout.LayoutParams(0,dp(48),1));Button activate=button("Activar huella",true,v->{if(account.equals(staffUserId))saveBiometric();dialog.dismiss();});activate.setTextSize(13);activate.setBackground(AuthPremium.surface(this,2));LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,dp(48),1.25f);right.leftMargin=dp(8);actions.addView(activate,right);panel.addView(actions);
         ScrollView scroll=new ScrollView(this);scroll.addView(panel);dialog.setContentView(scroll);dialog.show();
         Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(24),dp(380)),-2);w.setDimAmount(.42f);}
         return dialog;
     }
 
-    private boolean biometricSavePending=false;
+    private boolean biometricSavePending=false,biometricEnrollmentQueued=false;
+    private Dialog biometricOfferDialog,biometricResultDialog;
+    private long biometricEnrollmentGeneration;
+    private String biometricEnrollmentAccount="";
+    private boolean biometricBusy(){
+        return biometricSavePending||biometricEnrollmentQueued||biometricLoginPending||
+            (biometricOfferDialog!=null&&biometricOfferDialog.isShowing())||
+            (biometricResultDialog!=null&&biometricResultDialog.isShowing());
+    }
     private void saveBiometric(){
         if(staffToken==null||staffRefreshToken==null||staffUserId.isEmpty()){message("Ingresá primero con tu celular y contraseña.");return;}
-        if(biometricSavePending)return;
-        final String account=staffUserId;final long generation=sessionGeneration;biometricSavePending=true;
-        BiometricVault.save(this,account,staffRefreshToken,(saved,detail)->{
-            biometricSavePending=false;
-            if(isDestroyed()||isFinishing()||generation!=sessionGeneration||!account.equals(staffUserId))return;
-            message(detail);
-            if(saved&&"ajustes".equals(tab))dashboard();
+        if(biometricSavePending||biometricEnrollmentQueued)return;
+        biometricEnrollmentQueued=true;
+        biometricEnrollmentGeneration=sessionGeneration;biometricEnrollmentAccount=staffUserId;
+        maybeLaunchBiometricEnrollment();
+    }
+    private void maybeLaunchBiometricEnrollment(){
+        if(!biometricEnrollmentQueued||biometricSavePending||!visible||!hasWindowFocus()||isDestroyed()||isFinishing()||
+            (biometricOfferDialog!=null&&biometricOfferDialog.isShowing()))return;
+        final long generation=biometricEnrollmentGeneration;final String account=biometricEnrollmentAccount;
+        root.post(()->{
+            if(!biometricEnrollmentQueued||biometricSavePending||!visible||!hasWindowFocus()||isDestroyed()||isFinishing())return;
+            if(generation!=sessionGeneration||!account.equals(staffUserId)||staffToken==null||staffRefreshToken==null){biometricEnrollmentQueued=false;return;}
+            biometricEnrollmentQueued=false;biometricSavePending=true;
+            BiometricVault.save(this,account,staffRefreshToken,(saved,detail)->{
+                biometricSavePending=false;
+                if(isDestroyed()||isFinishing()||generation!=sessionGeneration||!account.equals(staffUserId))return;
+                boolean confirmed=saved&&BiometricVault.hasSavedFor(this,account);
+                if(confirmed&&"ajustes".equals(tab))dashboard();
+                AlertDialog.Builder result=new AlertDialog.Builder(this)
+                    .setTitle(confirmed?"Huella vinculada correctamente":"No se activó la huella")
+                    .setMessage(confirmed?"Tu cuenta quedó vinculada a la huella de este teléfono. Podés cerrar la aplicación o bloquear el acceso y volver a ingresar con huella.":"La huella todavía no quedó vinculada. "+detail)
+                    .setPositiveButton(confirmed?"Entendido":"Reintentar",(d,w)->{if(!confirmed)saveBiometric();});
+                if(!confirmed)result.setNegativeButton("Más tarde",null);
+                biometricResultDialog=result.create();
+                biometricResultDialog.setOnDismissListener(d->{biometricResultDialog=null;maybeLaunchBiometricEnrollment();scheduleRequestAlerts();schedulePermissionsGuide();});
+                biometricResultDialog.show();
+            });
         });
     }
-
+    
     private boolean autoBiometricPending=false,biometricLoginPending=false;
     private void maybeAutoBiometric(){
         if(!autoBiometricPending||!visible||!hasWindowFocus()||staffToken!=null||isFinishing()||isDestroyed())return;
@@ -5659,7 +5694,7 @@ public final class MainActivity extends Activity {
         addLine(account,"admin".equals(staffRole)?"Acceso: administración":"Acceso: conductor autorizado",
             13,TEAL,true,15);
         if(staffToken!=null && BiometricVault.supported(this)){
-            if(BiometricVault.hasSaved(this)){
+            if(BiometricVault.hasSavedFor(this,staffUserId)){
                 addLine(account,"✓ Acceso con huella habilitado",13,TEAL_DARK,true,11);
                 account.addView(button("Desactivar acceso con huella",false,v->{
                     BiometricVault.clear(this);
@@ -5674,7 +5709,16 @@ public final class MainActivity extends Activity {
             spacer(account,12);
         }
         addLine(account,"La contraseña no se guarda en el dispositivo.",12,MUTED,false,12);
-        Button leave=button("Cerrar sesión",false,v->{
+        if(staffToken!=null&&BiometricVault.hasSavedFor(this,staffUserId)){
+            account.addView(button("Bloquear acceso · conservar huella",false,v->{
+                if(tripWatch!=null){message("Finalizá el traslado activo antes de bloquear el acceso.");return;}
+                rememberActiveSession();loginScreen(true);
+            }),new LinearLayout.LayoutParams(-1,dp(48)));spacer(account,8);
+        }
+        Button leave=button("Cerrar sesión",false,v->new AlertDialog.Builder(this)
+            .setTitle("Cerrar sesión de este teléfono")
+            .setMessage("Esto revoca la sesión y elimina el acceso con huella. Para conservar la huella, cerrá la aplicación o usá Bloquear acceso.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Cerrar sesión",(d,w)->{
             RequestMonitorService.setDesired(this,staffUserId,false);
             RequestMonitorService.stop(this);RequestMonitorService.clearAlerts(this);
             if(staffToken!=null){
@@ -5692,7 +5736,7 @@ public final class MainActivity extends Activity {
             bookings=new JSONArray();
             lastPayload="";
             loginScreen();
-        });
+        }).show());
         account.addView(leave,new LinearLayout.LayoutParams(-1,dp(46)));
         appendCard(body,account,14);
 
