@@ -2,7 +2,7 @@ name: Via 1.1.5 team directory API candidate (no deployment)
 on:
   push:
     branches: [via-v115-premium-20261205]
-    paths: ['.github/workflows/via-api-v115-directory-candidate.yml']
+    paths: ['.github/workflows/via-api-v115-directory-candidate.yml','scripts/via-api-v115-directory-candidate.py']
   workflow_dispatch:
 permissions:
   contents: read
