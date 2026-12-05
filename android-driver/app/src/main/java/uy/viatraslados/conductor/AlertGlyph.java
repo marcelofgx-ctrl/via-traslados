@@ -18,6 +18,12 @@ final class AlertGlyph extends View {
         case "route":c.drawCircle(5,18,3,p);c.drawCircle(19,5,3,p);a.moveTo(8,18);a.cubicTo(20,18,6,5,16,5);c.drawPath(a,p);break;
         case "stopwatch":c.drawCircle(12,14,8,p);c.drawLine(12,6,12,2,p);c.drawLine(9,2,15,2,p);c.drawLine(18,6,20,4,p);c.drawLine(12,14,12,9,p);break;
         case "person":c.drawCircle(12,7,4,p);a.moveTo(4,21);a.lineTo(4,18);a.cubicTo(4,12,20,12,20,18);a.lineTo(20,21);a.close();c.drawPath(a,p);break;
+        case "document":c.drawRoundRect(5,3,19,21,2,2,p);c.drawLine(8,8,16,8,p);c.drawLine(8,12,16,12,p);c.drawLine(8,16,13,16,p);break;
+        case "screen":c.drawRoundRect(3,4,21,17,2,2,p);c.drawLine(12,17,12,21,p);c.drawLine(7,21,17,21,p);break;
+        case "shield":a.moveTo(12,3);a.lineTo(21,7);a.lineTo(21,12);a.cubicTo(21,17,16,21,12,22);a.cubicTo(8,21,3,17,3,12);a.lineTo(3,7);a.close();c.drawPath(a,p);a.reset();a.moveTo(8,12);a.lineTo(11,15);a.lineTo(16,9);c.drawPath(a,p);break;
+        case "layers":a.moveTo(2,8);a.lineTo(12,3);a.lineTo(22,8);a.lineTo(12,13);a.close();c.drawPath(a,p);a.reset();a.moveTo(2,12);a.lineTo(12,17);a.lineTo(22,12);a.moveTo(2,16);a.lineTo(12,21);a.lineTo(22,16);c.drawPath(a,p);break;
+        case "globe":c.drawCircle(12,12,9,p);c.drawOval(8,3,16,21,p);c.drawLine(3,12,21,12,p);break;
+        case "hotel":c.drawRoundRect(4,4,20,21,1,1,p);c.drawRect(10,16,14,21,p);for(int x=7;x<=17;x+=5)for(int y=8;y<=12;y+=4)c.drawPoint(x,y,p);break;
         case "bag":c.drawRoundRect(3,8,21,21,2,2,p);c.drawRoundRect(8,3,16,8,2,2,p);break;
         case "car":c.drawRoundRect(3,11,21,19,2,2,p);a.moveTo(5,11);a.lineTo(7,6);a.lineTo(17,6);a.lineTo(19,11);c.drawPath(a,p);c.drawLine(6,19,6,22,p);c.drawLine(18,19,18,22,p);c.drawLine(6,15,8,15,p);c.drawLine(16,15,18,15,p);break;
         default:c.drawCircle(9,7,3,p);c.drawCircle(17,8,2.5f,p);a.moveTo(3,20);a.lineTo(3,17);a.cubicTo(3,11,15,11,15,17);a.lineTo(15,20);c.drawPath(a,p);a.reset();a.moveTo(16,13);a.cubicTo(20,13,22,15,22,19);c.drawPath(a,p);break;
