@@ -1686,7 +1686,7 @@ public final class MainActivity extends Activity {
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||staffToken==null||staffUserId.isEmpty())return;
         boolean on=RequestMonitorService.desired(this,staffUserId),running=RequestMonitorService.runningFor(staffUserId);
         LinearLayout line=row();line.setPadding(dp(17),dp(4),dp(17),dp(4));line.setBackgroundColor(SOFT);
-        if(premiumManagement())dashboardSurface(line,0xfff1fbf7,0xffceeee6,10);
+        if(premiumManagement()){dashboardSurface(line,0xfff1fbf7,0xffceeee6,10);line.setBackground(dashboardBackdrop(0xfff1fbf7,0xffceeee6,16,0xffd6e8e3,"road"));}
         LinearLayout label=column();
         addLine(label,on?"●  Disponible":"○  No disponible",13,on?TEAL_DARK:MUTED,true,1);
         monitorStatusLabel=text(monitorStatusText(),10,MUTED,false);
@@ -1721,7 +1721,8 @@ public final class MainActivity extends Activity {
         GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{start,end});
         g.setCornerRadius(dp(radius));if(border!=0)g.setStroke(dp(1),border);return g;
     }
-    private android.graphics.drawable.Drawable dashboardBackdrop(int start,int end,int radius,int border){
+    private android.graphics.drawable.Drawable dashboardBackdrop(int start,int end,int radius,int border){return dashboardBackdrop(start,end,radius,border,"");}
+    private android.graphics.drawable.Drawable dashboardBackdrop(int start,int end,int radius,int border,String artwork){
         return new android.graphics.drawable.Drawable(){
             private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override public void draw(android.graphics.Canvas c){
@@ -1733,7 +1734,10 @@ public final class MainActivity extends Activity {
                 c.save();c.clipPath(clip);
                 paint.setStyle(android.graphics.Paint.Style.FILL);
                 paint.setShader(new android.graphics.LinearGradient(x,y,x+w,y+h,start,end,android.graphics.Shader.TileMode.CLAMP));c.drawRect(area,paint);
-                paint.setShader(null);paint.setColor(0x1030b29c);
+                paint.setShader(null);
+                android.graphics.Bitmap art=DashboardArt.bitmap(artwork);
+                if(art!=null){float aw=Math.min(w*.32f,h*art.getWidth()/art.getHeight());android.graphics.RectF dst=new android.graphics.RectF(x+w-aw,y,x+w,y+h);paint.setFilterBitmap(true);paint.setAlpha(155);c.drawBitmap(art,null,dst,paint);paint.setAlpha(255);paint.setShader(new android.graphics.LinearGradient(dst.left,y,dst.left+aw*.42f,y,end,end&0x00ffffff,android.graphics.Shader.TileMode.CLAMP));c.drawRect(dst.left,y,dst.left+aw*.42f,y+h,paint);paint.setShader(null);}
+                paint.setColor(0x1030b29c);
                 android.graphics.Path wave=new android.graphics.Path();wave.moveTo(x+w*.43f,y+h);wave.cubicTo(x+w*.76f,y+h*.82f,x+w*.68f,y+h*.24f,x+w,y+h*.06f);wave.lineTo(x+w,y+h);wave.close();c.drawPath(wave,paint);
                 paint.setColor(0x0b139d89);wave.reset();wave.moveTo(x+w*.60f,y+h);wave.cubicTo(x+w*.84f,y+h*.70f,x+w*.87f,y+h*.54f,x+w,y+h*.45f);wave.lineTo(x+w,y+h);wave.close();c.drawPath(wave,paint);
                 c.restore();if(border!=0){paint.setColor(border);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dp(1));area.inset(dp(1)*.5f,dp(1)*.5f);c.drawRoundRect(area,r,r,paint);paint.setStyle(android.graphics.Paint.Style.FILL);}
@@ -3685,6 +3689,27 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void openDashboardCommercial(){
+        if(!"admin".equals(staffRole)&&!BuildConfig.VIA_DRIVER_PROFILE_QA)return;
+        LinearLayout[] sections=new LinearLayout[2];Dialog dialog=premiumPage("","Operación y desarrollo","Herramientas comerciales y distribución","",sections);
+        sections[1].setVisibility(View.GONE);
+        LinearLayout body=sections[0];java.util.ArrayList<LinearLayout> tiles=new java.util.ArrayList<>();
+        if("admin".equals(staffRole)&&appUpdates!=null)tiles.add(dashboardTile("layers","Centro de versiones","V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME),0xffeef4f7,()->{dialog.dismiss();openAppVersions();}));
+        if(canManageRoles&&staffToken!=null)tiles.add(dashboardTile("bell","Alertas de nuevos viajes","Elegí quién recibe avisos",0xffeaf8f1,()->{dialog.dismiss();openDriverAlertControls();}));
+        dashboardGrid(body,tiles);
+        LinearLayout hotel=card();dashboardSurface(hotel,0xfffffaf0,0xffe6f6ed,14);hotel.setBackground(dashboardBackdrop(0xfffffaf0,0xffe6f6ed,16,0xffd6e8e3,"hotel"));
+        LinearLayout words=column();words.setPadding(0,0,dp(86),0);
+        dashboardHeading(words,"hotel","Presentación a hoteles","Personalizá una propuesta institucional y revisá su contenido.");hotel.addView(words);
+        LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(48));action.rightMargin=dp(82);
+        hotel.addView(button("Propuesta comercial",true,v->{dialog.dismiss();openCommercialMail();}),action);appendCard(body,hotel,12);
+        if(canManageRoles){
+            LinearLayout service=card();dashboardSurface(service,Color.WHITE,0xffe1f5eb,13);
+            dashboardHeading(service,"screen","Web de pasajeros",siteEnabled?"Servicio habilitado":"Servicio suspendido");
+            addLine(service,siteEnabled?"Los pasajeros pueden consultar y solicitar traslados.":"Las solicitudes nuevas están detenidas.",12,MUTED,false,8);
+            service.addView(button(siteEnabled?"Suspender solicitudes":"Reactivar servicio",!siteEnabled,v->{dialog.dismiss();confirmServiceSwitch();}),new LinearLayout.LayoutParams(-1,dp(48)));appendCard(body,service,12);
+        }
+    }
+
     private void manage(LinearLayout content) {
         if(!"admin".equals(staffRole)){
             addLine(content,"Acceso restringido",19,ORANGE,true,0);
@@ -3772,7 +3797,7 @@ public final class MainActivity extends Activity {
         java.util.ArrayList<LinearLayout> tiles=new java.util.ArrayList<>();
         if(canManageRoles&&"admin".equals(staffRole)&&staffToken!=null)tiles.add(dashboardTile("shield","Tráfico y seguridad","Visitas, actividad y protección",0xffe6f2f7,()->openTraffic()));
         if("admin".equals(staffRole)&&appUpdates!=null)tiles.add(dashboardTile("layers","Centro de versiones",canManageRoles?"Compilaciones y distribución":"Versiones informadas",0xffeef4f7,()->openAppVersions()));
-        if("admin".equals(staffRole)||BuildConfig.VIA_DRIVER_PROFILE_QA)tiles.add(dashboardTile("hotel","Presentación a hoteles","Propuesta institucional",0xfffaf4e8,()->openCommercialMail()));
+        if("admin".equals(staffRole)||BuildConfig.VIA_DRIVER_PROFILE_QA)tiles.add(dashboardTile("hotel","Presentación a hoteles","Propuesta institucional",0xfffaf4e8,()->openDashboardCommercial()));
         if(canManageRoles&&staffToken!=null)tiles.add(dashboardTile("bell","Alertas por conductor","Avisos de nuevas solicitudes",0xffeaf8f1,()->openDriverAlertControls()));
         dashboardGrid(content,tiles);
         spacer(content,6);
