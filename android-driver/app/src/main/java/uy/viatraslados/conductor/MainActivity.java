@@ -164,7 +164,11 @@ public final class MainActivity extends Activity {
             dashboard();
         } else {
             loginScreen();
-            if(BuildConfig.VIA_PRODUCTION&&StaffSession.read(this)!=null)renewStaffSession(true);
+            // The monitor may retain its encrypted session, but a fresh UI must authenticate.
+            if(BuildConfig.VIA_PRODUCTION&&BiometricVault.hasSaved(this)&&BiometricVault.supported(this)){
+                final long generation=sessionGeneration;
+                root.post(()->{if(!isDestroyed()&&!isFinishing()&&staffToken==null&&sessionGeneration==generation)biometricLogin();});
+            }
         }
     }
 
@@ -1119,7 +1123,7 @@ public final class MainActivity extends Activity {
         TextView forgot = actionText("¿Olvidaste tu contraseña?", TEAL_DARK,
             v -> passwordResetStart(phone.getText().toString()));
         forgot.setTextSize(12);forgot.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);page.addView(forgot,new LinearLayout.LayoutParams(-1,dp(46)));
-        if(BiometricVault.hasSaved(this)&&BiometricVault.supported(this)){
+        if(BiometricVault.supported(this)){
             page.addView(authFingerprintAction(),new LinearLayout.LayoutParams(-1,dp(62)));spacer(page,8);
         }
         LinearLayout enter=row();enter.setGravity(Gravity.CENTER);enter.setBackground(AuthPremium.surface(this,2));enter.setElevation(dp(3));
@@ -1174,7 +1178,7 @@ public final class MainActivity extends Activity {
         android.widget.FrameLayout badge=new android.widget.FrameLayout(this);badge.setBackground(bg(AuthPremium.DEEP,24,AuthPremium.GOLD));
         badge.addView(new AlertGlyph(this,"fingerprint",0xffe9cb7d),new android.widget.FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER));tile.addView(badge,new LinearLayout.LayoutParams(dp(46),dp(46)));
         LinearLayout words=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);compactLine(words,"Ingresar con huella",16,AuthPremium.DEEP,true,2);compactLine(words,"Acceso rápido y seguro",12,MUTED,false,0);tile.addView(words,lp);
-        tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->biometricLogin());return tile;
+        tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->{if(BiometricVault.hasSaved(this))biometricLogin();else new AlertDialog.Builder(this).setTitle("Activar acceso con huella").setMessage("Ingresá primero con tu celular y contraseña. Después podrás activar el acceso con huella de forma segura.").setPositiveButton("Entendido",null).show();});return tile;
     }
     private void signInPending() {
         sessionGeneration++;
@@ -1263,13 +1267,15 @@ public final class MainActivity extends Activity {
 
     private void sessionRetryScreen(String detail){
         LinearLayout page=authPage("SESIÓN · VÍA TRASLADOS","Volver a conectar",detail);
-        page.addView(button("Reintentar",true,v->{if(staffToken!=null)fetchBookings(true);else renewStaffSession(true);}),new LinearLayout.LayoutParams(-1,dp(48)));
+        page.addView(button("Reintentar",true,v->{if(staffToken!=null)fetchBookings(true);else loginScreen();}),new LinearLayout.LayoutParams(-1,dp(48)));
         spacer(page,10);
         page.addView(button("Usar otra cuenta",false,v->{StaffSession.clear(this);BiometricVault.clear(this);RequestMonitorService.stop(this);loginScreen();}),new LinearLayout.LayoutParams(-1,dp(46)));
     }
 
     private void renewStaffSession(boolean login){
         if(!BuildConfig.VIA_PRODUCTION||renewingSession)return;
+        // Renewal is permitted only within an already authenticated UI session.
+        if(staffToken==null){loginScreen();return;}
         final StaffSession.Saved saved=StaffSession.read(this);
         if(saved==null){loginScreen();return;}
         final String old=staffToken;
@@ -3307,8 +3313,13 @@ public final class MainActivity extends Activity {
         BiometricVault.save(this,staffRefreshToken,(saved,detail)->message(detail));
     }
 
+    private boolean biometricLoginPending=false;
     private void biometricLogin(){
+        if(biometricLoginPending||staffToken!=null||isFinishing()||isDestroyed())return;
+        biometricLoginPending=true;final long generation=sessionGeneration;
         BiometricVault.unlock(this,(refresh,error)->{
+            biometricLoginPending=false;
+            if(isDestroyed()||isFinishing()||generation!=sessionGeneration||staffToken!=null)return;
             if(refresh==null){if(error!=null)message(error);return;}
             JSONObject payload=new JSONObject();
             try{payload.put("refreshToken",refresh);}catch(Exception ignored){}
