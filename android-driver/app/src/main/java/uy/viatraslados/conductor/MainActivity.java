@@ -1078,26 +1078,17 @@ public final class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout page = column();
-        page.setPadding(dp(24), dp(27), dp(24), dp(16));
+        page.setBackground(AuthPremium.surface(this,0));
         scroll.addView(page);
-
-        LinearLayout brand = row();
-        TextView mark = text("V", 25, Color.WHITE, true);
-        mark.setGravity(Gravity.CENTER);
-        mark.setBackground(bg(TEAL, 14, 0));
-        brand.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        LinearLayout titles = column();
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1);
-        tl.leftMargin = dp(12);
-        brand.addView(titles, tl);
-        addLine(titles, "Vía Traslados", 21, INK, true, 2);
-        addLine(titles, "Centro de operaciones", 12, MUTED, false, 0);
-        page.addView(brand);
-        spacer(page, 43);
-
-        addLine(page, "Bienvenido", 30, INK, true, 7);
-        addLine(page, "Ingresá para gestionar tus traslados.", 14, MUTED, false, 26);
-
+        android.widget.ImageView cover=authImage(AuthArt.hero(),"Vía Traslados · Centro de operaciones · Montevideo");
+        int heroHeight=Math.min(205,Math.max(145,(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density*.435f)));
+        page.addView(cover,new LinearLayout.LayoutParams(-1,dp(heroHeight)));
+        if(android.animation.ValueAnimator.areAnimatorsEnabled()){cover.setAlpha(.65f);cover.animate().alpha(1f).setDuration(320).start();}
+        LinearLayout fields=column();fields.setPadding(dp(22),dp(7),dp(22),dp(12));page.addView(fields,new LinearLayout.LayoutParams(-1,-2));
+        page=fields;
+        TextView welcome=text("Bienvenido",26,AuthPremium.DEEP,true);welcome.setGravity(Gravity.CENTER);page.addView(welcome);
+        TextView caption=text("Ingresá para gestionar tus traslados.",13,INK,false);caption.setGravity(Gravity.CENTER);page.addView(caption);
+        spacer(page,5);View accent=new View(this);accent.setBackground(bg(AuthPremium.GOLD,3,0));LinearLayout.LayoutParams accentLp=new LinearLayout.LayoutParams(dp(46),dp(2));accentLp.gravity=Gravity.CENTER;page.addView(accent,accentLp);spacer(page,8);
         TextView phoneLabel = text("CELULAR", 11, MUTED, true);
         phoneLabel.setLetterSpacing(0.12f);
         page.addView(phoneLabel);
@@ -1107,8 +1098,7 @@ public final class MainActivity extends Activity {
         phone.setHint("099 123 456");
         phone.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
         phone.setText(getSharedPreferences("via_preferences", MODE_PRIVATE).getString("last_phone", ""));
-        page.addView(inputShell("☎", phone, false), new LinearLayout.LayoutParams(-1, dp(54)));
-        spacer(page, 17);
+        LinearLayout phoneShell=inputShell("☎",phone,false);styleAuthInput(phoneShell,"phone");page.addView(phoneShell,new LinearLayout.LayoutParams(-1,dp(52)));phone.setAutofillHints(View.AUTOFILL_HINT_USERNAME,View.AUTOFILL_HINT_PHONE);spacer(page,8);
 
         TextView passLabel = text("CONTRASEÑA", 11, MUTED, true);
         passLabel.setLetterSpacing(0.12f);
@@ -1118,7 +1108,7 @@ public final class MainActivity extends Activity {
         password.setHint("Tu contraseña");
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         password.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        page.addView(inputShell("◈", password, true), new LinearLayout.LayoutParams(-1, dp(54)));
+        LinearLayout passwordShell=inputShell("◈",password,true);styleAuthInput(passwordShell,"lock");page.addView(passwordShell,new LinearLayout.LayoutParams(-1,dp(52)));
         password.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
                 loginPhone(phone.getText().toString(), password.getText().toString());
@@ -1126,34 +1116,18 @@ public final class MainActivity extends Activity {
             }
             return false;
         });
-        spacer(page, 16);
-
         TextView forgot = actionText("¿Olvidaste tu contraseña?", TEAL_DARK,
             v -> passwordResetStart(phone.getText().toString()));
-        forgot.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        page.addView(forgot);
-        spacer(page, 7);
-
-        Button enter = button("Ingresar   →", true, v ->
-            loginPhone(phone.getText().toString(), password.getText().toString()));
-        enter.setTextSize(16);
-        page.addView(enter, new LinearLayout.LayoutParams(-1, dp(54)));
-
-        if (BiometricVault.hasSaved(this) && BiometricVault.supported(this)) {
-            spacer(page, 10);
-            Button fingerprint = button("◎  Ingresar con huella", false, v -> biometricLogin());
-            fingerprint.setTextSize(14);
-            fingerprint.setContentDescription("Ingresar usando la huella del teléfono");
-            page.addView(fingerprint, new LinearLayout.LayoutParams(-1, dp(52)));
+        forgot.setTextSize(12);forgot.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);page.addView(forgot,new LinearLayout.LayoutParams(-1,dp(46)));
+        if(BiometricVault.hasSaved(this)&&BiometricVault.supported(this)){
+            page.addView(authFingerprintAction(),new LinearLayout.LayoutParams(-1,dp(62)));spacer(page,8);
         }
-
-        spacer(page, 27);
-        View line = new View(this);
-        line.setBackgroundColor(BORDER);
-        page.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
-        spacer(page, 14);
-
-        LinearLayout signup = row();
+        LinearLayout enter=row();enter.setGravity(Gravity.CENTER);enter.setBackground(AuthPremium.surface(this,2));enter.setElevation(dp(3));
+        TextView enterLabel=text("Ingresar",19,Color.WHITE,true);enter.addView(enterLabel);View separator=new View(this);separator.setBackgroundColor(AuthPremium.GOLD);LinearLayout.LayoutParams div=new LinearLayout.LayoutParams(dp(1),dp(25));div.leftMargin=dp(18);div.rightMargin=dp(12);enter.addView(separator,div);enter.addView(new AuthPremium.Door(this),new LinearLayout.LayoutParams(dp(32),dp(36)));
+        enter.setContentDescription("Ingresar");enter.setFocusable(true);enter.setOnClickListener(v->{hidePasswordControls();loginPhone(phone.getText().toString(),password.getText().toString());});
+        page.addView(enter,new LinearLayout.LayoutParams(-1,dp(52)));spacer(page,9);
+        View line=new View(this);line.setBackgroundColor(BORDER);page.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
+        LinearLayout signup = row();signup.setGravity(Gravity.CENTER);
         TextView question = text("¿Sos nuevo?", 13, MUTED, false);
         signup.addView(question);
         TextView register = actionText("Solicitar registro  →", TEAL_DARK, v -> driverRegister());
@@ -1161,8 +1135,8 @@ public final class MainActivity extends Activity {
         page.addView(signup);
         spacer(page, 5);
 
-        LinearLayout extras = row();
-        TextView verify = actionText("Verificar correo", MUTED, v -> askEmailForVerification());
+        LinearLayout extras = row();extras.setGravity(Gravity.CENTER);
+        TextView verify = actionText("Verificar correo", TEAL_DARK, v -> askEmailForVerification());verify.setTextSize(12);
         extras.addView(verify);
         View tiny = new View(this);
         tiny.setBackgroundColor(BORDER);
@@ -1177,9 +1151,9 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Cerrar", null)
                 .setPositiveButton("Recuperación avanzada", (d,w) -> adminMasterDialog())
                 .show());
-        extras.addView(admin);
+        admin.setTextSize(12);extras.addView(admin);
         page.addView(extras);
-        spacer(page, 14);
+        spacer(page, 6);
 
         TextView foot = text(BuildConfig.VIA_PRODUCTION
             ? "V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME)+" · PRODUCCIÓN · DATOS REALES" : "ACCESO SEGURO  ·  VÍA TRASLADOS",
@@ -1189,21 +1163,37 @@ public final class MainActivity extends Activity {
         page.addView(foot);
     }
 
+    private android.widget.ImageView authImage(android.graphics.Bitmap bitmap,String description){
+        android.widget.ImageView view=new android.widget.ImageView(this);
+        view.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);view.setImageBitmap(bitmap);view.setContentDescription(description);return view;
+    }
+    private void styleAuthInput(LinearLayout shell,String glyph){
+        shell.setBackground(AuthPremium.surface(this,3));shell.setElevation(dp(2));
+        shell.removeViewAt(0);shell.addView(new AlertGlyph(this,glyph,AuthPremium.TEAL),0,new LinearLayout.LayoutParams(dp(24),dp(48)));
+    }
+    private LinearLayout authFingerprintAction(){
+        LinearLayout tile=row();tile.setPadding(dp(16),dp(6),dp(12),dp(6));tile.setBackground(AuthPremium.surface(this,3));tile.setElevation(dp(2));
+        android.widget.FrameLayout badge=new android.widget.FrameLayout(this);badge.setBackground(bg(AuthPremium.DEEP,24,AuthPremium.GOLD));
+        badge.addView(new AlertGlyph(this,"fingerprint",0xffe9cb7d),new android.widget.FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER));tile.addView(badge,new LinearLayout.LayoutParams(dp(46),dp(46)));
+        LinearLayout words=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);compactLine(words,"Ingresar con huella",16,AuthPremium.DEEP,true,2);compactLine(words,"Acceso rápido y seguro",12,MUTED,false,0);tile.addView(words,lp);
+        tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->biometricLogin());return tile;
+    }
     private void signInPending() {
         sessionGeneration++;
+        hidePasswordControls();
         root.removeAllViews();
-        LinearLayout c = column();
-        c.setGravity(Gravity.CENTER);
-        root.addView(c, new LinearLayout.LayoutParams(-1, -1));
-        android.widget.ProgressBar spinner = new android.widget.ProgressBar(this);
-        spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(TEAL));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38),dp(38));
-        lp.gravity=Gravity.CENTER_HORIZONTAL;
-        c.addView(spinner,lp);
+        LinearLayout c=column();c.setGravity(Gravity.CENTER_HORIZONTAL);c.setBackground(AuthPremium.surface(this,4));
+        root.addView(c,new LinearLayout.LayoutParams(-1,-1));
+        View top=new View(this);c.addView(top,new LinearLayout.LayoutParams(1,0,1));
+        c.addView(authImage(AuthArt.hero(),"Vía Traslados · Montevideo"),new LinearLayout.LayoutParams(-1,dp(165)));
+        android.widget.ImageView vehicle=authImage(AuthArt.car(),"Vehículo en la rambla");c.addView(vehicle,new LinearLayout.LayoutParams(-1,dp(112)));
         spacer(c,20);
-        TextView t = text("Preparando tu espacio…", 15, INK, true);
-        t.setGravity(Gravity.CENTER);
-        c.addView(t);
+        android.widget.ImageView mark=new android.widget.ImageView(this);mark.setImageResource(R.drawable.driver_icon);c.addView(mark,new LinearLayout.LayoutParams(dp(46),dp(46)));
+        spacer(c,12);
+        TextView t=text("Preparando tu espacio…",20,Color.WHITE,true);t.setGravity(Gravity.CENTER);c.addView(t);
+        TextView sub=text("Cargando tu centro de operaciones",13,0xffc9e3e5,false);sub.setGravity(Gravity.CENTER);c.addView(sub);spacer(c,12);
+        AuthPremium.Progress progress=new AuthPremium.Progress(this);c.addView(progress,new LinearLayout.LayoutParams(dp(190),dp(14)));
+        View bottom=new View(this);c.addView(bottom,new LinearLayout.LayoutParams(1,0,2));
     }
 
     private interface Done { void call(int status, String body, String error); }
@@ -3294,10 +3284,20 @@ public final class MainActivity extends Activity {
 
     private void offerBiometric(){
         if(staffRefreshToken==null||BiometricVault.hasSaved(this)||!BiometricVault.supported(this))return;
-        new AlertDialog.Builder(this).setTitle("Ingresar con huella")
-            .setMessage("¿Querés activar la huella para futuros ingresos? Solo se guarda una sesión cifrada con Android Keystore; nunca tu contraseña.")
-            .setNegativeButton("Ahora no",null)
-            .setPositiveButton("Activar huella",(dialog,which)->saveBiometric()).show();
+        final String account=staffUserId;
+        final Dialog dialog=new Dialog(this);
+        LinearLayout panel=column();panel.setBackground(AuthPremium.surface(this,3));panel.setPadding(dp(14),dp(12),dp(14),dp(14));
+        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.setBackground(AuthPremium.surface(this,2));top.setPadding(dp(10),0,dp(5),0);
+        android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);top.addView(logo,new LinearLayout.LayoutParams(dp(28),dp(28)));
+        TextView brand=text("Vía Traslados",14,Color.WHITE,true);brand.setPadding(dp(8),0,0,0);top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));TextView close=actionText("×",Color.WHITE,v->dialog.dismiss());close.setTextSize(23);close.setContentDescription("Cerrar");top.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));panel.addView(top);spacer(panel,12);
+        android.widget.FrameLayout emblem=new android.widget.FrameLayout(this);emblem.setBackground(bg(AuthPremium.DEEP,32,AuthPremium.GOLD));emblem.addView(new AlertGlyph(this,"fingerprint",0xfff0d58c),new android.widget.FrameLayout.LayoutParams(dp(38),dp(38),Gravity.CENTER));LinearLayout.LayoutParams center=new LinearLayout.LayoutParams(dp(58),dp(58));center.gravity=Gravity.CENTER;panel.addView(emblem,center);spacer(panel,8);
+        TextView title=text("Ingresar con huella",19,AuthPremium.DEEP,true);title.setGravity(Gravity.CENTER);panel.addView(title);spacer(panel,6);
+        TextView ask=text("¿Querés activar la huella para futuros ingresos?",14,INK,false);ask.setGravity(Gravity.CENTER);panel.addView(ask);spacer(panel,10);
+        LinearLayout secure=row();secure.setPadding(dp(10),dp(9),dp(10),dp(9));secure.setBackground(bg(0xffe2f0f3,12,0));secure.addView(new AlertGlyph(this,"lock",TEAL_DARK),new LinearLayout.LayoutParams(dp(25),dp(28)));TextView explanation=text("Solo se guarda una sesión cifrada con Android Keystore; nunca tu contraseña.",12,INK,false);explanation.setPadding(dp(9),0,0,0);secure.addView(explanation,new LinearLayout.LayoutParams(0,-2,1));panel.addView(secure);spacer(panel,12);
+        LinearLayout actions=row();Button later=button("Ahora no",false,v->dialog.dismiss());later.setTextSize(13);actions.addView(later,new LinearLayout.LayoutParams(0,dp(48),1));Button activate=button("Activar huella",true,v->{dialog.dismiss();if(account.equals(staffUserId))saveBiometric();});activate.setTextSize(13);activate.setBackground(AuthPremium.surface(this,2));LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,dp(48),1.25f);right.leftMargin=dp(8);actions.addView(activate,right);panel.addView(actions);
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);dialog.setContentView(scroll);dialog.show();
+        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(24),dp(380)),-2);w.setDimAmount(.42f);}
+
     }
 
     private void saveBiometric(){
