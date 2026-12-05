@@ -192,6 +192,8 @@ jobs:
           mkdir -p /tmp/via-alert-tests
           javac -d /tmp/via-alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/RequestAlertQueue.java tests/RequestAlertQueueTest.java
           java -cp /tmp/via-alert-tests uy.viatraslados.conductor.RequestAlertQueueTest
+          javac -d /tmp/via-alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/TripReminderPolicy.java tests/TripReminderPolicyTest.java
+          java -cp /tmp/via-alert-tests uy.viatraslados.conductor.TripReminderPolicyTest
   slider-qa:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
