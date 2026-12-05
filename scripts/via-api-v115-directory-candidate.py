@@ -10,19 +10,17 @@ assert P['latest_uploaded_version'](API)==before[API],'API source ambiguous'
 b=m['contract'](API,before[API]);rt=m['meta'](API,before[API])['resources']['script_runtime']
 assert b.get('DB',{}).get('type')=='d1'
 assert b.get('GMAIL_CLIENT_SECRET',{}).get('type')=='secret_text'
-assert all(x.get('type') in ('d1','plain_text','secret_text') for x in b.values()),'Unexpected binding type'
-db=[]
-for name,x in b.items():
- if x['type']!='d1':continue
- assert name in ('DB','POI_CACHE'),'Unexpected database binding'
- db.append({'binding':name,'database_name':'via-traslados-db' if name=='DB' else 'via-poi-cache-prod','database_id':x.get('id') or x.get('database_id')})
+# Report names/types only. This is a source-only dry run; no deployable
+# binding config or secret material is generated. Full contract equivalence
+# must be checked separately before any inactive upload or activation.
+print('LIVE_BINDING_INVENTORY',json.dumps({name:x.get('type') for name,x in b.items()},sort_keys=True),flush=True)
 code=runpy.run_path(str(root/'scripts/v371-api-source.py'))['active_source']()
 assert all(x in code for x in ['/api/health','/api/operator/requests','/api/admin/app-versions','/api/admin/commercial-mail/','/api/admin/team']),'Missing live routes'
 with tempfile.TemporaryDirectory() as tmp:
  out=pathlib.Path(tmp)
  shutil.copytree(root/'backend',out/'backend')
  (out/'api.mjs').write_text(m['split'](code,'__viaV115ApiBase')+"\nimport {wrapTeamDirectory} from './backend/team-directory-live-adapter.mjs';\nexport default wrapTeamDirectory(__viaV115ApiBase);\n")
- cfg={'name':API,'main':'./api.mjs','compatibility_date':rt['compatibility_date'],'compatibility_flags':rt.get('compatibility_flags') or [],'workers_dev':True,'keep_vars':True,'d1_databases':db}
+ cfg={'name':API,'main':'./api.mjs','compatibility_date':rt['compatibility_date'],'compatibility_flags':rt.get('compatibility_flags') or [],'workers_dev':True,'keep_vars':True}
  (out/'wrangler.jsonc').write_text(json.dumps(cfg))
  assert subprocess.run(['node','--check',str(out/'api.mjs')],capture_output=True).returncode==0,'API syntax error'
  # No live source or credentials to logs; never upload.
@@ -30,4 +28,4 @@ with tempfile.TemporaryDirectory() as tmp:
  assert proc.returncode==0,'API dry-run bundle failed'
  assert any((out/'dist').iterdir()),'No bundle produced'
 assert all(v(n)==before[n] for n in (API,WEB)) and P['latest_uploaded_version'](API)==before[API],'Concurrent production change'
-print('API_V115_DIRECTORY_DRY_RUN_OK_NO_DEPLOY')
+print('API_V115_DIRECTORY_SOURCE_ONLY_DRY_RUN_OK_NO_DEPLOY')
