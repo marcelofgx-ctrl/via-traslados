@@ -194,6 +194,7 @@ public final class MainActivity extends Activity {
         if(focused){scheduleRequestAlerts();schedulePermissionsGuide();if(driverProfile!=null)scheduleProfileCheck(800);}
     }
     @Override protected void onPause() {
+        hidePasswordControls();
         visible = false;
         if(appUpdates!=null)appUpdates.pause();
         handler.removeCallbacks(profileCheck);
@@ -755,22 +756,41 @@ public final class MainActivity extends Activity {
         input.setPadding(0, dp(6), 0, dp(6));
         shell.addView(input, inputLayout);
         if (isPassword) {
-            TextView eye = actionText("Mostrar", TEAL_DARK, v -> {
-                int cursor = input.getSelectionStart();
-                boolean hidden = (input.getInputType() & InputType.TYPE_TEXT_VARIATION_PASSWORD) != 0;
-                input.setInputType(InputType.TYPE_CLASS_TEXT | (hidden ?
-                    InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD :
-                    InputType.TYPE_TEXT_VARIATION_PASSWORD));
-                input.setTypeface(Typeface.DEFAULT);
-                input.setSelection(Math.min(Math.max(cursor,0), input.length()));
-                ((TextView) v).setText(hidden ? "Ocultar" : "Mostrar");
-            });
+            // setSingleLine() above can replace the password transformation.
+            // Keep the password input type for autofill/IME, and use only
+            // the transformation to reveal explicitly.
+            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            input.setTypeface(Typeface.DEFAULT);
+            input.setSaveEnabled(false);
+            if(android.os.Build.VERSION.SDK_INT>=26)input.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+            TextView eye = actionText("Mostrar", TEAL_DARK, null);
             eye.setTextSize(12);
+            setPasswordVisible(input,eye,false);
+            eye.setOnClickListener(v->setPasswordVisible(input,eye,input.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod));
+            passwordControls.put(input,new java.lang.ref.WeakReference<>(eye));
+            input.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+                public void onViewAttachedToWindow(View view){setPasswordVisible(input,eye,false);passwordControls.put(input,new java.lang.ref.WeakReference<>(eye));}
+                public void onViewDetachedFromWindow(View view){setPasswordVisible(input,eye,false);passwordControls.remove(input);}
+            });
             shell.addView(eye, new LinearLayout.LayoutParams(-2, dp(48)));
         }
         return shell;
     }
 
+    private final java.util.WeakHashMap<EditText,java.lang.ref.WeakReference<TextView>> passwordControls=new java.util.WeakHashMap<>();
+    private void setPasswordVisible(EditText input,TextView eye,boolean show){
+        int start=input.getSelectionStart(),end=input.getSelectionEnd();
+        input.setTransformationMethod(show?null:android.text.method.PasswordTransformationMethod.getInstance());
+        int len=input.length();if(start>=0&&end>=0)input.setSelection(Math.min(start,len),Math.min(end,len));
+        eye.setText(show?"Ocultar":"Mostrar");
+        eye.setContentDescription(show?"Ocultar contraseña":"Mostrar contraseña");
+    }
+    private void hidePasswordControls(){
+        for(java.util.Map.Entry<EditText,java.lang.ref.WeakReference<TextView>> entry:new java.util.ArrayList<>(passwordControls.entrySet())){
+            EditText input=entry.getKey();TextView eye=entry.getValue().get();
+            if(input!=null&&eye!=null)setPasswordVisible(input,eye,false);
+        }
+    }
     private boolean authFlow = false;
     private JSONArray managedAdmins = new JSONArray();
     private boolean canManageRoles = false; // Privilegio decidido por el servidor, nunca por el teléfono en la APK.
