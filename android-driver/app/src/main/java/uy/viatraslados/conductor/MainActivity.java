@@ -1123,7 +1123,7 @@ public final class MainActivity extends Activity {
         TextView forgot = actionText("¿Olvidaste tu contraseña?", TEAL_DARK,
             v -> passwordResetStart(phone.getText().toString()));
         forgot.setTextSize(12);forgot.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);page.addView(forgot,new LinearLayout.LayoutParams(-1,dp(46)));
-        if(BiometricVault.supported(this)){
+        if(BiometricVault.supported(this)||BiometricVault.hasSaved(this)){
             page.addView(authFingerprintAction(),new LinearLayout.LayoutParams(-1,dp(62)));spacer(page,8);
         }
         LinearLayout enter=row();enter.setGravity(Gravity.CENTER);enter.setBackground(AuthPremium.surface(this,2));enter.setElevation(dp(3));
@@ -1177,8 +1177,8 @@ public final class MainActivity extends Activity {
         LinearLayout tile=row();tile.setPadding(dp(16),dp(6),dp(12),dp(6));tile.setBackground(AuthPremium.surface(this,3));tile.setElevation(dp(2));
         android.widget.FrameLayout badge=new android.widget.FrameLayout(this);badge.setBackground(bg(AuthPremium.DEEP,24,AuthPremium.GOLD));
         badge.addView(new AlertGlyph(this,"fingerprint",0xffe9cb7d),new android.widget.FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER));tile.addView(badge,new LinearLayout.LayoutParams(dp(46),dp(46)));
-        LinearLayout words=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);compactLine(words,"Ingresar con huella",16,AuthPremium.DEEP,true,2);compactLine(words,"Acceso rápido y seguro",12,MUTED,false,0);tile.addView(words,lp);
-        tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->{if(BiometricVault.hasSaved(this))biometricLogin();else new AlertDialog.Builder(this).setTitle("Activar acceso con huella").setMessage("Ingresá primero con tu celular y contraseña. Después podrás activar el acceso con huella de forma segura.").setPositiveButton("Entendido",null).show();});return tile;
+        LinearLayout words=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);compactLine(words,"Ingresar con huella",16,AuthPremium.DEEP,true,2);compactLine(words,BiometricVault.hasSaved(this)&&BiometricVault.supported(this)?"Acceso rápido y seguro":"Configurá el acceso seguro",12,MUTED,false,0);tile.addView(words,lp);
+        tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->{if(BiometricVault.hasSaved(this)&&BiometricVault.supported(this))biometricLogin();else new AlertDialog.Builder(this).setTitle("Activar acceso con huella").setMessage("Ingresá primero con tu celular y contraseña. Después podrás activar el acceso con huella de forma segura.").setPositiveButton("Entendido",null).show();});return tile;
     }
     private void signInPending() {
         sessionGeneration++;
@@ -1279,8 +1279,6 @@ public final class MainActivity extends Activity {
         final StaffSession.Saved saved=StaffSession.read(this);
         if(saved==null){loginScreen();return;}
         final String old=staffToken;
-        // signInPending advances the generation; capture it only after the UI transition.
-        if(login&&old==null)signInPending();
         final long generation=sessionGeneration;
         renewingSession=true;
         lastSessionRenewal=android.os.SystemClock.elapsedRealtime();
