@@ -1,0 +1,90 @@
+name: Via 1.1.5 visual evidence recheck (test only)
+on:
+  push:
+    branches: [via-v115-premium-20261205]
+    paths: ['.github/workflows/via-v115-visual-evidence.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  slider-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: '${{ github.sha }}'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Compile debug and instrumentation with verified Maven fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Reuse the existing Gradle cache, then the original repository configuration.
+          build_qa() { gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon "$@"; }
+          if build_qa --offline > /tmp/via-offline-build.log 2>&1; then
+            cat /tmp/via-offline-build.log
+          else
+            echo "Offline cache incomplete; using standard Maven repositories."
+            for attempt in 1 2 3 4; do
+              if build_qa 2>&1 | tee /tmp/via-build.log; then break; fi
+              test "$attempt" -lt 4 || exit 1
+              # On rate limiting, use the Maven Central HTTPS mirror for the
+              # full dependency graph, including parent POMs and BOMs.
+              # Google Maven and the original Central fallback remain unchanged.
+              if grep -q 'Received status code 429' /tmp/via-build.log; then
+                if grep -q 'https://repo1.maven.org/maven2' android-driver/settings.gradle; then
+                  python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/settings.gradle')
+          s=p.read_text()
+          old='''        maven {
+                      url = uri("https://repo1.maven.org/maven2")
+                      content {
+                          includeModule("org.jetbrains.kotlinx", "kotlinx-coroutines-android")
+                          includeModule("com.google.guava", "listenablefuture")
+                      }
+                  }'''
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'))
+          PY
+                  echo "Maven returned 429; mirror Central dependencies, including transitives, without changing versions."
+                fi
+                sleep "$((attempt * 20))"
+              else
+                echo "Non-transient build failure; do not mask it."
+                exit 1
+              fi
+            done
+          fi
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-slider-tests.txt
+            grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-slider-tests.txt
+            adb logcat -d -s ViaCompactQA:I | grep 'COMPACT_BODY_DP'
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/compact-dashboard-384.png > compact-dashboard-384.png
+            test -s compact-dashboard-384.png
+            adb logcat -d -s ViaAuthQA:I | grep 'AUTH_MASKING_AND_ART_OK'
+            for img in premium-login-synthetic.png premium-loading-synthetic.png premium-biometric-synthetic.png; do adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/$img > "$img"; test -s "$img"; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: via-v115-premium-layout-synthetic
+          path: |
+            compact-dashboard-384.png
+            premium-login-synthetic.png
+            premium-loading-synthetic.png
+            premium-biometric-synthetic.png
+          if-no-files-found: error
+          retention-days: 7
