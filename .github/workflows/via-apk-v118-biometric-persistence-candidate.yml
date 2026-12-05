@@ -1,4 +1,4 @@
-name: V1.1.8 premium final visual candidate — compile and isolated tests
+name: V1.1.8 biometric persistence — compile and isolated tests
 on:
   push:
     branches: [via-v118-biometric-persistence-20261205]
