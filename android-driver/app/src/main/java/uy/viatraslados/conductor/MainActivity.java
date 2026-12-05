@@ -1721,8 +1721,31 @@ public final class MainActivity extends Activity {
         GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{start,end});
         g.setCornerRadius(dp(radius));if(border!=0)g.setStroke(dp(1),border);return g;
     }
+    private android.graphics.drawable.Drawable dashboardBackdrop(int start,int end,int radius,int border){
+        return new android.graphics.drawable.Drawable(){
+            private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(android.graphics.Canvas c){
+                android.graphics.Rect bounds=getBounds();
+                float x=bounds.left,y=bounds.top,w=bounds.width(),h=bounds.height(),r=dp(radius);
+                if(w<=0||h<=0)return;
+                android.graphics.RectF area=new android.graphics.RectF(x,y,x+w,y+h);
+                android.graphics.Path clip=new android.graphics.Path();clip.addRoundRect(area,r,r,android.graphics.Path.Direction.CW);
+                c.save();c.clipPath(clip);
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                paint.setShader(new android.graphics.LinearGradient(x,y,x+w,y+h,start,end,android.graphics.Shader.TileMode.CLAMP));c.drawRect(area,paint);
+                paint.setShader(null);paint.setColor(0x1030b29c);
+                android.graphics.Path wave=new android.graphics.Path();wave.moveTo(x+w*.43f,y+h);wave.cubicTo(x+w*.76f,y+h*.82f,x+w*.68f,y+h*.24f,x+w,y+h*.06f);wave.lineTo(x+w,y+h);wave.close();c.drawPath(wave,paint);
+                paint.setColor(0x0b139d89);wave.reset();wave.moveTo(x+w*.60f,y+h);wave.cubicTo(x+w*.84f,y+h*.70f,x+w*.87f,y+h*.54f,x+w,y+h*.45f);wave.lineTo(x+w,y+h);wave.close();c.drawPath(wave,paint);
+                c.restore();if(border!=0){paint.setColor(border);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dp(1));area.inset(dp(1)*.5f,dp(1)*.5f);c.drawRoundRect(area,r,r,paint);paint.setStyle(android.graphics.Paint.Style.FILL);}
+            }
+            @Override public void setAlpha(int a){}
+            @Override public void setColorFilter(android.graphics.ColorFilter f){}
+            @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+            @Override public void getOutline(android.graphics.Outline outline){outline.setRoundRect(getBounds(),dp(radius));}
+        };
+    }
     private void dashboardSurface(LinearLayout box,int start,int end,int padding){
-        box.setBackground(dashboardGradient(start,end,16,0xffd6e8e3));
+        box.setBackground(dashboardBackdrop(start,end,16,0xffd6e8e3));
         box.setPadding(dp(padding),dp(padding),dp(padding),dp(padding));
         box.setElevation(dp(2));box.setClipToOutline(true);
     }
@@ -1745,14 +1768,14 @@ public final class MainActivity extends Activity {
         View gap=new View(this);top.addView(gap,new LinearLayout.LayoutParams(0,1,1));
         TextView arrow=text("›",20,TEAL_DARK,true);top.addView(arrow);tile.addView(top);spacer(tile,6);
         addLine(tile,title,14,INK,true,3);addLine(tile,detail,11,MUTED,false,0);
-        tile.setMinimumHeight(dp(96));tile.setOnClickListener(v->action.run());tile.setFocusable(true);
+        tile.setMinimumHeight(dp(100));tile.setOnClickListener(v->action.run());tile.setFocusable(true);
         tile.setContentDescription(title+". "+detail);return tile;
     }
     private void dashboardGrid(LinearLayout parent,java.util.ArrayList<LinearLayout> tiles){
         for(int i=0;i<tiles.size();i+=2){
             LinearLayout pair=row();pair.setGravity(Gravity.TOP);
-            pair.addView(tiles.get(i),new LinearLayout.LayoutParams(0,-1,1));
-            if(i+1<tiles.size()){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.leftMargin=dp(9);pair.addView(tiles.get(i+1),p);}
+            pair.addView(tiles.get(i),new LinearLayout.LayoutParams(0,-2,1));
+            if(i+1<tiles.size()){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(9);pair.addView(tiles.get(i+1),p);}
             appendCard(parent,pair,10);
         }
     }
@@ -3755,6 +3778,7 @@ public final class MainActivity extends Activity {
         spacer(content,6);
         addLine(content,"Conductores y administradores",21,INK,true,3);
         addLine(content,"Servicio, permisos y equipo habilitado",12,MUTED,false,10);
+        if(canManageRoles){LinearLayout adminMetric=dashboardMetric("shield",String.valueOf(managedAdmins.length()),"Administradores",false);appendCard(content,adminMetric,12);}
         LinearLayout headerDrivers=row();
         TextView title=text("Conductores",21,INK,true);
         headerDrivers.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -4682,7 +4706,7 @@ public final class MainActivity extends Activity {
         LinearLayout[] sections=new LinearLayout[2];
         Dialog d=premiumPage("","Tráfico y seguridad","Estadísticas de navegación y servicios","",sections);
         sections[1].setVisibility(View.GONE);
-        LinearLayout filters=card();
+        LinearLayout filters=card();dashboardSurface(filters,Color.WHITE,0xffe7f4ef,12);
         String[] names={"Última hora","Hoy","Últimas 24 horas","Últimos 7 días","Últimos 30 días"};
         String[] values={"1h","today","24h","7d","30d"};
         android.widget.Spinner filter=new android.widget.Spinner(this);
@@ -4705,6 +4729,14 @@ public final class MainActivity extends Activity {
                 if(code!=200){addLine(results,code==403?"No disponible":code==503?"Módulo aún no habilitado":"Estadísticas no disponibles. Reintentá.",14,MUTED,false,8);return;}
                 try{
                     JSONObject data=new JSONObject(body),commercial=data.optJSONObject("commercial"),technical=data.optJSONObject("technical");
+                    JSONObject observed=data.optJSONObject("ip"),locations=data.optJSONObject("countries");
+                    JSONArray countryItems=locations==null?null:locations.optJSONArray("items");
+                    java.util.ArrayList<LinearLayout> measures=new java.util.ArrayList<>();
+                    measures.add(dashboardMetric("screen",trafficValue(commercial,"visits"),"Visitas estimadas",false));
+                    measures.add(dashboardMetric("people",trafficValue(observed,"unique"),"IPs únicas observadas",false));
+                    measures.add(dashboardMetric("globe",countryItems==null?"—":String.valueOf(countryItems.length()),"Países en respuesta",false));
+                    measures.add(dashboardMetric("layers",trafficValue(commercial,"pageviews"),"Páginas vistas",false));
+                    dashboardGrid(results,measures);
                     LinearLayout c=card();dashboardSurface(c,Color.WHITE,0xffe8f6f0,13);dashboardHeading(c,"screen","Navegación web","Estimaciones Cloudflare");
                     addLine(c,"Visitas Cloudflare   "+trafficValue(commercial,"visits"),20,INK,true,8);
                     addLine(c,"Páginas vistas   "+trafficValue(commercial,"pageviews"),17,INK,true,8);
