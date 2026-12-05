@@ -16,11 +16,11 @@ final class AuthPremium {
   @Override public void draw(Canvas c){
    Rect b=getBounds();if(b.width()<=0||b.height()<=0)return;
    float w=b.width(),h=b.height(),r=style==0||style==4?0:style==2?26*d:16*d;
-   c.save();c.translate(b.left,b.top);
+   c.save();c.translate(b.left,b.top);Path clip=new Path();clip.addRoundRect(0,0,w,h,r,r,Path.Direction.CW);c.clipPath(clip);
    int[] colors=style==2||style==4?new int[]{0xff097e77,0xff03575a,0xff032e34}:style==3?new int[]{0xffffffff,0xffdfedf4,0xffffffff}:new int[]{0xffffffff,0xfff5fafb,0xffe6f0f4};
    p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,w*.75f,h,colors,null,Shader.TileMode.CLAMP));c.drawRoundRect(0,0,w,h,r,r,p);p.setShader(null);
-   if(style!=1){Path wave=new Path();wave.moveTo(0,h*.92f);wave.cubicTo(w*.30f,h*.73f,w*.64f,h*1.09f,w,h*.60f);wave.lineTo(w,h);wave.lineTo(0,h);wave.close();p.setColor(style==2||style==4?0x3314b2a3:0x2574b6cb);c.drawPath(wave,p);
-    if(style==0||style==4){Path edge=new Path();edge.moveTo(0,h*.94f);edge.cubicTo(w*.33f,h*.76f,w*.70f,h*1.07f,w,h*.86f);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f*d);p.setColor(GOLD);c.drawPath(edge,p);}}
+   if(style!=1){Path wave=new Path();wave.moveTo(0,h*.96f);wave.cubicTo(w*.30f,h*.89f,w*.64f,h*1.02f,w,h*.86f);wave.lineTo(w,h);wave.lineTo(0,h);wave.close();p.setColor(style==2||style==4?0x3314b2a3:0x1674b6cb);c.drawPath(wave,p);
+    if(style==0||style==4){Path edge=new Path();edge.moveTo(0,h*.98f);edge.cubicTo(w*.33f,h*.93f,w*.70f,h*1.04f,w,h*.91f);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f*d);p.setColor(GOLD);c.drawPath(edge,p);}}
    if(style>0&&style<4){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth((style==2?1.1f:1f)*d);p.setColor(style==2?GOLD:style==3?0xff8abfc8:0xffc4d9e3);c.drawRoundRect(d*.6f,d*.6f,w-d*.6f,h-d*.6f,r,r,p);}
    c.restore();
   }
