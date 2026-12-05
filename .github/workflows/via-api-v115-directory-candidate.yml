@@ -1,0 +1,25 @@
+name: Via 1.1.5 team directory API candidate (no deployment)
+on:
+  push:
+    branches: [via-v115-premium-20261205]
+    paths: ['.github/workflows/via-api-v115-directory-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: node --test tests/team-directory-live.test.mjs tests/admin-v38.test.mjs
+      - name: Rehearse exact live API without uploading
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-v115-api-tools 00611bbde4333203e1b2809863099293c572ce83
+          python3 scripts/via-api-v115-directory-candidate.py
