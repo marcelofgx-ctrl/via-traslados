@@ -1080,8 +1080,8 @@ public final class MainActivity extends Activity {
         LinearLayout page = column();
         page.setBackground(AuthPremium.surface(this,0));
         scroll.addView(page);
-        android.widget.ImageView cover=authImage(AuthArt.hero(),"Vía Traslados · Centro de operaciones · Montevideo");
-        int heroHeight=Math.min(205,Math.max(145,(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density*.435f)));
+        android.widget.ImageView cover=authImage(AuthArt.hero(this),"Vía Traslados · Centro de operaciones · Montevideo");
+        int heroHeight=Math.min(205,Math.max(130,(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density*.435f)));
         page.addView(cover,new LinearLayout.LayoutParams(-1,dp(heroHeight)));
         if(android.animation.ValueAnimator.areAnimatorsEnabled()){cover.setAlpha(.65f);cover.animate().alpha(1f).setDuration(320).start();}
         LinearLayout fields=column();fields.setPadding(dp(22),dp(7),dp(22),dp(12));page.addView(fields,new LinearLayout.LayoutParams(-1,-2));
@@ -1092,7 +1092,7 @@ public final class MainActivity extends Activity {
         TextView phoneLabel = text("CELULAR", 11, MUTED, true);
         phoneLabel.setLetterSpacing(0.12f);
         page.addView(phoneLabel);
-        spacer(page, 8);
+        spacer(page, 3);
         EditText phone = new EditText(this);
         phone.setInputType(InputType.TYPE_CLASS_PHONE);
         phone.setHint("099 123 456");
@@ -1103,7 +1103,7 @@ public final class MainActivity extends Activity {
         TextView passLabel = text("CONTRASEÑA", 11, MUTED, true);
         passLabel.setLetterSpacing(0.12f);
         page.addView(passLabel);
-        spacer(page, 8);
+        spacer(page, 3);
         EditText password = new EditText(this);
         password.setHint("Tu contraseña");
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -1133,8 +1133,6 @@ public final class MainActivity extends Activity {
         TextView register = actionText("Solicitar registro  →", TEAL_DARK, v -> driverRegister());
         signup.addView(register);
         page.addView(signup);
-        spacer(page, 5);
-
         LinearLayout extras = row();extras.setGravity(Gravity.CENTER);
         TextView verify = actionText("Verificar correo", TEAL_DARK, v -> askEmailForVerification());verify.setTextSize(12);
         extras.addView(verify);
@@ -1185,11 +1183,12 @@ public final class MainActivity extends Activity {
         LinearLayout c=column();c.setGravity(Gravity.CENTER_HORIZONTAL);c.setBackground(AuthPremium.surface(this,4));
         root.addView(c,new LinearLayout.LayoutParams(-1,-1));
         View top=new View(this);c.addView(top,new LinearLayout.LayoutParams(1,0,1));
-        c.addView(authImage(AuthArt.hero(),"Vía Traslados · Montevideo"),new LinearLayout.LayoutParams(-1,dp(165)));
-        android.widget.FrameLayout road=new android.widget.FrameLayout(this);road.setClipChildren(true);AuthPremium.MovingPhoto vehicle=new AuthPremium.MovingPhoto(this,AuthArt.car());vehicle.setContentDescription("Vehículo en la rambla");road.addView(vehicle,new android.widget.FrameLayout.LayoutParams(-1,-1));c.addView(road,new LinearLayout.LayoutParams(-1,dp(112)));
-        spacer(c,20);
-        android.widget.ImageView mark=new android.widget.ImageView(this);mark.setImageResource(R.drawable.driver_icon);c.addView(mark,new LinearLayout.LayoutParams(dp(46),dp(46)));
-        spacer(c,12);
+        android.widget.ImageView mark=new android.widget.ImageView(this);mark.setImageResource(R.drawable.driver_icon);c.addView(mark,new LinearLayout.LayoutParams(dp(70),dp(70)));
+        TextView brand=text("Vía Traslados",25,Color.WHITE,true);brand.setGravity(Gravity.CENTER);c.addView(brand);
+        TextView tagline=text("TRASLADOS PRIVADOS PROGRAMADOS",10,0xffe9d095,true);tagline.setLetterSpacing(.12f);tagline.setGravity(Gravity.CENTER);c.addView(tagline);spacer(c,18);
+        android.widget.FrameLayout road=new android.widget.FrameLayout(this);road.setClipChildren(true);AuthPremium.MovingPhoto vehicle=new AuthPremium.MovingPhoto(this,AuthArt.car(this));vehicle.setContentDescription("Vehículo en la rambla");road.addView(vehicle,new android.widget.FrameLayout.LayoutParams(-1,-1));c.addView(road,new LinearLayout.LayoutParams(-1,dp(148)));
+        spacer(c,24);
+        android.widget.FrameLayout loadingMark=new android.widget.FrameLayout(this);loadingMark.setBackground(bg(0xff055052,26,AuthPremium.GOLD));loadingMark.addView(new AlertGlyph(this,"route",0xfff2d080),new android.widget.FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER));c.addView(loadingMark,new LinearLayout.LayoutParams(dp(52),dp(52)));spacer(c,12);
         TextView t=text("Preparando tu espacio…",20,Color.WHITE,true);t.setGravity(Gravity.CENTER);c.addView(t);
         TextView sub=text("Cargando tu centro de operaciones",13,0xffc9e3e5,false);sub.setGravity(Gravity.CENTER);c.addView(sub);spacer(c,12);
         AuthPremium.Progress progress=new AuthPremium.Progress(this);c.addView(progress,new LinearLayout.LayoutParams(dp(190),dp(14)));
