@@ -1,0 +1,73 @@
+name: Via production traffic and security read-only report
+on:
+  push:
+    branches: [via-v110-production-candidate-20261204]
+    paths: ['.github/workflows/via-traffic-live-report-20261204.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      VIA_TRAFFIC_READ_TOKEN: ${{ secrets.VIA_TRAFFIC_READ_TOKEN }}
+    steps:
+      - name: Read aggregate telemetry and existing security settings without mutations or identifiers
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,datetime,time
+          root='https://api.cloudflare.com/client/v4'
+          a='/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          db=a+'/d1/database/1cdec3de-5faf-4b24-9b30-81830d748d65'
+          def call(path,payload=None,token=None):
+              if payload is not None: assert path==db+'/query' or path=='/graphql'
+              req=urllib.request.Request(root+path,data=None if payload is None else json.dumps(payload).encode(),headers={'Authorization':'Bearer '+(token or os.environ['CLOUDFLARE_API_TOKEN']),'Content-Type':'application/json','User-Agent':'ViaSecurityReadOnlyReport/1'})
+              try:
+                  with urllib.request.urlopen(req,timeout=18) as res:j=json.load(res)
+                  if j.get('success',True) and not j.get('errors'):return j
+                  return {'unavailable':'api_error'}
+              except urllib.error.HTTPError as e:return {'unavailable':e.code}
+              except Exception:return {'unavailable':'connection'}
+          def sql(q,args=[]):
+              assert q.lstrip().upper().startswith(('SELECT','WITH','PRAGMA PAGE_COUNT','PRAGMA PAGE_SIZE','PRAGMA FREELIST_COUNT')) and ';' not in q
+              d=call(db+'/query',{'sql':q,'params':args})
+              return d['result'][0]['results'] if d.get('success') else d
+          def show(k,x):print('REPORT '+k+' '+json.dumps(x,ensure_ascii=False,separators=(',',':')),flush=True)
+          d=call(db);v=d.get('result',{});assert v.get('name')=='via-traffic-prod'
+          show('STORAGE',{k:v.get(k) for k in ('name','file_size','num_tables','version','jurisdiction')})
+          show('META',sql("SELECT key,value FROM traffic_meta"))
+          show('TOTAL',sql("SELECT COUNT(*) events,COUNT(DISTINCT ip_key) ips,MIN(ts) first,MAX(ts) last,COALESCE(SUM(kind='page'),0) pages,COALESCE(SUM(kind='error'),0) errors FROM traffic_events"))
+          show('COUNTRIES',sql("SELECT country,COUNT(*) events,COUNT(DISTINCT ip_key) ips,SUM(kind='page') pages,SUM(kind='error') errors FROM traffic_events GROUP BY country ORDER BY events DESC"))
+          show('STATUS',sql("SELECT country,source,route,method,status,COUNT(*) n FROM traffic_events GROUP BY country,source,route,method,status ORDER BY n DESC LIMIT 60"))
+          show('BUDGET',sql("SELECT day,accepted FROM traffic_daily_budget ORDER BY day DESC"))
+          show('TOP',sql("WITH g AS (SELECT ip_key,country,COUNT(*) n,MIN(ts) first,MAX(ts) last,SUM(kind='page') pages,SUM(status=404) e404,SUM(status IN (401,403)) auth,SUM(status=429) e429,SUM(status>=500) e5 FROM traffic_events GROUP BY ip_key,country),burst AS (SELECT ip_key,MAX(n) peak10 FROM (SELECT ip_key,CAST(ts/10 AS INTEGER) t,COUNT(*) n FROM traffic_events GROUP BY ip_key,t) GROUP BY ip_key) SELECT country,n,first,last,pages,e404,auth,e429,e5,peak10 FROM g JOIN burst USING(ip_key) ORDER BY n DESC LIMIT 20"))
+          show('JP_INTERVALS',sql("WITH gaps AS (SELECT ts-LAG(ts) OVER(PARTITION BY ip_key ORDER BY ts,id) gap FROM traffic_events WHERE country='JP') SELECT COUNT(gap) intervals,MIN(gap) min_gap,MAX(gap) max_gap,ROUND(AVG(gap),2) mean_gap,SUM(gap<=1) within1s,SUM(gap<=5) within5s FROM gaps"))
+          show('JP_HOURS',sql("SELECT CAST(ts/3600 AS INTEGER)*3600 hour,COUNT(*) n,COUNT(DISTINCT ip_key) ips,SUM(kind='page') pages,SUM(kind='error') errors FROM traffic_events WHERE country='JP' GROUP BY hour ORDER BY hour"))
+          show('ALERTS',sql("SELECT country,COUNT(*) buckets,SUM(n) events FROM (SELECT country,ip_key,CAST(ts/300 AS INTEGER) bucket,COUNT(*) n FROM traffic_events WHERE kind='error' AND status<500 GROUP BY country,ip_key,bucket HAVING SUM(status=404)>=15 OR SUM(status IN (401,403))>=10 OR SUM(status=429)>=10) GROUP BY country"))
+          show('REVIEWS',sql("SELECT status,COUNT(*) n FROM traffic_reviews GROUP BY status"))
+          show('PAGE_COUNT',sql("PRAGMA page_count"))
+          show('PAGE_SIZE',sql("PRAGMA page_size"))
+          show('FREE_PAGES',sql("PRAGMA freelist_count"))
+          z=call('/zones?name=viatraslados.com&per_page=5')
+          zones=z.get('result',[])
+          if len(zones)==1:
+              zid=zones[0]['id'];p='/zones/'+zid
+              show('ZONE_PLAN',zones[0].get('plan',{}).get('name'))
+              for setting in ['security_level','browser_check','bot_fight_mode']:
+                  j=call(p+'/settings/'+setting);show('SETTING_'+setting,j.get('result',{}).get('value',j.get('unavailable')))
+              rules=call(p+'/rulesets')
+              show('RULESETS',[{'phase':x.get('phase'),'kind':x.get('kind')} for x in rules.get('result',[])] if 'result' in rules else rules)
+              for phase in ['http_request_firewall_custom','http_ratelimit','http_request_firewall_managed']:
+                  j=call(p+'/rulesets/phases/'+phase+'/entrypoint');show('PHASE_'+phase,[{'action':x.get('action'),'enabled':x.get('enabled',True)} for x in j.get('result',{}).get('rules',[])] if 'result' in j else j)
+              j=call(p+'/firewall/access_rules/rules?per_page=1');show('ACCESS_RULES_TOTAL',j.get('result_info',{}).get('total_count',j.get('unavailable')))
+              since=datetime.datetime.fromtimestamp(sql("SELECT MIN(ts) t FROM traffic_events")[0]['t'] or int(time.time())-3600,datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+              until=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+              query='query Report($tag: string){viewer{zones(filter:{zoneTag:$tag}){firewallEventsAdaptiveGroups(limit:50,filter:{datetime_geq:"'+since+'",datetime_leq:"'+until+'"}){count dimensions{action clientCountryName source}}}}}'
+              j=call('/graphql',{'query':query,'variables':{'tag':zid}},os.environ.get('VIA_TRAFFIC_READ_TOKEN'))
+              show('FIREWALL_EVENTS',j.get('data',{}).get('viewer',{}).get('zones',[]) if 'data' in j else j)
+          else:show('ZONE_ACCESS',z.get('unavailable','not_found'))
+          print('READ_ONLY_REPORT_COMPLETE',flush=True)
+          PY
