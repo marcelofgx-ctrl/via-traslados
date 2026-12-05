@@ -8,7 +8,9 @@ test('fresh production UI starts on login and cannot silently restore a monitor 
  assert.match(start,/loginScreen\(\);\s*\/\/ The monitor/);
  assert.doesNotMatch(start,/renewStaffSession\(/);
  assert.match(start,/BuildConfig\.VIA_PRODUCTION&&BiometricVault\.hasSaved\(this\)&&BiometricVault\.supported\(this\)/);
- assert.match(start,/sessionGeneration==generation\)biometricLogin\(\)/);
+ const deferred=section("private void maybeAutoBiometric()","private void biometricLogin()");
+ assert.match(deferred,/!visible\|\|!hasWindowFocus\(\)/);
+ assert.match(deferred,/sessionGeneration==generation\)biometricLogin\(\)/);
 });
 test('renewal and retry cannot unlock an unauthenticated UI',()=>{
  const renew=section('private void renewStaffSession(boolean login)','private void fetchBookings(boolean login)');
@@ -21,4 +23,22 @@ test('biometric callback rejects stale activity or session and requires a decryp
  assert.match(bio,/biometricLoginPending\|\|staffToken!=null/);
  assert.match(bio,/generation!=sessionGeneration\|\|staffToken!=null/);
  assert.ok(bio.indexOf('if(refresh==null)')<bio.indexOf('signInPending();'));
+});
+
+const vault=readFileSync(new URL('../android-driver/app/src/main/java/uy/viatraslados/conductor/BiometricVault.java',import.meta.url),'utf8');
+test('native password fallback completes both save and unlock exactly once',()=>{
+ assert.match(vault,/\.setNegativeButton\("Usar contraseña",executor,\(d,w\)->cancelled.run\(\)\)/);
+ assert.equal((vault.match(/completed.compareAndSet\(false,true\)/g)||[]).length,2);
+ assert.equal((vault.match(/signal.cancel\(\);/g)||[]).length,2);
+ assert.match(vault,/setAllowedAuthenticators\(/);
+ assert.match(vault,/setUserAuthenticationRequired\(true\)/);
+ assert.match(vault,/setUserAuthenticationParameters\(0,KeyProperties.AUTH_BIOMETRIC_STRONG\)/);
+ assert.match(vault,/boolean stored=prefs\(activity\).edit\(\).*\.commit\(\)/);
+ assert.match(vault,/finish.complete\(stored,stored\?/);
+ assert.match(vault,/catch\(KeyPermanentlyInvalidatedException invalidated\)/);
+});
+test('biometric enrollment cannot silently be reused across accounts',()=>{
+ assert.match(source,/hasSavedFor\(this,staffUserId\)/);
+ assert.match(source,/!enrolledOwner.isEmpty\(\)&&!enrolledOwner.equals\(actor\)/);
+ assert.match(vault,/putString\(OWNER,account\)/);
 });
