@@ -15,7 +15,9 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     @Override public void onCreate(Bundle args){super.onCreate(args);start();}
     @Override public void onStart(){
         final Throwable[] error={null};
+        try{checkCompactDashboard();}catch(Throwable t){error[0]=t;}
         runOnMainSync(()->{try{
+            if(error[0]!=null)return;
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
                     java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
@@ -35,7 +37,50 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         }catch(Throwable t){error[0]=t;}});
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: 16 real Android measurement cases, 16 schedule comparison cases, 16 slider gesture cases, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 16 slider gesture cases, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+    }
+    private static void setField(MainActivity activity,String name,Object value)throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField(name);field.setAccessible(true);field.set(activity,value);
+    }
+    private void checkCompactDashboard()throws Throwable{
+        // The default debug package starts at login and never connects to production.
+        android.content.Intent launch=new android.content.Intent(getTargetContext(),MainActivity.class);
+        launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        MainActivity activity=(MainActivity)startActivitySync(launch);
+        final Throwable[] failure={null};
+        runOnMainSync(()->{try{
+            setField(activity,"staffRole","admin");setField(activity,"staffToken","synthetic-layout-only");
+            setField(activity,"canManageRoles",true);setField(activity,"adminLoaded",true);setField(activity,"siteEnabled",true);
+            setField(activity,"managedAdmins",new org.json.JSONArray().put(new JSONObject().put("name","Administrador QA")).put(new JSONObject().put("name","Administrador QA 2")));
+            setField(activity,"managedDrivers",new org.json.JSONArray());
+            setField(activity,"appUpdates",new AppUpdateFlow(activity,(method,path,payload,done)->{},()->false));
+            java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("compactManage",LinearLayout.class);render.setAccessible(true);
+            float density=activity.getResources().getDisplayMetrics().density;
+            for(int width:new int[]{360,384,411}){
+                LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
+                render.invoke(activity,body);
+                int px=Math.round((width-24)*density);
+                body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());
+                for(String label:new String[]{"Tráfico y seguridad","Centro de versiones","Presentación a hoteles","Alertas por conductor","Equipo y conductores","Despacho y tarifas","Administradores","Conductores","Por aprobar","Habilitados","Suspender solicitudes"}){
+                    TextView t=find(body,label);require(t!=null&&t.getHeight()>0&&t.getWidth()>0,"missing compact element: "+label);
+                    require(t.getLayout()!=null&&t.getLayout().getLineCount()>0,"unmeasured text: "+label);
+                }
+                require(body.getHeight()<=Math.round(440*density),"compact dashboard exceeds 440dp at "+width+": "+body.getHeight()/density);
+                if(width==384){
+                    android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas canvas=new android.graphics.Canvas(image);canvas.drawColor(0xfff2f8f6);body.draw(canvas);
+                    try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(activity.getFilesDir(),"compact-dashboard-384.png"))){image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}image.recycle();
+                }
+                // A delegated admin must not see founder-only controls.
+                setField(activity,"canManageRoles",false);
+                LinearLayout restricted=new LinearLayout(activity);restricted.setOrientation(LinearLayout.VERTICAL);render.invoke(activity,restricted);
+                for(String label:new String[]{"Tráfico y seguridad","Despacho y tarifas","Suspender solicitudes","Administradores","Alertas por conductor"})require(find(restricted,label)==null,"founder control leaked: "+label);
+                setField(activity,"canManageRoles",true);
+            }
+        }catch(Throwable t){failure[0]=t;}finally{
+            try{setField(activity,"staffToken",null);setField(activity,"staffRole","driver");setField(activity,"canManageRoles",false);activity.finish();}catch(Exception e){if(failure[0]==null)failure[0]=e;}
+        }});
+        if(failure[0]!=null)throw failure[0];
     }
     private void checkSessionVault(){
         Context c=getTargetContext();
