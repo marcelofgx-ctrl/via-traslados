@@ -85,3 +85,17 @@ test('delegated admins only see driver reports; drivers cannot see administratio
  assert.equal((await handle(env,path,'GET',null,driverToken)).status,403);
  for(const action of ['register','activate','suspend'])assert.equal((await handle(env,path,'PATCH',{action,code:3910},otherToken)).status,403);
 });
+
+
+test('read-only admin directory is identical, masked, and never grants privilege',async()=>{
+ const {env}=setup(),path='/api/admin/team-directory';
+ const a=await handle(env,path,'GET',null,adminToken),b=await handle(env,path,'GET',null,otherToken);
+ assert.equal(a.status,200);assert.equal(b.status,200);
+ const data=await a.json();assert.deepEqual(data,await b.json());assert.equal(data.admins.length,2);
+ for(const entry of data.admins){assert.deepEqual(Object.keys(entry).sort(),['name','phone','role']);assert.equal(entry.role,'admin');assert.match(entry.phone,/\*{4}$/);}
+ assert.equal((await handle(env,path,'GET',null,driverToken)).status,403);
+ assert.equal((await handle(env,path,'GET',null,'invalid')).status,403);
+ assert.equal((await handle(env,'/api/admin/team','GET',null,otherToken)).status,403);
+ assert.equal((await handle(env,'/api/admin/team/'+admin+'/role','PATCH',{role:'driver'},otherToken)).status,403);
+ assert.equal((await handle(env,'/api/admin/team/'+admin+'/role','PATCH',{role:'driver'},adminToken)).status,409);
+});
