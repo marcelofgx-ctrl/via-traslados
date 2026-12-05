@@ -92,8 +92,13 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(failure[0]!=null)throw failure[0];
     }
     private void capture(MainActivity activity,View view,String name)throws Exception{
-        int w=view.getWidth(),h=view.getHeight();if(w<=0||h<=0){w=activity.getResources().getDisplayMetrics().widthPixels;h=activity.getResources().getDisplayMetrics().heightPixels;view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));view.layout(0,0,w,h);}
-        android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas canvas=new android.graphics.Canvas(bmp);canvas.drawColor(0xfff6fafb);view.draw(canvas);try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(activity.getFilesDir(),name))){bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}bmp.recycle();
+        int w=view.getWidth(),h=view.getHeight();if(w<=0||h<=0){w=activity.getResources().getDisplayMetrics().widthPixels;h=activity.getResources().getDisplayMetrics().heightPixels;}
+        // The authentication view is replaced in this same UI callback. Existing
+        // root dimensions do not imply its new children have been laid out.
+        view.forceLayout();view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));view.layout(0,0,w,h);
+        android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas canvas=new android.graphics.Canvas(bmp);canvas.drawColor(0xfff6fafb);view.draw(canvas);
+        java.util.HashSet<Integer> colors=new java.util.HashSet<>();for(int y=0;y<h;y+=Math.max(1,h/40))for(int x=0;x<w;x+=Math.max(1,w/40))colors.add(bmp.getPixel(x,y));require(colors.size()>50,"blank or incomplete visual capture: "+name);
+        try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(activity.getFilesDir(),name))){bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}bmp.recycle();
     }
     private void checkAuthVisuals(MainActivity activity)throws Exception{
         require(AuthArt.hero()!=null&&AuthArt.hero().getWidth()==256,"hero reference image decode");
