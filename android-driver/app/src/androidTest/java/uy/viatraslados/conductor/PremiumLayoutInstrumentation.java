@@ -58,6 +58,33 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             require(ready[0],"QA activity failed to obtain window focus");
             require(BiometricVault.supported(a),"emulator strong fingerprint must be enrolled");
             if("probe".equals(bioPhase)){result.putString("stream","\nBIO_PROBE_OK\n");}
+            else if("logout".equals(bioPhase)){
+                require(BiometricVault.hasSavedFor(a,account),"binding missing before ordinary logout");
+                final Throwable[] failure={null};
+                runOnMainSync(()->{try{
+                    setField(a,"staffUserId",account);setField(a,"staffToken","synthetic-offline-access");setField(a,"staffRefreshToken",token);
+                    LinearLayout body=new LinearLayout(a);
+                    java.lang.reflect.Method settings=MainActivity.class.getDeclaredMethod("settings",LinearLayout.class);settings.setAccessible(true);settings.invoke(a,body);
+                    TextView leave=find(body,"Cerrar sesión");require(leave!=null,"ordinary logout button missing");require(leave.performClick(),"ordinary logout button did not run");
+                    require(BiometricVault.hasSavedFor(a,account),"ordinary logout erased saved biometric binding");
+                    require(getField(a,"staffToken")==null,"ordinary logout left active access");
+                    View tile=findDescription(a.getWindow().getDecorView(),"Ingresar con huella · Acceso rápido y seguro");
+                    require(tile!=null,"actual login fingerprint tile missing");require(tile.performClick(),"fingerprint tile did not run");
+                    require(Boolean.TRUE.equals(getField(a,"biometricLoginPending")),"fingerprint tile did not request native authentication");
+                }catch(Throwable e){failure[0]=e;}});
+                if(failure[0]!=null)throw failure[0];
+                android.util.Log.i("ViaBioQA","BIO_PROMPT_REQUESTED "+bioPhase);
+                final boolean[] pending={true};
+                for(int i=0;i<120;i++){
+                    runOnMainSync(()->{try{pending[0]=Boolean.TRUE.equals(getField(a,"biometricLoginPending"));}catch(Exception e){failure[0]=e;}});
+                    if(failure[0]!=null)throw failure[0];
+                    if(!pending[0])break;Thread.sleep(250);
+                }
+                require(!pending[0],"native login cancellation did not return");
+                require(BiometricVault.hasSavedFor(a,account),"cancel after ordinary logout erased binding");
+                require(getField(a,"staffToken")==null,"cancel unexpectedly authenticated");
+                result.putString("stream","\nBIO_LOGOUT_OK\n");
+            }
             else if("forget".equals(bioPhase)){
                 runOnMainSync(()->BiometricVault.clear(a));
                 require(!BiometricVault.hasSaved(a),"explicit forget did not clear stored binding");
@@ -90,6 +117,14 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             if(activity!=null){final MainActivity close=activity;runOnMainSync(close::finish);}
             finish(-1,result);
         }catch(Throwable e){result.putString("stream","\nBIO_LIFECYCLE_FAILED: "+e.getMessage()+"\n");if(activity!=null){final MainActivity close=activity;runOnMainSync(close::finish);}finish(0,result);}
+    }
+    private static Object getField(MainActivity activity,String name)throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField(name);field.setAccessible(true);return field.get(activity);
+    }
+    private View findDescription(View view,String description){
+        if(description.contentEquals(view.getContentDescription()==null?"":view.getContentDescription()))return view;
+        if(view instanceof ViewGroup){ViewGroup g=(ViewGroup)view;for(int i=0;i<g.getChildCount();i++){View found=findDescription(g.getChildAt(i),description);if(found!=null)return found;}}
+        return null;
     }
     private static void setField(MainActivity activity,String name,Object value)throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField(name);field.setAccessible(true);field.set(activity,value);
