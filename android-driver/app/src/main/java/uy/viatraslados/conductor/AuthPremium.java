@@ -35,8 +35,24 @@ final class AuthPremium {
    p.setColor(0xfffff1ba);c.drawRect(15,7,30,33,p);
    Path door=new Path();door.moveTo(8,4);door.lineTo(25,8);door.lineTo(25,34);door.lineTo(8,38);door.close();p.setShader(new LinearGradient(8,5,25,34,0xff9a6627,0xff183f40,Shader.TileMode.CLAMP));c.drawPath(door,p);p.setShader(null);p.setColor(0xfff4d17d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);c.drawPath(door,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffffdf8c);c.drawCircle(21,21,1.4f,p);c.restore();}
  }
+ static Drawable eye(Context c,boolean shown){return new Eye(c,shown);}
+ private static final class Eye extends Drawable{
+  final Paint p=new Paint(3);final float d;final boolean shown;
+  Eye(Context c,boolean shown){d=c.getResources().getDisplayMetrics().density;this.shown=shown;setBounds(0,0,Math.round(20*d),Math.round(20*d));}
+  @Override public void draw(Canvas c){Rect b=getBounds();c.save();c.translate(b.left,b.top);c.scale(b.width()/24f,b.height()/24f);p.setColor(TEAL);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(Paint.Cap.ROUND);
+   Path a=new Path();a.moveTo(2,12);a.cubicTo(7,4,17,4,22,12);a.cubicTo(17,20,7,20,2,12);c.drawPath(a,p);c.drawCircle(12,12,3,p);if(!shown)c.drawLine(3,3,21,21,p);c.restore();}
+  @Override public void setAlpha(int a){p.setAlpha(a);}
+  @Override public void setColorFilter(ColorFilter f){p.setColorFilter(f);}
+  @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+ }
+ static final class MovingPhoto extends android.widget.ImageView{
+  ValueAnimator motion;
+  MovingPhoto(Context c,Bitmap image){super(c);setImageBitmap(image);setScaleType(ScaleType.CENTER_CROP);}
+  @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(!ValueAnimator.areAnimatorsEnabled())return;setScaleX(1.045f);setScaleY(1.045f);motion=ValueAnimator.ofFloat(-3f,3f);motion.setDuration(2200);motion.setRepeatCount(ValueAnimator.INFINITE);motion.setRepeatMode(ValueAnimator.REVERSE);motion.addUpdateListener(a->setTranslationX((float)a.getAnimatedValue()*getResources().getDisplayMetrics().density));motion.start();}
+  @Override protected void onDetachedFromWindow(){if(motion!=null){motion.cancel();motion=null;}setTranslationX(0);super.onDetachedFromWindow();}
+ }
  static final class Progress extends View{
-  final Paint p=new Paint(3);ValueAnimator animator;float phase;
+  final Paint p=new Paint(3);ValueAnimator animator;float phase=.5f;
   Progress(Context c){super(c);setContentDescription("Cargando");}
   @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(android.os.Build.VERSION.SDK_INT>=26&&!ValueAnimator.areAnimatorsEnabled())return;animator=ValueAnimator.ofFloat(0,1);animator.setDuration(1550);animator.setRepeatCount(ValueAnimator.INFINITE);animator.setInterpolator(new LinearInterpolator());animator.addUpdateListener(a->{phase=(float)a.getAnimatedValue();invalidate();});animator.start();}
   @Override protected void onDetachedFromWindow(){if(animator!=null){animator.cancel();animator=null;}super.onDetachedFromWindow();}
