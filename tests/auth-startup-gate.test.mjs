@@ -34,11 +34,27 @@ test('native password fallback completes both save and unlock exactly once',()=>
  assert.match(vault,/setUserAuthenticationRequired\(true\)/);
  assert.match(vault,/setUserAuthenticationParameters\(0,KeyProperties.AUTH_BIOMETRIC_STRONG\)/);
  assert.match(vault,/boolean stored=prefs\(activity\).edit\(\).*\.commit\(\)/);
- assert.match(vault,/finish.complete\(stored,stored\?/);
+ assert.match(vault,/boolean verified=stored&&hasSavedFor\(activity,account\)/);
+ assert.match(vault,/finish.complete\(verified,verified\?/);
  assert.match(vault,/catch\(KeyPermanentlyInvalidatedException invalidated\)/);
 });
 test('biometric enrollment cannot silently be reused across accounts',()=>{
  assert.match(source,/hasSavedFor\(this,staffUserId\)/);
  assert.match(source,/!enrolledOwner.isEmpty\(\)&&!enrolledOwner.equals\(actor\)/);
  assert.match(vault,/putString\(OWNER,account\)/);
+});
+
+test('enrollment waits for modal dismissal, verifies persistence, and does not erase binding when locking',()=>{
+ const enrollment=section('private void maybeLaunchBiometricEnrollment()','private boolean autoBiometricPending=');
+ assert.match(enrollment,/!hasWindowFocus\(\)/);
+ assert.match(enrollment,/biometricOfferDialog.isShowing\(\)/);
+ assert.match(enrollment,/saved&&BiometricVault.hasSavedFor\(this,account\)/);
+ assert.match(enrollment,/Huella vinculada correctamente/);
+ assert.match(vault,/stillCurrent.getAsBoolean\(\)/);
+ const lock=section('button("Bloquear acceso · conservar huella"','Button leave=button("Cerrar sesión"');
+ assert.match(lock,/loginScreen\(true\)/);
+ assert.doesNotMatch(lock,/BiometricVault.clear|StaffSession.clear|logout-device/);
+ const logout=section('Button leave=button("Cerrar sesión"','account.addView(leave');
+ assert.match(logout,/elimina el acceso con huella/);
+ assert.match(logout,/BiometricVault.clear\(this\)/);
 });
