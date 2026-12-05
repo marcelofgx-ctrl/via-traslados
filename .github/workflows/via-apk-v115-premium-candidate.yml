@@ -27,7 +27,7 @@ jobs:
           with urllib.request.urlopen(req,timeout=30) as res:j=json.load(res)
           assert j['success'] and j['result'][0]['success']
           code=int(j['result'][0]['results'][0]['max_code'])
-          assert code<4116,'Catalog changed, choose a higher version code'
+          assert code<4118,'Catalog changed, choose a higher version code'
           print('CATALOG_PREFLIGHT_OK_MAX',code)
           PY
   build:
@@ -40,11 +40,11 @@ jobs:
         include:
           - name: v115
             revision: ${{ github.sha }}
-            code: '4116'
+            code: '4118'
             version: '0.1.1.5'
-          - name: v115-recovery4117
+          - name: v115-recovery4119
             revision: a5c8823ec20b1505fb1bbd708e1272ddd8b8bc4a
-            code: '4117'
+            code: '4119'
             version: '0.1.1.4-rollback'
     steps:
       - uses: actions/checkout@v4
@@ -169,6 +169,11 @@ jobs:
       - run: node --check backend/commercial-gmail.js && node --test tests/commercial*.test.mjs tests/admin-v38.test.mjs tests/team-directory-live.test.mjs tests/new-request-alerts.test.mjs tests/schedule-edit.test.mjs tests/traffic.test.mjs tests/traffic-groups.test.mjs && python3 tests/schedule-edit-sql.py && python3 tests/traffic-sql.py && python3 tests/traffic-groups-sql.py
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
+      - name: Verify exact approved high-resolution artwork bytes
+        run: |
+          base64 -d android-driver/app/src/main/assets/auth_hero.b64 > /tmp/hero.webp
+          base64 -d android-driver/app/src/main/assets/auth_car.b64 > /tmp/car.webp
+          printf '%s\n' 'c971f6566ce1aa412d522842db7f3938f8eb8880c63b07e444b44efc0c0c7a38  /tmp/hero.webp' '7255273cb8876754586d4cbdb53b0be241774fa44eecc27fa27a0892ff715c28  /tmp/car.webp' | sha256sum -c -
       - name: Verify founder-only UI source guards and neutral labels
         run: |
           python3 - <<'PY'
