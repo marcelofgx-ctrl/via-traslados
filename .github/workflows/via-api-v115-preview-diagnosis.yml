@@ -1,0 +1,47 @@
+name: Via 1.1.5 API version URL diagnosis (read-only)
+on:
+  push:
+    branches: [via-v115-premium-20261205]
+    paths: ['.github/workflows/via-api-v115-preview-diagnosis.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Compare live and inactive API; never alter security or route settings
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-v115-api-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/via-v115-api-tools
+          python3 - <<'PY'
+          import runpy,urllib.request,urllib.error,json
+          m=runpy.run_path('scripts/via-resilience-api-build.py')
+          P=m['P'];v=m['M']['version'];API=m['API'];WEB=m['WEB'];cf=m['M']['cf']
+          active=v(API);candidate=P['latest_uploaded_version'](API);web=v(WEB)
+          print('API_ACTIVE',active,'API_LATEST',candidate,'WEB_ACTIVE',web,flush=True)
+          print('EXACT_CONTRACT',m['contract'](API,active)==m['contract'](API,candidate),flush=True)
+          try:
+           x=cf(API,'/subdomain')
+           print('VERSION_URL_CONFIGURATION',json.dumps({k:x.get(k) for k in ('enabled','previews_enabled')}),flush=True)
+          except Exception as e:print('VERSION_URL_CONFIGURATION_UNAVAILABLE',type(e).__name__,flush=True)
+          urls={'live':'https://via-traslados-api.marcelof-gx.workers.dev','active-version':'https://'+active[:8]+'-via-traslados-api.marcelof-gx.workers.dev','inactive-version':'https://'+candidate[:8]+'-via-traslados-api.marcelof-gx.workers.dev'}
+          for name,base in urls.items():
+           for path in ('/api/health','/api/admin/team-directory'):
+            req=urllib.request.Request(base+path,headers={'Accept':'application/json','Cache-Control':'no-cache','User-Agent':'Via-ReadOnly-Smoke/1'})
+            try:
+             with urllib.request.urlopen(req,timeout=15) as r: code=r.status;headers=r.headers;body=r.read(2048)
+            except urllib.error.HTTPError as e:code=e.code;headers=e.headers;body=e.read(2048)
+            result={'name':name,'path':path,'code':code,'contentType':headers.get('Content-Type'),'cloudflareError':headers.get('cf-error-type'),'json':False}
+            try:
+             j=json.loads(body);result['json']=True;result['healthOk']=j.get('ok') is True
+            except Exception:pass
+            print('SAFE_PROBE',json.dumps(result),flush=True)
+          assert v(API)==active and v(WEB)==web
+          PY
