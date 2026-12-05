@@ -10,6 +10,7 @@ import android.view.animation.LinearInterpolator;
 final class AuthPremium {
  static final int GOLD=0xffdcb45c, DEEP=0xff033e42, TEAL=0xff08766f, PEARL=0xfff6fafb;
  static Drawable surface(Context c,int style){return new Surface(c,style);}
+ static Drawable field(Context c){return new Surface(c,5);}
  private static final class Surface extends Drawable{
   final float d;final int style;final Paint p=new Paint(3);
   Surface(Context c,int style){this.style=style;d=c.getResources().getDisplayMetrics().density;}
@@ -17,11 +18,11 @@ final class AuthPremium {
    Rect b=getBounds();if(b.width()<=0||b.height()<=0)return;
    float w=b.width(),h=b.height(),r=style==0||style==4?0:style==2?26*d:16*d;
    c.save();c.translate(b.left,b.top);Path clip=new Path();clip.addRoundRect(0,0,w,h,r,r,Path.Direction.CW);c.clipPath(clip);
-   int[] colors=style==2||style==4?new int[]{0xff097e77,0xff03575a,0xff032e34}:style==3?new int[]{0xffffffff,0xffdfedf4,0xffffffff}:new int[]{0xffffffff,0xfff5fafb,0xffe6f0f4};
+   int[] colors=style==2||style==4?new int[]{0xff097e77,0xff03575a,0xff032e34}:style==3?new int[]{0xfff9fdff,0xffdcecf3,0xffedf7fa}:style==5?new int[]{0xffffffff,0xfffafdfe,0xffedf5f8}:new int[]{0xffffffff,0xfff5fafb,0xffe6f0f4};
    p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,w*.75f,h,colors,null,Shader.TileMode.CLAMP));c.drawRoundRect(0,0,w,h,r,r,p);p.setShader(null);
-   if(style!=1){Path wave=new Path();wave.moveTo(0,h*.96f);wave.cubicTo(w*.30f,h*.89f,w*.64f,h*1.02f,w,h*.86f);wave.lineTo(w,h);wave.lineTo(0,h);wave.close();p.setColor(style==2||style==4?0x3314b2a3:0x1674b6cb);c.drawPath(wave,p);
+   if(style!=1&&style!=5){Path wave=new Path();wave.moveTo(0,h*.96f);wave.cubicTo(w*.30f,h*.89f,w*.64f,h*1.02f,w,h*.86f);wave.lineTo(w,h);wave.lineTo(0,h);wave.close();p.setColor(style==2||style==4?0x3314b2a3:0x1674b6cb);c.drawPath(wave,p);
     if(style==0||style==4){Path edge=new Path();edge.moveTo(0,h*.98f);edge.cubicTo(w*.33f,h*.93f,w*.70f,h*1.04f,w,h*.91f);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f*d);p.setColor(GOLD);c.drawPath(edge,p);}}
-   if(style>0&&style<4){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth((style==2?1.1f:1f)*d);p.setColor(style==2?GOLD:style==3?0xff8abfc8:0xffc4d9e3);c.drawRoundRect(d*.6f,d*.6f,w-d*.6f,h-d*.6f,r,r,p);}
+   if((style>0&&style<4)||style==5){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth((style==2?1.1f:1f)*d);p.setColor(style==2?GOLD:style==3?0xff8abfc8:0xffc4d9e3);c.drawRoundRect(d*.6f,d*.6f,w-d*.6f,h-d*.6f,r,r,p);}
    c.restore();
   }
   @Override public void setAlpha(int a){p.setAlpha(a);}
@@ -32,7 +33,8 @@ final class AuthPremium {
   final Paint p=new Paint(3);Door(Context c){super(c);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
   @Override protected void onDraw(Canvas c){float scale=Math.min(getWidth(),getHeight())/40f;c.save();c.translate((getWidth()-40*scale)/2,(getHeight()-40*scale)/2);c.scale(scale,scale);
    p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(13,4,36,36,0xffffedb7,0xffa56d1a,Shader.TileMode.CLAMP));c.drawRoundRect(13,5,33,35,1,1,p);p.setShader(null);
-   p.setColor(0xfffff1ba);c.drawRect(15,7,30,33,p);
+   p.setShader(new RadialGradient(29,20,16,new int[]{0xfffffff0,0xffffdf8c,0xff9b6928},null,Shader.TileMode.CLAMP));c.drawRect(15,7,30,33,p);p.setShader(null);
+   p.setColor(0x50ffd67a);Path light=new Path();light.moveTo(25,31);light.lineTo(33,32);light.lineTo(39,39);light.lineTo(19,39);light.close();c.drawPath(light,p);
    Path door=new Path();door.moveTo(8,4);door.lineTo(25,8);door.lineTo(25,34);door.lineTo(8,38);door.close();p.setShader(new LinearGradient(8,5,25,34,0xff9a6627,0xff183f40,Shader.TileMode.CLAMP));c.drawPath(door,p);p.setShader(null);p.setColor(0xfff4d17d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);c.drawPath(door,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffffdf8c);c.drawCircle(21,21,1.4f,p);c.restore();}
  }
  static Drawable eye(Context c,boolean shown){return new Eye(c,shown);}
