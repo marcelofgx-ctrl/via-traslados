@@ -202,7 +202,47 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
-      - run: gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - name: Compile debug and instrumentation with verified Maven fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Reuse the existing Gradle cache, then the original repository configuration.
+          build_qa() { gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon "$@"; }
+          if build_qa --offline > /tmp/via-offline-build.log 2>&1; then
+            cat /tmp/via-offline-build.log
+          else
+            echo "Offline cache incomplete; using standard Maven repositories."
+            for attempt in 1 2 3 4; do
+              if build_qa 2>&1 | tee /tmp/via-build.log; then break; fi
+              test "$attempt" -lt 4 || exit 1
+              # On rate limiting, use the Maven Central HTTPS mirror for the
+              # full dependency graph, including parent POMs and BOMs.
+              # Google Maven and the original Central fallback remain unchanged.
+              if grep -q 'Received status code 429' /tmp/via-build.log; then
+                if grep -q 'https://repo1.maven.org/maven2' android-driver/settings.gradle; then
+                  python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/settings.gradle')
+          s=p.read_text()
+          old='''        maven {
+                      url = uri("https://repo1.maven.org/maven2")
+                      content {
+                          includeModule("org.jetbrains.kotlinx", "kotlinx-coroutines-android")
+                          includeModule("com.google.guava", "listenablefuture")
+                      }
+                  }'''
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'))
+          PY
+                  echo "Maven returned 429; mirror Central dependencies, including transitives, without changing versions."
+                fi
+                sleep "$((attempt * 20))"
+              else
+                echo "Non-transient build failure; do not mask it."
+                exit 1
+              fi
+            done
+          fi
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
