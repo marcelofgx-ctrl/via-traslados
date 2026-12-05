@@ -5641,9 +5641,14 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(compactManagement()?50:57),1);
             if(i>0)sp.leftMargin=dp(2);
 
-            TextView icon=text(icons[i],20,active?TEAL_DARK:MUTED,false);
-            icon.setGravity(Gravity.CENTER);
-            slot.addView(icon);
+            if(compactManagement()){
+                String kind="administrar".equals(next)?"management":"solicitudes".equals(next)?"requests":"viajes".equals(next)?"trips":"historial".equals(next)?"clock":"settings";
+                slot.addView(new AlertGlyph(this,kind,active?TEAL_DARK:MUTED),new LinearLayout.LayoutParams(dp(21),dp(21)));
+            }else{
+                TextView icon=text(icons[i],20,active?TEAL_DARK:MUTED,false);
+                icon.setGravity(Gravity.CENTER);
+                slot.addView(icon);
+            }
             spacer(slot,2);
             TextView name=text(titles[i],admin?10:11,active?TEAL_DARK:MUTED,active);
             name.setGravity(Gravity.CENTER);
