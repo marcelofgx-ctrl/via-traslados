@@ -1,10 +1,25 @@
 package uy.viatraslados.conductor;
 import android.content.Context;
+import android.content.SharedPreferences;
 import org.json.*;
 final class TripReminderNotice {
- static boolean eligible(JSONObject b,String account,long now){return b!=null&&!b.optString("id").isEmpty()&&TripReminderPolicy.eligible(b.optString("status"),b.optString("assignedDriverId"),account,b.optString("date"),b.optString("time"),now);}
- static String key(JSONObject b){return TripReminderPolicy.key(b.optString("id"),b.optString("date"),b.optString("time"));}
- static boolean seen(Context c,String account,JSONObject b){return c.getSharedPreferences("via_trip_reminders_v384",0).getBoolean(account+"|"+key(b),false);}
- static void acknowledge(Context c,String account,JSONObject b){c.getSharedPreferences("via_trip_reminders_v384",0).edit().putBoolean(account+"|"+key(b),true).apply();}
- static JSONObject next(Context c,JSONArray rows,String account){long now=System.currentTimeMillis()/1000;JSONObject best=null;long at=Long.MAX_VALUE;for(int i=0;i<rows.length();i++){JSONObject b=rows.optJSONObject(i);if(!eligible(b,account,now)||seen(c,account,b))continue;long t=TripReminderPolicy.departure(b.optString("date"),b.optString("time"));if(t<at){at=t;best=b;}}return best;}
+ static SharedPreferences prefs(Context c){return c.getSharedPreferences("via_trip_reminders_v115",0);}
+ static int first(Context c,String a){return prefs(c).getInt(a+"|first",120);}
+ static int second(Context c,String a){return prefs(c).getInt(a+"|second",60);}
+ static int travel(Context c,String a){return prefs(c).getInt(a+"|travel",15);}
+ static int margin(Context c,String a){return prefs(c).getInt(a+"|margin",15);}
+ static void configure(Context c,String a,int first,int second,int travel,int margin){if(a==null||a.isEmpty()||first<=second||second<1||first>1440||travel<0||travel>720||margin<0||margin>120)return;prefs(c).edit().putInt(a+"|first",first).putInt(a+"|second",second).putInt(a+"|travel",travel).putInt(a+"|margin",margin).apply();}
+ static long remaining(JSONObject b,long now){return b==null?Long.MIN_VALUE:TripReminderPolicy.secondsUntil(b.optString("date"),b.optString("time"),now);}
+ static boolean assigned(JSONObject b,String account){return b!=null&&!b.optString("id").isEmpty()&&"confirmed".equals(b.optString("status"))&&account!=null&&!account.isEmpty()&&account.equals(b.optString("assignedDriverId"));}
+ static boolean eligible(JSONObject b,String account,long now){return assigned(b,account)&&remaining(b,now)>0;}
+ static int stage(Context c,String account,JSONObject b,long now){return eligible(b,account,now)?TripReminderPolicy.stage(remaining(b,now),first(c,account),second(c,account)):0;}
+ static String key(JSONObject b,int stage){return TripReminderPolicy.key(b.optString("id"),b.optString("date"),b.optString("time"))+"|"+b.optLong("scheduleRevision",0)+"|"+stage;}
+ static String key(JSONObject b){return key(b,b.optInt("_reminderStage",0));}
+ static boolean seen(Context c,String account,JSONObject b){return prefs(c).getBoolean(account+"|seen|"+key(b),false);}
+ static boolean posted(Context c,String account,JSONObject b){return prefs(c).getBoolean(account+"|posted|"+key(b),false);}
+ static void markPosted(Context c,String account,JSONObject b){prefs(c).edit().putBoolean(account+"|posted|"+key(b),true).apply();}
+ static void acknowledge(Context c,String account,JSONObject b){prefs(c).edit().putBoolean(account+"|seen|"+key(b),true).apply();}
+ static String label(Context c,String account,JSONObject b){return b.optInt("_reminderStage")==1?"Recordatorio · "+first(c,account)+" min antes":"Prepará tu traslado · "+second(c,account)+" min antes";}
+ static java.util.List<JSONObject> due(Context c,JSONArray rows,String account){long now=System.currentTimeMillis()/1000;java.util.List<JSONObject> list=new java.util.ArrayList<>();if(rows==null)return list;for(int i=0;i<rows.length();i++){JSONObject b=rows.optJSONObject(i);int stage=stage(c,account,b,now);if(stage==0)continue;try{JSONObject event=new JSONObject(b.toString()).put("_reminderStage",stage);if(!seen(c,account,event))list.add(event);}catch(JSONException ignored){}}list.sort(java.util.Comparator.comparingLong(b->remaining(b,now)));return list;}
+ static JSONObject next(Context c,JSONArray rows,String account){java.util.List<JSONObject> events=due(c,rows,account);return events.isEmpty()?null:events.get(0);}
 }
