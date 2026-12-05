@@ -1,0 +1,82 @@
+name: Via 1.1.5 activate exact verified read-only directory API
+on:
+  push:
+    branches: [via-v115-premium-20261205]
+    paths: ['.github/workflows/via-api-v115-directory-activate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  activate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: node --test tests/team-directory-live.test.mjs tests/admin-v38.test.mjs
+      - name: Verify exact inactive candidate then activate or rollback automatically
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-v115-api-tools 00611bbde4333203e1b2809863099293c572ce83
+          cd /tmp/via-v115-api-tools
+          python3 - <<'PY'
+          import runpy,urllib.request,urllib.error,json,time
+          m=runpy.run_path('scripts/via-resilience-api-build.py')
+          P=m['P'];M=m['M'];api=m['API'];web=m['WEB'];version=M['version'];cf=M['cf']
+          old='8cbd1c52-4929-4c08-8745-78e41ecdf30d'
+          target='c9559767-1fa0-41ea-bf9f-df42b0f59cb0'
+          oldweb='803bc9c7-9e3e-4932-b430-6c52e606f9d0'
+          assert version(api)==old and version(web)==oldweb and P['latest_uploaded_version'](api)==target,'Concurrent change'
+          before=m['contract'](api,old);after=m['contract'](api,target)
+          assert before==after,'Binding difference'
+          assert after.get('TRAFFIC_DB',{}).get('type')=='d1' and after.get('TRAFFIC_BUDGET',{}).get('type')=='ratelimit'
+          assert after.get('DB',{}).get('type')=='d1'
+          for k in ('compatibility_date','compatibility_flags'):
+           assert m['meta'](api,old)['resources']['script_runtime'].get(k)==m['meta'](api,target)['resources']['script_runtime'].get(k)
+          def get(base,path,want):
+           req=urllib.request.Request(base+path,headers={'Accept':'application/json','Cache-Control':'no-cache','User-Agent':'Via-ReadOnly-Smoke/1'})
+           try:
+            with urllib.request.urlopen(req,timeout=20) as r:code=r.status;body=r.read()
+           except urllib.error.HTTPError as e:code=e.code;body=e.read()
+           assert code==want,(path,code,want)
+           return json.loads(body)
+          def smoke(base):
+           assert get(base,'/api/health',200).get('ok') is True
+           assert isinstance(get(base,'/api/public/status',200).get('enabled'),bool)
+           assert 'release' in get(base,'/api/app/version',200)
+           for path,status in [('/api/operator/requests',401),('/api/staff/driver-profile',401),('/api/admin/drivers',403),('/api/admin/app-versions',403),('/api/admin/commercial-mail/status',403),('/api/admin/team',403),('/api/admin/team-directory',403),('/api/admin/traffic/summary',403)]:
+            get(base,path,status)
+          def retry(f):
+           for i in range(5):
+            try:return f()
+            except Exception:
+             if i==4:raise
+             time.sleep(3)
+          def promote(v,expected):
+           assert version(api)==expected and version(web)==oldweb,'Concurrent production change'
+           cf(api,'/deployments',{'strategy':'percentage','versions':[{'version_id':v,'percentage':100}],'annotations':{'workers/message':'Via 1.1.5 directory activation or rollback'}})
+           for i in range(15):
+            if version(api)==v:return
+            time.sleep(2)
+           raise AssertionError('Deployment did not converge')
+          live='https://via-traslados-api.marcelof-gx.workers.dev'
+          preview='https://'+target[:8]+'-via-traslados-api.marcelof-gx.workers.dev'
+          retry(lambda:smoke(live));retry(lambda:smoke(preview))
+          print('FULL_PREVIEW_SMOKE_OK',flush=True)
+          assert version(web)==oldweb and version(api)==old and P['latest_uploaded_version'](api)==target
+          try:
+           promote(target,old);retry(lambda:smoke(live))
+           assert version(api)==target and version(web)==oldweb
+           print('API_V115_DIRECTORY_ACTIVE',target,'ROLLBACK',old,flush=True)
+          except Exception:
+           if version(api)==target:
+            promote(old,target);retry(lambda:smoke(live));print('API_ROLLBACK_VERIFIED',flush=True)
+           raise
+          PY
