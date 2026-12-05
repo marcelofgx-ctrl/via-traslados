@@ -49,6 +49,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         MainActivity activity=(MainActivity)startActivitySync(launch);
         final Throwable[] failure={null};
         runOnMainSync(()->{try{
+            checkAuthVisuals(activity);
             setField(activity,"staffRole","admin");setField(activity,"staffToken","synthetic-layout-only");
             setField(activity,"canManageRoles",true);setField(activity,"adminLoaded",true);setField(activity,"siteEnabled",true);
             setField(activity,"managedAdmins",new org.json.JSONArray().put(new JSONObject().put("name","Administrador QA")).put(new JSONObject().put("name","Administrador QA 2")));
@@ -89,6 +90,30 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             try{setField(activity,"staffToken",null);setField(activity,"staffRole","driver");setField(activity,"canManageRoles",false);activity.finish();}catch(Exception e){if(failure[0]==null)failure[0]=e;}
         }});
         if(failure[0]!=null)throw failure[0];
+    }
+    private void capture(MainActivity activity,View view,String name)throws Exception{
+        int w=view.getWidth(),h=view.getHeight();if(w<=0||h<=0){w=activity.getResources().getDisplayMetrics().widthPixels;h=activity.getResources().getDisplayMetrics().heightPixels;view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));view.layout(0,0,w,h);}
+        android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas canvas=new android.graphics.Canvas(bmp);canvas.drawColor(0xfff6fafb);view.draw(canvas);try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(activity.getFilesDir(),name))){bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}bmp.recycle();
+    }
+    private void checkAuthVisuals(MainActivity activity)throws Exception{
+        require(AuthArt.hero()!=null&&AuthArt.hero().getWidth()==256,"hero reference image decode");
+        require(AuthArt.car()!=null&&AuthArt.car().getWidth()==240,"vehicle reference image decode");
+        java.lang.reflect.Method login=MainActivity.class.getDeclaredMethod("loginScreen");login.setAccessible(true);login.invoke(activity);
+        java.lang.reflect.Field rootField=MainActivity.class.getDeclaredField("root");rootField.setAccessible(true);View root=(View)rootField.get(activity);
+        require(find(root,"Bienvenido")!=null&&find(root,"Ingresar")!=null&&find(root,"Mostrar")!=null,"login controls absent");
+        java.lang.reflect.Field controls=MainActivity.class.getDeclaredField("passwordControls");controls.setAccessible(true);
+        java.util.Map<?,?> map=(java.util.Map<?,?>)controls.get(activity);require(map.size()==1,"password not registered");
+        android.widget.EditText field=(android.widget.EditText)map.keySet().iterator().next();
+        TextView eye=(TextView)((java.lang.ref.WeakReference<?>)map.get(field)).get();
+        field.setText("qa-synthetic-mask");require(field.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod,"password exposed initially");
+        eye.performClick();require(field.getTransformationMethod()==null&&"Ocultar".contentEquals(eye.getText()),"explicit reveal failed");
+        java.lang.reflect.Method hide=MainActivity.class.getDeclaredMethod("hidePasswordControls");hide.setAccessible(true);hide.invoke(activity);
+        require(field.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod&&"Mostrar".contentEquals(eye.getText()),"password did not remask");
+        field.setText("");capture(activity,root,"premium-login-synthetic.png");
+        java.lang.reflect.Method loading=MainActivity.class.getDeclaredMethod("signInPending");loading.setAccessible(true);loading.invoke(activity);
+        require(find(root,"Preparando tu espacio…")!=null,"loading title missing");capture(activity,root,"premium-loading-synthetic.png");
+        login.invoke(activity);
+        android.util.Log.i("ViaAuthQA","AUTH_MASKING_AND_ART_OK");
     }
     private void checkSessionVault(){
         Context c=getTargetContext();
