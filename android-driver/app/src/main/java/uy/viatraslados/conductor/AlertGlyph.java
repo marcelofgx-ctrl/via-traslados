@@ -13,6 +13,21 @@ final class AlertGlyph extends View {
         case "premiumBell":
             p.setStrokeWidth(1.45f);a.moveTo(5.5f,17.5f);a.cubicTo(7,16,7.4f,14.5f,7.4f,10.5f);a.cubicTo(7.4f,6.8f,9.1f,4.8f,12,4.8f);a.cubicTo(14.9f,4.8f,16.6f,6.8f,16.6f,10.5f);a.cubicTo(16.6f,14.5f,17,16,18.5f,17.5f);a.close();c.drawPath(a,p);c.drawArc(9.8f,17.8f,14.2f,22,0,180,false,p);c.drawLine(12,3.2f,12,4.8f,p);c.drawArc(3,3.8f,12,14.8f,180,65,false,p);c.drawArc(12,3.8f,21,14.8f,295,65,false,p);break;
         case "bell":a.moveTo(4,17);a.lineTo(6,14);a.lineTo(6,9);a.cubicTo(6,5,9,3,12,3);a.cubicTo(15,3,18,5,18,9);a.lineTo(18,14);a.lineTo(20,17);a.close();c.drawPath(a,p);c.drawArc(9,17,15,22,0,180,false,p);c.drawLine(12,1,12,3,p);break;
+        case "phone":
+            a.moveTo(6,3);a.cubicTo(2,4,2,8,6,14);a.cubicTo(10,20,17,23,21,19);a.lineTo(17,15);a.cubicTo(15,17,12,15,9,12);a.cubicTo(7,10,7,8,9,7);a.close();c.drawPath(a,p);break;
+        case "lock":
+            c.drawRoundRect(4,10,20,22,2.5f,2.5f,p);c.drawArc(7,2,17,16,180,180,false,p);c.drawLine(7,9,7,10,p);c.drawLine(17,9,17,10,p);c.drawCircle(12,15,1,p);c.drawLine(12,16,12,18,p);break;
+        case "eye":case "eyeOff":
+            a.moveTo(2,12);a.cubicTo(7,4,17,4,22,12);a.cubicTo(17,20,7,20,2,12);c.drawPath(a,p);c.drawCircle(12,12,3,p);if("eyeOff".equals(kind))c.drawLine(3,3,21,21,p);break;
+        case "fingerprint":
+            c.drawArc(2,1,22,22,205,130,false,p);c.drawArc(5,4,19,20,190,155,false,p);
+            a.moveTo(3,16);a.cubicTo(5,12,4,6,12,6);a.cubicTo(21,6,21,16,17,22);c.drawPath(a,p);
+            a.reset();a.moveTo(7,20);a.cubicTo(10,15,7,10,12,10);a.cubicTo(17,10,17,16,13,23);c.drawPath(a,p);
+            a.reset();a.moveTo(10,22);a.cubicTo(12,18,13,15,12,13);c.drawPath(a,p);break;
+        case "mail":
+            c.drawRoundRect(2,5,22,20,2,2,p);a.moveTo(3,6);a.lineTo(12,13);a.lineTo(21,6);c.drawPath(a,p);break;
+        case "headset":
+            c.drawArc(3,2,21,21,180,180,false,p);c.drawRoundRect(2,10,6,18,2,2,p);c.drawRoundRect(18,10,22,18,2,2,p);a.moveTo(20,18);a.cubicTo(20,22,15,22,12,22);c.drawPath(a,p);break;
         case "calendar":c.drawRoundRect(3,5,21,21,2,2,p);c.drawLine(3,10,21,10,p);c.drawLine(8,3,8,7,p);c.drawLine(16,3,16,7,p);break;
         case "clock":c.drawCircle(12,12,9,p);c.drawLine(12,6,12,12,p);c.drawLine(12,12,16,14,p);break;
         case "route":c.drawCircle(5,18,3,p);c.drawCircle(19,5,3,p);a.moveTo(8,18);a.cubicTo(20,18,6,5,16,5);c.drawPath(a,p);break;
