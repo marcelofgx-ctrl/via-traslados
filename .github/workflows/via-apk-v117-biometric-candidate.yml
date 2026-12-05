@@ -1,0 +1,285 @@
+name: V1.1.7 premium final visual candidate — compile and isolated tests
+on:
+  push:
+    branches: [via-v117-biometric-repair-20261205]
+    paths: ['.github/workflows/via-apk-v117-biometric-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v117-candidate
+  cancel-in-progress: false
+jobs:
+  catalog-preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check all production catalog codes read-only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import urllib.request,json,os
+          url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          sql="SELECT MAX(CAST(json_extract(setting_value,'$.code') AS INTEGER)) AS max_code FROM service_settings WHERE setting_key LIKE 'driver_app_candidate:%' OR setting_key LIKE 'driver_app_release:%' OR setting_key='driver_app_active'"
+          req=urllib.request.Request(url,data=json.dumps({'sql':sql}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+          with urllib.request.urlopen(req,timeout=30) as res:j=json.load(res)
+          assert j['success'] and j['result'][0]['success']
+          code=int(j['result'][0]['results'][0]['max_code'])
+          assert code<4122,'Catalog changed, choose a higher version code'
+          print('CATALOG_PREFLIGHT_OK_MAX',code)
+          PY
+  build:
+    needs: catalog-preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: v117
+            revision: ${{ github.sha }}
+            code: '4122'
+            version: '0.1.1.7'
+          - name: v117-recovery4123
+            revision: ea1fd487ba49cff5291807ac83aeffa622f460c1
+            code: '4123'
+            version: '0.1.1.6-rollback'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Fix AndroidX signature permission collision without trusting old key
+        env:
+          BUILD_CODE: ${{ matrix.code }}
+          BUILD_VERSION: ${{ matrix.version }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          activity=Path('android-driver/app/src/main/java/uy/viatraslados/conductor/MainActivity.java')
+          java=activity.read_text()
+          old="        final String old=staffToken;\n        final long generation=sessionGeneration;\n        renewingSession=true;\n        lastSessionRenewal=android.os.SystemClock.elapsedRealtime();\n        if(login&&old==null)signInPending();"
+          fix="        final String old=staffToken;\n        // signInPending advances the generation; capture it only after the UI transition.\n        if(login&&old==null)signInPending();\n        final long generation=sessionGeneration;\n        renewingSession=true;\n        lastSessionRenewal=android.os.SystemClock.elapsedRealtime();"
+          if old in java:
+              assert java.count(old)==1
+              java=java.replace(old,fix)
+          if os.environ['BUILD_CODE'] in ('4122','4123'):
+              assert 'if(staffToken==null){loginScreen();return;}' in java and old not in java
+          else:
+              assert java.count(fix)==1
+          activity.write_text(java)
+          p=Path('android-driver/app/build.gradle')
+          s=p.read_text()
+          assert s.count("minSdk 26")==1
+          s=s.replace("minSdk 26","minSdk 28")
+          old_code,old_version=("3880","0.38.8")
+          assert s.count("viaProductionRelease ? "+old_code)==1
+          assert s.count("viaProductionRelease ? '"+old_version+"'")==1
+          s=s.replace("viaProductionRelease ? "+old_code,"viaProductionRelease ? "+os.environ["BUILD_CODE"])
+          s=s.replace("viaProductionRelease ? '"+old_version+"'","viaProductionRelease ? '"+os.environ["BUILD_VERSION"]+"'")
+          p.write_text(s)
+          m=Path('android-driver/app/src/main/AndroidManifest.xml')
+          t=m.read_text()
+          marker='<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+          assert t.count(marker)==1
+          t=t.replace(marker,marker[:-1]+' xmlns:tools="http://schemas.android.com/tools">\n  <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />\n  <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />')
+          m.write_text(t)
+          PY
+          if grep -R -nE 'registerReceiver[[:space:]]*\(|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' android-driver/app/src/main/java; then
+            echo "App source uses a receiver fallback; manual compatibility review needed."
+            exit 1
+          fi
+      - name: Compile and verify unsigned application
+        env:
+          BUILD_NAME: ${{ matrix.name }}
+          BUILD_CODE: ${{ matrix.code }}
+          BUILD_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          epoch=$(date +%s)
+          # Reuse the existing Gradle cache, then the original repository configuration.
+          build_release() { gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true -PviaBuildEpoch="$epoch" --no-daemon "$@"; }
+          if build_release --offline > /tmp/via-offline-build.log 2>&1; then
+            cat /tmp/via-offline-build.log
+          else
+            echo "Offline cache incomplete; using standard Maven repositories."
+            for attempt in 1 2 3 4; do
+              if build_release --refresh-dependencies 2>&1 | tee /tmp/via-build.log; then break; fi
+              test "$attempt" -lt 4 || exit 1
+              # On rate limiting, use the Maven Central HTTPS mirror for the
+              # full dependency graph, including parent POMs and BOMs.
+              # Google Maven and the original Central fallback remain unchanged.
+              if grep -Eq 'Received status code (429|502|503|504)|Could not find (org\.jetbrains\.kotlinx:kotlinx-coroutines-android:1\.6\.4|com\.google\.guava:listenablefuture:1\.0)' /tmp/via-build.log; then
+                if grep -q 'https://repo1.maven.org/maven2' android-driver/settings.gradle; then
+                  python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/settings.gradle')
+          s=p.read_text()
+          old='''        maven {
+                      url = uri("https://repo1.maven.org/maven2")
+                      content {
+                          includeModule("org.jetbrains.kotlinx", "kotlinx-coroutines-android")
+                          includeModule("com.google.guava", "listenablefuture")
+                      }
+                  }'''
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'))
+          PY
+                  echo "Maven resolution unavailable; mirror Central dependencies, including transitives, without changing versions."
+                fi
+                sleep "$((attempt * 20))"
+              else
+                echo "Non-transient build failure; do not mask it."
+                exit 1
+              fi
+            done
+          fi
+          mkdir -p unsigned
+          printf '%s\n' "$epoch" > "unsigned/$BUILD_NAME.epoch"
+          cp android-driver/app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/$BUILD_NAME.apk"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$aapt" dump badging "unsigned/$BUILD_NAME.apk" > /tmp/via-badging.txt
+          grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$BUILD_CODE' versionName='$BUILD_VERSION'" /tmp/via-badging.txt
+          grep -F "sdkVersion:'28'" /tmp/via-badging.txt
+          "$aapt" dump permissions "unsigned/$BUILD_NAME.apk" > /tmp/via-permissions.txt
+          cat /tmp/via-permissions.txt
+          if grep -F DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION /tmp/via-permissions.txt; then exit 1; fi
+          unzip -t "unsigned/$BUILD_NAME.apk" | tail -2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: via-unsigned-${{ matrix.name }}
+          path: unsigned/*
+          if-no-files-found: error
+          retention-days: 7
+  greeting-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: '${{ github.sha }}'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: node --check backend/commercial-gmail.js && node --test tests/commercial*.test.mjs tests/admin-v38.test.mjs tests/team-directory-live.test.mjs tests/auth-startup-gate.test.mjs tests/new-request-alerts.test.mjs tests/schedule-edit.test.mjs tests/traffic.test.mjs tests/traffic-groups.test.mjs && python3 tests/schedule-edit-sql.py && python3 tests/traffic-sql.py && python3 tests/traffic-groups-sql.py
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Verify exact approved high-resolution artwork bytes
+        run: |
+          base64 -d android-driver/app/src/main/assets/auth_hero.b64 > /tmp/hero.webp
+          base64 -d android-driver/app/src/main/assets/auth_car.b64 > /tmp/car.webp
+          printf '%s\n' 'c971f6566ce1aa412d522842db7f3938f8eb8880c63b07e444b44efc0c0c7a38  /tmp/hero.webp' '7255273cb8876754586d4cbdb53b0be241774fa44eecc27fa27a0892ff715c28  /tmp/car.webp' | sha256sum -c -
+      - name: Verify founder-only UI source guards and neutral labels
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('android-driver/app/src/main/java/uy/viatraslados/conductor/MainActivity.java').read_text()
+          assert 'Cuenta fundadora' not in s
+          assert 'if(canManageRoles){\n        LinearLayout service=card();' in s
+          assert 'if(canManageRoles) {\n            LinearLayout commercial=card();' in s
+          assert 'if(staffToken == null || !canManageRoles)' in s
+          assert 'else{canManageRoles=false;managedAdmins=new JSONArray();}' in s
+          assert 'final boolean allow=canManageRoles&&data.optBoolean("canDistribute",false);' in s
+          start=s.index('private void renewStaffSession(boolean login)')
+          renew=s[start:s.index('private void fetchBookings(boolean login)',start)]
+          assert renew.index('if(staffToken==null){loginScreen();return;}') < renew.index('StaffSession.read(this)') < renew.index('final long generation=sessionGeneration;') < renew.index('executor.execute')
+          assert 'sessionGeneration!=generation' in renew
+          print('SESSION_RESTORE_GENERATION_REGRESSION_OK')
+          print('FOUNDER_UI_GUARDS_OK')
+          PY
+      - name: Verify new request eligibility and existing alert queue regressions
+        run: |
+          mkdir -p /tmp/via-alert-tests
+          javac -d /tmp/via-alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/RequestAlertQueue.java tests/RequestAlertQueueTest.java
+          java -cp /tmp/via-alert-tests uy.viatraslados.conductor.RequestAlertQueueTest
+          javac -d /tmp/via-alert-tests android-driver/app/src/main/java/uy/viatraslados/conductor/TripReminderPolicy.java tests/TripReminderPolicyTest.java
+          java -cp /tmp/via-alert-tests uy.viatraslados.conductor.TripReminderPolicyTest
+  slider-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: '${{ github.sha }}'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Compile debug and instrumentation with verified Maven fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Reuse the existing Gradle cache, then the original repository configuration.
+          build_qa() { gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon "$@"; }
+          if build_qa --offline > /tmp/via-offline-build.log 2>&1; then
+            cat /tmp/via-offline-build.log
+          else
+            echo "Offline cache incomplete; using standard Maven repositories."
+            for attempt in 1 2 3 4; do
+              if build_qa --refresh-dependencies 2>&1 | tee /tmp/via-build.log; then break; fi
+              test "$attempt" -lt 4 || exit 1
+              # On rate limiting, use the Maven Central HTTPS mirror for the
+              # full dependency graph, including parent POMs and BOMs.
+              # Google Maven and the original Central fallback remain unchanged.
+              if grep -Eq 'Received status code (429|502|503|504)|Could not find (org\.jetbrains\.kotlinx:kotlinx-coroutines-android:1\.6\.4|com\.google\.guava:listenablefuture:1\.0)' /tmp/via-build.log; then
+                if grep -q 'https://repo1.maven.org/maven2' android-driver/settings.gradle; then
+                  python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/settings.gradle')
+          s=p.read_text()
+          old='''        maven {
+                      url = uri("https://repo1.maven.org/maven2")
+                      content {
+                          includeModule("org.jetbrains.kotlinx", "kotlinx-coroutines-android")
+                          includeModule("com.google.guava", "listenablefuture")
+                      }
+                  }'''
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'))
+          PY
+                  echo "Maven resolution unavailable; mirror Central dependencies, including transitives, without changing versions."
+                fi
+                sleep "$((attempt * 20))"
+              else
+                echo "Non-transient build failure; do not mask it."
+                exit 1
+              fi
+            done
+          fi
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-slider-tests.txt
+            grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-slider-tests.txt
+            adb logcat -d -s ViaCompactQA:I | grep 'COMPACT_BODY_DP'
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/compact-dashboard-384.png > compact-dashboard-384.png
+            test -s compact-dashboard-384.png
+            adb logcat -d -s ViaAuthQA:I | grep 'AUTH_MASKING_AND_ART_OK'
+            for img in premium-login-synthetic.png premium-loading-synthetic.png premium-biometric-synthetic.png; do adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/$img > "$img"; test -s "$img"; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: via-v117-premium-layout-synthetic
+          path: |
+            compact-dashboard-384.png
+            premium-login-synthetic.png
+            premium-loading-synthetic.png
+            premium-biometric-synthetic.png
+          if-no-files-found: error
+          retention-days: 7
