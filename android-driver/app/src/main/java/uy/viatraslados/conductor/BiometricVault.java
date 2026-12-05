@@ -113,8 +113,7 @@ public final class BiometricVault {
     }
     private static String errorDetail(int code){
         if(code==BiometricPrompt.BIOMETRIC_ERROR_CANCELED||
-           code==BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED||
-           code==BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON)return "Autenticación cancelada. Podés volver a intentar.";
+           code==BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED)return "Autenticación cancelada. Podés volver a intentar.";
         if(code==BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT||code==BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT)
             return "Android bloqueó temporalmente la huella. Desbloqueá el teléfono o ingresá con contraseña.";
         return "No se pudo usar la huella (código Android "+code+"). Volvé a intentar o usá tu contraseña.";
