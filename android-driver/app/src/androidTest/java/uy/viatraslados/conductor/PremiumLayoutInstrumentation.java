@@ -12,8 +12,10 @@ import org.json.JSONObject;
 
 /** Measures actual Android views; no server, accounts or real bookings. */
 public final class PremiumLayoutInstrumentation extends Instrumentation {
-    @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+    private String bioPhase="";
+    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");start();}
     @Override public void onStart(){
+        if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
         try{checkCompactDashboard();}catch(Throwable t){error[0]=t;}
         runOnMainSync(()->{try{
@@ -38,6 +40,56 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
         else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 16 slider gesture cases, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+    }
+    /** Native emulator sensor + actual Android Keystore. All credentials are synthetic and local. */
+    private void checkBiometricLifecycle(){
+        Bundle result=new Bundle();MainActivity activity=null;
+        try {
+            require(!BuildConfig.VIA_PRODUCTION&&!BuildConfig.VIA_ONLINE_QA,"isolated offline QA only");
+            android.content.Intent launch=new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity=(MainActivity)startActivitySync(launch);
+            final MainActivity a=activity;
+            final String account="synthetic-biometric-account",token=new String(new char[64]).replace('\0','b');
+            final boolean[] ready={false};
+            for(int i=0;i<100;i++){
+                runOnMainSync(()->ready[0]=a.hasWindowFocus());
+                if(ready[0])break;Thread.sleep(200);
+            }
+            require(ready[0],"QA activity failed to obtain window focus");
+            require(BiometricVault.supported(a),"emulator strong fingerprint must be enrolled");
+            if("probe".equals(bioPhase)){result.putString("stream","\nBIO_PROBE_OK\n");}
+            else if("forget".equals(bioPhase)){
+                runOnMainSync(()->BiometricVault.clear(a));
+                require(!BiometricVault.hasSaved(a),"explicit forget did not clear stored binding");
+                result.putString("stream","\nBIO_FORGET_OK\n");
+            }else{
+                final java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+                final boolean[] ok={false};final String[] detail={""};
+                if("enroll".equals(bioPhase)){
+                    runOnMainSync(()->{
+                        BiometricVault.clear(a);
+                        BiometricVault.save(a,account,token,()->true,(saved,msg)->{
+                            ok[0]=saved&&BiometricVault.hasSavedFor(a,account);
+                            detail[0]=msg;done.countDown();
+                        });
+                    });
+                }else{
+                    require(BiometricVault.hasSavedFor(a,account),"binding missing after process restart");
+                    require(!BiometricVault.hasSavedFor(a,"different-account"),"other account must not match");
+                    runOnMainSync(()->BiometricVault.unlock(a,(opened,error)->{
+                        ok[0]="cancel".equals(bioPhase)?opened==null&&BiometricVault.hasSavedFor(a,account):token.equals(opened);
+                        detail[0]=error==null?"":error;done.countDown();
+                    }));
+                }
+                android.util.Log.i("ViaBioQA","BIO_PROMPT_REQUESTED "+bioPhase);
+                require(done.await(65,java.util.concurrent.TimeUnit.SECONDS),"native biometric callback timeout "+bioPhase);
+                require(ok[0],"native biometric phase failed "+bioPhase+": "+detail[0]);
+                require(!a.getSharedPreferences("via_staff_biometric",Context.MODE_PRIVATE).getAll().toString().contains(token),"plaintext token persisted");
+                result.putString("stream","\nBIO_"+bioPhase.toUpperCase(java.util.Locale.ROOT)+"_OK\n");
+            }
+            if(activity!=null){final MainActivity close=activity;runOnMainSync(close::finish);}
+            finish(-1,result);
+        }catch(Throwable e){result.putString("stream","\nBIO_LIFECYCLE_FAILED: "+e.getMessage()+"\n");if(activity!=null){final MainActivity close=activity;runOnMainSync(close::finish);}finish(0,result);}
     }
     private static void setField(MainActivity activity,String name,Object value)throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField(name);field.setAccessible(true);field.set(activity,value);
