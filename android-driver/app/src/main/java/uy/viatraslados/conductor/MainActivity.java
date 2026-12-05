@@ -165,10 +165,7 @@ public final class MainActivity extends Activity {
         } else {
             loginScreen();
             // The monitor may retain its encrypted session, but a fresh UI must authenticate.
-            if(BuildConfig.VIA_PRODUCTION&&BiometricVault.hasSaved(this)&&BiometricVault.supported(this)){
-                final long generation=sessionGeneration;
-                root.post(()->{if(!isDestroyed()&&!isFinishing()&&staffToken==null&&sessionGeneration==generation)biometricLogin();});
-            }
+            autoBiometricPending=BuildConfig.VIA_PRODUCTION&&BiometricVault.hasSaved(this)&&BiometricVault.supported(this);
         }
     }
 
@@ -182,6 +179,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
+        maybeAutoBiometric();
         if(commercialStatusRefresh!=null)commercialStatusRefresh.run();
         if(appUpdates!=null)appUpdates.resume();
         RequestMonitorService.setForeground(true);
@@ -195,7 +193,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(focused){scheduleRequestAlerts();schedulePermissionsGuide();if(driverProfile!=null)scheduleProfileCheck(800);}
+        if(focused){maybeAutoBiometric();scheduleRequestAlerts();schedulePermissionsGuide();if(driverProfile!=null)scheduleProfileCheck(800);}
     }
     @Override protected void onPause() {
         hidePasswordControls();
@@ -1044,6 +1042,7 @@ public final class MainActivity extends Activity {
     }
 
     private void loginScreen() {
+        autoBiometricPending=false;
         sessionGeneration++;
         renewingSession=false;restoredSession=false;lastSessionRenewal=0;
         adminLoaded=false;loading=false;lastPayload="";siteEnabled=false;
@@ -1123,7 +1122,7 @@ public final class MainActivity extends Activity {
         TextView forgot = actionText("¿Olvidaste tu contraseña?", TEAL_DARK,
             v -> passwordResetStart(phone.getText().toString()));
         forgot.setTextSize(12);forgot.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);page.addView(forgot,new LinearLayout.LayoutParams(-1,dp(46)));
-        if(BiometricVault.supported(this)||BiometricVault.hasSaved(this)){
+        if(BuildConfig.VIA_PRODUCTION||BiometricVault.supported(this)||BiometricVault.hasSaved(this)){
             page.addView(authFingerprintAction(),new LinearLayout.LayoutParams(-1,dp(62)));spacer(page,8);
         }
         LinearLayout enter=row();enter.setGravity(Gravity.CENTER);enter.setBackground(AuthPremium.surface(this,2));enter.setElevation(dp(3));
@@ -1178,7 +1177,7 @@ public final class MainActivity extends Activity {
         android.widget.FrameLayout badge=new android.widget.FrameLayout(this);badge.setBackground(bg(AuthPremium.DEEP,24,AuthPremium.GOLD));
         badge.addView(new AlertGlyph(this,"fingerprint",0xffe9cb7d),new android.widget.FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER));tile.addView(badge,new LinearLayout.LayoutParams(dp(46),dp(46)));
         LinearLayout words=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);compactLine(words,"Ingresar con huella",16,AuthPremium.DEEP,true,2);compactLine(words,BiometricVault.hasSaved(this)&&BiometricVault.supported(this)?"Acceso rápido y seguro":"Configurá el acceso seguro",12,MUTED,false,0);tile.addView(words,lp);
-        tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->{if(BiometricVault.hasSaved(this)&&BiometricVault.supported(this))biometricLogin();else new AlertDialog.Builder(this).setTitle("Activar acceso con huella").setMessage("Ingresá primero con tu celular y contraseña. Después podrás activar el acceso con huella de forma segura.").setPositiveButton("Entendido",null).show();});return tile;
+        tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->{autoBiometricPending=false;if(BiometricVault.hasSaved(this)&&BiometricVault.supported(this))biometricLogin();else new AlertDialog.Builder(this).setTitle("Acceso con huella").setMessage(BiometricVault.supported(this)?"Ingresá primero con tu celular y contraseña. Después seleccioná Activar huella en Ajustes.":"Android no tiene una huella fuerte disponible. Revisá las huellas y el bloqueo de pantalla en los ajustes del teléfono.").setPositiveButton("Entendido",null).show();});return tile;
     }
     private void signInPending() {
         sessionGeneration++;
@@ -3286,7 +3285,10 @@ public final class MainActivity extends Activity {
     }
 
     private void offerBiometric(){
-        if(staffRefreshToken==null||BiometricVault.hasSaved(this)||!BiometricVault.supported(this))return;
+        if(staffRefreshToken==null||!BiometricVault.supported(this))return;
+        if(BiometricVault.hasSavedFor(this,staffUserId))return;
+        // Legacy or other-account enrollment must be rebound only after password login.
+        if(BiometricVault.hasSaved(this))BiometricVault.clear(this);
         showBiometricOffer();
     }
     private Dialog showBiometricOffer(){
@@ -3306,15 +3308,29 @@ public final class MainActivity extends Activity {
         return dialog;
     }
 
+    private boolean biometricSavePending=false;
     private void saveBiometric(){
-        if(staffRefreshToken==null){message("Ingresá primero con tu celular y contraseña.");return;}
-        BiometricVault.save(this,staffRefreshToken,(saved,detail)->message(detail));
+        if(staffToken==null||staffRefreshToken==null||staffUserId.isEmpty()){message("Ingresá primero con tu celular y contraseña.");return;}
+        if(biometricSavePending)return;
+        final String account=staffUserId;final long generation=sessionGeneration;biometricSavePending=true;
+        BiometricVault.save(this,account,staffRefreshToken,(saved,detail)->{
+            biometricSavePending=false;
+            if(isDestroyed()||isFinishing()||generation!=sessionGeneration||!account.equals(staffUserId))return;
+            message(detail);
+            if(saved&&"ajustes".equals(tab))dashboard();
+        });
     }
 
-    private boolean biometricLoginPending=false;
+    private boolean autoBiometricPending=false,biometricLoginPending=false;
+    private void maybeAutoBiometric(){
+        if(!autoBiometricPending||!visible||!hasWindowFocus()||staffToken!=null||isFinishing()||isDestroyed())return;
+        autoBiometricPending=false;final long generation=sessionGeneration;
+        root.post(()->{if(!isDestroyed()&&!isFinishing()&&visible&&hasWindowFocus()&&staffToken==null&&sessionGeneration==generation)biometricLogin();});
+    }
     private void biometricLogin(){
         if(biometricLoginPending||staffToken!=null||isFinishing()||isDestroyed())return;
-        biometricLoginPending=true;final long generation=sessionGeneration;
+        autoBiometricPending=false;biometricLoginPending=true;final long generation=sessionGeneration;
+        final String enrolledOwner=BiometricVault.owner(this);
         BiometricVault.unlock(this,(refresh,error)->{
             biometricLoginPending=false;
             if(isDestroyed()||isFinishing()||generation!=sessionGeneration||staffToken!=null)return;
@@ -3327,8 +3343,10 @@ public final class MainActivity extends Activity {
                     try{
                         JSONObject data=new JSONObject(body);
                         JSONObject user=data.getJSONObject("user");
+                        String actor=user.getString("id");
+                        if(!enrolledOwner.isEmpty()&&!enrolledOwner.equals(actor)){BiometricVault.clear(this);loginScreen();message("La huella corresponde a otra sesión. Ingresá con contraseña.");return;}
                         staffToken=data.getString("token");
-                        staffRefreshToken=refresh;
+                        staffRefreshToken=data.optString("refreshToken",refresh);
                         operatorKey=null;
                         staffRole=user.getString("role");
                         staffUserId=user.optString("id","");
@@ -3342,7 +3360,7 @@ public final class MainActivity extends Activity {
                         fetchBookings(true);
                     }catch(Exception e){loginScreen();message("No se pudo abrir la sesión.");}
                 }else{
-                    if(status==401||status==403){BiometricVault.clear(this);StaffSession.clear(this);}
+                    if(status==401||status==403){BiometricVault.clear(this);StaffSession.Saved active=StaffSession.read(this);if(active!=null&&refresh.equals(active.refresh))StaffSession.clear(this);}
                     loginScreen();
                     if(status!=401&&status!=403){message("No se pudo conectar. Tu acceso con huella se conserva.");return;}
                     new AlertDialog.Builder(this)
