@@ -114,7 +114,7 @@ jobs:
           else
             echo "Offline cache incomplete; using standard Maven repositories."
             for attempt in 1 2 3 4; do
-              if build_release --refresh-dependencies 2>&1 | tee /tmp/via-build.log; then break; fi
+              if build_release 2>&1 | tee /tmp/via-build.log; then break; fi
               test "$attempt" -lt 4 || exit 1
               # On rate limiting, use the Maven Central HTTPS mirror for the
               # full dependency graph, including parent POMs and BOMs.
@@ -133,7 +133,7 @@ jobs:
                       }
                   }'''
           assert s.count(old)==1
-          p.write_text(s.replace(old,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'))
+          p.write_text(s.replace(old,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }').replace('repositories { google(); mavenCentral(); gradlePluginPortal() }','repositories { google(); maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() }'))
           PY
                   echo "Maven resolution unavailable; mirror Central dependencies, including transitives, without changing versions."
                 fi
@@ -223,7 +223,7 @@ jobs:
           else
             echo "Offline cache incomplete; using standard Maven repositories."
             for attempt in 1 2 3 4; do
-              if build_qa --refresh-dependencies 2>&1 | tee /tmp/via-build.log; then break; fi
+              if build_qa 2>&1 | tee /tmp/via-build.log; then break; fi
               test "$attempt" -lt 4 || exit 1
               # On rate limiting, use the Maven Central HTTPS mirror for the
               # full dependency graph, including parent POMs and BOMs.
@@ -242,7 +242,7 @@ jobs:
                       }
                   }'''
           assert s.count(old)==1
-          p.write_text(s.replace(old,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'))
+          p.write_text(s.replace(old,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }').replace('repositories { google(); mavenCentral(); gradlePluginPortal() }','repositories { google(); maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() }'))
           PY
                   echo "Maven resolution unavailable; mirror Central dependencies, including transitives, without changing versions."
                 fi
