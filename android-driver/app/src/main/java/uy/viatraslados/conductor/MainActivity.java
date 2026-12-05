@@ -165,7 +165,7 @@ public final class MainActivity extends Activity {
         } else {
             loginScreen();
             // The monitor may retain its encrypted session, but a fresh UI must authenticate.
-            autoBiometricPending=BuildConfig.VIA_PRODUCTION&&BiometricVault.hasSaved(this)&&BiometricVault.supported(this);
+            autoBiometricPending=BuildConfig.VIA_PRODUCTION&&BiometricVault.hasBinding(this);
         }
     }
 
@@ -1041,6 +1041,27 @@ public final class MainActivity extends Activity {
             }).show();
     }
 
+    // Ordinary logout closes the active session, not the saved biometric authorization.
+    private void closeStaffSession(boolean unlink){
+        if(tripWatch!=null){message("Finalizá el traslado activo antes de cerrar sesión.");return;}
+        final boolean keep=!unlink&&BiometricVault.belongsTo(this,staffUserId);
+        RequestMonitorService.setDesired(this,staffUserId,false);
+        RequestMonitorService.stop(this);RequestMonitorService.clearAlerts(this);
+        if(staffToken!=null&&(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_ONLINE_QA)){
+            JSONObject payload=new JSONObject();
+            try{
+                // Revoke only the access bearer when keeping the enrolled refresh token.
+                if(!keep&&staffRefreshToken!=null)payload.put("refreshToken",staffRefreshToken);
+            }catch(Exception ignored){}
+            api("POST","/api/staff/logout-device",payload,(status,response,error)->{});
+        }
+        if(!keep)BiometricVault.clear(this,unlink?"Desvinculación explícita":"Cierre sin vinculación de esta cuenta");
+        StaffSession.clear(this);
+        operatorKey=null;staffToken=null;staffRefreshToken=null;
+        bookings=new JSONArray();lastPayload="";
+        loginScreen();
+    }
+
     private void loginScreen(){loginScreen(false);}
     private void loginScreen(boolean preserveMonitor) {
         autoBiometricPending=false;biometricEnrollmentQueued=false;
@@ -1178,8 +1199,8 @@ public final class MainActivity extends Activity {
         LinearLayout tile=row();tile.setPadding(dp(16),dp(6),dp(12),dp(6));tile.setBackground(AuthPremium.surface(this,3));tile.setElevation(dp(2));
         android.widget.FrameLayout badge=new android.widget.FrameLayout(this);badge.setBackground(bg(AuthPremium.DEEP,24,AuthPremium.GOLD));
         badge.addView(new AlertGlyph(this,"fingerprint",0xffe9cb7d),new android.widget.FrameLayout.LayoutParams(dp(30),dp(30),Gravity.CENTER));tile.addView(badge,new LinearLayout.LayoutParams(dp(46),dp(46)));
-        LinearLayout words=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);compactLine(words,"Ingresar con huella",16,AuthPremium.DEEP,true,2);compactLine(words,BiometricVault.hasSaved(this)&&BiometricVault.supported(this)?"Acceso rápido y seguro":"Configurá el acceso seguro",12,MUTED,false,0);tile.addView(words,lp);
-        tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->{autoBiometricPending=false;if(BiometricVault.hasSaved(this)&&BiometricVault.supported(this))biometricLogin();else new AlertDialog.Builder(this).setTitle("Acceso con huella").setMessage(BiometricVault.supported(this)?"Ingresá primero con tu celular y contraseña. Después seleccioná Activar huella en Ajustes.":"Android no tiene una huella fuerte disponible. Revisá las huellas y el bloqueo de pantalla en los ajustes del teléfono.").setPositiveButton("Entendido",null).show();});return tile;
+        LinearLayout words=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);compactLine(words,"Ingresar con huella",16,AuthPremium.DEEP,true,2);compactLine(words,BiometricVault.hasBinding(this)?"Acceso rápido y seguro":"Configurá el acceso seguro",12,MUTED,false,0);tile.addView(words,lp);
+        tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->{autoBiometricPending=false;biometricLogin();});return tile;
     }
     private void signInPending() {
         sessionGeneration++;
@@ -1301,7 +1322,7 @@ public final class MainActivity extends Activity {
                     RequestMonitorService.updateToken(staffUserId,staffToken);
                     fetchBookings(login||initial);
                 }else if(result.denied()){
-                    BiometricVault.clear(this);
+                    BiometricVault.clear(this,"Sesión operativa revocada por el servidor");
                     RequestMonitorService.stop(this);RequestMonitorService.clearAlerts(this);
                     loginScreen();message("Tu sesión venció o fue revocada. Ingresá nuevamente.");
                 }else if(login||old==null){
@@ -3292,9 +3313,9 @@ public final class MainActivity extends Activity {
 
     private void offerBiometric(){
         if(staffRefreshToken==null||!BiometricVault.supported(this)||biometricBusy())return;
-        if(BiometricVault.hasSavedFor(this,staffUserId))return;
+        if(BiometricVault.belongsTo(this,staffUserId))return;
         // Legacy or other-account enrollment must be rebound only after password login.
-        if(BiometricVault.hasSaved(this))BiometricVault.clear(this);
+        if(BiometricVault.hasBinding(this))BiometricVault.clear(this,"Cambio de cuenta");
         showBiometricOffer();
     }
     private Dialog showBiometricOffer(){
@@ -3369,7 +3390,7 @@ public final class MainActivity extends Activity {
         BiometricVault.unlock(this,(refresh,error)->{
             biometricLoginPending=false;
             if(isDestroyed()||isFinishing()||generation!=sessionGeneration||staffToken!=null)return;
-            if(refresh==null){if(error!=null)message(error);return;}
+            if(refresh==null){if(error!=null)new AlertDialog.Builder(this).setTitle("Acceso con huella").setMessage(error).setPositiveButton("Entendido",null).show();return;}
             JSONObject payload=new JSONObject();
             try{payload.put("refreshToken",refresh);}catch(Exception ignored){}
             signInPending();
@@ -3395,7 +3416,7 @@ public final class MainActivity extends Activity {
                         fetchBookings(true);
                     }catch(Exception e){loginScreen();message("No se pudo abrir la sesión.");}
                 }else{
-                    if(status==401||status==403){BiometricVault.clear(this);StaffSession.Saved active=StaffSession.read(this);if(active!=null&&refresh.equals(active.refresh))StaffSession.clear(this);}
+                    if(status==401||status==403){BiometricVault.clear(this,"Sesión biométrica revocada por el servidor");StaffSession.Saved active=StaffSession.read(this);if(active!=null&&refresh.equals(active.refresh))StaffSession.clear(this);}
                     loginScreen();
                     if(status!=401&&status!=403){message("No se pudo conectar. Tu acceso con huella se conserva.");return;}
                     new AlertDialog.Builder(this)
@@ -5693,11 +5714,12 @@ public final class MainActivity extends Activity {
             staffName,19,INK,true,5);
         addLine(account,"admin".equals(staffRole)?"Acceso: administración":"Acceso: conductor autorizado",
             13,TEAL,true,15);
-        if(staffToken!=null && BiometricVault.supported(this)){
-            if(BiometricVault.hasSavedFor(this,staffUserId)){
+        if(staffToken!=null && (BiometricVault.supported(this)||BiometricVault.belongsTo(this,staffUserId))){
+            if(BiometricVault.belongsTo(this,staffUserId)){
                 addLine(account,"✓ Acceso con huella habilitado",13,TEAL_DARK,true,11);
+                account.addView(button("Renovar vinculación",false,v->saveBiometric()),new LinearLayout.LayoutParams(-1,dp(47)));spacer(account,6);
                 account.addView(button("Desactivar acceso con huella",false,v->{
-                    BiometricVault.clear(this);
+                    BiometricVault.clear(this,"Desactivación explícita");
                     message("La huella quedó desactivada en este teléfono.");
                     dashboard();
                 }),new LinearLayout.LayoutParams(-1,dp(47)));
@@ -5709,35 +5731,21 @@ public final class MainActivity extends Activity {
             spacer(account,12);
         }
         addLine(account,"La contraseña no se guarda en el dispositivo.",12,MUTED,false,12);
-        if(staffToken!=null&&BiometricVault.hasSavedFor(this,staffUserId)){
+        if(staffToken!=null&&BiometricVault.belongsTo(this,staffUserId)){
             account.addView(button("Bloquear acceso · conservar huella",false,v->{
                 if(tripWatch!=null){message("Finalizá el traslado activo antes de bloquear el acceso.");return;}
                 rememberActiveSession();loginScreen(true);
             }),new LinearLayout.LayoutParams(-1,dp(48)));spacer(account,8);
         }
-        Button leave=button("Cerrar sesión",false,v->new AlertDialog.Builder(this)
-            .setTitle("Cerrar sesión de este teléfono")
-            .setMessage("Esto revoca la sesión y elimina el acceso con huella. Para conservar la huella, cerrá la aplicación o usá Bloquear acceso.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Cerrar sesión",(d,w)->{
-            RequestMonitorService.setDesired(this,staffUserId,false);
-            RequestMonitorService.stop(this);RequestMonitorService.clearAlerts(this);
-            if(staffToken!=null){
-                JSONObject payload=new JSONObject();
-                try{
-                    if(staffRefreshToken!=null)payload.put("refreshToken",staffRefreshToken);
-                }catch(Exception ignored){}
-                api("POST","/api/staff/logout-device",payload,(status,response,error)->{});
-            }
-            BiometricVault.clear(this);
-            StaffSession.clear(this);
-            operatorKey=null;
-            staffToken=null;
-            staffRefreshToken=null;
-            bookings=new JSONArray();
-            lastPayload="";
-            loginScreen();
-        }).show());
+        Button leave=button("Cerrar sesión",false,v->closeStaffSession(false));
         account.addView(leave,new LinearLayout.LayoutParams(-1,dp(46)));
+        if(BiometricVault.belongsTo(this,staffUserId)){
+            spacer(account,8);
+            account.addView(button("Desvincular este teléfono",false,v->new AlertDialog.Builder(this)
+                .setTitle("Desvincular este teléfono")
+                .setMessage("Se eliminará el acceso con huella de este dispositivo. Para volver a vincularlo necesitarás tu contraseña.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Desvincular",(d,w)->closeStaffSession(true)).show()),new LinearLayout.LayoutParams(-1,dp(46)));
+        }
         appendCard(body,account,14);
 
         if("admin".equals(staffRole) && operatorKey!=null){
