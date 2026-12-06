@@ -12,6 +12,8 @@ const send=(p,status=200)=>new Response(JSON.stringify(p),{status}),err=(m,statu
 function setup(){
  const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON;');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));
  db.exec(readFileSync(new URL('../backend/migrations/010_operational_gate.sql',import.meta.url),'utf8'));
+ db.exec('ALTER TABLE booking_quotes ADD COLUMN expected_schedule_revision INTEGER NOT NULL DEFAULT 0');
+ db.exec(readFileSync(new URL('../backend/migrations/014_booking_schedule_changes.sql',import.meta.url),'utf8'));
  const insert=db.prepare("INSERT INTO staff_users(id,email,display_name,password_salt,password_hash,iterations,role,status) VALUES(?,?,?,'s','h',100000,?,'approved')");
  for(const [id,email,name,role,token,phone] of [[admin,'founder@example.test','Fundador','admin',adminToken,'099123456'],[driver,'driver@example.test','Conductor','driver',driverToken,'099123457'],[other,'other@example.test','Delegado','admin',otherToken,'099123458']]){
   insert.run(id,email,name,role);db.prepare('INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES(?,?,unixepoch())').run(id,'+598'+phone.slice(1));db.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES(?,?,unixepoch()+3600)').run(hash(token),id);
@@ -196,4 +198,43 @@ test('reservation deletion and invalid state corrections preserve assigned and f
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_commission_ledger WHERE booking_id='QA-BOOK'").get().n,1);
  assert.equal((await update(j.reservation,'archive')).status,200);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_commission_ledger WHERE booking_id='QA-BOOK'").get().n,1);
+});
+
+test('founder rescheduling preserves schedule history, rejects stale and assigned changes',async()=>{
+ const {db,env}=setup(),path='/api/admin/reservation-center/QA-SCHEDULE';
+ const date=new Date(Date.now()+86400000*3).toISOString().slice(0,10),next=new Date(Date.now()+86400000*4).toISOString().slice(0,10);
+ db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES('QA-SCHEDULE','QA','1','x','a','b',?,'12:00',1,0,'x','requested')").run(date);
+ const read=async()=>(await (await handle(env,path)).json());
+ const data=await read(),r=data.reservation;
+ const p={action:'reschedule',reason:'Solicitud del pasajero',date:next,time:'14:30',expectedStatus:r.status,updatedAt:r.updatedAt,eventRevision:r.eventRevision,auditRevision:r.auditRevision};
+ assert.equal(data.allowed.reschedule,true);
+ assert.equal((await handle(env,path,'PATCH',p,otherToken)).status,403);
+ assert.equal((await handle(env,path,'PATCH',{...p,time:'25:00'})).status,400);
+ assert.equal((await handle(env,path,'PATCH',p)).status,200);
+ assert.equal((await handle(env,path,'PATCH',p)).status,409);
+ const change=db.prepare("SELECT old_date,old_time,new_date,new_time FROM booking_schedule_changes WHERE booking_id='QA-SCHEDULE'").get();
+ assert.equal(change.old_date,date);assert.equal(change.new_date,next);assert.equal(change.new_time,'14:30');
+ db.prepare("INSERT INTO driver_assignments(booking_id,driver_id,assigned_by) VALUES('QA-SCHEDULE',?,?)").run(driver,admin);
+ const after=await read();assert.equal(after.allowed.reschedule,false);
+ assert.equal((await handle(env,path,'PATCH',{...p,date,time:'15:00',updatedAt:after.reservation.updatedAt,auditRevision:after.reservation.auditRevision})).status,409);
+});
+test('confirmed fare correction requires recorded consent, updates quote atomically and preserves settlement',async()=>{
+ const {db,env}=setup(),path='/api/admin/reservation-center/QA-PRICE';
+ db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES('QA-PRICE','QA','1','x','a','b','2030-01-01','12:00',1,0,'x','requested')").run();
+ db.prepare("INSERT INTO booking_dispatch_releases(booking_id,released_by) VALUES('QA-PRICE',?)").run(admin);
+ db.prepare("INSERT INTO booking_quotes(booking_id,driver_id,price_uyu,commission_bps) VALUES('QA-PRICE',?,1000,2500)").run(driver);
+ db.prepare("UPDATE bookings SET status='confirmed' WHERE id='QA-PRICE'").run();
+ const data=await (await handle(env,path)).json(),r=data.reservation;
+ assert.equal(data.allowed.rectifyPrice,true);
+ const p={action:'rectify-price',reason:'Importe acordado con pasajero',priceUyu:1200,passengerConsent:true,expectedStatus:r.status,updatedAt:r.updatedAt,eventRevision:r.eventRevision,auditRevision:r.auditRevision};
+ assert.equal((await handle(env,path,'PATCH',{...p,passengerConsent:false})).status,400);
+ assert.equal((await handle(env,path,'PATCH',p)).status,200);
+ assert.equal((await handle(env,path,'PATCH',p)).status,409);
+ assert.equal(db.prepare("SELECT price_uyu FROM bookings WHERE id='QA-PRICE'").get().price_uyu,1200);
+ assert.equal(db.prepare("SELECT price_uyu FROM booking_quotes WHERE booking_id='QA-PRICE'").get().price_uyu,1200);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE target='QA-PRICE' AND action='reservation-price-correction'").get().n,1);
+ db.prepare("UPDATE bookings SET status='completed' WHERE id='QA-PRICE'").run();
+ const ledger=db.prepare("SELECT fare_uyu,commission_cents FROM booking_commission_ledger WHERE booking_id='QA-PRICE'").get();
+ assert.equal(ledger.fare_uyu,1200);assert.equal(ledger.commission_cents,30000);
+ assert.equal((await (await handle(env,path)).json()).allowed.rectifyPrice,false);
 });
