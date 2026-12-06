@@ -349,3 +349,5 @@ jobs:
             premium-biometric-synthetic.png
           if-no-files-found: error
           retention-days: 7
+
+# Re-run exact candidate after asynchronous Android dialog test correction.
