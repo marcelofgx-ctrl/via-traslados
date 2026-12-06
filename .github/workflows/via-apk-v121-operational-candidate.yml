@@ -1,4 +1,4 @@
-name: V1.2.1 final candidate — unsigned build and isolated tests
+name: V1.2.1 final candidate — ANR-safe instrumented regression
 on:
   push:
     branches: [via-v121-operational-reservations-20261206]
@@ -329,7 +329,7 @@ jobs:
             adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
             adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-slider-tests.txt
-            grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-slider-tests.txt
+            if ! grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-slider-tests.txt; then adb logcat -d -s ViaLayoutQA:I AndroidRuntime:E ActivityManager:E InputDispatcher:E | tail -200; exit 1; fi
             adb logcat -d -s ViaUpdateQA:I | grep -F UPDATE_FLOW_ISOLATED_OK
             adb logcat -d -s ViaCompactQA:I | grep 'COMPACT_BODY_DP'
             adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/compact-dashboard-384.png > compact-dashboard-384.png
