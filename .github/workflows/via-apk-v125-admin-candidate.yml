@@ -384,3 +384,5 @@ jobs:
 # Re-run with operational roster labels and numeric regression in Android instrumentation.
 
 # Repeat exact candidate with updated review and security-control regression assertions.
+
+# Re-run after removing duplicate instrumentation helper; all gates retained.
