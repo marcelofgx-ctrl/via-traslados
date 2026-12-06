@@ -245,6 +245,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             setField(activity,"canManageRoles",true);setField(activity,"adminLoaded",true);setField(activity,"siteEnabled",true);
             setField(activity,"managedAdmins",new org.json.JSONArray().put(new JSONObject().put("name","Administrador QA")).put(new JSONObject().put("name","Administrador QA 2")));
             setField(activity,"managedDrivers",new org.json.JSONArray());
+            setField(activity,"managedOperationalRoster",new org.json.JSONArray().put(new JSONObject().put("role","admin").put("eligible",true)).put(new JSONObject().put("role","admin").put("eligible",true)).put(new JSONObject().put("role","driver").put("eligible",false)));
             setField(activity,"appUpdates",new AppUpdateFlow(activity,(method,path,payload,done)->{},()->false));
             });
             java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("compactManage",LinearLayout.class);render.setAccessible(true);
@@ -255,7 +256,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 render.invoke(activity,body);
                 int px=Math.round((width-24)*density);
                 body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());
-                for(String label:new String[]{"Tráfico y seguridad","Centro de versiones","Presentación a hoteles","Alertas por conductor","Equipo y conductores","Despacho y tarifas","Centro de reservas","Configuración operativa","Administradores","Conductores","Por aprobar","Habilitados","Suspender solicitudes"}){
+                for(String label:new String[]{"Tráfico y seguridad","Centro de versiones","Presentación a hoteles","Alertas por conductor","Equipo y conductores","Despacho y tarifas","Centro de reservas","Configuración operativa","Administradores","Habilitados para conducir","Por aprobar","Habilitados","Suspender solicitudes"}){
                     TextView t=find(body,label);require(t!=null&&t.getHeight()>0&&t.getWidth()>0,"missing compact element: "+label);
                     require(t.getLayout()!=null&&t.getLayout().getLineCount()>0,"unmeasured text: "+label);
                     android.text.Layout layout=t.getLayout();int last=layout.getLineCount()-1;
@@ -264,6 +265,11 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     else if(label.equals("Despacho y tarifas")||label.equals("Equipo y conductores")||label.equals("Tráfico y seguridad")||label.equals("Centro de versiones")||label.equals("Presentación a hoteles")||label.equals("Alertas por conductor")||label.equals("Centro de reservas")||label.equals("Configuración operativa")){
                         View target=(View)t.getParent().getParent();require(target.isClickable()&&target.getHeight()>=Math.round(48*density),"module touch target below 48dp: "+label);
                     }
+                }
+                for(String label:new String[]{"Habilitados","Habilitados para conducir"}){
+                    TextView metric=find(body,label);
+                    LinearLayout metricWords=(LinearLayout)metric.getParent();
+                    require("2".contentEquals(((TextView)metricWords.getChildAt(0)).getText()),"operational roster must count two eligible admins and exclude inactive driver");
                 }
                 require(find(body,"ACTIVA")==null&&find(body,"● Servicio activo")!=null,"redundant web status or missing integrated state");
                 require(body.getHeight()<=Math.round(520*density),"compact dashboard exceeds 520dp with two additional modules at "+width+": "+body.getHeight()/density);
