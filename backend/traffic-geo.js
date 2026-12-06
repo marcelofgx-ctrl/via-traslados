@@ -52,10 +52,10 @@ export async function geoRoutes(req,env,path,range,send,err,actor,fetcher=fetch)
  try{
   const before=await read(env,fetcher);if(before.version!==p.revision)return err('La política cambió; actualizá',409);
   const old=policy(before,p.country);if(old===p.action)return send({ok:true,controls:statePayload(before)});
-  // Two-rule transition: remove old policy first, then set new policy. If a write fails,
+  // Two-rule transition: set new restriction first, then remove old policy; avoid a permissive gap. If a write fails,
   // the UI must reload actual WAF state; never present an unverified action as applied.
   const updates=before.rules.map((rule,i)=>({rule,countries:[...rule.countries.filter(c=>c!==p.country),...(p.action===(i===0?'block':'challenge')?[p.country]:[])]})).filter(x=>geoExpression(x.countries)!==x.rule.expression);
-  updates.sort((a,b)=>Number(a.countries.includes(p.country))-Number(b.countries.includes(p.country)));
+  updates.sort((a,b)=>Number(b.countries.includes(p.country))-Number(a.countries.includes(p.country)));
   for(const x of updates){
    await cf(env,fetcher,'/'+before.id+'/rules/'+x.rule.id,'PATCH',{expression:geoExpression(x.countries),action:x.rule.action,ref:x.rule.ref,description:x.rule.description||x.rule.ref,enabled:x.countries.length>0});
   }
