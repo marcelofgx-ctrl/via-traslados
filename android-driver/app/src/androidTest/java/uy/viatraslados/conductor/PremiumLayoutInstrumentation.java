@@ -272,12 +272,20 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 require(find(body,"2 seleccionadas")!=null,"selection count incorrect");
                 android.widget.CheckBox first=(android.widget.CheckBox)findDescription(body,"Seleccionar reserva QA-SELECT-1");
                 require(first!=null&&first.isChecked(),"first reservation not selected");first.performClick();
-                require(find(body,"1 seleccionadas")!=null,"individual deselection not reflected");
+                require(find(body,"1 seleccionada")!=null,"individual deselection not reflected");
                 require(find(body,"Todas visibles").performClick(),"reselect all");
                 require(find(body,"Limpiar").performClick(),"clear selection");
                 require(find(body,"0 seleccionadas")!=null,"clear failed");
                 require(!find(body,"Gestionar").isEnabled(),"empty action must be disabled");
                 require(writes[0]==0&&gets[0]==1,"selection must never modify records");
+                require("1 seleccionada".equals(OperationalCenter.selectionLabel(1)),"singular selection");
+                JSONObject protectedRecord=new JSONObject().put("status","confirmed").put("quoted",1).put("assignedDriverId","QA-driver").put("priceUyu",850).put("financial",0);
+                java.util.List<String> reasons=OperationalCenter.deletionReasons(protectedRecord);
+                require(reasons.contains("Cotización vinculada")&&reasons.contains("Conductor asignado")&&reasons.contains("Importe registrado (no acredita un cobro)"),"actual dependency explanation");
+                require(reasons.stream().noneMatch(x->x.startsWith("Registro económico")),"price must not imply financial entry");
+                protectedRecord.put("financial",1);
+                require(OperationalCenter.deletionReasons(protectedRecord).contains("Registro económico vinculado; cobro no verificado"),"ledger presence must not claim payment");
+
                 float den=activity.getResources().getDisplayMetrics().density;int px=Math.round(360*den);
                 body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());
                 android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
