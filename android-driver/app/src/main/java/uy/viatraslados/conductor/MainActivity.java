@@ -1750,32 +1750,24 @@ public final class MainActivity extends Activity {
     private void addRequestAvailability(){
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||staffToken==null||staffUserId.isEmpty())return;
         boolean on=RequestMonitorService.desired(this,staffUserId),running=RequestMonitorService.runningFor(staffUserId);
-        LinearLayout line=row();line.setPadding(dp(17),dp(4),dp(17),dp(4));line.setBackgroundColor(SOFT);
-        if(premiumManagement()){
-            dashboardSurface(line,on?0xff006f61:0xffeff4f5,on?0xff063e52:0xffdce7ea,7);
-            line.setBackground(dashboardBackdrop(on?0xff008c78:0xfff4f7f8,on?0xff073d52:0xffdbe8eb,15,on?0xff56c4b3:0xffb8cfd4,"road"));
-            line.addView(dashboardIcon("car",on,39),new LinearLayout.LayoutParams(dp(39),dp(39)));
-        }
-        LinearLayout label=column();
-        if(premiumManagement())label.setPadding(dp(8),0,0,0);
-        addLine(label,on?"●  Disponible":"○  No disponible",premiumManagement()?18:13,on&&premiumManagement()?Color.WHITE:on?TEAL_DARK:MUTED,true,1);
-        monitorStatusLabel=text(monitorStatusText(),11,on&&premiumManagement()?0xffe0f8f3:MUTED,false);
-        label.addView(monitorStatusLabel);
-        externalPermissionLabel=null;
-        if(on||!requestNotificationPermission()||!overlayAllowed()){
-            externalPermissionLabel=text(externalPermissionText(),11,on&&premiumManagement()?0xffc7f6dd:TEAL_DARK,true);
-            externalPermissionLabel.setPadding(0,dp(compactManagement()?2:5),0,dp(compactManagement()?2:5));externalPermissionLabel.setOnClickListener(v->configureExternalPopup());label.addView(externalPermissionLabel);
-        }
-        if(on){
-            TextView mode=text(RequestMonitorService.autoOpen(this,staffUserId)?"Modo: Automático  ›":"Modo: Discreto  ›",11,premiumManagement()?0xffe0f8f3:TEAL_DARK,true);
-            mode.setPadding(0,dp(compactManagement()?2:5),0,dp(compactManagement()?2:5));mode.setOnClickListener(v->configureAlertMode());label.addView(mode);}
-        line.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        if(on){TextView restart=actionText("↻",premiumManagement()?Color.WHITE:TEAL_DARK,v->{lastMonitorAttempt=0;if(!requestNotificationPermission()){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},354);}else startRequestMonitor();});restart.setContentDescription("Reactivar monitoreo externo");line.addView(restart,new LinearLayout.LayoutParams(dp(44),dp(44)));}
-        android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);
-        if(premiumManagement()){toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));toggle.setTrackTintList(android.content.res.ColorStateList.valueOf(on?0xff30c477:0xff8fa9af));}toggle.setContentDescription("Disponibilidad para recibir solicitudes");
-        toggle.setOnCheckedChangeListener((v,checked)->changeRequestAvailability(checked));
-        line.addView(toggle,new LinearLayout.LayoutParams(-2,dp(48)));
-        LinearLayout.LayoutParams availability=new LinearLayout.LayoutParams(-1,-2);if(premiumManagement()){availability.setMargins(dp(12),dp(2),dp(12),dp(5));}root.addView(line,availability);
+        LinearLayout panel=column();panel.setPadding(dp(12),dp(2),dp(12),dp(4));
+        LinearLayout hero=row();hero.setPadding(dp(10),dp(5),dp(9),dp(5));hero.setMinimumHeight(dp(62));
+        hero.setBackground(dashboardGradient(on?0xff008b78:0xfff1f6f7,on?0xff063c50:0xffdce8eb,15,on?0xff55c5ad:0xffb6cdd1));hero.setElevation(dp(2));
+        LinearLayout emblem=column();emblem.setGravity(Gravity.CENTER);GradientDrawable halo=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{on?0xff087b65:0xffe7eff1,on?0xff05483f:0xffcbdde0});halo.setShape(GradientDrawable.OVAL);halo.setStroke(dp(2),on?0xff92ef8a:0xff94aeb3);emblem.setBackground(halo);
+        emblem.addView(new AlertGlyph(this,"car",on?Color.WHITE:TEAL_DARK),new LinearLayout.LayoutParams(dp(27),dp(27)));hero.addView(emblem,new LinearLayout.LayoutParams(dp(43),dp(43)));
+        LinearLayout words=column();words.setPadding(dp(9),0,dp(4),0);
+        compactLine(words,on?"●  Disponible":"○  No disponible",18,on?Color.WHITE:INK,true,1);
+        boolean inHours=AlertHours.allowsNow(this,staffUserId);
+        compactLine(words,on?(running&&inHours&&requestNotificationPermission()?"Recibiendo nuevas solicitudes":!inHours?"Fuera del horario de alertas":"Monitoreo en preparación"):"Solicitudes sin aviso automático",11,on?0xffd6f3e9:MUTED,false,0);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);toggle.setShowText(false);toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff42c86b,0xff849da5}));
+        toggle.setContentDescription("Disponibilidad para recibir solicitudes");toggle.setOnCheckedChangeListener((v,checked)->changeRequestAvailability(checked));hero.addView(toggle,new LinearLayout.LayoutParams(dp(53),dp(48)));appendCard(panel,hero,5);
+        LinearLayout controls=row();controls.setPadding(dp(6),dp(3),dp(6),dp(3));controls.setBackground(dashboardGradient(Color.WHITE,0xffe7f4f4,12,0xffc4dcda));
+        monitorStatusLabel=text(monitorStatusText(),10,TEAL_DARK,true);monitorStatusLabel.setMaxLines(2);monitorStatusLabel.setGravity(Gravity.CENTER);monitorStatusLabel.setContentDescription("Reactivar monitoreo externo");monitorStatusLabel.setOnClickListener(v->{lastMonitorAttempt=0;if(!requestNotificationPermission())requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},354);else if(on)startRequestMonitor();});
+        controls.addView(monitorStatusLabel,new LinearLayout.LayoutParams(0,dp(44),1.1f));
+        View separator=new View(this);separator.setBackgroundColor(0xffb9d7d6);controls.addView(separator,new LinearLayout.LayoutParams(dp(1),dp(28)));
+        externalPermissionLabel=text(externalPermissionText(),10,TEAL_DARK,true);externalPermissionLabel.setMaxLines(2);externalPermissionLabel.setGravity(Gravity.CENTER);externalPermissionLabel.setOnClickListener(v->configureExternalPopup());controls.addView(externalPermissionLabel,new LinearLayout.LayoutParams(0,dp(44),1.1f));
+        if(on){View divider=new View(this);divider.setBackgroundColor(0xffb9d7d6);controls.addView(divider,new LinearLayout.LayoutParams(dp(1),dp(28)));TextView mode=text(RequestMonitorService.autoOpen(this,staffUserId)?"Modo: Automático ›":"Modo: Discreto ›",10,TEAL_DARK,true);mode.setMaxLines(2);mode.setGravity(Gravity.CENTER);mode.setOnClickListener(v->configureAlertMode());controls.addView(mode,new LinearLayout.LayoutParams(0,dp(44),0.85f));}
+        panel.addView(controls);root.addView(panel,new LinearLayout.LayoutParams(-1,-2));
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
@@ -2246,7 +2238,7 @@ public final class MainActivity extends Activity {
 
     private String historyFilter="all";
     private void showHistory(LinearLayout body){
-        addLine(body,"Historial",21,INK,true,2);addLine(body,"Registro de servicios cerrados",11,MUTED,false,7);
+        LinearLayout title=row();title.addView(dashboardIcon("clock",false,32),new LinearLayout.LayoutParams(dp(32),dp(32)));LinearLayout words=column();words.setPadding(dp(7),0,0,0);compactLine(words,"Historial",21,INK,true,0);compactLine(words,"Registro de servicios cerrados",11,MUTED,false,0);title.addView(words,new LinearLayout.LayoutParams(0,-2,1));appendCard(body,title,7);
         int done=0,cancel=0;for(int i=0;i<bookings.length();i++){JSONObject item=bookings.optJSONObject(i);if(item==null)continue;if("completed".equals(item.optString("status")))done++;else if("cancelled".equals(item.optString("status")))cancel++;}
         LinearLayout metrics=row();String[] counts={""+(done+cancel),""+done,""+cancel},labels={"Total","Finalizados","Cancelados"};
         for(int i=0;i<3;i++){LinearLayout tile=column();dashboardSurface(tile,Color.WHITE,i==2?0xfff8e9e3:0xffe1f4ed,6);compactLine(tile,counts[i],20,i==2?0xff99564a:TEAL_DARK,true,0);compactLine(tile,labels[i],10,INK,false,0);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(5);metrics.addView(tile,p);}
@@ -2267,12 +2259,11 @@ public final class MainActivity extends Activity {
         String raw=item.optString("date");compactLine(date,raw.length()==10?raw.substring(8):"—",21,0xff154d61,true,0);compactLine(date,compactDate(raw),10,0xff285a73,false,2);compactLine(date,item.optString("time","—"),12,0xff285a73,true,0);entry.addView(date,new LinearLayout.LayoutParams(dp(56),-2));
         LinearLayout words=column();words.setPadding(dp(9),0,dp(4),0);
         compactRouteRow(words,"A",item.optString("origin"),true);spacer(words,3);compactRouteRow(words,"B",item.optString("destination"),false);
-        compactLine(words,agendaStatus(item,now),11,review||"accepted".equals(item.optString("status"))?0xff915e20:TEAL_DARK,true,0);
+        TextView tag=text(agendaStatus(item,now),11,review||"accepted".equals(item.optString("status"))?0xff915e20:TEAL_DARK,true);tag.setPadding(dp(6),dp(3),dp(6),dp(3));tag.setBackground(bg(review||"accepted".equals(item.optString("status"))?0xffffefd3:0xffd9f3e7,9,0));words.addView(tag,new LinearLayout.LayoutParams(-2,-2));
         entry.addView(words,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("›",21,TEAL_DARK,true);entry.addView(arrow,new LinearLayout.LayoutParams(dp(16),-2));entry.setFocusable(true);entry.setOnClickListener(v->details(item));return entry;
     }
     private void showPersonalAgenda(LinearLayout body){
-        addLine(body,"Mi agenda",21,INK,true,2);
-        addLine(body,"Servicios asignados · hora de Uruguay",11,MUTED,false,6);
+        LinearLayout title=row();title.addView(dashboardIcon("calendar",false,32),new LinearLayout.LayoutParams(dp(32),dp(32)));LinearLayout titleWords=column();titleWords.setPadding(dp(7),0,0,0);compactLine(titleWords,"Mi agenda",21,INK,true,0);compactLine(titleWords,"Próximos servicios · hora de Uruguay",11,MUTED,false,0);title.addView(titleWords,new LinearLayout.LayoutParams(0,-2,1));appendCard(body,title,5);
         long now=System.currentTimeMillis()/1000;
         java.util.List<JSONObject> rows=DriverAgenda.rows(bookings,staffUserId,now),active=new java.util.ArrayList<>(),review=new java.util.ArrayList<>();
         int running=0;
@@ -2282,11 +2273,11 @@ public final class MainActivity extends Activity {
         appendCard(body,totals,7);
         if(!active.isEmpty()){
             JSONObject next=active.get(0);int rank=DriverAgenda.rank(next,now);
-            LinearLayout hero=column();hero.setPadding(dp(11),dp(9),dp(11),dp(9));hero.setBackground(dashboardBackdrop(0xff007e73,0xff07384d,15,0xff65c6be,"road"));hero.setElevation(dp(2));
-            LinearLayout top=row();TextView head=text(rank==0?"TRASLADO EN CURSO":"PRÓXIMO TRASLADO",11,0xffd1f6ec,true);top.addView(head,new LinearLayout.LayoutParams(0,-2,1));TextView chip=text(agendaStatus(next,now),11,"accepted".equals(next.optString("status"))?0xffffe3ac:0xffdcf9e5,true);top.addView(chip);hero.addView(top);
+            LinearLayout hero=column();hero.setPadding(dp(11),dp(9),dp(11),dp(9));hero.setBackground(dashboardGradient(0xff008579,0xff06354b,16,0xff62cec1));hero.setElevation(dp(2));
+            LinearLayout top=row();TextView head=text(rank==0?"TRASLADO EN CURSO":"PRÓXIMO TRASLADO",11,0xffd1f6ec,true);top.addView(head,new LinearLayout.LayoutParams(0,-2,1));TextView chip=text(agendaStatus(next,now),11,"accepted".equals(next.optString("status"))?0xff633d09:0xff075546,true);chip.setPadding(dp(6),dp(4),dp(6),dp(4));chip.setBackground(bg("accepted".equals(next.optString("status"))?0xffffd98a:0xffc9f6df,10,0));top.addView(chip);hero.addView(top);
             LinearLayout metrics=row();LinearLayout primary=column();compactLine(primary,next.optString("time","—"),28,Color.WHITE,true,0);compactLine(primary,compactDate(next.optString("date")),12,0xffdceef3,false,0);metrics.addView(primary,new LinearLayout.LayoutParams(0,-2,1));
             if(rank==2&&"confirmed".equals(next.optString("status"))){LinearLayout departure=column();compactLine(departure,"Salida sugerida",11,0xffdceef3,false,0);compactLine(departure,DriverAgenda.suggested(next,TripReminderNotice.travel(this,staffUserId)+TripReminderNotice.margin(this,staffUserId)),15,Color.WHITE,true,0);metrics.addView(departure,new LinearLayout.LayoutParams(0,-2,1));}
-            hero.addView(metrics);spacer(hero,4);compactLine(hero,prettyAddress(next.optString("origin"))+" → "+prettyAddress(next.optString("destination")),13,Color.WHITE,true,4);
+            hero.addView(metrics);spacer(hero,4);TextView routeLine=text(prettyAddress(next.optString("origin"))+" → "+prettyAddress(next.optString("destination")),13,Color.WHITE,true);routeLine.setMaxLines(3);routeLine.setEllipsize(android.text.TextUtils.TruncateAt.END);hero.addView(routeLine);spacer(hero,4);
             JSONObject route=routeResults.get(next.optString("id"));if(route==null)route=next.optJSONObject("route");
             compactLine(hero,(route==null?"":routeMetrics(route)+" · ")+next.optInt("passengers",1)+" pax · "+next.optInt("bags",0)+" val.",11,0xffdcf4f0,false,5);
             hero.addView(settingsAction("route","Ver detalle",0xffdbeeea,TEAL_DARK,()->details(next)),new LinearLayout.LayoutParams(-1,-2));
@@ -5882,7 +5873,7 @@ public final class MainActivity extends Activity {
     }
 
     private void settings(LinearLayout body) {
-        addLine(body,"Ajustes",25,INK,true,4);
+        addLine(body,"Ajustes",22,INK,true,2);
         if(BuildConfig.VIA_ONLINE_QA){
             addLine(body,BuildConfig.VIA_ONBOARD_QA?
                 "Cuenta y pruebas de inscripciones en D1 QA":
