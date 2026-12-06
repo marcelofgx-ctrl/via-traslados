@@ -1,4 +1,5 @@
 import {trafficRoutes} from './traffic.js';
+import {operationalRoutes} from './operational-v121.js';
 // Vía Traslados — auth de equipo y controles administrativos para D1.
 // La contraseña maestra legacy solo sirve como recuperación/arranque del administrador.
 // Nunca se devuelve un hash, sal ni token de otras personas.
@@ -131,19 +132,21 @@ export async function staffRoutes(req,env,path,send,err){
  }
  if(path==='/api/app/version')return versionRoutes(req,env,path,send,err);
  if(path==='/api/app/version/report')return versionRoutes(req,env,path,send,err,await identity(req,env));
- if(!path.startsWith('/api/admin/'))return null;
+ const preparation=path==='/api/staff/trip-preparation';
+ if(!preparation&&!path.startsWith('/api/admin/'))return null;
  const actor=await identity(req,env);
- if(actor?.role!=='admin')return err('Solo el administrador puede realizar esta operación',403);
+ if(!preparation&&actor?.role!=='admin')return err('Solo el administrador puede realizar esta operación',403);
  // Solo el fundador, identificado por cuenta autenticada y par teléfono/correo
  // previamente configurado, puede conceder o retirar permisos administrativos.
  async function founderAuthorized(){
-  if(actor.master||!actor.id||!env.VIA_FOUNDER_PHONE||!env.VIA_FOUNDER_EMAIL)return false;
+  if(!actor||actor.master||!actor.id||!env.VIA_FOUNDER_PHONE||!env.VIA_FOUNDER_EMAIL)return false;
   try{
    const contact=await env.DB.prepare('SELECT phone,email_verified_at FROM staff_contacts WHERE staff_id=?').bind(actor.id).first();
    return !!contact?.email_verified_at && contact.phone===normalizeFounderPhone(env.VIA_FOUNDER_PHONE)
     &&actor.email===normalizeEmail(env.VIA_FOUNDER_EMAIL);
   }catch{return false}
  }
+ if(preparation||path==='/api/admin/reservation-center')return operationalRoutes(req,env,path,send,err,actor,await founderAuthorized());
  if(path.startsWith('/api/admin/traffic/'))return trafficRoutes(req,env,path,send,err,await founderAuthorized(),{actor});
  if(path.startsWith('/api/admin/commercial-mail/'))return commercialRoutes(req,env,path,send,err,actor,await founderAuthorized());
  if(path==='/api/admin/app-versions')return versionRoutes(req,env,path,send,err,actor,await founderAuthorized());
