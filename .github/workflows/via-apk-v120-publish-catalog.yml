@@ -1,15 +1,8 @@
 name: Via 1.2.0 publish verified APK and automatically reconcile catalog without activation
 on:
-  workflow_dispatch:
-    inputs:
-      signing_run:
-        description: Exact successful production signing workflow run ID
-        required: true
-        type: string
-      signing_sha:
-        description: Exact commit SHA of the protected signing workflow
-        required: true
-        type: string
+  push:
+    branches: [via-v120-update-observability-20261205]
+    paths: ['.github/workflows/via-apk-v120-publish-catalog.yml']
 permissions:
   contents: read
   actions: read
@@ -29,8 +22,8 @@ jobs:
       - name: Require successful exact source run before retrieving signed artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-          SIGNING_RUN: ${{ inputs.signing_run }}
-          SIGNING_SHA: ${{ inputs.signing_sha }}
+          SIGNING_RUN: 47600639558
+          SIGNING_SHA: ce81b521bc0abfd906bcb75051af9e12cd6ba37f
         run: |
           set -euo pipefail
           [[ "$SIGNING_RUN" =~ ^[0-9]+$ && "$SIGNING_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -50,13 +43,13 @@ jobs:
         with:
           name: via-v120-and-recovery-signed
           path: signed
-          run-id: ${{ inputs.signing_run }}
+          run-id: 47600639558
           github-token: ${{ github.token }}
       - name: Confirm exact successful source run
         env:
           GH_TOKEN: ${{ github.token }}
-          SIGNING_RUN: ${{ inputs.signing_run }}
-          SIGNING_SHA: ${{ inputs.signing_sha }}
+          SIGNING_RUN: 47600639558
+          SIGNING_SHA: ce81b521bc0abfd906bcb75051af9e12cd6ba37f
         run: |
           gh api repos/${{ github.repository }}/actions/runs/$SIGNING_RUN | jq -e --arg sha "$SIGNING_SHA" '.conclusion=="success" and .head_sha==$sha and .head_branch=="via-production-release" and .path==".github/workflows/via-production-release.yml"' >/dev/null
           gh api repos/${{ github.repository }}/actions/runs/$SIGNING_RUN/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
@@ -64,6 +57,7 @@ jobs:
         run: |
           cd signed
           sha256sum -c SHA256SUMS.txt
+          printf '%s\n' 'bb28701b7be84f136a94dffe96fc10d93b2208b3272999e355c130a28aab8b95  via-traslados-conductor-v120.apk' '0b723a052e712b6fcf7140e56d8301c40abf66438ddf35b179898f59aee6b76b  via-traslados-conductor-v120-recovery4129.apk' | sha256sum -c -
           for apk in *.apk; do
             case "$apk" in
               via-traslados-conductor-v120.apk) code=4128; ver=0.1.2.0 ;;
@@ -110,6 +104,16 @@ jobs:
               with urllib.request.urlopen(q,timeout=30) as r:j=json.load(r)
               assert j['success'] and j['result'][0]['success']
               return j['result'][0]['results']
+          # Confirm worker existence independently of public DNS; never replace an existing download with different bytes.
+          scripts_url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/via-traslados-apk-v120/settings'
+          req=urllib.request.Request(scripts_url,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+          try:
+              with urllib.request.urlopen(req,timeout=30) as res:
+                  assert json.load(res)['success']
+                  worker_exists=True
+          except urllib.error.HTTPError as e:
+              if e.code!=404:raise
+              worker_exists=False
           active=query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")
           pathlib.Path('/tmp/via-active-before.json').write_text(json.dumps(active))
           for p in json.loads(pathlib.Path('signed/catalog.json').read_text()):
@@ -121,7 +125,9 @@ jobs:
                   with urllib.request.urlopen(p['url'],timeout=60) as res:
                       assert hashlib.file_digest(res,'sha256').hexdigest()==p['sha256'],'Immutable URL conflict'
               except urllib.error.HTTPError as e:
-                  if e.code!=404:raise
+                  if worker_exists or e.code not in (404,530):raise
+              except urllib.error.URLError:
+                  if worker_exists:raise
           PY
       - name: Publish isolated direct APK and rollback
         env:
