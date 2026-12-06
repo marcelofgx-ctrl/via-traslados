@@ -122,18 +122,25 @@ jobs:
                   existing=json.loads(row['setting_value'])
                   assert all(existing.get(k)==p[k] for k in ('code','version','url','sha256')), 'Immutable release conflict'
               try:
-                  with urllib.request.urlopen(p['url'],timeout=60) as res:
+                  with urllib.request.urlopen(urllib.request.Request(p['url'],headers={'User-Agent':'Via-APK-Publication/1.0'}),timeout=60) as res:
                       assert hashlib.file_digest(res,'sha256').hexdigest()==p['sha256'],'Immutable URL conflict'
               except urllib.error.HTTPError as e:
-                  if worker_exists or e.code not in (404,530):raise
+                  if worker_exists or e.code not in (403,404,530):raise
               except urllib.error.URLError:
                   if worker_exists:raise
+          pathlib.Path('/tmp/via-worker-exists').write_text('yes' if worker_exists else 'no')
+          print('IMMUTABLE_PREFLIGHT_OK',worker_exists)
           PY
       - name: Publish isolated direct APK and rollback
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx --yes wrangler@4.160.1 deploy --config apk120-download/wrangler.jsonc
+        run: |
+          if test "$(cat /tmp/via-worker-exists)" = no; then
+            npx --yes wrangler@4.160.1 deploy --config apk120-download/wrangler.jsonc
+          else
+            echo Existing public APKs match exact signatures; no redeployment
+          fi
       - name: Verify public downloads byte-for-byte
         run: |
           set -euo pipefail
