@@ -256,6 +256,33 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             setField(activity,"managedOperationalRoster",new org.json.JSONArray().put(new JSONObject().put("role","admin").put("eligible",true)).put(new JSONObject().put("role","admin").put("eligible",true)).put(new JSONObject().put("role","driver").put("eligible",false)));
             setField(activity,"appUpdates",new AppUpdateFlow(activity,(method,path,payload,done)->{},()->false));
             });
+            uiStep("reservation multi-selection synthetic",()->{
+                LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout footer=new LinearLayout(activity);footer.setOrientation(LinearLayout.VERTICAL);
+                final int[] gets={0},writes={0};
+                final JSONObject one=new JSONObject().put("id","QA-SELECT-1").put("name","Pasajero QA").put("date","2026-12-04").put("time","09:30").put("status","cancelled").put("origin","Origen ficticio").put("destination","Destino ficticio");
+                final JSONObject two=new JSONObject(one.toString()).put("id","QA-SELECT-2").put("status","confirmed");
+                final JSONObject response=new JSONObject().put("counts",new JSONObject().put("current",0).put("review",1).put("running",0).put("history",0).put("cancelled",1)).put("rows",new org.json.JSONArray().put(one).put(two)).put("hasMore",false);
+                OperationalCenter.reservations(activity,new LinearLayout[]{body,footer},null,(method,path,payload,reply)->{
+                    if(!"GET".equals(method)){writes[0]++;reply.call(403,"{}","No writes in layout QA");return;}
+                    gets[0]++;reply.call(200,response.toString(),"");
+                },()->true);
+                require(find(body,"0 seleccionadas")!=null,"selection toolbar absent");
+                require(find(body,"Todas visibles").performClick(),"select all visible action");
+                require(find(body,"2 seleccionadas")!=null,"selection count incorrect");
+                android.widget.CheckBox first=(android.widget.CheckBox)findDescription(body,"Seleccionar reserva QA-SELECT-1");
+                require(first!=null&&first.isChecked(),"first reservation not selected");first.performClick();
+                require(find(body,"1 seleccionadas")!=null,"individual deselection not reflected");
+                require(find(body,"Todas visibles").performClick(),"reselect all");
+                require(find(body,"Limpiar").performClick(),"clear selection");
+                require(find(body,"0 seleccionadas")!=null,"clear failed");
+                require(!find(body,"Gestionar").isEnabled(),"empty action must be disabled");
+                require(writes[0]==0&&gets[0]==1,"selection must never modify records");
+                float den=activity.getResources().getDisplayMetrics().density;int px=Math.round(360*den);
+                body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());
+                android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas canvas=new android.graphics.Canvas(image);canvas.drawColor(0xfff2f8f6);body.draw(canvas);queueImage(activity,image,"reservation-selection-synthetic.png");
+            });
             java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("compactManage",LinearLayout.class);render.setAccessible(true);
             float density=activity.getResources().getDisplayMetrics().density;
             for(int width:new int[]{360,384,411}){
@@ -465,6 +492,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         v.measure(View.MeasureSpec.makeMeasureSpec(card.dp(width-28),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         v.layout(0,0,v.getMeasuredWidth(),v.getMeasuredHeight());
     }
+    private View findDescription(View v,String value){if(value.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))return v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View found=findDescription(g.getChildAt(i),value);if(found!=null)return found;}}return null;}
     private TextView find(View v,String s){if(v instanceof TextView&&s.contentEquals(((TextView)v).getText()))return (TextView)v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){TextView t=find(g.getChildAt(i),s);if(t!=null)return t;}}return null;}
     private void require(boolean ok,String message){if(!ok)throw new AssertionError(message);}
 }
