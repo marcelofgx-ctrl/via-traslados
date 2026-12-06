@@ -31,6 +31,13 @@ export async function operationalRoutes(req,env,path,send,err,actor,founder=fals
   const res=await env.DB.batch([change,audit]);if(res[0].meta.changes!==1)return err('La configuración cambió; volvé a consultarla',409);
   return send({config});
  }
+ // Explicit operational roster: administrator is an access role, not a prohibition on driving.
+ if(path==='/api/admin/operational-roster'){
+  if(!approved(actor)||actor.role!=='admin'||!founder)return err('Solo administración fundadora',403);
+  if(req.method!=='GET')return err('Método inválido',405);
+  const rows=await env.DB.prepare("SELECT u.id,u.display_name AS name,u.role,u.status,c.email_verified_at AS verified,v.license_plate AS plate,v.make,v.model,v.passenger_capacity AS passengerCapacity,v.luggage_capacity AS luggageCapacity,p.mode,p.can_quote_all AS canQuoteAll,p.can_release AS canRelease,p.commission_bps AS commissionBps FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id LEFT JOIN driver_commercial_profiles p ON p.staff_id=u.id WHERE u.role IN ('admin','driver') AND u.email NOT LIKE '%@deleted.invalid' ORDER BY u.display_name COLLATE NOCASE LIMIT 250").all();
+  return send({drivers:rows.results.map(x=>({id:x.id,name:x.name,role:x.role,status:x.status,emailVerified:!!x.verified,eligible:x.status==='approved'&&!!x.verified,vehicle:{plate:x.plate,make:x.make,model:x.model,passengerCapacity:x.passengerCapacity,luggageCapacity:x.luggageCapacity},mode:x.role==='admin'?'partner':x.mode||'contractor',canQuoteAll:x.role==='admin'||!!x.canQuoteAll,canRelease:x.role==='admin'||!!x.canRelease,commissionBps:x.role==='admin'?0:x.commissionBps??2500,commercialEditable:x.role==='driver'}))});
+ }
  const timeline=path.match(/^\/api\/staff\/reservation-timeline\/([A-Z0-9-]{1,100})$/i);
  if(timeline){
   if(!approved(actor))return err('No autorizado',401);
