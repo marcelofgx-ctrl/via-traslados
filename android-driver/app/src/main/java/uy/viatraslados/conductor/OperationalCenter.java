@@ -141,7 +141,7 @@ final class OperationalCenter {
    if(!guard.valid()){unlock.run();return;}
    if(code!=200){unlock.run();toast("No se pudo verificar toda la selección. No se modificó ninguna reserva.");return;}
    try{JSONObject data=new JSONObject(response),record=data.getJSONObject("reservation");if(!item.optString("id").equals(record.optString("id")))throw new Exception();
-    JSONObject allowed=data.getJSONObject("allowed");if(allowed.optBoolean("delete"))eligible.add(record);else protectedRows.add(record);if(allowed.optBoolean("archive"))archivable.add(record);
+    JSONObject allowed=data.getJSONObject("allowed");if(allowed.optBoolean("delete")){record.put("bulkDeleteSupported",allowed.optBoolean("bulkDelete"));eligible.add(record);}else protectedRows.add(record);if(allowed.optBoolean("archive"))archivable.add(record);
    }catch(Exception e){unlock.run();toast("No se pudo validar la selección.");return;}
    reviewSelection(rows,index+1,eligible,protectedRows,archivable,api,guard,unlock,reload);
   });
@@ -184,13 +184,27 @@ final class OperationalCenter {
   }
   if(!eligible.isEmpty()&&protectedRows.isEmpty()){
    line(panel,"Esta acción es irreversible. Solo incluye reservas autorizadas por el servidor.",12,0xffa32c34,true,6);
-   Button confirm=button("Revisar eliminación · "+eligible.size(),true,()->{});
+   boolean bulk=true;for(JSONObject row:eligible)bulk&=row.optBoolean("bulkDeleteSupported");final boolean canBulk=bulk;
+   Button confirm=button(canBulk?"Eliminar "+eligible.size()+(eligible.size()==1?" reserva":" reservas"):"Revisar eliminación · "+eligible.size(),true,()->{});
    GradientDrawable red=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xffef535b,0xffa71932});red.setCornerRadius(dp(11));red.setStroke(dp(1),0xffd34a50);confirm.setBackground(red);
-   confirm.setOnClickListener(v->{if(!guard.valid())return;sheet.dismiss();reviewDeletionList(eligible,api,guard,reload);});append(panel,confirm,8);
+   confirm.setOnClickListener(v->{if(!guard.valid())return;if(!canBulk){sheet.dismiss();reviewDeletionList(eligible,api,guard,reload);return;}confirm.setEnabled(false);sheet.setCancelable(false);applyBulkDelete(eligible,api,guard,()->{sheet.dismiss();reload.run();},()->{confirm.setEnabled(true);sheet.setCancelable(true);});});append(panel,confirm,8);
   }else if(!eligible.isEmpty()){line(panel,"Para eliminar, seleccioná únicamente reservas habilitadas.",12,MUTED,false,6);}
   if(eligible.isEmpty()&&archivable.isEmpty())line(panel,"La selección no admite archivo ni eliminación según las reglas actuales. No se modificó ningún registro.",12,MUTED,false,6);
   Button cancel=button("Cancelar",false,()->sheet.dismiss());panel.addView(cancel,new LinearLayout.LayoutParams(-1,dp(48)));
   sheet.setContentView(panel);sheet.setOnDismissListener(d->unlock.run());sheet.show();Window window=sheet.getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);window.setLayout(-1,-2);window.setGravity(Gravity.BOTTOM);}
+ }
+ private void applyBulkDelete(java.util.List<JSONObject> rows,Api api,Guard guard,Runnable done,Runnable failed){
+  if(!guard.valid()){failed.run();return;}
+  try{
+   JSONArray selected=new JSONArray();
+   for(JSONObject r:rows){if(!r.optBoolean("bulkDeleteSupported"))throw new Exception();selected.put(new JSONObject().put("id",r.getString("id")).put("expectedStatus",r.getString("status")).put("updatedAt",r.getString("updatedAt")).put("eventRevision",r.getLong("eventRevision")).put("auditRevision",r.getLong("auditRevision")));}
+   JSONObject payload=new JSONObject().put("confirmation","ELIMINAR").put("confirmedCount",selected.length()).put("rows",selected);
+   api.call("POST","/api/admin/reservation-center/bulk-delete",payload,(code,result,error)->{
+    if(!guard.valid()){failed.run();return;}
+    if(code==200){try{int count=new JSONObject(result).getInt("deleted");if(count!=rows.size())throw new Exception();toast(count+(count==1?" reserva eliminada.":" reservas eliminadas."));done.run();return;}catch(Exception ignored){}}
+    toast("Resultado no confirmado. Consultá el Centro de reservas antes de repetir la acción.");done.run();
+   });
+  }catch(Exception e){toast("No se pudo preparar la selección.");failed.run();}
  }
  private void applyArchive(java.util.List<JSONObject> rows,int index,int done,Api api,Guard guard,Runnable finish){
   if(!guard.valid()){finish.run();return;}if(index>=rows.size()){toast(done+(done==1?" reserva archivada.":" reservas archivadas."));finish.run();return;}
