@@ -18,30 +18,48 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
         try{checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();}catch(Throwable t){error[0]=t;}
-        runOnMainSync(()->{try{
-            if(error[0]!=null)return;
+        if(error[0]==null)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
                     java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
                     byte[] image=android.util.Base64.decode(out.toByteArray(),android.util.Base64.DEFAULT);
                     android.graphics.Bitmap bmp=android.graphics.BitmapFactory.decodeByteArray(image,0,image.length);
-                    require(bmp!=null&&bmp.getWidth()==300&&bmp.getHeight()>30,"Samsung guide asset "+asset);
+                    require(bmp!=null&&bmp.getWidth()==300&&bmp.getHeight()>30,"Samsung guide asset "+asset);bmp.recycle();
                 }
             }
-            checkCommercialSending();
+            uiStep("commercial sending",()->checkCommercialSending());
+            // Keystore and synchronous preference writes are tested on the instrumentation thread.
             checkSessionVault();
             for(int width:new int[]{320,360,384,411})for(float font:new float[]{1f,1.3f}){
-                for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);
-                checkSchedule(width,font,false);checkSchedule(width,font,true);
-                checkSlider(width,font,"Deslizá para ir a recoger");
-                checkSlider(width,font,"Deslizá para confirmar llegada");
-                checkSlider(width,font,"Deslizá para iniciar viaje");
-                checkSlider(width,font,"Deslizá para finalizar viaje");
+                uiStep("layout "+width+"/"+font,()->{for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);});
+                uiStep("schedule "+width+"/"+font,()->{checkSchedule(width,font,false);checkSchedule(width,font,true);});
+                for(String label:new String[]{"Deslizá para ir a recoger","Deslizá para confirmar llegada","Deslizá para iniciar viaje","Deslizá para finalizar viaje"})
+                    uiStep("slider "+width+"/"+font+" "+label,()->checkSlider(width,font,label));
             }
-        }catch(Throwable t){error[0]=t;}});
+        }catch(Throwable t){error[0]=t;}
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
         else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+    }
+
+    interface UiCheck{void run()throws Throwable;}
+    private void uiStep(String name,UiCheck check)throws Throwable{
+        final Throwable[] failure={null};
+        android.util.Log.i("ViaLayoutQA","START "+name);
+        runOnMainSync(()->{try{check.run();}catch(Throwable t){failure[0]=t;}});
+        if(failure[0]!=null)throw failure[0];
+        waitForIdleSync();
+        android.util.Log.i("ViaLayoutQA","PASS "+name);
+    }
+    private final java.util.ArrayList<android.graphics.Bitmap> pendingImages=new java.util.ArrayList<>();
+    private final java.util.ArrayList<java.io.File> pendingFiles=new java.util.ArrayList<>();
+    private void queueImage(MainActivity activity,android.graphics.Bitmap image,String name){
+        pendingImages.add(image);pendingFiles.add(new java.io.File(activity.getFilesDir(),name));
+    }
+    private void flushImages()throws Exception{
+        try{for(int i=0;i<pendingImages.size();i++)try(java.io.OutputStream out=new java.io.FileOutputStream(pendingFiles.get(i))){
+            require(pendingImages.get(i).compress(android.graphics.Bitmap.CompressFormat.PNG,100,out),"PNG compression");
+        }}finally{for(android.graphics.Bitmap image:pendingImages)image.recycle();pendingImages.clear();pendingFiles.clear();}
     }
 
     private void checkAgendaPolicy() throws Exception {
@@ -220,17 +238,19 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         android.content.Intent launch=new android.content.Intent(getTargetContext(),MainActivity.class);
         launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         MainActivity activity=(MainActivity)startActivitySync(launch);
-        final Throwable[] failure={null};
-        runOnMainSync(()->{try{
+        try{
             checkAuthVisuals(activity);
+            uiStep("dashboard setup",()->{
             setField(activity,"staffRole","admin");setField(activity,"staffToken","synthetic-layout-only");
             setField(activity,"canManageRoles",true);setField(activity,"adminLoaded",true);setField(activity,"siteEnabled",true);
             setField(activity,"managedAdmins",new org.json.JSONArray().put(new JSONObject().put("name","Administrador QA")).put(new JSONObject().put("name","Administrador QA 2")));
             setField(activity,"managedDrivers",new org.json.JSONArray());
             setField(activity,"appUpdates",new AppUpdateFlow(activity,(method,path,payload,done)->{},()->false));
+            });
             java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("compactManage",LinearLayout.class);render.setAccessible(true);
             float density=activity.getResources().getDisplayMetrics().density;
             for(int width:new int[]{360,384,411}){
+                uiStep("dashboard width "+width,()->{
                 LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
                 render.invoke(activity,body);
                 int px=Math.round((width-24)*density);
@@ -251,18 +271,20 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 if(width==384){
                     android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
                     android.graphics.Canvas canvas=new android.graphics.Canvas(image);canvas.drawColor(0xfff2f8f6);body.draw(canvas);
-                    try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(activity.getFilesDir(),"compact-dashboard-384.png"))){image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}image.recycle();
+                    queueImage(activity,image,"compact-dashboard-384.png");
                 }
                 // A delegated admin must not see founder-only controls.
                 setField(activity,"canManageRoles",false);
                 LinearLayout restricted=new LinearLayout(activity);restricted.setOrientation(LinearLayout.VERTICAL);render.invoke(activity,restricted);
                 for(String label:new String[]{"Tráfico y seguridad","Despacho y tarifas","Suspender solicitudes","Administradores","Alertas por conductor","Centro de versiones","Centro de reservas","Configuración operativa"})require(find(restricted,label)==null,"founder control leaked: "+label);
                 setField(activity,"canManageRoles",true);
+                });
+                flushImages();
             }
-        }catch(Throwable t){failure[0]=t;}finally{
-            try{setField(activity,"staffToken",null);setField(activity,"staffRole","driver");setField(activity,"canManageRoles",false);activity.finish();}catch(Exception e){if(failure[0]==null)failure[0]=e;}
-        }});
-        if(failure[0]!=null)throw failure[0];
+        }finally{
+            uiStep("dashboard cleanup",()->{setField(activity,"staffToken",null);setField(activity,"staffRole","driver");setField(activity,"canManageRoles",false);activity.finish();});
+            flushImages();
+        }
     }
     private void capture(MainActivity activity,View view,String name)throws Exception{
         int w=view.getWidth(),h=view.getHeight();if(w<=0||h<=0){w=activity.getResources().getDisplayMetrics().widthPixels;h=activity.getResources().getDisplayMetrics().heightPixels;}
@@ -271,9 +293,9 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         view.forceLayout();view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));view.layout(0,0,w,h);
         android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas canvas=new android.graphics.Canvas(bmp);canvas.drawColor(0xfff6fafb);view.draw(canvas);
         java.util.HashSet<Integer> colors=new java.util.HashSet<>();for(int y=0;y<h;y+=Math.max(1,h/40))for(int x=0;x<w;x+=Math.max(1,w/40))colors.add(bmp.getPixel(x,y));require(colors.size()>50,"blank or incomplete visual capture: "+name);
-        try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(activity.getFilesDir(),name))){bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}bmp.recycle();
+        queueImage(activity,bmp,name);
     }
-    private void checkAuthVisuals(MainActivity activity)throws Exception{
+    private void checkAuthVisuals(MainActivity activity)throws Throwable{
         require(AuthArt.hero(activity)!=null&&AuthArt.hero(activity).getWidth()==768,"high-resolution hero reference image decode");
         require(AuthArt.car(activity)!=null&&AuthArt.car(activity).getWidth()==768,"high-resolution vehicle reference image decode");
         java.lang.reflect.Method login=MainActivity.class.getDeclaredMethod("loginScreen");login.setAccessible(true);login.invoke(activity);
@@ -290,6 +312,16 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         field.setText("");capture(activity,root,"premium-login-synthetic.png");
         java.lang.reflect.Method loading=MainActivity.class.getDeclaredMethod("signInPending");loading.setAccessible(true);loading.invoke(activity);
         require(find(root,"Preparando tu espacio…")!=null,"loading title missing");capture(activity,root,"premium-loading-synthetic.png");
+        uiStep("login and password masking",()->{
+        });
+        flushImages();
+        uiStep("loading view",()->{
+        java.lang.reflect.Method loading=MainActivity.class.getDeclaredMethod("signInPending");loading.setAccessible(true);loading.invoke(activity);
+            View root=(View)getField(activity,"root");
+        require(find(root,"Preparando tu espacio…")!=null,"loading title missing");capture(activity,root,"premium-loading-synthetic.png");
+        });
+        flushImages();
+        uiStep("biometric offer",()->{
         login.invoke(activity);
         java.lang.reflect.Method offer=MainActivity.class.getDeclaredMethod("showBiometricOffer");offer.setAccessible(true);
         android.app.Dialog modal=(android.app.Dialog)offer.invoke(activity);try{
@@ -297,6 +329,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             capture(activity,dialogRoot,"premium-biometric-synthetic.png");
             find(dialogRoot,"Ahora no").performClick();require(!modal.isShowing(),"dismiss biometric offer");
         }finally{if(modal.isShowing())modal.dismiss();}
+        });
+        flushImages();
         android.util.Log.i("ViaAuthQA","AUTH_MASKING_AND_ART_OK");
     }
     private void checkSessionVault(){
