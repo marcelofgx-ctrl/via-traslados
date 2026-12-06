@@ -5269,6 +5269,7 @@ public final class MainActivity extends Activity {
         android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names);
         filter.setAdapter(adapter);filter.setSelection(2);
         filters.addView(filter,new LinearLayout.LayoutParams(-1,dp(48)));
+        versionAction(filters,"Acceso geográfico","Control por país · estado de Cloudflare",()->GeoSecurityCenter.open(this,values[Math.max(0,Math.min(4,filter.getSelectedItemPosition()))],(method,path,payload,reply)->api(method,path,payload,(geoCode,geoResponse,geoError)->reply.done(geoCode,geoResponse,geoError)),()->canManageRoles&&"admin".equals(staffRole)&&staffToken!=null&&java.util.Objects.equals(account,staffUserId)));
         appendCard(sections[0],filters,10);
         LinearLayout results=column();sections[0].addView(results);
         final boolean[] busy={false}; final int[] sequence={0};
@@ -5308,7 +5309,6 @@ public final class MainActivity extends Activity {
                     if(list==null)addLine(geo,"Fuente geográfica no disponible",13,MUTED,false,4);
                     else if(list.length()==0)addLine(geo,"Sin registros en el período",13,MUTED,false,4);
                     else for(int i=0;i<Math.min(3,list.length());i++){JSONObject country=list.optJSONObject(i);if(country==null)continue;String cc=country.optString("country","XX");String name="XX".equals(cc)?"Desconocido":new java.util.Locale("",cc).getDisplayCountry(new java.util.Locale("es","UY"));addLine(geo,name+"   ·   "+trafficValue(country,"visits"),14,INK,true,7);}
-                    versionAction(geo,"Acceso geográfico","Control por país · estado de Cloudflare",()->GeoSecurityCenter.open(this,values[Math.max(0,Math.min(4,selected))],(method,path,payload,reply)->api(method,path,payload,(geoCode,geoResponse,geoError)->reply.done(geoCode,geoResponse,geoError)),()->canManageRoles&&"admin".equals(staffRole)&&staffToken!=null&&java.util.Objects.equals(account,staffUserId)));
                     addLine(geo,"Ubicación aproximada · VPN y redes compartidas pueden alterarla.",11,MUTED,false,0);appendCard(results,geo,10);
                     LinearLayout secure=card();dashboardSurface(secure,Color.WHITE,0xffe7f4ef,13);dashboardHeading(secure,"shield","Seguridad","Observación técnica · sin bloqueos propios");
                     JSONObject ipStats=data.optJSONObject("ip");
