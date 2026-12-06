@@ -2,7 +2,7 @@ name: V1.2.7 geographic security — candidate QA
 on:
   push:
     branches: [via-v126-geo-security-20261206]
-    paths: ['.github/workflows/via-apk-v127-geo-candidate.yml']
+    paths: ['.github/workflows/via-apk-v127-geo-candidate.yml', 'android-driver/**', 'backend/**', 'tests/**']
   workflow_dispatch:
 permissions:
   contents: read
