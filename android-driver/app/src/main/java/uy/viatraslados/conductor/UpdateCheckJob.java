@@ -95,7 +95,7 @@ public final class UpdateCheckJob extends JobService {
         }
         android.content.SharedPreferences prefs=getSharedPreferences("via_updates_v38",MODE_PRIVATE);
         long now=System.currentTimeMillis(),delay="recommended".equals(r.optString("mode"))?3600000L:86400000L;
-        if(now<prefs.getLong("remind_"+target,0)||now<prefs.getLong("notice_"+target,0)+delay)return true;
+        if(now<prefs.getLong(AppUpdateFlow.preferenceKey(saved.actor,"remind",target),0)||now<prefs.getLong(AppUpdateFlow.preferenceKey(saved.actor,"notice",target),0)+delay)return true;
         PendingIntent open=PendingIntent.getActivity(this,NOTICE,new Intent(this,MainActivity.class).setAction(OPEN)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification note=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.driver_icon)
@@ -105,7 +105,7 @@ public final class UpdateCheckJob extends JobService {
             .setContentIntent(open).addAction(new Notification.Action.Builder(android.R.drawable.stat_sys_download,"Actualizar",open).build())
             .setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
         if(current(saved,run,epoch)&&!foreground){
-            nm.notify(NOTICE,note);prefs.edit().putLong("notice_"+target,now).apply();
+            nm.notify(NOTICE,note);prefs.edit().putLong(AppUpdateFlow.preferenceKey(saved.actor,"notice",target),now).apply();
             report(saved,run,epoch,auth.token,installed,version,target,"notice_posted","");
         }
         return true;
