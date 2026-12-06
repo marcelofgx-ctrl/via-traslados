@@ -22,6 +22,8 @@ final class StaffSession {
     private static final OkHttpClient CLIENT=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS)
         .readTimeout(15,TimeUnit.SECONDS).callTimeout(20,TimeUnit.SECONDS).build();
     private static Result cached;
+    private static volatile long updateEpoch;
+    static long updateEpoch(){return updateEpoch;}
     private static String cachedRefresh="";
     static final class Saved {
         final String actor,refresh;
@@ -66,10 +68,12 @@ final class StaffSession {
             byte[] data=cipher.doFinal(new JSONObject().put("actor",actor).put("refresh",refresh).toString().getBytes(StandardCharsets.UTF_8));
             boolean ok=prefs(c).edit().putString("data",Base64.encodeToString(data,Base64.NO_WRAP))
                 .putString("iv",Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)).commit();
+            if(ok&&prev!=null&&!actor.equals(prev.actor)){updateEpoch++;UpdateCheckJob.cancelNotice(c);}
             cached=null;cachedRefresh="";return ok;
         }catch(Exception e){return false;}
     }
     static synchronized void clear(Context c){
+        updateEpoch++;UpdateCheckJob.cancel(c);
         cached=null;cachedRefresh="";
         prefs(c).edit().clear().commit();
         try{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry(ALIAS);}catch(Exception ignored){}
