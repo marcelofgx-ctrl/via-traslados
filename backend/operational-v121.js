@@ -60,6 +60,7 @@ export async function operationalRoutes(req,env,path,send,err,actor,founder=fals
  const match=path.match(/^\/api\/admin\/reservation-center\/([A-Z0-9-]{1,100})$/i);
  if(path!=='/api/admin/reservation-center'&&!match)return null;
  if(!approved(actor)||actor.role!=='admin'||!founder)return err('Solo administración fundadora',403);
+ if(path==='/api/admin/reservation-center/bulk-delete'&&req.method==='POST')return bulkDeleteEligible(req,env,send,err,actor);
  if(match)return reservationRecord(req,env,match[1],send,err,actor);
  if(req.method!=='GET')return err('Método inválido',405);
  const q=new URL(req.url).searchParams,group=q.get('group')||'all',raw=q.get('q')||'',page=Number(q.get('page')||0);
@@ -149,4 +150,26 @@ async function reservationRecord(req,env,id,send,err,actor){
  const auditIndex=p.action==='status'||p.action==='rectify-price'?2:1;
  if(result[auditIndex].meta.changes!==1)return err('La reserva cambió; actualizá el detalle',409);
  return send({ok:true,id,action:p.action,status:p.action==='status'?p.status:row.status});
+}
+
+// Explicit founder operation, limited to exactly the existing deletion eligibility.
+// No cancellation, ledger removal, or eligibility override is performed here.
+async function bulkDeleteEligible(req,env,send,err,actor){
+ let p;try{const raw=await req.text();if(raw.length>24000)throw Error();p=JSON.parse(raw)}catch{return err('Datos inválidos',400)}
+ if(!p||p.confirmation!=='ELIMINAR'||!Array.isArray(p.rows)||p.rows.length<1||p.rows.length>40||p.confirmedCount!==p.rows.length)return err('Confirmación inválida',400);
+ const ids=new Set(),selected=[];
+ for(const item of p.rows){
+  if(!item||typeof item.id!=='string'||!(/^[A-Z0-9-]{1,100}$/i.test(item.id))||ids.has(item.id)||item.expectedStatus!=='cancelled'||typeof item.updatedAt!=='string'||item.updatedAt.length>40||!Number.isSafeInteger(item.eventRevision)||item.eventRevision<0||!Number.isSafeInteger(item.auditRevision)||item.auditRevision<0)return err('Selección inválida',400);
+  ids.add(item.id);selected.push({id:item.id,status:item.expectedStatus,updatedAt:item.updatedAt,eventRevision:item.eventRevision,auditRevision:item.auditRevision});
+ }
+ const db=env.DB,json=JSON.stringify(selected),n=selected.length;
+ // Single guarded statement: if even one row changed or is protected, delete zero rows.
+ const fresh="b.status='cancelled' AND b.updated_at=json_extract(j.value,'$.updatedAt') AND b.price_uyu IS NULL AND NOT EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=b.id) AND NOT EXISTS(SELECT 1 FROM driver_assignments a WHERE a.booking_id=b.id) AND NOT EXISTS(SELECT 1 FROM booking_commission_ledger l WHERE l.booking_id=b.id) AND COALESCE((SELECT MAX(e.id) FROM booking_events e WHERE e.booking_id=b.id),0)=json_extract(j.value,'$.eventRevision') AND COALESCE((SELECT MAX(t.id) FROM admin_audit t WHERE t.target=b.id),0)=json_extract(j.value,'$.auditRevision')";
+ const write=db.prepare("DELETE FROM bookings WHERE id IN (SELECT json_extract(value,'$.id') FROM json_each(?)) AND (SELECT COUNT(*) FROM json_each(?) j JOIN bookings b ON b.id=json_extract(j.value,'$.id') WHERE "+fresh+")=?").bind(json,json,n);
+ const detail=JSON.stringify({from:'cancelled',to:'cancelled',reason:'Eliminación múltiple confirmada por el fundador',count:n});
+ const audit=db.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) SELECT ?,'reservation-delete',json_extract(value,'$.id'),? FROM json_each(?) WHERE changes()=?").bind(actor.id,detail,json,n);
+ const cleanup=db.prepare("DELETE FROM service_settings WHERE setting_key IN (SELECT 'reservation_archive:'||json_extract(value,'$.id') FROM json_each(?)) AND changes()=?").bind(json,n);
+ const result=await db.batch([write,audit,cleanup]);
+ if(result[0].meta.changes!==n||result[1].meta.changes!==n)return err('La selección cambió o contiene reservas protegidas; actualizá la lista',409);
+ return send({ok:true,deleted:n});
 }
