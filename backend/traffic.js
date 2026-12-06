@@ -1,4 +1,5 @@
 import {technicalTraffic} from './traffic-capture.js';
+import {geoRoutes} from './traffic-geo.js';
 // Read-only first slice. No production deployment, secrets or writes.
 const periods=new Set(['1h','today','24h','7d','30d']);
 const host='viatraslados.com';
@@ -41,6 +42,11 @@ async function loadSummary(env,range,fetcher){
 export async function trafficRoutes(req,env,path,send,err,authorized,{fetcher=fetch,now=Date.now(),actor=null}={}){
  if(!authorized)return err('No disponible',403);
  if(env.VIA_TRAFFIC_ENABLED!=='true')return err('Módulo no disponible',503);
+ if(path==='/api/admin/traffic/geo'){
+ const u=new URL(req.url),range=trafficRange(u.searchParams.get('period')||'24h',now);
+ if(!range||[...u.searchParams.keys()].some(k=>k!=='period'))return err('Período inválido',400);
+ try{return await geoRoutes(req,env,path,range,send,err,authorized,{actor,fetcher,now})}catch{return err('Estadísticas geográficas no disponibles',503);}
+ }
  const technical=['activity','ip-detail','security'].some(x=>path==='/api/admin/traffic/'+x);
  if(!technical&&(req.method!=='GET'||path!=='/api/admin/traffic/summary'))return err('No disponible',404);
  const url=new URL(req.url);const range=trafficRange(url.searchParams.get('period')||'24h',now);
