@@ -278,3 +278,22 @@ test('approved verified administrators are assignable without removing managemen
  db.prepare("UPDATE staff_contacts SET email_verified_at=NULL WHERE staff_id=?").run(other);
  assert.equal((await handle(env,path+'/assign','POST',{driverId:other,expectedDriverId:admin})).status,409);
 });
+
+test('bulk deletion keeps original eligibility, founder authorization and all-or-nothing revision guard',async()=>{
+ const {db,env}=setup(),path='/api/admin/reservation-center/bulk-delete';
+ const insert=db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES(?,'QA','1','x','a','b','2030-01-01','12:00',1,0,'x',?)");
+ insert.run('QA-BULK-1','cancelled');insert.run('QA-BULK-2','cancelled');insert.run('QA-BULK-PROTECTED','confirmed');
+ const get=async id=>(await (await handle(env,'/api/admin/reservation-center/'+id)).json()).reservation;
+ const row=r=>({id:r.id,expectedStatus:r.status,updatedAt:r.updatedAt,eventRevision:r.eventRevision,auditRevision:r.auditRevision});
+ const one=row(await get('QA-BULK-1')),two=row(await get('QA-BULK-2')),protectedRow=row(await get('QA-BULK-PROTECTED'));
+ const post=(rows,token,extra={})=>handle(env,path,'POST',{confirmation:'ELIMINAR',confirmedCount:rows.length,rows,...extra},token);
+ const count=()=>db.prepare("SELECT COUNT(*) AS n FROM bookings WHERE id LIKE 'QA-BULK-%'").get().n;
+ for(const token of [driverToken,otherToken,null])assert.equal((await post([one,two],token)).status,403);
+ assert.equal((await post([one,two],undefined,{confirmedCount:1})).status,400);
+ assert.equal((await post([one,one],undefined)).status,400);
+ assert.equal((await post([one,{...protectedRow,expectedStatus:'cancelled'}],undefined)).status,409);
+ assert.equal((await post([one,{...two,auditRevision:999}],undefined)).status,409);assert.equal(count(),3);
+ assert.equal((await post([one,two],undefined)).status,200);assert.equal(count(),1);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE action='reservation-delete' AND target LIKE 'QA-BULK-%'").get().n,2);
+ assert.equal((await post([one,two],undefined)).status,409);assert.equal(count(),1);
+});
