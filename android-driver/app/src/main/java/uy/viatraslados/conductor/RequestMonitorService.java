@@ -81,7 +81,7 @@ public final class RequestMonitorService extends Service {
     private static volatile String nextActor="",nextToken="";
     private ScheduledExecutorService executor;
     private volatile boolean stopped=false;
-    private String actor="";private volatile String token="";
+    private String actor="";private volatile String token="";private long preparationSyncAt=0;
     private final OkHttpClient client=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS).callTimeout(20,TimeUnit.SECONDS).build();
     static void setForeground(boolean on){foreground=on;RequestMonitorService service=instance;if(on&&service!=null)service.ui.post(()->{service.latestPending=0;service.removeOverlay();service.selected=null;service.selectedKey="";service.pendingRows=Collections.emptyList();clearAlerts(service);});}
     static boolean runningFor(String id){return running&&!id.isEmpty()&&id.equals(activeActor);}
@@ -112,7 +112,7 @@ public final class RequestMonitorService extends Service {
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||a.isEmpty()||!validBearer(t)||!desired(this,a)){state="sesión no disponible";shutdown();return START_NOT_STICKY;}
         if(executor!=null)executor.shutdownNow();
         if(!a.equals(actor)){removeOverlay();selected=null;selectedKey="";dismissedKey="";pendingRows=Collections.emptyList();acceptanceSignature="";}
-        actor=a;token=t;stopped=false;activeActor=a;
+        actor=a;token=t;stopped=false;activeActor=a;preparationSyncAt=0;
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(ONGOING,"Disponibilidad de Vía Traslados",NotificationManager.IMPORTANCE_LOW));
         AlertSignal.ensureChannel(this);
@@ -150,6 +150,17 @@ public final class RequestMonitorService extends Service {
             if(!r.isSuccessful()||r.body()==null||r.body().contentLength()>2000000)return;
             String raw=r.body().string();if(raw.length()>2000000)return;
             JSONArray rows=new JSONArray(raw);
+            long tick=android.os.SystemClock.elapsedRealtime();
+            if(preparationSyncAt==0||tick-preparationSyncAt>=60000){
+                preparationSyncAt=tick;
+                String settings=API.replace("/api/operator/requests","/api/staff/trip-preparation");
+                try(Response settingsResponse=client.newCall(new Request.Builder().url(settings).header("Authorization","Bearer "+t).header("Cache-Control","no-cache").build()).execute()){
+                    if(valid(a)&&t.equals(token)&&settingsResponse.isSuccessful()&&settingsResponse.body()!=null){
+                        String config=settingsResponse.body().string();if(config.length()<=4096)TripReminderNotice.applyGlobal(this,new JSONObject(config).optJSONObject("config"));
+                    }
+                }catch(Exception ignored){}
+            }
+            if(!valid(a)||foreground)return;
             android.content.SharedPreferences seen=getSharedPreferences(SEEN,MODE_PRIVATE),posted=getSharedPreferences("via_alert_posted_v1",MODE_PRIVATE);
             NotificationManager nm=getSystemService(NotificationManager.class);if(nm==null||!nm.areNotificationsEnabled())return;
             if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
