@@ -42,6 +42,49 @@ jobs:
           assert deployments
           print('WORKER_DEPLOYMENT_READ_ONLY',deployments[0].get('id'),[v.get('version_id') for v in deployments[0].get('versions',[])])
           PY
+  backend-read-only:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: '${{ github.sha }}'}
+      - name: Recover exact active source and verify deployment contract without writing
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,hashlib,runpy,re,pathlib,subprocess
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+              with urllib.request.urlopen(req,timeout=30) as r:j=json.load(r)
+              assert j['success']
+              return j['result']
+          def active(name):
+              d=get(name+'/deployments')
+              rows=d['deployments'] if isinstance(d,dict) else d
+              v=rows[0]['versions']
+              assert len(v)==1 and v[0]['percentage']==100
+              return v[0]['version_id']
+          api='via-traslados-api';web='via-traslados-web-prod'
+          before=active(api);web_before=active(web);schedules=get(api+'/schedules')
+          source=runpy.run_path('scripts/v371-api-source.py')['active_source']()
+          assert all(x in source for x in ['/api/health','/api/operator/requests','/api/app/version','/api/admin/app-versions','/api/app/version/report'])
+          metadata=get(api+'/versions/'+before)
+          resources=metadata['resources'];bindings=resources['bindings']
+          assert isinstance(bindings,list) and all(x.get('type') in ('d1','plain_text','secret_text') for x in bindings)
+          assert any(x.get('name')=='DB' and x.get('type')=='d1' for x in bindings)
+          pathlib.Path('/tmp/via-live-api.mjs').write_text(source)
+          subprocess.run(['node','--check','/tmp/via-live-api.mjs'],check=True)
+          assert active(api)==before and active(web)==web_before and get(api+'/schedules')==schedules
+          print('LIVE_API_READ_ONLY',before,'WEB',web_before,'SHA256',hashlib.sha256(source.encode()).hexdigest())
+          print('BINDING_TYPES',json.dumps(sorted([(x.get('name'),x.get('type')) for x in bindings])))
+          print('RUNTIME',json.dumps({k:resources.get('script_runtime',{}).get(k) for k in ('compatibility_date','compatibility_flags')}))
+          print('CRONS_UNCHANGED',len(schedules.get('schedules',[])))
+          # No credentials, customer records, or source contents printed.
+          for name in ('versionRoutes','version391StaffRoutes','driver_app_seen:','export default',' as default'):
+              print('SOURCE_MARKER',name,source.count(name))
+          PY
   build:
     needs: catalog-preflight
     runs-on: ubuntu-24.04
@@ -280,6 +323,7 @@ jobs:
             adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-slider-tests.txt
             grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-slider-tests.txt
+            adb logcat -d -s ViaUpdateQA:I | grep -F UPDATE_FLOW_ISOLATED_OK
             adb logcat -d -s ViaCompactQA:I | grep 'COMPACT_BODY_DP'
             adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/compact-dashboard-384.png > compact-dashboard-384.png
             test -s compact-dashboard-384.png
