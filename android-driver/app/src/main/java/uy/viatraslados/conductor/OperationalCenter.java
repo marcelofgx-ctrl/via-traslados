@@ -68,7 +68,7 @@ final class OperationalCenter {
   LinearLayout body=sections[0];sections[1].setVisibility(View.GONE);
   String[] keys={"current","running","history","cancelled"},labels={"Vigentes","En curso","Históricas","Canceladas"};int[] colors={0xffb4dfef,0xff8fe5c4,0xffd4e3ec,0xffedb7a7};
   TextView[] counts=new TextView[4];LinearLayout metrics=row();metrics.setPadding(dp(4),dp(13),dp(4),dp(13));metrics.setBackground(gradient());append(body,metrics,9);
-  String[] group={"all"},searchTerm={""};int[] page={0},generation={0};LinearLayout filter=row();Button all=button("Todas",false,()->{});filter.addView(all,new LinearLayout.LayoutParams(-1,dp(44)));append(body,filter,7);
+  String[] group={"all"},searchTerm={""};int[] page={0},generation={0};LinearLayout filter=row();Button all=button("Todas",false,()->{});filter.addView(all,new LinearLayout.LayoutParams(0,dp(44),1));Button archived=button("Archivadas",false,()->{});filter.addView(archived,new LinearLayout.LayoutParams(0,dp(44),1));append(body,filter,7);
   LinearLayout searchLine=row();EditText query=new EditText(a);query.setSingleLine(true);query.setTextSize(13);query.setTextColor(INK);query.setHintTextColor(MUTED);query.setHint("Pasajero, conductor, reserva…");query.setPadding(dp(10),0,dp(8),0);query.setBackground(bg(Color.WHITE,9,BORDER));searchLine.addView(query,new LinearLayout.LayoutParams(0,dp(48),1));Button search=button("Buscar",true,()->{});LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(84),dp(48));sp.leftMargin=dp(5);searchLine.addView(search,sp);append(body,searchLine,10);
   TextView heading=text("TODAS LAS RESERVAS",12,0xff476a7e,true);body.addView(heading);space(body,7);LinearLayout list=column();body.addView(list);Runnable[] loader={null};
   loader[0]=()->{
@@ -78,7 +78,7 @@ final class OperationalCenter {
     if(code!=200){line(list,error.isEmpty()?"No se pudieron consultar las reservas.":error,13,0xffa35448,false,8);return;}
     try{
      JSONObject data=new JSONObject(response),totals=data.getJSONObject("counts");JSONArray rows=data.getJSONArray("rows");for(int i=0;i<4;i++)counts[i].setText(""+totals.optInt(keys[i]));String month="";
-     for(int i=0;i<rows.length();i++){JSONObject item=rows.getJSONObject(i);String date=item.optString("date"),next=date.length()>=7?date.substring(0,7):"";if(!next.equals(month)){month=next;line(list,monthLabel(month),12,0xff476a7e,true,6);}append(list,reservationRow(item,()->{if(guard.valid())record(item);}),7);}
+     for(int i=0;i<rows.length();i++){JSONObject item=rows.getJSONObject(i);String date=item.optString("date"),next=date.length()>=7?date.substring(0,7):"";if(!next.equals(month)){month=next;line(list,monthLabel(month),12,0xff476a7e,true,6);}append(list,reservationRow(item,()->{if(guard.valid())record(item,api,guard,loader[0]);}),7);}
      if(rows.length()==0)line(list,"No hay reservas para este filtro.",14,MUTED,false,9);
      LinearLayout nav=row();if(page[0]>0)nav.addView(button("Anterior",false,()->{page[0]--;loader[0].run();}),new LinearLayout.LayoutParams(0,dp(44),1));
      if(data.optBoolean("hasMore"))nav.addView(button("Siguiente",false,()->{page[0]++;loader[0].run();}),new LinearLayout.LayoutParams(0,dp(44),1));append(list,nav,6);line(list,"Página "+(page[0]+1)+" · Datos del servidor",11,MUTED,false,0);
@@ -87,6 +87,7 @@ final class OperationalCenter {
   };
   for(int i=0;i<4;i++){final int ix=i;LinearLayout metric=column();metric.setGravity(Gravity.CENTER);TextView number=text("—",23,Color.WHITE,true);number.setGravity(Gravity.CENTER);counts[i]=number;metric.addView(number);TextView caption=text(labels[i],10,colors[i],false);caption.setGravity(Gravity.CENTER);metric.addView(caption);metric.setContentDescription(labels[i]+", filtrar reservas");metric.setFocusable(true);metric.setOnClickListener(v->{group[0]=keys[ix];page[0]=0;heading.setText(labels[ix].toUpperCase(Locale.ROOT));loader[0].run();});metrics.addView(metric,new LinearLayout.LayoutParams(0,-2,1));}
   all.setOnClickListener(v->{group[0]="all";page[0]=0;heading.setText("TODAS LAS RESERVAS");loader[0].run();});
+  archived.setOnClickListener(v->{group[0]="archived";page[0]=0;heading.setText("ARCHIVADAS");loader[0].run();});
   Runnable doSearch=()->{String s=query.getText().toString().trim();if(s.length()>100){toast("La búsqueda admite hasta 100 caracteres.");return;}searchTerm[0]=s;page[0]=0;loader[0].run();};search.setOnClickListener(v->doSearch.run());query.setOnEditorActionListener((v,action,event)->{doSearch.run();return true;});loader[0].run();
  }
  private static String monthLabel(String y){try{return java.time.YearMonth.parse(y).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy",new Locale("es","UY"))).toUpperCase(Locale.ROOT);}catch(Exception e){return y;}}
@@ -99,8 +100,68 @@ final class OperationalCenter {
   String state=item.optString("status");int tint="cancelled".equals(state)?0xffa35448:"completed".equals(state)?0xff536b80:"requested".equals(state)?0xff966d25:"quoted".equals(state)?0xff376b9b:0xff197763;
   LinearLayout bottom=row();TextView chip=text(status(state),10,tint,true);chip.setPadding(dp(6),dp(4),dp(6),dp(4));chip.setBackground(bg((tint&0xffffff)|0x19000000,6,0));bottom.addView(chip);TextView amount=text(price(item),12,0xff254f65,true);amount.setGravity(Gravity.END);bottom.addView(amount,new LinearLayout.LayoutParams(0,-2,1));info.addView(bottom);card.addView(info,ip);TextView arrow=text("›",23,0xff668493,false);arrow.setGravity(Gravity.CENTER);card.addView(arrow,new LinearLayout.LayoutParams(dp(20),dp(48)));card.setFocusable(true);card.setOnClickListener(v->open.run());return card;
  }
- private void record(JSONObject item){
-  LinearLayout detail=card();line(detail,item.optString("id"),11,MUTED,false,5);line(detail,item.optString("name"),18,INK,true,8);line(detail,item.optString("date")+" · "+item.optString("time"),14,PETROL,true,8);line(detail,item.optString("origin")+" → "+item.optString("destination"),13,INK,false,8);line(detail,"Conductor: "+(item.isNull("driverName")?"Sin asignar":item.optString("driverName")),13,MUTED,false,5);line(detail,price(item)+" UYU",13,INK,true,8);line(detail,"Consulta administrativa · Correcciones y eliminaciones aún no habilitadas.",12,MUTED,false,0);
-  new AlertDialog.Builder(a).setTitle(status(item.optString("status"))).setView(detail).setPositiveButton("Cerrar",null).show();
+ private void record(JSONObject item,Api api,Guard guard,Runnable reload){
+  if(!guard.valid())return;
+  final String id=item.optString("id");if(id.isEmpty())return;
+  Dialog d=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
+  LinearLayout page=column();page.setBackgroundColor(0xfff1f5f7);
+  LinearLayout header=row();header.setPadding(dp(10),dp(8),dp(12),dp(8));header.setBackground(gradient());
+  Button back=button("‹",false,()->d.dismiss());header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
+  LinearLayout heading=column();heading.setPadding(dp(10),0,0,0);line(heading,"Detalle administrativo",19,Color.WHITE,true,2);line(heading,id,11,0xffd4e9ed,false,0);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));page.addView(header);
+  ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);LinearLayout body=column();body.setPadding(dp(12),dp(12),dp(12),dp(12));scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));d.setContentView(page);d.show();
+  if(d.getWindow()!=null)d.getWindow().setLayout(-1,-1);
+  String path="/api/admin/reservation-center/"+Uri.encode(id);
+  line(body,"Consultando estado actual…",13,MUTED,false,0);
+  api.call("GET",path,null,(code,response,error)->{
+   if(!d.isShowing()||!guard.valid())return;body.removeAllViews();
+   if(code!=200){line(body,error.isEmpty()?"No se pudo consultar el detalle.":error,13,0xffa35448,true,10);return;}
+   try{
+    JSONObject data=new JSONObject(response),r=data.getJSONObject("reservation"),allowed=data.getJSONObject("allowed");JSONArray events=data.getJSONArray("events"),audit=data.getJSONArray("audit");
+    LinearLayout detail=card();line(detail,status(r.optString("status"))+(r.optInt("archived")==1?" · Archivada":""),12,PETROL,true,5);line(detail,r.optString("name"),18,INK,true,8);line(detail,r.optString("date")+" · "+r.optString("time"),14,PETROL,true,8);line(detail,r.optString("origin")+" → "+r.optString("destination"),13,INK,false,8);line(detail,"Conductor: "+(r.isNull("driverName")?"Sin asignar":r.optString("driverName")),13,MUTED,false,5);line(detail,price(r)+(r.isNull("priceUyu")?"":" UYU"),16,INK,true,0);append(body,detail,10);
+    line(body,"ACCIONES ADMINISTRATIVAS",12,PETROL,true,7);
+    JSONArray statuses=allowed.getJSONArray("statuses");
+    if(statuses.length()>0){
+     String[] names=new String[statuses.length()];for(int i=0;i<names.length;i++)names[i]=status(statuses.optString(i));
+     append(body,button("Cambiar estado",true,()->new AlertDialog.Builder(a).setTitle("Nuevo estado").setItems(names,(dialog,which)->confirmAction(d,r,"status",statuses.optString(which),path,api,guard,reload)).show()),7);
+    }
+    if(allowed.optBoolean("archive"))append(body,button("Archivar reserva",false,()->confirmAction(d,r,"archive","",path,api,guard,reload)),7);
+    if(allowed.optBoolean("restore"))append(body,button("Restaurar del archivo",false,()->confirmAction(d,r,"restore","",path,api,guard,reload)),7);
+    if(allowed.optBoolean("delete")){
+     Button del=button("Eliminar definitivamente",false,()->confirmAction(d,r,"delete","",path,api,guard,reload));del.setTextColor(0xffa35448);append(body,del,8);
+    }else if("completed".equals(r.optString("status"))||"cancelled".equals(r.optString("status")))line(body,"Se conserva la trazabilidad económica y operativa. Podés archivar la reserva cerrada.",12,MUTED,false,8);
+    line(body,"HISTORIAL DEL TRASLADO",12,PETROL,true,7);
+    LinearLayout history=card();if(events.length()==0)line(history,"Sin acontecimientos registrados.",13,MUTED,false,0);
+    for(int i=0;i<events.length();i++){JSONObject e=events.getJSONObject(i);line(history,"● "+status(e.optString("newStatus")),13,PETROL,true,2);line(history,e.optString("createdAt")+" UTC · "+e.optString("actor"),11,MUTED,false,8);}append(body,history,10);
+    line(body,"AUDITORÍA ADMINISTRATIVA",12,PETROL,true,7);LinearLayout log=card();if(audit.length()==0)line(log,"Sin intervenciones registradas.",13,MUTED,false,0);
+    for(int i=0;i<audit.length();i++){JSONObject e=audit.getJSONObject(i);line(log,auditLabel(e.optString("action")),13,INK,true,2);line(log,localAuditTime(e.optLong("createdAt")),11,MUTED,false,2);try{JSONObject note=new JSONObject(e.optString("detail"));line(log,note.optString("reason",""),12,MUTED,false,8);}catch(Exception ignored){}}
+    append(body,log,10);
+   }catch(Exception ex){body.removeAllViews();line(body,"Respuesta administrativa inválida.",13,0xffa35448,true,0);}
+  });
+ }
+ private static String auditLabel(String action){switch(action){case "reservation-status":return "Corrección de estado";case "reservation-archive":return "Archivada";case "reservation-restore":return "Restaurada";case "reservation-delete":return "Eliminada";default:return action;}}
+ private static String localAuditTime(long seconds){try{return java.time.Instant.ofEpochSecond(seconds).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));}catch(Exception e){return "Fecha no disponible";}}
+ private void confirmAction(Dialog detail,JSONObject r,String action,String target,String path,Api api,Guard guard,Runnable reload){
+  if(!guard.valid()||!detail.isShowing())return;
+  boolean delete="delete".equals(action);String label="status".equals(action)?"Cambiar a "+status(target):"archive".equals(action)?"Archivar reserva":"restore".equals(action)?"Restaurar reserva":"Eliminar definitivamente";
+  LinearLayout form=card();line(form,delete?"Esta acción es irreversible. Solo se permite sin asignaciones, cotizaciones ni movimientos económicos.":"El cambio quedará registrado con tu motivo.",13,delete?0xffa35448:MUTED,false,8);
+  EditText reason=new EditText(a);reason.setHint("Motivo obligatorio");reason.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);reason.setMinLines(2);reason.setTextColor(INK);form.addView(reason);
+  EditText confirm=new EditText(a),confirmId=new EditText(a);
+  if(delete){line(form,"Escribí ELIMINAR y el identificador de la reserva.",12,0xffa35448,true,4);confirm.setSingleLine(true);confirm.setHint("ELIMINAR");form.addView(confirm);confirmId.setSingleLine(true);confirmId.setHint(r.optString("id"));form.addView(confirmId);}
+  AlertDialog dialog=new AlertDialog.Builder(a).setTitle(label).setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Confirmar",null).create();dialog.show();
+  Button send=dialog.getButton(AlertDialog.BUTTON_POSITIVE);send.setTextColor(delete?0xffa35448:PETROL);send.setOnClickListener(v->{
+   if(!guard.valid()||!detail.isShowing())return;
+   try{
+    String note=reason.getText().toString().trim();if(note.length()<5||note.length()>240){reason.setError("Entre 5 y 240 caracteres");return;}
+    JSONObject p=new JSONObject().put("action",action).put("reason",note).put("expectedStatus",r.getString("status")).put("updatedAt",r.getString("updatedAt")).put("eventRevision",r.getLong("eventRevision")).put("auditRevision",r.getLong("auditRevision"));
+    if("status".equals(action))p.put("status",target);
+    if(delete){if(!"ELIMINAR".equals(confirm.getText().toString())||!r.optString("id").equals(confirmId.getText().toString())){toast("Verificá ambas confirmaciones.");return;}p.put("confirmation","ELIMINAR").put("confirmationId",r.getString("id"));}
+    send.setEnabled(false);dialog.setCancelable(false);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+    api.call("PATCH",path,p,(code,result,error)->{
+     if(!guard.valid()||!detail.isShowing()||!dialog.isShowing())return;
+     if(code==200){dialog.dismiss();detail.dismiss();toast("Operación registrada.");reload.run();}
+     else{send.setEnabled(true);dialog.setCancelable(true);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);toast(error.isEmpty()?"No se pudo confirmar la operación.":error);if(code==409){dialog.dismiss();detail.dismiss();reload.run();}}
+    });
+   }catch(Exception e){toast("No se pudo preparar la operación.");}
+  });
  }
 }
