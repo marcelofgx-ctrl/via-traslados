@@ -81,6 +81,7 @@ public final class MainActivity extends Activity {
     private boolean siteEnabled = true;
     private boolean adminLoaded = false;
     private JSONArray managedDrivers = new JSONArray();
+    private JSONArray managedOperationalRoster=null;
     private JSONArray bookings = new JSONArray();
     private String lastPayload = "";
     private String tab = "solicitudes";
@@ -1081,7 +1082,7 @@ public final class MainActivity extends Activity {
         sessionGeneration++;
         renewingSession=false;restoredSession=false;lastSessionRenewal=0;
         adminLoaded=false;loading=false;lastPayload="";siteEnabled=false;bookingSyncAt=0;bookingSyncState="initial";bookingSyncLabel=null;personalAgenda=true;
-        managedDrivers=new JSONArray();approvedDrivers=new JSONArray();bookings=new JSONArray();
+        managedDrivers=new JSONArray();managedOperationalRoster=null;approvedDrivers=new JSONArray();bookings=new JSONArray();
         if(acceptanceDialog!=null)acceptanceDialog.dismiss();
         if(tripReminderDialog!=null)tripReminderDialog.dismiss();
         handler.removeCallbacks(advanceRequestAlerts);
@@ -1750,7 +1751,7 @@ public final class MainActivity extends Activity {
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||staffToken==null||staffUserId.isEmpty())return;
         boolean on=RequestMonitorService.desired(this,staffUserId),running=RequestMonitorService.runningFor(staffUserId);
         LinearLayout line=row();line.setPadding(dp(17),dp(4),dp(17),dp(4));line.setBackgroundColor(SOFT);
-        if(premiumManagement()){dashboardSurface(line,0xfff1fbf7,0xffceeee6,compactManagement()?7:10);line.setBackground(dashboardBackdrop(0xfff1fbf7,0xffceeee6,16,0xffd6e8e3,"road"));}
+        if(premiumManagement()){dashboardSurface(line,0xfff1fbf7,0xffceeee6,compactManagement()?7:10);line.setBackground(dashboardBackdrop(0xfff5fffc,0xffc6eae5,16,0xffadd9d4,"road"));}
         LinearLayout label=column();
         addLine(label,on?"●  Disponible":"○  No disponible",13,on?TEAL_DARK:MUTED,true,1);
         monitorStatusLabel=text(monitorStatusText(),10,MUTED,false);
@@ -3848,6 +3849,7 @@ public final class MainActivity extends Activity {
     }
 
     private void loadAdmin() {
+        managedOperationalRoster=null;
         final String session=staffToken;
         api("GET", "/api/admin/drivers", null, (status, result, error) -> {
             if(!java.util.Objects.equals(session,staffToken)||!"admin".equals(staffRole))return;
@@ -3890,8 +3892,13 @@ public final class MainActivity extends Activity {
                                 canManageRoles = dataTeam.optBoolean("canManageRoles", false);
                             } catch(Exception ignored) { canManageRoles = false; }
                         }else{canManageRoles=false;managedAdmins=new JSONArray();}
-                        adminLoaded = true;
-                        if("administrar".equals(tab)) dashboard();
+                        if(canManageRoles&&staffToken!=null){
+                            api("GET","/api/admin/operational-roster",null,(rosterStatus,rosterBody,rosterError)->{
+                                if(!java.util.Objects.equals(session,staffToken)||!"admin".equals(staffRole)||!canManageRoles)return;
+                                if(rosterStatus==200)try{managedOperationalRoster=new JSONObject(rosterBody).getJSONArray("drivers");}catch(Exception ignored){}
+                                adminLoaded=true;if("administrar".equals(tab))dashboard();
+                            });
+                        }else{adminLoaded=true;if("administrar".equals(tab))dashboard();}
                     });
                 } catch (Exception e) { canManageRoles=false;managedAdmins=new JSONArray();adminLoaded=true;if("administrar".equals(tab))dashboard();message("Configuración inválida"); }
             });
@@ -3998,7 +4005,8 @@ public final class MainActivity extends Activity {
         int pending=0,approved=0;
         for(int i=0;i<managedDrivers.length();i++){JSONObject d=managedDrivers.optJSONObject(i);if(d==null)continue;
             if("pending".equals(d.optString("status")))pending++;else if("approved".equals(d.optString("status")))approved++;}
-        compactPair(content,compactMetric("document",""+pending,"Por aprobar",pending>0),compactMetric("people",""+approved,"Habilitados",false),5);
+        int operational=0;if(canManageRoles&&managedOperationalRoster!=null)for(int i=0;i<managedOperationalRoster.length();i++){JSONObject member=managedOperationalRoster.optJSONObject(i);if(member!=null&&member.optBoolean("eligible"))operational++;}
+        compactPair(content,compactMetric("document",""+pending,"Por aprobar",pending>0),compactMetric("people",canManageRoles?(managedOperationalRoster==null?"—":""+operational):""+approved,canManageRoles?"Habilitados":"Conductores activos",false),5);
         if(canManageRoles){
         LinearLayout service=card();
             dashboardSurface(service,Color.WHITE,0xffe6f5ee,5);
@@ -4017,11 +4025,11 @@ public final class MainActivity extends Activity {
         tiles.add(compactTile("people","Equipo y conductores","Roles y autorizaciones",0xffeaf5f1,()->openCompactTeam()));
         if(canManageRoles&&staffToken!=null)tiles.add(compactTile("calculator","Despacho y tarifas","Precios y comisiones",0xffe8f1f7,()->openCompactDispatch()));
         if(canManageRoles&&staffToken!=null)tiles.add(compactTile("calendar","Centro de reservas","Supervisión de traslados",0xffe8f2f7,()->openReservationCenter()));
-        if(canManageRoles&&staffToken!=null)tiles.add(compactTile("layers","Configuración operativa","Avisos y preparación",0xffe8f1f7,()->openOperationalPreparation()));
+        if(canManageRoles&&staffToken!=null)tiles.add(compactTile("settings","Configuración operativa","Avisos y preparación",0xffe8f1f7,()->openOperationalPreparation()));
         for(int i=0;i<tiles.size();i+=2)compactPair(content,tiles.get(i),i+1<tiles.size()?tiles.get(i+1):null,5);
         LinearLayout summary=row();dashboardSurface(summary,Color.WHITE,0xffedf8f3,0);
         if(canManageRoles){LinearLayout m=compactMetric("shield",""+managedAdmins.length(),"Administradores",false);m.setBackgroundColor(Color.TRANSPARENT);m.setElevation(0);summary.addView(m,new LinearLayout.LayoutParams(0,-2,1));View divider=new View(this);divider.setBackgroundColor(0xffd6e8e3);summary.addView(divider,new LinearLayout.LayoutParams(dp(1),dp(30)));}
-        LinearLayout m=compactMetric("people",""+managedDrivers.length(),"Conductores",false);m.setBackgroundColor(Color.TRANSPARENT);m.setElevation(0);summary.addView(m,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout m=compactMetric("people",canManageRoles?(managedOperationalRoster==null?"—":""+operational):""+managedDrivers.length(),canManageRoles?"Habilitados para conducir":"Conductores",false);m.setBackgroundColor(Color.TRANSPARENT);m.setElevation(0);summary.addView(m,new LinearLayout.LayoutParams(0,-2,1));
         summary.setOnClickListener(v->openCompactTeam());summary.setFocusable(true);summary.setContentDescription("Consultar equipo y conductores");appendCard(content,summary,2);
     }
     private void openCompactDispatch(){
