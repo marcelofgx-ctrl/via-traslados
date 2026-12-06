@@ -1,0 +1,33 @@
+name: V1.2.2 corrective — activate exact verified operational Worker
+on:
+  push:
+    branches: [via-v122-corrective-20261206]
+    paths: ['.github/workflows/via-v122-promote-backend.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-api-production-deploy
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Require successful staging and exact tested source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/${{ github.repository }}/actions/runs/47612038925 | jq -e '.conclusion=="success" and .head_sha=="b17c0f8bde0407930a9c6d4eadb57bc13ab14255" and .head_branch=="via-v122-corrective-20261206"' >/dev/null
+          gh api repos/${{ github.repository }}/actions/jobs/145963666610/logs > /tmp/stage-log
+          grep -F 'AUTHENTICATED_EXPORT_QA_OK' /tmp/stage-log
+          grep -F 'STAGED_VERSION_ID b2274d69-0979-4b77-a2e9-fc1a5e94c5f7' /tmp/stage-log
+          grep -F 'STAGED_BINDINGS_RUNTIME_VERIFIED 27 SOURCE_SHA256 92860569d756721a45c0d11088aa66c7544289e619af92a3417eb7900796db18' /tmp/stage-log
+      - name: Promote only verified Worker and test routes with automatic rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/v122-promote-api.py
