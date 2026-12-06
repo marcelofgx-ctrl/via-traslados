@@ -97,7 +97,7 @@ final class OperationalCenter {
   final boolean[] busy={false},syncing={false};
   LinearLayout toolbar=row();toolbar.setPadding(dp(5),dp(4),dp(5),dp(4));toolbar.setBackground(bg(0xffe3f5f1,12,0xffb7ded5));
   TextView selectionCount=text("0 seleccionadas",11,0xff00685e,true);toolbar.addView(selectionCount,new LinearLayout.LayoutParams(0,-2,1));
-  Button selectAll=button("Todas visibles",false,()->{}),remove=button("Acciones",false,()->{});selectAll.setTextSize(11);remove.setTextSize(11);remove.setTextColor(0xffa32c34);remove.setBackground(bg(0xffffeded,10,0xffe5a3a5));
+  Button selectAll=button("Todas visibles",false,()->{}),remove=button("Gestionar",false,()->{});selectAll.setTextSize(11);remove.setTextSize(11);remove.setTextColor(0xffa32c34);remove.setBackground(bg(0xffffeded,10,0xffe5a3a5));
   LinearLayout.LayoutParams sa=new LinearLayout.LayoutParams(0,dp(44),1.15f);sa.leftMargin=dp(4);toolbar.addView(selectAll,sa);
   LinearLayout.LayoutParams rm=new LinearLayout.LayoutParams(0,dp(44),0.82f);rm.leftMargin=dp(4);toolbar.addView(remove,rm);append(body,toolbar,5);
   Runnable paint=()->{
@@ -120,17 +120,17 @@ final class OperationalCenter {
       LinearLayout tile=reservationRow(item,()->{if(guard.valid()&&!busy[0])record(item,api,guard,loader[0]);});CheckBox check=new CheckBox(a);check.setButtonTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff078d79,0xff7d979e}));check.setPadding(0,0,0,0);check.setContentDescription("Seleccionar reserva "+id);tile.addView(check,0,new LinearLayout.LayoutParams(dp(40),dp(48)));checks.put(id,check);tiles.put(id,tile);
       check.setOnCheckedChangeListener((v,checked)->{if(syncing[0]||busy[0]||!guard.valid())return;if(checked)selected.put(id,item);else selected.remove(id);paint.run();});append(list,tile,5);}
      paint.run();if(rows.length()==0)line(list,"No hay reservas para este filtro.",14,MUTED,false,9);
-     LinearLayout nav=row();if(page[0]>0)nav.addView(button("Anterior",false,()->{page[0]--;loader[0].run();}),new LinearLayout.LayoutParams(0,dp(44),1));
-     if(data.optBoolean("hasMore"))nav.addView(button("Siguiente",false,()->{page[0]++;loader[0].run();}),new LinearLayout.LayoutParams(0,dp(44),1));append(list,nav,6);line(list,"Página "+(page[0]+1)+" · Datos del servidor",11,MUTED,false,0);
+     LinearLayout nav=row();if(page[0]>0)nav.addView(button("Anterior",false,()->{if(busy[0])return;page[0]--;loader[0].run();}),new LinearLayout.LayoutParams(0,dp(44),1));
+     if(data.optBoolean("hasMore"))nav.addView(button("Siguiente",false,()->{if(busy[0])return;page[0]++;loader[0].run();}),new LinearLayout.LayoutParams(0,dp(44),1));append(list,nav,6);line(list,"Página "+(page[0]+1)+" · Datos del servidor",11,MUTED,false,0);
     }catch(Exception e){line(list,"Respuesta de reservas inválida.",13,0xffa35448,false,0);}
    });
   };
-  for(int i=0;i<4;i++){final int ix=i;LinearLayout metric=column();metric.setGravity(Gravity.CENTER);TextView number=text("—",23,Color.WHITE,true);number.setGravity(Gravity.CENTER);counts[i]=number;metric.addView(number);TextView caption=text(labels[i],10,colors[i],false);caption.setGravity(Gravity.CENTER);metric.addView(caption);metric.setContentDescription(labels[i]+", filtrar reservas");metric.setFocusable(true);metric.setOnClickListener(v->{group[0]=keys[ix];page[0]=0;heading.setText(labels[ix].toUpperCase(Locale.ROOT));loader[0].run();});metrics.addView(metric,new LinearLayout.LayoutParams(0,-2,1));}
-  review.setOnClickListener(v->{if(reviewSupported[0]){group[0]="review";page[0]=0;heading.setText("RESERVAS POR REVISAR");loader[0].run();}});
+  for(int i=0;i<4;i++){final int ix=i;LinearLayout metric=column();metric.setGravity(Gravity.CENTER);TextView number=text("—",23,Color.WHITE,true);number.setGravity(Gravity.CENTER);counts[i]=number;metric.addView(number);TextView caption=text(labels[i],10,colors[i],false);caption.setGravity(Gravity.CENTER);metric.addView(caption);metric.setContentDescription(labels[i]+", filtrar reservas");metric.setFocusable(true);metric.setOnClickListener(v->{if(busy[0])return;group[0]=keys[ix];page[0]=0;heading.setText(labels[ix].toUpperCase(Locale.ROOT));loader[0].run();});metrics.addView(metric,new LinearLayout.LayoutParams(0,-2,1));}
+  review.setOnClickListener(v->{if(reviewSupported[0]&&!busy[0]){group[0]="review";page[0]=0;heading.setText("RESERVAS POR REVISAR");loader[0].run();}});
   remove.setOnClickListener(v->{if(!guard.valid()||busy[0]||selected.isEmpty())return;busy[0]=true;paint.run();java.util.List<JSONObject> snapshot=new java.util.ArrayList<>(selected.values());reviewSelection(snapshot,0,new java.util.ArrayList<>(),new java.util.ArrayList<>(),new java.util.ArrayList<>(),api,guard,()->{busy[0]=false;paint.run();},()->{busy[0]=false;loader[0].run();});});
-  all.setOnClickListener(v->{group[0]="all";page[0]=0;heading.setText("TODAS LAS RESERVAS");loader[0].run();});
-  archived.setOnClickListener(v->{group[0]="archived";page[0]=0;heading.setText("ARCHIVADAS");loader[0].run();});
-  Runnable doSearch=()->{String s=query.getText().toString().trim();if(s.length()>100){toast("La búsqueda admite hasta 100 caracteres.");return;}searchTerm[0]=s;page[0]=0;loader[0].run();};search.setOnClickListener(v->doSearch.run());query.setOnEditorActionListener((v,action,event)->{doSearch.run();return true;});loader[0].run();
+  all.setOnClickListener(v->{if(busy[0])return;group[0]="all";page[0]=0;heading.setText("TODAS LAS RESERVAS");loader[0].run();});
+  archived.setOnClickListener(v->{if(busy[0])return;group[0]="archived";page[0]=0;heading.setText("ARCHIVADAS");loader[0].run();});
+  Runnable doSearch=()->{if(busy[0])return;String s=query.getText().toString().trim();if(s.length()>100){toast("La búsqueda admite hasta 100 caracteres.");return;}searchTerm[0]=s;page[0]=0;loader[0].run();};search.setOnClickListener(v->doSearch.run());query.setOnEditorActionListener((v,action,event)->{doSearch.run();return true;});loader[0].run();
  }
  // Preflight uses the existing founder-only detail contract, never guesses permissions from list state.
  private void reviewSelection(java.util.List<JSONObject> rows,int index,java.util.List<JSONObject> eligible,java.util.List<JSONObject> protectedRows,java.util.List<JSONObject> archivable,Api api,Guard guard,Runnable unlock,Runnable reload){
@@ -158,11 +158,12 @@ final class OperationalCenter {
    Button archive=button("Archivar "+archivable.size()+" cerradas",true,()->{});
    archive.setOnClickListener(v->{if(!guard.valid())return;new AlertDialog.Builder(a).setTitle("Archivar reservas").setMessage("Se archivarán "+archivable.size()+" reservas cerradas. Las demás no cambian. Podrás restaurarlas desde Archivadas.").setNegativeButton("Volver",null).setPositiveButton("Archivar",(d,w)->{if(!guard.valid())return;sheet.setCancelable(false);archive.setEnabled(false);applyArchive(archivable,0,0,api,guard,()->{sheet.dismiss();reload.run();});}).show();});append(panel,archive,8);
   }
-  if(!eligible.isEmpty()){
-   line(panel,"La eliminación es irreversible y conserva las verificaciones del servidor.",12,0xffa32c34,true,6);
-   Button confirm=button("Revisar eliminación ("+eligible.size()+")",false,()->{});confirm.setTextColor(0xffa32c34);confirm.setBackground(bg(0xffffe8e8,11,0xffe4a5a9));
+  if(!eligible.isEmpty()&&protectedRows.isEmpty()){
+   line(panel,"Esta acción es irreversible. Solo incluye reservas autorizadas por el servidor.",12,0xffa32c34,true,6);
+   Button confirm=button("Eliminar "+eligible.size()+" reservas",true,()->{});
+   GradientDrawable red=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xffef535b,0xffa71932});red.setCornerRadius(dp(11));red.setStroke(dp(1),0xffd34a50);confirm.setBackground(red);
    confirm.setOnClickListener(v->{if(!guard.valid())return;sheet.dismiss();reviewDeletionList(eligible,api,guard,reload);});append(panel,confirm,8);
-  }
+  }else if(!eligible.isEmpty()){line(panel,"Para eliminar, seleccioná únicamente reservas habilitadas.",12,MUTED,false,6);}
   if(eligible.isEmpty()&&archivable.isEmpty())line(panel,"No hay acciones de archivo o eliminación disponibles para estas reservas.",12,MUTED,false,6);
   Button cancel=button("Cancelar",false,()->sheet.dismiss());panel.addView(cancel,new LinearLayout.LayoutParams(-1,dp(48)));
   sheet.setContentView(panel);sheet.setOnDismissListener(d->unlock.run());sheet.show();Window window=sheet.getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);window.setLayout(-1,-2);window.setGravity(Gravity.BOTTOM);}
