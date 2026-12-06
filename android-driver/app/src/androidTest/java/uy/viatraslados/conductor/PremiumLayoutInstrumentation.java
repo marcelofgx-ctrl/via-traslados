@@ -17,7 +17,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();}catch(Throwable t){error[0]=t;}
+        try{checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkGeoDashboard();}catch(Throwable t){error[0]=t;}
         if(error[0]==null)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -60,6 +60,35 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         try{for(int i=0;i<pendingImages.size();i++)try(java.io.OutputStream out=new java.io.FileOutputStream(pendingFiles.get(i))){
             require(pendingImages.get(i).compress(android.graphics.Bitmap.CompressFormat.PNG,100,out),"PNG compression");
         }}finally{for(android.graphics.Bitmap image:pendingImages)image.recycle();pendingImages.clear();pendingFiles.clear();}
+    }
+
+    private void checkGeoDashboard() throws Throwable {
+        MainActivity a=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        final GeoSecurityCenter[] center={null};final android.app.Dialog[] main={null},sheet={null};
+        final org.json.JSONArray items=new org.json.JSONArray();
+        String[] cc={"UY","AR","BR","RU","SG"};int[] counts={132,24,11,6,3};
+        for(int i=0;i<cc.length;i++)items.put(new JSONObject().put("country",cc[i]).put("requests",counts[i]).put("lastSeen",1796583600L).put("errors404",i==4?15:0).put("errors429",i==3?10:0));
+        final String sample=new JSONObject().put("items",items).put("controls",new JSONObject().put("state","available").put("revision","qa").put("blocked",new org.json.JSONArray().put("RU")).put("challenged",new org.json.JSONArray().put("SG"))).toString();
+        uiStep("geographic real Android view",()->{
+            java.lang.reflect.Constructor<GeoSecurityCenter> c=GeoSecurityCenter.class.getDeclaredConstructor(android.app.Activity.class,String.class,GeoSecurityCenter.Api.class,GeoSecurityCenter.Guard.class);c.setAccessible(true);
+            center[0]=c.newInstance(a,"24h",(GeoSecurityCenter.Api)(method,path,payload,reply)->{require("GET".equals(method),"synthetic layout must not write");reply.done(200,sample,"");},(GeoSecurityCenter.Guard)()->true);
+            java.lang.reflect.Method show=GeoSecurityCenter.class.getDeclaredMethod("show");show.setAccessible(true);show.invoke(center[0]);
+            java.lang.reflect.Field f=GeoSecurityCenter.class.getDeclaredField("dialog");f.setAccessible(true);main[0]=(android.app.Dialog)f.get(center[0]);
+        });
+        try{
+            uiStep("capture geographic dashboard",()->{
+                java.lang.reflect.Field f=GeoSecurityCenter.class.getDeclaredField("root");f.setAccessible(true);View root=(View)f.get(center[0]);
+                require(root.getWidth()>0&&root.getHeight()>0,"geographic view measured");
+                ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");
+                android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-dashboard-synthetic.png");
+                java.lang.reflect.Method choose=GeoSecurityCenter.class.getDeclaredMethod("choose",String.class);choose.setAccessible(true);choose.invoke(center[0],"RU");
+                java.lang.reflect.Field sf=GeoSecurityCenter.class.getDeclaredField("policySheet");sf.setAccessible(true);sheet[0]=(android.app.Dialog)sf.get(center[0]);require(sheet[0]!=null&&sheet[0].isShowing(),"policy sheet visible");
+            });
+            uiStep("capture geographic policy sheet",()->{
+                View v=sheet[0].getWindow().getDecorView();require(v.getWidth()>0&&v.getHeight()>0,"sheet measured");
+                android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(v.getWidth(),v.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);v.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-policy-synthetic.png");
+            });flushImages();
+        }finally{uiStep("close geographic QA",()->{if(sheet[0]!=null)sheet[0].dismiss();if(main[0]!=null)main[0].dismiss();a.finish();});}
     }
 
     private void checkAgendaPolicy() throws Exception {
