@@ -5307,7 +5307,8 @@ public final class MainActivity extends Activity {
                     JSONObject countries=data.optJSONObject("countries");JSONArray list=countries==null?null:countries.optJSONArray("items");
                     if(list==null)addLine(geo,"Fuente geográfica no disponible",13,MUTED,false,4);
                     else if(list.length()==0)addLine(geo,"Sin registros en el período",13,MUTED,false,4);
-                    else for(int i=0;i<Math.min(20,list.length());i++){JSONObject country=list.optJSONObject(i);if(country==null)continue;String cc=country.optString("country","XX");String name="XX".equals(cc)?"Desconocido":new java.util.Locale("",cc).getDisplayCountry(new java.util.Locale("es","UY"));addLine(geo,name+"   ·   "+trafficValue(country,"visits"),14,INK,true,7);}
+                    else for(int i=0;i<Math.min(3,list.length());i++){JSONObject country=list.optJSONObject(i);if(country==null)continue;String cc=country.optString("country","XX");String name="XX".equals(cc)?"Desconocido":new java.util.Locale("",cc).getDisplayCountry(new java.util.Locale("es","UY"));addLine(geo,name+"   ·   "+trafficValue(country,"visits"),14,INK,true,7);}
+                    versionAction(geo,"Acceso geográfico","Control por país · estado de Cloudflare",()->GeoSecurityCenter.open(this,values[Math.max(0,Math.min(4,selected))],(method,path,payload,reply)->api(method,path,payload,(code,response,error)->reply.done(code,response,error)),()->canManageRoles&&"admin".equals(staffRole)&&staffToken!=null&&java.util.Objects.equals(account,staffUserId)));
                     addLine(geo,"Ubicación aproximada · VPN y redes compartidas pueden alterarla.",11,MUTED,false,0);appendCard(results,geo,10);
                     LinearLayout secure=card();dashboardSurface(secure,Color.WHITE,0xffe7f4ef,13);dashboardHeading(secure,"shield","Seguridad","Observación técnica · sin bloqueos propios");
                     JSONObject ipStats=data.optJSONObject("ip");
