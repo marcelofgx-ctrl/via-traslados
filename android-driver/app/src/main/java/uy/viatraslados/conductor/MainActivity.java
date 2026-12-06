@@ -5304,6 +5304,7 @@ public final class MainActivity extends Activity {
                     addLine(t,"Worker API · "+trafficValue(a,"requests")+" solicitudes",15,INK,true,5);
                     addLine(t,"Errores de ejecución · "+trafficValue(a,"errors"),12,MUTED,false,2);appendCard(results,t,10);
                     LinearLayout geo=card();dashboardSurface(geo,Color.WHITE,0xffedf7f4,13);dashboardHeading(geo,"globe","Países","Visitas estimadas");
+                    versionAction(geo,"Acceso geográfico","Actividad y política por país",()->new GeoDashboard(this,(method,path,payload,done)->api(method,path,payload,(status,response,problem)->done.done(status,response,problem)),()->trafficAllowed(d,account),values[Math.max(0,Math.min(4,filter.getSelectedItemPosition()))]).show());
                     JSONObject countries=data.optJSONObject("countries");JSONArray list=countries==null?null:countries.optJSONArray("items");
                     if(list==null)addLine(geo,"Fuente geográfica no disponible",13,MUTED,false,4);
                     else if(list.length()==0)addLine(geo,"Sin registros en el período",13,MUTED,false,4);
