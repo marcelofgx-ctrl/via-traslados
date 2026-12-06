@@ -5081,8 +5081,33 @@ public final class MainActivity extends Activity {
         sections[1].setVisibility(View.GONE);LinearLayout list=card();int count=0;
         if(devices!=null)for(int i=0;i<devices.length();i++){JSONObject u=devices.optJSONObject(i);if(u==null)continue;if(count++>0)versionDivider(list);
             addLine(list,u.optString("name","Usuario"),15,INK,true,3);
-            addLine(list,u.optInt("code")>0?AppUpdateFlow.displayVersion(u.optString("version"))+" · "+u.optInt("code"):"Sin informe todavía",12,MUTED,false,3);
-            if(u.optLong("at")>0)addLine(list,"Último reporte: "+versionDate(u.optLong("at")),11,MUTED,false,8);else spacer(list,8);
+            addLine(list,"admin".equals(u.optString("role"))?"Administrador":"Conductor",11,MUTED,false,4);
+            int installed=u.optInt("code");JSONObject offered=u.optJSONObject("offered"),event=u.optJSONObject("update");
+            addLine(list,installed>0?"Instalada: "+AppUpdateFlow.displayVersion(u.optString("version"))+" · "+installed:"Sin informe todavía",12,MUTED,false,3);
+            if(offered!=null){
+                int target=offered.optInt("code");addLine(list,"Disponible: "+AppUpdateFlow.displayVersion(offered.optString("version"))+" · "+target,12,MUTED,false,3);
+                String state="Actualización pendiente";int tone=ORANGE;
+                if(installed>=target){state=event!=null&&event.optBoolean("confirmed")&&installed==target?"Instalación confirmada":"Al día";tone=TEAL_DARK;}
+                else if(event!=null&&event.optInt("target")==target){
+                    tone=0xff2874a6;
+                    switch(event.optString("stage")){
+                        case "detected": state="Actualización detectada";break;
+                        case "notice_posted": state="Notificación emitida (no confirma lectura)";break;
+                        case "screen_presented": state="Pantalla presentada";break;
+                        case "download_started": state="Descarga iniciada";break;
+                        case "download_verified": state="Descarga verificada";tone=TEAL_DARK;break;
+                        case "installer_opened": state="Instalador abierto";break;
+                        case "permission_blocked": state="installation".equals(event.optString("detail"))?"Permiso de instalación pendiente":"Notificaciones bloqueadas";tone=ORANGE;break;
+                        case "download_error":state="Error de descarga";tone=0xffb3261e;break;
+                        case "verification_error":state="Error de verificación";tone=0xffb3261e;break;
+                    }
+                    JSONObject hits=event.optJSONObject("hits");
+                    if(hits!=null&&hits.has("download_verified")&&!"download_verified".equals(event.optString("stage")))addLine(list,"Hito: descarga verificada",11,TEAL_DARK,false,3);
+                    if(event.optLong("at")>0)addLine(list,"Último evento: "+versionDate(event.optLong("at")),11,MUTED,false,3);
+                }
+                addLine(list,state,13,tone,true,4);
+            }
+            if(u.optLong("at")>0){addLine(list,"Último contacto: "+versionDate(u.optLong("at")),11,MUTED,false,4);if(System.currentTimeMillis()/1000-u.optLong("at")>86400)addLine(list,"Sin reporte reciente (+24 h)",11,ORANGE,true,8);else spacer(list,4);}else spacer(list,8);
         }
         if(count==0)addLine(list,"No hay conductores habilitados para informar versiones.",13,MUTED,false,0);appendCard(sections[0],list,8);
     }
