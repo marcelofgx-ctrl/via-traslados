@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
     private LinearLayout root;
     private DriverProfileFlow driverProfile;
     private AppUpdateFlow appUpdates;
+    private boolean openUpdateAfterAuth;
     private final Runnable profileCheck=()->checkDriverProfile();
     private static final int QA_IMAGE_CAMERA=9303;
     private static final int QA_IMAGE_GALLERY=9304;
@@ -130,6 +131,8 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        openUpdateAfterAuth=UpdateCheckJob.openIntent(getIntent());
+        if(BuildConfig.VIA_PRODUCTION)UpdateCheckJob.ensureChannel(this);
         reviewRequestsOnRefresh=(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)&&RequestMonitorService.reviewIntent(getIntent());
         getWindow().setStatusBarColor(Color.WHITE);
         getWindow().setNavigationBarColor(LIGHT);
@@ -171,6 +174,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
+        if(UpdateCheckJob.openIntent(intent)){openUpdateAfterAuth=true;maybeOpenUpdate();}
         if((BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)&&RequestMonitorService.reviewIntent(intent)){
             reviewRequestsOnRefresh=true;
             if(visible&&staffToken!=null)fetchBookings(false);
@@ -179,9 +183,11 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
+        UpdateCheckJob.foreground=true;
         maybeAutoBiometric();maybeLaunchBiometricEnrollment();
         if(commercialStatusRefresh!=null)commercialStatusRefresh.run();
         if(appUpdates!=null)appUpdates.resume();
+        maybeOpenUpdate();
         RequestMonitorService.setForeground(true);
         handler.removeCallbacks(monitorStatusTick);handler.post(monitorStatusTick);
         if(staffToken!=null&&!staffUserId.isEmpty()&&RequestMonitorService.desired(this,staffUserId))startRequestMonitor();
@@ -198,6 +204,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() {
         hidePasswordControls();
         visible = false;
+        UpdateCheckJob.foreground=false;
         if(appUpdates!=null)appUpdates.pause();
         handler.removeCallbacks(profileCheck);
         RequestMonitorService.setForeground(false);
@@ -1057,6 +1064,7 @@ public final class MainActivity extends Activity {
         }
         if(!keep)BiometricVault.clear(this,unlink?"Desvinculación explícita":"Cierre sin vinculación de esta cuenta");
         StaffSession.clear(this);
+        openUpdateAfterAuth=false;
         operatorKey=null;staffToken=null;staffRefreshToken=null;
         bookings=new JSONArray();lastPayload="";
         loginScreen();
@@ -1283,8 +1291,12 @@ public final class MainActivity extends Activity {
     }
 
     private void rememberActiveSession(){
-        if(BuildConfig.VIA_PRODUCTION&&staffRefreshToken!=null&&!staffUserId.isEmpty())
-            StaffSession.save(this,staffUserId,staffRefreshToken);
+        if(BuildConfig.VIA_PRODUCTION&&staffRefreshToken!=null&&!staffUserId.isEmpty()&&StaffSession.save(this,staffUserId,staffRefreshToken))
+            UpdateCheckJob.schedule(this);
+    }
+    private void maybeOpenUpdate(){
+        if(!openUpdateAfterAuth||!visible||appUpdates==null||staffToken==null||staffUserId.isEmpty()||authFlow||updateBusy())return;
+        openUpdateAfterAuth=false;appUpdates.check(true);
     }
 
     private void sessionRetryScreen(String detail){
@@ -1861,6 +1873,7 @@ public final class MainActivity extends Activity {
     private void dashboard() {
         if (operatorKey == null && staffToken == null) return;
         if(appUpdates!=null)appUpdates.account(staffToken==null?"":staffUserId);
+        maybeOpenUpdate();
         authFlow = false;
         routeLabels.clear();
         routeSpinners.clear();
