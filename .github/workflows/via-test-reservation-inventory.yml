@@ -22,21 +22,7 @@ jobs:
               req=urllib.request.Request(url,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
               with urllib.request.urlopen(req,timeout=40) as r:j=json.load(r)
               assert j['success'] and j['result'][0]['success'];return j['result'][0]['results']
-          names=q("SELECT customer_name AS name,COUNT(*) AS total FROM bookings WHERE lower(trim(customer_name)) IN ('marcelo','valeria') OR lower(trim(customer_name)) LIKE 'marcelo %' OR lower(trim(customer_name)) LIKE 'valeria %' GROUP BY customer_name")
-          print('MATCHING_NAMES',json.dumps(names,ensure_ascii=False))
-          rows=q("""SELECT b.id,b.customer_name AS name,b.status,b.updated_at,b.price_uyu,CASE WHEN lower(trim(b.customer_name))='marcelo' OR lower(trim(b.customer_name)) LIKE 'marcelo %' THEN 'marcelo' ELSE 'valeria' END AS person, EXISTS(SELECT 1 FROM staff_users u WHERE lower(u.email)=lower(b.email) AND u.role='admin') AS admin_email_match,EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=b.id) AS quoted,EXISTS(SELECT 1 FROM driver_assignments a WHERE a.booking_id=b.id) AS assigned,EXISTS(SELECT 1 FROM booking_commission_ledger l WHERE l.booking_id=b.id) AS financial,EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id) AS archived FROM bookings b WHERE lower(trim(b.customer_name)) IN ('marcelo','valeria') OR lower(trim(b.customer_name)) LIKE 'marcelo %' OR lower(trim(b.customer_name)) LIKE 'valeria %' ORDER BY b.created_at""")
-          print('MATCHING_RESERVATIONS',json.dumps(rows,ensure_ascii=False))
-          print('LEDGER_SUMMARY',json.dumps(q("""SELECT l.payment_status,COUNT(*) AS total,SUM(l.commission_cents) AS commission_cents,SUM(CASE WHEN trim(coalesce(l.payment_reference,''))<>'' THEN 1 ELSE 0 END) AS references_count FROM booking_commission_ledger l JOIN bookings b ON b.id=l.booking_id WHERE b.customer_name IN ('Marcelo Fernández','Valeria') GROUP BY l.payment_status""")))
+          rows=q("SELECT id,customer_name AS name,status,trip_date,trip_time FROM bookings WHERE lower(trim(customer_name)) NOT IN ('marcelo','valeria') AND lower(trim(customer_name)) NOT LIKE 'marcelo %' AND lower(trim(customer_name)) NOT LIKE 'valeria %' ORDER BY created_at")
+          print('OTHER_BOOKINGS',json.dumps(rows,ensure_ascii=False))
           print('TOTAL_BOOKINGS',q('SELECT COUNT(*) AS n FROM bookings')[0]['n'])
-          try:
-              tables=q("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-              for table in tables:
-                  n=table['name']
-                  if not n.replace('_','').isalnum():continue
-                  try:
-                      cols=q('PRAGMA table_info('+n+')');fks=q('PRAGMA foreign_key_list('+n+')')
-                      if any(c['name']=='booking_id' for c in cols) or any(f['table']=='bookings' for f in fks):
-                          print('DEPENDENCY',n,json.dumps({'columns':[c['name'] for c in cols],'foreign_keys':[{'table':f['table'],'from':f['from'],'on_delete':f['on_delete']} for f in fks]}))
-                  except Exception:print('DEPENDENCY_UNAVAILABLE',n)
-          except Exception:print('SCHEMA_ENUMERATION_UNAVAILABLE')
           PY
