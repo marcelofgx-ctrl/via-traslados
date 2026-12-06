@@ -46,15 +46,17 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         require(!BuildConfig.VIA_PRODUCTION&&!BuildConfig.VIA_ONLINE_QA,"offline update test only");
         MainActivity a=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
         final Throwable[] failure={null};
-        runOnMainSync(()->{AppUpdateFlow flow=null;try{
-            final java.util.ArrayList<AppUpdateFlow.Reply> requests=new java.util.ArrayList<>();
+        final AppUpdateFlow[] holder={null};
+        final java.util.ArrayList<AppUpdateFlow.Reply> requests=new java.util.ArrayList<>();
+        final int target=BuildConfig.VERSION_CODE+1;
+        runOnMainSync(()->{try{
             final java.util.ArrayList<JSONObject> reports=new java.util.ArrayList<>();
             final boolean[] busy={false};
-            flow=new AppUpdateFlow(a,(method,path,payload,reply)->{
+            AppUpdateFlow flow=holder[0]=new AppUpdateFlow(a,(method,path,payload,reply)->{
                 if("GET".equals(method))requests.add(reply);
                 else{reports.add(payload);reply.call(200,"{}","");}
             },()->busy[0]);
-            int installed=BuildConfig.VERSION_CODE,target=installed+1;
+            int installed=BuildConfig.VERSION_CODE;
             JSONObject release=new JSONObject().put("code",target).put("version","0.1.2.0").put("sha256",new String(new char[64]).replace('\0','a'))
                 .put("url","https://via-traslados-apk-v120.marcelof-gx.workers.dev/via-traslados-conductor-v120.apk").put("mode","recommended").put("notes","Synthetic QA");
             String response=new JSONObject().put("release",release).toString();
@@ -78,7 +80,12 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             android.app.AlertDialog offer=(android.app.AlertDialog)getField(flow,"dialog");
             require(offer!=null&&offer.isShowing(),"authorized release shows offer");
             require(offer.getButton(-1).getText().toString().equals("Actualizar ahora"),"primary update action");
-            offer.getButton(-2).performClick();
+            require(offer.getButton(-2).performClick(),"snooze button click");
+        }catch(Throwable t){failure[0]=t;}});
+        // AlertDialog posts its button callback to the main Looper. Drain it before checking preferences.
+        waitForIdleSync();
+        runOnMainSync(()->{AppUpdateFlow flow=holder[0];try{
+            if(failure[0]!=null)return;
             android.content.SharedPreferences prefs=a.getSharedPreferences("via_updates_v38",0);
             String keyA=AppUpdateFlow.preferenceKey("synthetic-A","remind",target),keyB=AppUpdateFlow.preferenceKey("synthetic-B","remind",target);
             require(!keyA.equals(keyB)&&prefs.getLong(keyA,0)==0&&prefs.getLong(keyB,0)>System.currentTimeMillis(),"snooze is scoped to user");
