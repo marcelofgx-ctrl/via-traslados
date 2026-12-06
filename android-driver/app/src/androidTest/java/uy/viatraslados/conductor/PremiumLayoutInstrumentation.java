@@ -298,39 +298,45 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     private void checkAuthVisuals(MainActivity activity)throws Throwable{
         require(AuthArt.hero(activity)!=null&&AuthArt.hero(activity).getWidth()==768,"high-resolution hero reference image decode");
         require(AuthArt.car(activity)!=null&&AuthArt.car(activity).getWidth()==768,"high-resolution vehicle reference image decode");
-        java.lang.reflect.Method login=MainActivity.class.getDeclaredMethod("loginScreen");login.setAccessible(true);login.invoke(activity);
-        java.lang.reflect.Field rootField=MainActivity.class.getDeclaredField("root");rootField.setAccessible(true);View root=(View)rootField.get(activity);
-        require(find(root,"Bienvenido")!=null&&find(root,"Ingresar")!=null&&find(root,"Mostrar")!=null,"login controls absent");
-        java.lang.reflect.Field controls=MainActivity.class.getDeclaredField("passwordControls");controls.setAccessible(true);
-        java.util.Map<?,?> map=(java.util.Map<?,?>)controls.get(activity);require(map.size()==1,"password not registered");
-        android.widget.EditText field=(android.widget.EditText)map.keySet().iterator().next();
-        TextView eye=(TextView)((java.lang.ref.WeakReference<?>)map.get(field)).get();
-        field.setText("qa-synthetic-mask");require(field.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod,"password exposed initially");
-        eye.performClick();require(field.getTransformationMethod()==null&&"Ocultar".contentEquals(eye.getText()),"explicit reveal failed");
-        java.lang.reflect.Method hide=MainActivity.class.getDeclaredMethod("hidePasswordControls");hide.setAccessible(true);hide.invoke(activity);
-        require(field.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod&&"Mostrar".contentEquals(eye.getText()),"password did not remask");
-        field.setText("");capture(activity,root,"premium-login-synthetic.png");
-        java.lang.reflect.Method loading=MainActivity.class.getDeclaredMethod("signInPending");loading.setAccessible(true);loading.invoke(activity);
-        require(find(root,"Preparando tu espacio…")!=null,"loading title missing");capture(activity,root,"premium-loading-synthetic.png");
+        java.lang.reflect.Method login=MainActivity.class.getDeclaredMethod("loginScreen");login.setAccessible(true);
         uiStep("login and password masking",()->{
+            login.invoke(activity);
+            View root=(View)getField(activity,"root");
+            require(find(root,"Bienvenido")!=null&&find(root,"Ingresar")!=null&&find(root,"Mostrar")!=null,"login controls absent");
+            java.util.Map<?,?> map=(java.util.Map<?,?>)getField(activity,"passwordControls");require(map.size()==1,"password not registered");
+            android.widget.EditText field=(android.widget.EditText)map.keySet().iterator().next();
+            TextView eye=(TextView)((java.lang.ref.WeakReference<?>)map.get(field)).get();
+            field.setText("qa-synthetic-mask");require(field.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod,"password exposed initially");
+            eye.performClick();require(field.getTransformationMethod()==null&&"Ocultar".contentEquals(eye.getText()),"explicit reveal failed");
+            java.lang.reflect.Method hide=MainActivity.class.getDeclaredMethod("hidePasswordControls");hide.setAccessible(true);hide.invoke(activity);
+            require(field.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod&&"Mostrar".contentEquals(eye.getText()),"password did not remask");
+            field.setText("");capture(activity,root,"premium-login-synthetic.png");
         });
         flushImages();
         uiStep("loading view",()->{
-        java.lang.reflect.Method loading=MainActivity.class.getDeclaredMethod("signInPending");loading.setAccessible(true);loading.invoke(activity);
+            java.lang.reflect.Method loading=MainActivity.class.getDeclaredMethod("signInPending");loading.setAccessible(true);loading.invoke(activity);
             View root=(View)getField(activity,"root");
-        require(find(root,"Preparando tu espacio…")!=null,"loading title missing");capture(activity,root,"premium-loading-synthetic.png");
+            require(find(root,"Preparando tu espacio…")!=null,"loading title missing");capture(activity,root,"premium-loading-synthetic.png");
         });
         flushImages();
-        uiStep("biometric offer",()->{
-        login.invoke(activity);
-        java.lang.reflect.Method offer=MainActivity.class.getDeclaredMethod("showBiometricOffer");offer.setAccessible(true);
-        android.app.Dialog modal=(android.app.Dialog)offer.invoke(activity);try{
-            View dialogRoot=modal.getWindow().getDecorView();require(find(dialogRoot,"Ingresar con huella")!=null&&find(dialogRoot,"Ahora no")!=null&&find(dialogRoot,"Activar huella")!=null,"biometric modal incomplete");
-            capture(activity,dialogRoot,"premium-biometric-synthetic.png");
-            find(dialogRoot,"Ahora no").performClick();require(!modal.isShowing(),"dismiss biometric offer");
-        }finally{if(modal.isShowing())modal.dismiss();}
-        });
-        flushImages();
+        uiStep("return to login",()->login.invoke(activity));
+        final android.app.Dialog[] modal={null};
+        try{
+            uiStep("open biometric offer",()->{
+                java.lang.reflect.Method offer=MainActivity.class.getDeclaredMethod("showBiometricOffer");offer.setAccessible(true);
+                modal[0]=(android.app.Dialog)offer.invoke(activity);
+            });
+            uiStep("capture biometric offer",()->{
+                View dialogRoot=modal[0].getWindow().getDecorView();
+                require(find(dialogRoot,"Ingresar con huella")!=null&&find(dialogRoot,"Ahora no")!=null&&find(dialogRoot,"Activar huella")!=null,"biometric modal incomplete");
+                capture(activity,dialogRoot,"premium-biometric-synthetic.png");
+            });
+            flushImages();
+            uiStep("dismiss biometric offer",()->{
+                find(modal[0].getWindow().getDecorView(),"Ahora no").performClick();
+                require(!modal[0].isShowing(),"dismiss biometric offer");
+            });
+        }finally{uiStep("biometric offer cleanup",()->{if(modal[0]!=null&&modal[0].isShowing())modal[0].dismiss();});}
         android.util.Log.i("ViaAuthQA","AUTH_MASKING_AND_ART_OK");
     }
     private void checkSessionVault(){
