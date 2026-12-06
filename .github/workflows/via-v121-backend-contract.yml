@@ -99,3 +99,33 @@ jobs:
 
 
           JS
+      - name: Construct additive candidate and test its exact exported dispatch offline
+        run: |
+          set -euo pipefail
+          node scripts/v121-backend-dry-run.mjs
+          node --check /tmp/via-v121-candidate.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base=(await import('file:///tmp/via-live-api.mjs')).default;
+          const candidate=(await import('file:///tmp/via-v121-candidate.mjs')).default;
+          // Only synthetic, unauthenticated requests; deny all DB writes.
+          const DB={prepare(sql){return {bind(){return this},async first(){return null},async all(){return {results:[]}},async run(){throw Error('No writes in isolated integration')},async raw(){return []}}}};
+          const env={DB,TRAFFIC_DB:DB};
+          const ctx={waitUntil(p){Promise.resolve(p).catch(()=>{})},passThroughOnException(){}};
+          globalThis.fetch=async()=>{throw Error('External networking prohibited during isolated integration')};
+          for(const path of ['/api/staff/trip-preparation','/api/staff/reservation-timeline/QA-1','/api/admin/reservation-center','/api/admin/reservation-center/QA-1']){
+            const res=await candidate.fetch(new Request('https://qa.invalid'+path),env,ctx);
+            const data=await res.json();
+            assert.ok([401,403].includes(res.status),path+' returned '+res.status);
+            assert.ok(data.error,path+' did not deny');
+            console.log('CANDIDATE_AUTH_DENIED',path,res.status);
+          }
+          for(const path of ['/api/health','/api/public/status','/api/app/version']){
+            const old=await base.fetch(new Request('https://qa.invalid'+path),env,ctx);
+            const next=await candidate.fetch(new Request('https://qa.invalid'+path),env,ctx);
+            assert.equal(next.status,old.status,path);
+            assert.deepEqual(await next.json(),await old.json(),path);
+            console.log('LEGACY_PARITY',path,next.status);
+          }
+          console.log('OFFLINE_INTEGRATION_OK');
+          JS
