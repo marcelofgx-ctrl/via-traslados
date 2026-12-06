@@ -381,3 +381,5 @@ jobs:
 # Rebuild after correcting Android widget imports.
 
 # Re-run with operational roster labels and numeric regression in Android instrumentation.
+
+# Repeat exact candidate with updated review and security-control regression assertions.
