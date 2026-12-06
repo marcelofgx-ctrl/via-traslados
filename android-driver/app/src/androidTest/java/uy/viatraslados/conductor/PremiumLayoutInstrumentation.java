@@ -492,7 +492,6 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         v.measure(View.MeasureSpec.makeMeasureSpec(card.dp(width-28),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         v.layout(0,0,v.getMeasuredWidth(),v.getMeasuredHeight());
     }
-    private View findDescription(View v,String value){if(value.contentEquals(v.getContentDescription()==null?"":v.getContentDescription()))return v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View found=findDescription(g.getChildAt(i),value);if(found!=null)return found;}}return null;}
     private TextView find(View v,String s){if(v instanceof TextView&&s.contentEquals(((TextView)v).getText()))return (TextView)v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){TextView t=find(g.getChildAt(i),s);if(t!=null)return t;}}return null;}
     private void require(boolean ok,String message){if(!ok)throw new AssertionError(message);}
 }
