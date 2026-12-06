@@ -104,7 +104,7 @@ final class OperationalCenter {
    syncing[0]=true;
    for(String id:checks.keySet()){boolean on=selected.containsKey(id);checks.get(id).setChecked(on);checks.get(id).setEnabled(!busy[0]);tiles.get(id).setBackground(bg(on?0xffe2f6f0:Color.WHITE,12,on?0xff159e89:BORDER));}
    syncing[0]=false;
-   selectionCount.setText(selected.size()+" seleccionadas");selectAll.setText(!visibleRows.isEmpty()&&selected.size()==visibleRows.size()?"Limpiar":"Todas visibles");
+   selectionCount.setText(selectionLabel(selected.size()));selectAll.setText(!visibleRows.isEmpty()&&selected.size()==visibleRows.size()?"Limpiar":"Todas visibles");
    selectAll.setEnabled(!busy[0]&&!visibleRows.isEmpty());remove.setEnabled(!busy[0]&&!selected.isEmpty());remove.setAlpha(remove.isEnabled()?1f:.50f);
   };
   selectAll.setOnClickListener(v->{if(busy[0]||!guard.valid())return;if(selected.size()==visibleRows.size())selected.clear();else{selected.clear();selected.putAll(visibleRows);}paint.run();});paint.run();
@@ -146,13 +146,37 @@ final class OperationalCenter {
    reviewSelection(rows,index+1,eligible,protectedRows,archivable,api,guard,unlock,reload);
   });
  }
+ static String selectionLabel(int n){return n+(n==1?" seleccionada":" seleccionadas");}
+ static boolean dependencyFlag(JSONObject r,String k){return r.optBoolean(k,false)||r.optInt(k,0)==1;}
+ static java.util.List<String> deletionReasons(JSONObject r){
+  java.util.List<String> reasons=new java.util.ArrayList<>();
+  if(!"cancelled".equals(r.optString("status")))reasons.add("Estado: "+status(r.optString("status")));
+  if(dependencyFlag(r,"quoted"))reasons.add("Cotización vinculada");
+  if(r.has("assignedDriverId")&&!r.isNull("assignedDriverId")&&!r.optString("assignedDriverId").isEmpty())reasons.add("Conductor asignado");
+  if(r.has("priceUyu")&&!r.isNull("priceUyu"))reasons.add("Importe registrado (no acredita un cobro)");
+  if(dependencyFlag(r,"financial"))reasons.add("Registro económico vinculado; cobro no verificado");
+  if(reasons.isEmpty())reasons.add("El servidor no autoriza esta eliminación");
+  return reasons;
+ }
+ private LinearLayout dependencySummary(JSONObject r){
+  LinearLayout info=card();info.setBackground(bg(0xfffff8e9,12,0xffe7d6b6));
+  line(info,r.optString("name","Reserva")+" · "+r.optString("date")+" "+r.optString("time"),13,INK,true,5);
+  for(String reason:deletionReasons(r))line(info,"• "+reason,12,0xff79541c,false,3);
+  return info;
+ }
  private void selectionSheet(java.util.List<JSONObject> eligible,java.util.List<JSONObject> protectedRows,java.util.List<JSONObject> archivable,Api api,Guard guard,Runnable unlock,Runnable reload){
   if(!guard.valid()){unlock.run();return;}
   Dialog sheet=new Dialog(a);LinearLayout panel=column();panel.setPadding(dp(16),dp(10),dp(16),dp(18));panel.setBackground(bg(Color.WHITE,22,0xffd2e3e6));
   View handle=new View(a);handle.setBackground(bg(0xffa5b5bd,5,0));LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(dp(38),dp(4));hp.gravity=Gravity.CENTER_HORIZONTAL;panel.addView(handle,hp);space(panel,12);
-  line(panel,"Gestionar reservas",20,INK,true,5);line(panel,(eligible.size()+protectedRows.size())+" seleccionadas · permisos verificados",13,MUTED,false,8);
+  line(panel,"Gestionar reservas",20,INK,true,5);line(panel,selectionLabel(eligible.size()+protectedRows.size())+" · permisos verificados",13,MUTED,false,8);
   if(!eligible.isEmpty())line(panel,eligible.size()+" habilitadas para eliminación definitiva.",14,INK,false,5);
-  if(!protectedRows.isEmpty())line(panel,protectedRows.size()+" protegidas frente a eliminación definitiva.",13,0xff91621c,true,6);
+  if(!protectedRows.isEmpty()){
+   line(panel,protectedRows.size()+(protectedRows.size()==1?" reserva protegida":" reservas protegidas"),14,0xff91621c,true,4);
+   line(panel,"Motivos informados por el detalle administrativo. Un importe no equivale a un pago.",12,MUTED,false,7);
+   ScrollView dependencies=new ScrollView(a);LinearLayout reasons=column();dependencies.addView(reasons);
+   for(JSONObject item:protectedRows)append(reasons,dependencySummary(item),5);
+   panel.addView(dependencies,new LinearLayout.LayoutParams(-1,protectedRows.size()>1?dp(160):-2));space(panel,8);
+  }
   if(!archivable.isEmpty()){
    line(panel,archivable.size()+" cerradas pueden archivarse sin perder el historial ni la trazabilidad económica.",13,INK,false,5);
    Button archive=button("Archivar "+archivable.size()+" cerradas",true,()->{});
@@ -164,12 +188,12 @@ final class OperationalCenter {
    GradientDrawable red=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xffef535b,0xffa71932});red.setCornerRadius(dp(11));red.setStroke(dp(1),0xffd34a50);confirm.setBackground(red);
    confirm.setOnClickListener(v->{if(!guard.valid())return;sheet.dismiss();reviewDeletionList(eligible,api,guard,reload);});append(panel,confirm,8);
   }else if(!eligible.isEmpty()){line(panel,"Para eliminar, seleccioná únicamente reservas habilitadas.",12,MUTED,false,6);}
-  if(eligible.isEmpty()&&archivable.isEmpty())line(panel,"No hay acciones de archivo o eliminación disponibles para estas reservas.",12,MUTED,false,6);
+  if(eligible.isEmpty()&&archivable.isEmpty())line(panel,"La selección no admite archivo ni eliminación según las reglas actuales. No se modificó ningún registro.",12,MUTED,false,6);
   Button cancel=button("Cancelar",false,()->sheet.dismiss());panel.addView(cancel,new LinearLayout.LayoutParams(-1,dp(48)));
   sheet.setContentView(panel);sheet.setOnDismissListener(d->unlock.run());sheet.show();Window window=sheet.getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);window.setLayout(-1,-2);window.setGravity(Gravity.BOTTOM);}
  }
  private void applyArchive(java.util.List<JSONObject> rows,int index,int done,Api api,Guard guard,Runnable finish){
-  if(!guard.valid()){finish.run();return;}if(index>=rows.size()){toast(done+" reservas archivadas.");finish.run();return;}
+  if(!guard.valid()){finish.run();return;}if(index>=rows.size()){toast(done+(done==1?" reserva archivada.":" reservas archivadas."));finish.run();return;}
   JSONObject r=rows.get(index);try{
    JSONObject p=new JSONObject().put("action","archive").put("reason","Archivo múltiple confirmado por administración").put("expectedStatus",r.getString("status")).put("updatedAt",r.getString("updatedAt")).put("eventRevision",r.getLong("eventRevision")).put("auditRevision",r.getLong("auditRevision"));
    api.call("PATCH","/api/admin/reservation-center/"+Uri.encode(r.getString("id")),p,(code,result,error)->{
@@ -212,6 +236,7 @@ final class OperationalCenter {
    try{
     JSONObject data=new JSONObject(response),r=data.getJSONObject("reservation"),allowed=data.getJSONObject("allowed");JSONArray events=data.getJSONArray("events"),audit=data.getJSONArray("audit");
     LinearLayout detail=card();line(detail,(r.optInt("needsReview")==1||ReservationClock.review(r,System.currentTimeMillis()/1000)?"Por revisar · ":"")+status(r.optString("status"))+(r.optInt("archived")==1?" · Archivada":""),12,PETROL,true,5);line(detail,r.optString("name"),18,INK,true,8);line(detail,r.optString("date")+" · "+r.optString("time"),14,PETROL,true,8);line(detail,r.optString("origin")+" → "+r.optString("destination"),13,INK,false,8);line(detail,"Conductor: "+(r.isNull("driverName")?"Sin asignar":r.optString("driverName")),13,MUTED,false,5);line(detail,price(r)+(r.isNull("priceUyu")?"":" UYU"),16,INK,true,0);append(body,detail,10);
+    if(!allowed.optBoolean("delete"))append(body,dependencySummary(r),8);
     line(body,"ACCIONES ADMINISTRATIVAS",12,PETROL,true,7);
     JSONArray statuses=allowed.getJSONArray("statuses");
     if(statuses.length()>0){
