@@ -160,7 +160,7 @@ final class OperationalCenter {
   }
   if(!eligible.isEmpty()&&protectedRows.isEmpty()){
    line(panel,"Esta acción es irreversible. Solo incluye reservas autorizadas por el servidor.",12,0xffa32c34,true,6);
-   Button confirm=button("Eliminar "+eligible.size()+" reservas",true,()->{});
+   Button confirm=button("Revisar eliminación · "+eligible.size(),true,()->{});
    GradientDrawable red=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xffef535b,0xffa71932});red.setCornerRadius(dp(11));red.setStroke(dp(1),0xffd34a50);confirm.setBackground(red);
    confirm.setOnClickListener(v->{if(!guard.valid())return;sheet.dismiss();reviewDeletionList(eligible,api,guard,reload);});append(panel,confirm,8);
   }else if(!eligible.isEmpty()){line(panel,"Para eliminar, seleccioná únicamente reservas habilitadas.",12,MUTED,false,6);}
