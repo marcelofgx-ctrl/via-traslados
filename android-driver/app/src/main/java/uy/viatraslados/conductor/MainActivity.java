@@ -3016,13 +3016,13 @@ public final class MainActivity extends Activity {
     private void openOperationalPreparation(){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];
-        Dialog panel=premiumPage("","Configuración operativa","Preparación de toda la flota","",sections);
+        Dialog panel=OperationalCenter.page(this,"Configuración operativa","Preparación de toda la flota",sections);
         OperationalCenter.preparation(this,sections,panel,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&account.equals(staffUserId)&&canManageRoles);
     }
     private void openReservationCenter(){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];
-        Dialog panel=premiumPage("","Centro de reservas","Supervisión y gestión operativa","",sections);
+        Dialog panel=OperationalCenter.page(this,"Centro de reservas","Supervisión y gestión operativa",sections);
         OperationalCenter.reservations(this,sections,panel,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&account.equals(staffUserId)&&canManageRoles);
     }
 
