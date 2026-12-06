@@ -124,6 +124,8 @@ final class OperationalCenter {
      String[] names=new String[statuses.length()];for(int i=0;i<names.length;i++)names[i]=status(statuses.optString(i));
      append(body,button("Cambiar estado",true,()->new AlertDialog.Builder(a).setTitle("Nuevo estado").setItems(names,(dialog,which)->confirmAction(d,r,"status",statuses.optString(which),path,api,guard,reload)).show()),7);
     }
+    if(allowed.optBoolean("reschedule"))append(body,button("Modificar fecha y hora",false,()->confirmAction(d,r,"reschedule","",path,api,guard,reload)),7);
+    if(allowed.optBoolean("rectifyPrice"))append(body,button("Rectificar importe",false,()->confirmAction(d,r,"rectify-price","",path,api,guard,reload)),7);
     if(allowed.optBoolean("archive"))append(body,button("Archivar reserva",false,()->confirmAction(d,r,"archive","",path,api,guard,reload)),7);
     if(allowed.optBoolean("restore"))append(body,button("Restaurar del archivo",false,()->confirmAction(d,r,"restore","",path,api,guard,reload)),7);
     if(allowed.optBoolean("delete")){
@@ -138,12 +140,20 @@ final class OperationalCenter {
    }catch(Exception ex){body.removeAllViews();line(body,"Respuesta administrativa inválida.",13,0xffa35448,true,0);}
   });
  }
- private static String auditLabel(String action){switch(action){case "reservation-status":return "Corrección de estado";case "reservation-archive":return "Archivada";case "reservation-restore":return "Restaurada";case "reservation-delete":return "Eliminada";default:return action;}}
+ private static String auditLabel(String action){switch(action){case "reservation-status":return "Corrección de estado";case "reservation-archive":return "Archivada";case "reservation-restore":return "Restaurada";case "reservation-reschedule":return "Cambio de horario";case "reservation-price-correction":return "Rectificación de importe";case "reservation-delete":return "Eliminada";default:return action;}}
  private static String localAuditTime(long seconds){try{return java.time.Instant.ofEpochSecond(seconds).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));}catch(Exception e){return "Fecha no disponible";}}
  private void confirmAction(Dialog detail,JSONObject r,String action,String target,String path,Api api,Guard guard,Runnable reload){
   if(!guard.valid()||!detail.isShowing())return;
-  boolean delete="delete".equals(action);String label="status".equals(action)?"Cambiar a "+status(target):"archive".equals(action)?"Archivar reserva":"restore".equals(action)?"Restaurar reserva":"Eliminar definitivamente";
+  boolean delete="delete".equals(action),schedule="reschedule".equals(action),priceChange="rectify-price".equals(action);String label="status".equals(action)?"Cambiar a "+status(target):"archive".equals(action)?"Archivar reserva":"restore".equals(action)?"Restaurar reserva":schedule?"Modificar fecha y hora":priceChange?"Rectificar importe":"Eliminar definitivamente";
   LinearLayout form=card();line(form,delete?"Esta acción es irreversible. Solo se permite sin asignaciones, cotizaciones ni movimientos económicos.":"El cambio quedará registrado con tu motivo.",13,delete?0xffa35448:MUTED,false,8);
+  final String[] newDate={r.optString("date")},newTime={r.optString("time")};
+  EditText amount=new EditText(a);CheckBox consent=new CheckBox(a);
+  if(schedule){
+   Button date=button(newDate[0],false,()->{}),time=button(newTime[0],false,()->{});form.addView(date,new LinearLayout.LayoutParams(-1,dp(48)));form.addView(time,new LinearLayout.LayoutParams(-1,dp(48)));
+   date.setOnClickListener(v->{try{java.time.LocalDate day=java.time.LocalDate.parse(newDate[0]);DatePickerDialog picker=new DatePickerDialog(a,(view,y,m,dd)->{newDate[0]=String.format(Locale.ROOT,"%04d-%02d-%02d",y,m+1,dd);date.setText(newDate[0]);},day.getYear(),day.getMonthValue()-1,day.getDayOfMonth());picker.getDatePicker().setMinDate(System.currentTimeMillis()-60000);picker.show();}catch(Exception e){toast("Fecha no válida.");}});
+   time.setOnClickListener(v->{try{java.time.LocalTime t=java.time.LocalTime.parse(newTime[0]);new TimePickerDialog(a,(view,h,m)->{newTime[0]=String.format(Locale.ROOT,"%02d:%02d",h,m);time.setText(newTime[0]);},t.getHour(),t.getMinute(),true).show();}catch(Exception e){toast("Hora no válida.");}});
+  }
+  if(priceChange){line(form,"Importe actual: "+price(r)+" UYU",13,PETROL,true,5);amount.setInputType(InputType.TYPE_CLASS_NUMBER);amount.setHint("Nuevo importe en UYU");amount.setText(""+r.optInt("priceUyu"));form.addView(amount);consent.setText("El pasajero aceptó expresamente este nuevo importe.");consent.setTextColor(INK);form.addView(consent);}
   EditText reason=new EditText(a);reason.setHint("Motivo obligatorio");reason.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);reason.setMinLines(2);reason.setTextColor(INK);form.addView(reason);
   EditText confirm=new EditText(a),confirmId=new EditText(a);
   if(delete){line(form,"Escribí ELIMINAR y el identificador de la reserva.",12,0xffa35448,true,4);confirm.setSingleLine(true);confirm.setHint("ELIMINAR");form.addView(confirm);confirmId.setSingleLine(true);confirmId.setHint(r.optString("id"));form.addView(confirmId);}
@@ -154,6 +164,8 @@ final class OperationalCenter {
     String note=reason.getText().toString().trim();if(note.length()<5||note.length()>240){reason.setError("Entre 5 y 240 caracteres");return;}
     JSONObject p=new JSONObject().put("action",action).put("reason",note).put("expectedStatus",r.getString("status")).put("updatedAt",r.getString("updatedAt")).put("eventRevision",r.getLong("eventRevision")).put("auditRevision",r.getLong("auditRevision"));
     if("status".equals(action))p.put("status",target);
+    if(schedule)p.put("date",newDate[0]).put("time",newTime[0]);
+    if(priceChange){if(!consent.isChecked()){toast("Confirmá la aceptación expresa del pasajero.");return;}int newPrice;try{newPrice=Integer.parseInt(amount.getText().toString());}catch(Exception e){amount.setError("Importe inválido");return;}if(newPrice<1||newPrice>10000000||newPrice==r.optInt("priceUyu")){amount.setError("Ingresá un importe distinto y válido");return;}p.put("priceUyu",newPrice).put("passengerConsent",true);}
     if(delete){if(!"ELIMINAR".equals(confirm.getText().toString())||!r.optString("id").equals(confirmId.getText().toString())){toast("Verificá ambas confirmaciones.");return;}p.put("confirmation","ELIMINAR").put("confirmationId",r.getString("id"));}
     send.setEnabled(false);dialog.setCancelable(false);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
     api.call("PATCH",path,p,(code,result,error)->{
