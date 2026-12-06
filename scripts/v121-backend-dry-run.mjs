@@ -20,7 +20,7 @@ const email=block.match(/actor\.email === (normalizeEmail\d+)\(env\.VIA_FOUNDER_
 if(!identity||!phone||!email)throw Error('Identity contract changed');
 const newModule=fs.readFileSync('backend/operational-v121.js','utf8').replace(/^export /gm,'');
 if(/\b(import|export)\s/.test(newModule))throw Error('Unexpected module syntax');
-const hook=`  if (path === "/api/staff/trip-preparation" || path.startsWith("/api/staff/reservation-timeline/") || path === "/api/admin/reservation-center" || path.startsWith("/api/admin/reservation-center/")) {
+const hook=`  if (path === "/api/staff/trip-preparation" || path.startsWith("/api/staff/reservation-timeline/") || path === "/api/admin/operational-roster" || path === "/api/admin/reservation-center" || path.startsWith("/api/admin/reservation-center/")) {
     const viaActor = await ${identity[1]}(req, env);
     let viaFounder = false;
     if (viaActor && !viaActor.master && viaActor.id && viaActor.role === "admin" && env.VIA_FOUNDER_PHONE && env.VIA_FOUNDER_EMAIL) {
