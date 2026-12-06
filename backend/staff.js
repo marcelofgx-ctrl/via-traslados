@@ -146,7 +146,7 @@ export async function staffRoutes(req,env,path,send,err){
     &&actor.email===normalizeEmail(env.VIA_FOUNDER_EMAIL);
   }catch{return false}
  }
- if(preparation||path==='/api/admin/reservation-center')return operationalRoutes(req,env,path,send,err,actor,await founderAuthorized());
+ if(preparation||path==='/api/admin/reservation-center'||path.startsWith('/api/admin/reservation-center/'))return operationalRoutes(req,env,path,send,err,actor,await founderAuthorized());
  if(path.startsWith('/api/admin/traffic/'))return trafficRoutes(req,env,path,send,err,await founderAuthorized(),{actor});
  if(path.startsWith('/api/admin/commercial-mail/'))return commercialRoutes(req,env,path,send,err,actor,await founderAuthorized());
  if(path==='/api/admin/app-versions')return versionRoutes(req,env,path,send,err,actor,await founderAuthorized());
