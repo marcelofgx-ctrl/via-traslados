@@ -1,4 +1,4 @@
-name: V1.2.2 exact active assignment integration — offline QA
+name: V1.2.2 actual active assignment contract — baseline QA
 on:
   push:
     branches: [via-v122-corrective-20261206]
