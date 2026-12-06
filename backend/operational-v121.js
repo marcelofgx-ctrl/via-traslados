@@ -93,7 +93,7 @@ async function reservationRecord(req,env,id,send,err,actor){
   const [events,audit]=await env.DB.batch([
    env.DB.prepare("SELECT id,old_status AS oldStatus,new_status AS newStatus,actor,created_at AS createdAt FROM booking_events WHERE booking_id=? ORDER BY id DESC LIMIT 100").bind(id),
    env.DB.prepare("SELECT id,action,actor_id AS actorId,detail,created_at AS createdAt FROM admin_audit WHERE target=? ORDER BY id DESC LIMIT 100").bind(id)
-  ]);return send({reservation:row,allowed,events:events.results,audit:audit.results});
+  ]);return send({reservation:row,allowed:{...allowed,bulkDelete:allowed.delete},events:events.results,audit:audit.results});
  }
  if(req.method!=='PATCH')return err('Método inválido',405);
  let p;try{const raw=await req.text();if(raw.length>3000)throw Error();p=JSON.parse(raw)}catch{return err('Datos inválidos',400)}
@@ -165,7 +165,7 @@ async function bulkDeleteEligible(req,env,send,err,actor){
  const db=env.DB,json=JSON.stringify(selected),n=selected.length;
  // Single guarded statement: if even one row changed or is protected, delete zero rows.
  const fresh="b.status='cancelled' AND b.updated_at=json_extract(j.value,'$.updatedAt') AND b.price_uyu IS NULL AND NOT EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=b.id) AND NOT EXISTS(SELECT 1 FROM driver_assignments a WHERE a.booking_id=b.id) AND NOT EXISTS(SELECT 1 FROM booking_commission_ledger l WHERE l.booking_id=b.id) AND COALESCE((SELECT MAX(e.id) FROM booking_events e WHERE e.booking_id=b.id),0)=json_extract(j.value,'$.eventRevision') AND COALESCE((SELECT MAX(t.id) FROM admin_audit t WHERE t.target=b.id),0)=json_extract(j.value,'$.auditRevision')";
- const write=db.prepare("DELETE FROM bookings WHERE id IN (SELECT json_extract(value,'$.id') FROM json_each(?)) AND (SELECT COUNT(*) FROM json_each(?) j JOIN bookings b ON b.id=json_extract(j.value,'$.id') WHERE "+fresh+")=?").bind(json,json,n);
+ const write=db.prepare("WITH eligible AS MATERIALIZED (SELECT b.id FROM json_each(?) j JOIN bookings b ON b.id=json_extract(j.value,'$.id') WHERE "+fresh+") DELETE FROM bookings WHERE id IN (SELECT id FROM eligible) AND (SELECT COUNT(*) FROM eligible)=?").bind(json,n);
  const detail=JSON.stringify({from:'cancelled',to:'cancelled',reason:'Eliminación múltiple confirmada por el fundador',count:n});
  const audit=db.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) SELECT ?,'reservation-delete',json_extract(value,'$.id'),? FROM json_each(?) WHERE changes()=?").bind(actor.id,detail,json,n);
  const cleanup=db.prepare("DELETE FROM service_settings WHERE setting_key IN (SELECT 'reservation_archive:'||json_extract(value,'$.id') FROM json_each(?)) AND changes()=?").bind(json,n);
