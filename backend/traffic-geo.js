@@ -33,6 +33,51 @@ export async function readRules(env,fetcher){
  if(block.some(c=>review.includes(c)))throw Error('rule_overlap');
  return {set,block,review,bRule:blocks[0],cRule:challenges[0]};
 }
+async function revision(rules){
+ const value=JSON.stringify([rules.set.id,rules.set.version??null,rules.bRule.id,rules.bRule.expression,rules.bRule.version??null,rules.cRule.id,rules.cRule.expression,rules.cRule.version??null]);
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function patchRule(env,fetcher,set,rule,codes){
+ const body={action:rule.action,expression:expression(codes),enabled:true,ref:rule.ref,description:rule.description||'Via Traslados: política geográfica'};
+ await cloud(env,fetcher,'/rulesets/'+encodeURIComponent(set.id)+'/rules/'+encodeURIComponent(rule.id),{method:'PATCH',body:JSON.stringify(body)});
+}
+const writeAllowed=env=>env.VIA_GEO_WAF_WRITE_ENABLED==='true'&&!!env.DB;
+async function applyPolicy(req,env,range,send,err,actor,fetcher,now){
+ if(!writeAllowed(env))return err('Cambios WAF no habilitados',503);
+ let p;try{const raw=await req.text();if(raw.length>1200)throw Error();p=JSON.parse(raw)}catch{return err('Datos inválidos',400)}
+ if(!p||!iso.test(p.country||'')||['UY','XX'].includes(p.country)||!['allow','review','block'].includes(p.policy)||!(/^[a-f0-9]{64}$/.test(p.expectedRevision||''))||p.confirmed!==true)return err('Cambio geográfico inválido',400);
+ const db=env.DB,lock='via_geo_waf_lock_v1',op=crypto.randomUUID();
+ // Serialize app writes. The lease expires after a crashed request, but not during normal bounded calls.
+ const acquired=await db.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES(?,?,unixepoch(),?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=unixepoch(),updated_by=excluded.updated_by WHERE service_settings.updated_at<unixepoch()-120").bind(lock,op,actor.id).run();
+ if(acquired.meta?.changes!==1)return err('Hay otro cambio geográfico en ejecución',409);
+ let attempted=false;
+ try{
+  const rules=await readRules(env,fetcher);
+  if(await revision(rules)!==p.expectedRevision)return err('Las reglas cambiaron; actualizá el dashboard',409);
+  const inventory=await geoInventory(env,range,now);
+  if(!inventory.items.some(x=>x.country===p.country)&&!rules.block.includes(p.country)&&!rules.review.includes(p.country))return err('País no disponible',400);
+  const old=state(rules,p.country);
+  if(old===p.policy)return send({ok:true,policy:old,revision:await revision(rules)});
+  const block=rules.block.filter(x=>x!==p.country),review=rules.review.filter(x=>x!==p.country);
+  if(p.policy==='block')block.push(p.country);
+  if(p.policy==='review')review.push(p.country);
+  await db.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) VALUES(?,'geo-policy-attempt',?,?)").bind(actor.id,p.country,JSON.stringify({operation:op,from:old,to:p.policy})).run();
+  attempted=true;
+  // Add the new restriction before removing the old one; never temporarily allow.
+  const changes=[{rule:rules.bRule,codes:block,add:p.policy==='block'},{rule:rules.cRule,codes:review,add:p.policy==='review'}].filter(x=>x.rule.expression!==expression(x.codes)).sort((a,b)=>Number(b.add)-Number(a.add));
+  for(const c of changes)await patchRule(env,fetcher,rules.set,c.rule,c.codes);
+  const after=await readRules(env,fetcher);
+  if(expression(after.block)!==expression(block)||expression(after.review)!==expression(review))throw Error('verify_failed');
+  await db.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) VALUES(?,'geo-policy-verified',?,?)").bind(actor.id,p.country,JSON.stringify({operation:op,from:old,to:p.policy})).run();
+  return send({ok:true,policy:p.policy,revision:await revision(after)});
+ }catch{
+  if(attempted){try{await db.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) VALUES(?,'geo-policy-unverified',?,?)").bind(actor.id,p.country,JSON.stringify({operation:op})).run();}catch{}}
+  return err('No se pudo confirmar el estado WAF; actualizá y revisá Cloudflare antes de repetir',503);
+ }finally{
+  // Release only this request's lease, never another request's lock.
+  try{await db.prepare("UPDATE service_settings SET updated_at=0 WHERE setting_key=? AND setting_value=?").bind(lock,op).run();}catch{}
+ }
+}
 const state=(rules,c)=>!rules?'unknown':rules.block.includes(c)?'block':rules.review.includes(c)?'review':'allow';
 export async function geoInventory(env,range,now){
  const db=env.TRAFFIC_DB;if(!db||env.VIA_TRAFFIC_CAPTURE!=='true')return {state:'not_collected',items:[]};
@@ -45,11 +90,12 @@ export async function geoInventory(env,range,now){
 export async function geoRoutes(req,env,path,range,send,err,authorized,{actor,fetcher=fetch,now=Date.now()}={}){
  if(path!==prefix)return null;
  if(!authorized||!actor?.id)return err('No disponible',403);
- if(req.method!=='GET')return err('Cambios geográficos aún no habilitados',503);
+ if(req.method==='PATCH')return applyPolicy(req,env,range,send,err,actor,fetcher,now);
+ if(req.method!=='GET')return err('Método inválido',405);
  const data=await geoInventory(env,range,now);let rules=null,policyState='unavailable';
  try{rules=await readRules(env,fetcher);policyState='verified';}catch{}
  const observed=new Map(data.items.map(r=>[r.country,r]));
  const codes=new Set([...observed.keys(),...(rules?.block||[]),...(rules?.review||[])]);
  const items=[...codes].map(country=>({...observed.get(country),country,accesses:observed.get(country)?.accesses??0,observed:observed.has(country),policy:state(rules,country)}));
- return send({...data,items,policyState,writeEnabled:false,range,updatedAt:new Date(now).toISOString()});
+ return send({...data,items,policyState,writeEnabled:!!rules&&writeAllowed(env),revision:rules?await revision(rules):null,range,updatedAt:new Date(now).toISOString()});
 }
