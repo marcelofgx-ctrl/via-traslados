@@ -5793,7 +5793,7 @@ public final class MainActivity extends Activity {
         hero.addView(dashboardIcon("bell",true,42),new LinearLayout.LayoutParams(dp(42),dp(42)));
         LinearLayout words=column();LinearLayout.LayoutParams wordParams=new LinearLayout.LayoutParams(0,-2,1);wordParams.leftMargin=dp(9);
         addLine(words,"Horario personalizado",16,Color.WHITE,true,4);addLine(words,"Activá una franja para nuevos pedidos",12,0xffe2f5f5,false,0);hero.addView(words,wordParams);
-        Switch enabled=new Switch(this);enabled.setContentDescription("Activar horario personalizado");enabled.setChecked(initial.enabled);hero.addView(enabled,new LinearLayout.LayoutParams(-2,dp(48)));
+        android.widget.Switch enabled=new android.widget.Switch(this);enabled.setContentDescription("Activar horario personalizado");enabled.setChecked(initial.enabled);hero.addView(enabled,new LinearLayout.LayoutParams(-2,dp(48)));
         appendCard(body,hero,10);
         LinearLayout times=card();dashboardSurface(times,Color.WHITE,0xffeff8f8,12);dashboardHeading(times,"clock","Franja horaria permitida","Hora local de Uruguay");
         LinearLayout timeRow=row();
@@ -5816,7 +5816,7 @@ public final class MainActivity extends Activity {
             else if(from[0]==to[0]||days[0]==0){status.setText("Revisá la franja horaria");explanation.setText("Elegí horarios diferentes y al menos un día.");}
             else{AlertHours proposed=new AlertHours(true,from[0],to[0],days[0]);status.setText(proposed.allows(java.time.ZonedDateTime.now(AlertHours.ZONE))?"● Dentro del horario":"● Fuera del horario");explanation.setText("Nuevos pedidos: "+proposed.summary()+". Fuera de la franja quedan disponibles para consulta; los que sigan vigentes podrán avisarse al reabrir.");}
         };
-        for(int i=0;i<2;i++){final int ix=i;hourFields[i].setOnClickListener(v->{int current=ix==0?from[0]:to[0];new TimePickerDialog(this,(picker,h,m)->{if(ix==0)from[0]=h*60+m;else to[0]=h*60+m;hourFields[ix].setText(AlertHours.time(h*60+m)+"  ▾");refresh.run();},current/60,current%60,true).show();});}
+        for(int i=0;i<2;i++){final int ix=i;hourFields[i].setOnClickListener(v->{int current=ix==0?from[0]:to[0];new android.app.TimePickerDialog(this,(picker,h,m)->{if(ix==0)from[0]=h*60+m;else to[0]=h*60+m;hourFields[ix].setText(AlertHours.time(h*60+m)+"  ▾");refresh.run();},current/60,current%60,true).show();});}
         for(int i=0;i<7;i++){final int bit=1<<i;TextView day=text("",11,INK,true);day.setGravity(Gravity.CENTER);day.setFocusable(true);day.setOnClickListener(v->{days[0]^=bit;refresh.run();});dayButtons[i]=day;LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,dp(57),1);if(i>0)w.leftMargin=dp(4);week.addView(day,w);}
         times.addView(week);appendCard(body,times,10);
         LinearLayout note=card();dashboardSurface(note,0xfff7fcfd,0xffdff2f2,12);dashboardHeading(note,"clock","Descanso sin interrupciones","");note.addView(status);spacer(note,5);note.addView(explanation);appendCard(body,note,10);
