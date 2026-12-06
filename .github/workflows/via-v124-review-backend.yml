@@ -1,0 +1,86 @@
+name: V1.2.4 review — exact Worker verification only
+on:
+  push:
+    branches: [via-v124-agenda-20261206]
+    paths: ['.github/workflows/via-v124-review-backend.yml']
+permissions:
+  contents: read
+jobs:
+  review-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify current active Worker and build exact candidate
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 scripts/v124-review-candidate.py
+          python3 tests/reservation-review-sql.py
+      - name: Test exact exported dispatch offline
+        run: |
+          set -euo pipefail
+          node --check /tmp/via-v121-candidate.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base=(await import('file:///tmp/via-live-api.mjs')).default;
+          const candidate=(await import('file:///tmp/via-v121-candidate.mjs')).default;
+          // Only synthetic, unauthenticated requests; deny all DB writes.
+          const DB={prepare(sql){return {bind(){return this},async first(){return null},async all(){return {results:[]}},async run(){throw Error('No writes in isolated integration')},async raw(){return []}}}};
+          const env={DB,TRAFFIC_DB:DB};
+          const ctx={waitUntil(p){Promise.resolve(p).catch(()=>{})},passThroughOnException(){}};
+          globalThis.fetch=async()=>{throw Error('External networking prohibited during isolated integration')};
+          for(const path of ['/api/staff/trip-preparation','/api/staff/reservation-timeline/QA-1','/api/admin/reservation-center','/api/admin/reservation-center/QA-1','/api/admin/operational-roster']){
+            const res=await candidate.fetch(new Request('https://qa.invalid'+path),env,ctx);
+            const data=await res.json();
+            assert.ok([401,403].includes(res.status),path+' returned '+res.status);
+            assert.ok(data.error,path+' did not deny');
+            console.log('CANDIDATE_AUTH_DENIED',path,res.status);
+          }
+          for(const path of ['/api/health','/api/public/status','/api/app/version']){
+            const old=await base.fetch(new Request('https://qa.invalid'+path),env,ctx);
+            const next=await candidate.fetch(new Request('https://qa.invalid'+path),env,ctx);
+            assert.equal(next.status,old.status,path);
+            assert.deepEqual(await next.json(),await old.json(),path);
+            console.log('LEGACY_PARITY',path,next.status);
+          }
+          console.log('OFFLINE_INTEGRATION_OK');
+          JS
+      - name: Exercise actual exported Worker with synthetic authenticated identities and SQLite
+        run: |
+          set -euo pipefail
+          node --experimental-sqlite --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {DatabaseSync} from 'node:sqlite';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const worker=(await import('file:///tmp/via-v121-candidate.mjs')).default;
+          const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON;');db.exec(readFileSync('backend/schema.sql','utf8'));db.exec(readFileSync('backend/migrations/010_operational_gate.sql','utf8'));db.exec('ALTER TABLE booking_quotes ADD COLUMN expected_schedule_revision INTEGER NOT NULL DEFAULT 0');db.exec(readFileSync('backend/migrations/014_booking_schedule_changes.sql','utf8'));
+          const founder='11111111-1111-4111-8111-111111111111',driver='22222222-2222-4222-8222-222222222222',delegate='33333333-3333-4333-8333-333333333333';
+          for(const [id,token,email,name,role,phone] of [[founder,'a','founder@example.test','QA Fundador','admin','+59899123456'],[driver,'b','driver@example.test','QA Conductor','driver','+59899123457'],[delegate,'c','delegate@example.test','QA Delegado','admin','+59899123458']]){
+            db.prepare("INSERT INTO staff_users(id,email,display_name,password_salt,password_hash,iterations,role,status) VALUES(?,?,?,'s','h',100000,?,'approved')").run(id,email,name,role);
+            db.prepare("INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES(?,?,unixepoch())").run(id,phone);
+            db.prepare("INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES(?,?,unixepoch()+3600)").run(createHash('sha256').update(token.repeat(64)).digest('hex'),id);
+          }
+          db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES('QA-1','QA','1','qa@example.test','a','b','2030-01-01','12:00',1,0,'x','requested')").run();
+          for(const [id,status,date] of [['QA-OLD-ACCEPTED','accepted','2000-01-01'],['QA-OLD-CONFIRMED','confirmed','2000-01-01'],['QA-OLD-REQUEST','requested','2000-01-01'],['QA-OLD-RUNNING','in_progress','2000-01-01']]){
+            db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES(?,'QA','1','qa@example.test','a','b',?,'12:00',1,0,?,?)").run(id,date,id,status);
+          }
+          const DB={prepare(sql){let args=[];const st={bind(...a){args=a;return st},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){if(/^\s*SELECT\b/i.test(sql))return {results:db.prepare(sql).all(...args),meta:{changes:0}};return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}};return st},async batch(stmts){db.exec('BEGIN');try{const out=[];for(const st of stmts)out.push(await st.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
+          const env={DB,VIA_FOUNDER_EMAIL:'founder@example.test',VIA_FOUNDER_PHONE:'099123456'};
+          const ctx={waitUntil(p){Promise.resolve(p).catch(()=>{})},passThroughOnException(){}};
+          globalThis.fetch=async()=>{throw Error('No external networking during QA')};
+          const get=async(path,token)=>{const res=await worker.fetch(new Request('https://qa.invalid'+path,{headers:{Authorization:'Bearer '+token.repeat(64)}}),env,ctx);return {status:res.status,data:await res.json()}};
+          let x=await get('/api/staff/trip-preparation','b');assert.equal(x.status,200);assert.equal(x.data.config.first,120);
+          x=await get('/api/admin/reservation-center','a');assert.equal(x.status,200);assert.equal(x.data.counts.current,1);assert.equal(x.data.counts.review,3);assert.equal(x.data.counts.running,1);
+          x=await get('/api/admin/reservation-center?group=review','a');assert.equal(x.status,200);assert.equal(x.data.rows.length,3);assert.ok(x.data.rows.every(r=>r.operationalBucket==='review'));
+          x=await get('/api/admin/reservation-center?group=current','a');assert.equal(x.status,200);assert.equal(x.data.rows.length,1);assert.equal(x.data.rows[0].id,'QA-1');
+          x=await get('/api/admin/reservation-center/QA-OLD-ACCEPTED','a');assert.equal(x.status,200);assert.equal(x.data.reservation.needsReview,1);assert.ok(!x.data.allowed.statuses.includes('confirmed'));
+          assert.equal(db.prepare("SELECT status FROM bookings WHERE id='QA-OLD-CONFIRMED'").get().status,'confirmed');
+          x=await get('/api/admin/operational-roster','a');assert.equal(x.status,200);assert.equal(x.data.drivers.length,3);assert.equal(x.data.drivers.filter(d=>d.eligible).length,3);assert.equal(x.data.drivers.find(d=>d.id===founder).commissionBps,0);
+          for(const t of ['b','c'])for(const p of ['/api/admin/operational-roster','/api/admin/reservation-center'])assert.equal((await get(p,t)).status,403);
+          console.log('AUTHENTICATED_EXPORT_QA_OK');
+          JS
