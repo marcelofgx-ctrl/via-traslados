@@ -20,7 +20,7 @@ final class GeoSecurityCenter {
  interface Guard {boolean valid();}
  private final Activity a; private final Api api; private final Guard guard; private final String period;
  private final boolean dark; private final int ink,muted,surface,border;
- private Dialog dialog; private LinearLayout root,metrics,rows,footer; private TextView note; private boolean busy,ready;
+ private Dialog dialog; private LinearLayout root,metrics,rows,footer; private TextView note,suggestions; private boolean busy,ready;
  private JSONObject controls=new JSONObject(); private JSONArray observed; private final List<String> countries=new ArrayList<>(); private final Map<String,JSONObject> stats=new HashMap<>();
  private static final int TEAL=0xff087f77,GREEN=0xff087b42,BLUE=0xff176ba5,RED=0xffb92136;
  private GeoSecurityCenter(Activity a,String period,Api api,Guard guard){this.a=a;this.period=period;this.api=api;this.guard=guard;dark=(a.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;ink=dark?0xffedf7f6:0xff142f39;muted=dark?0xffa8c1c4:0xff536c74;surface=dark?0xff193339:0xfff6fcfa;border=dark?0xff35545a:0xffd3e6e3;}
@@ -43,6 +43,7 @@ final class GeoSecurityCenter {
   metrics=col();add(root,metrics,-2,10);
   LinearLayout section=col();section.setPadding(dp(8),dp(10),dp(8),dp(6));section.setBackground(bg(surface,14,border));section.addView(text("Actividad reciente por país",16,ink,true));gap(section,8);
   rows=col();section.addView(rows,new LinearLayout.LayoutParams(-1,0,1));root.addView(section,new LinearLayout.LayoutParams(-1,0,1));((LinearLayout.LayoutParams)section.getLayoutParams()).topMargin=dp(8);
+  suggestions=text("ⓘ  Sugerencias · sin datos verificados",12,muted,false);suggestions.setPadding(dp(10),dp(8),dp(10),dp(8));suggestions.setBackground(bg(surface,11,border));suggestions.setMaxLines(2);add(root,suggestions,-2,6);
   note=text("Consultando datos y reglas…",11,muted,false);note.setMaxLines(3);add(root,note,-2,8);
   footer=row();TextView all=button("Ver todos",ink,surface,()->showAll());footer.addView(all,new LinearLayout.LayoutParams(0,dp(44),1));TextView reload=button("Actualizar",Color.WHITE,TEAL,()->load());reload.setBackground(gradient(0xff139b90,0xff07495b,11));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,dp(44),1);rp.leftMargin=dp(8);footer.addView(reload,rp);add(root,footer,-2,8);
   // Keep the primary dashboard fixed. On unusually small screens or enlarged fonts,
@@ -52,7 +53,7 @@ final class GeoSecurityCenter {
  private String periodLabel(){switch(period){case "1h":return "Última hora";case "today":return "Hoy";case "7d":return "7 días";case "30d":return "30 días";default:return "24 horas";}}
  private void load(){if(!active()||busy)return;busy=true;note.setText("Consultando Cloudflare…");api.call("GET",path(),null,(code,body,error)->{
   busy=false;if(!active())return;
-  if(code!=200){ready=false;controls=new JSONObject();render();note.setText("Control geográfico no disponible. Actualizá cuando el servidor esté habilitado.");return;}
+  if(code!=200){ready=false;controls=new JSONObject();observed=null;countries.clear();stats.clear();render();note.setText("Control geográfico no disponible. Actualizá cuando el servidor esté habilitado.");return;}
   try{JSONObject data=new JSONObject(body);observed=data.optJSONArray("items");controls=data.optJSONObject("controls");if(controls==null)controls=new JSONObject();ready="available".equals(controls.optString("state"));stats.clear();countries.clear();
    if(observed!=null)for(int i=0;i<observed.length();i++){JSONObject item=observed.optJSONObject(i);if(item==null)continue;String cc=item.optString("country","XX");if(!cc.matches("[A-Z]{2}")||stats.containsKey(cc))continue;stats.put(cc,item);countries.add(cc);}
    for(String k:new String[]{"blocked","challenged"}){JSONArray list=controls.optJSONArray(k);if(list!=null)for(int i=0;i<list.length();i++){String cc=list.optString(i);if(cc.matches("[A-Z]{2}")&&!countries.contains(cc))countries.add(cc);}}
@@ -73,6 +74,7 @@ final class GeoSecurityCenter {
  private void render(){metrics.removeAllViews();rows.removeAllViews();int allowed=0,challenge=0,blocked=0;for(String cc:countries){switch(policy(cc)){case "allow":allowed++;break;case "challenge":challenge++;break;case "block":blocked++;break;}}
   metricPair(metrics,metric("Países detectados",observed==null?"—":String.valueOf(stats.size()),"◎","unknown"),metric("Permitidos",ready?String.valueOf(allowed):"—","✓","allow"));
   metricPair(metrics,metric("En revisión",ready?String.valueOf(challenge):"—","ⓘ","challenge"),metric("Bloqueados",ready?String.valueOf(blocked):"—","⊘","block"));
+  String suggestion=observed==null?"Sin datos para evaluar":"Sin patrones destacados en los datos observados";for(String cc:countries){JSONObject x=stats.get(cc);if(x!=null&&(x.optLong("errors404")>=15||x.optLong("errors429")>=10)){suggestion=name(cc)+" · revisar respuestas 404/429";break;}}suggestions.setText("✧  Sugerencias · "+suggestion);
   int screen=a.getResources().getConfiguration().screenHeightDp;int max=screen>=760?5:screen>=680?4:3;if(a.getResources().getConfiguration().fontScale>1.2f)max=Math.min(max,3);
   if(countries.isEmpty()){TextView empty=text(observed==null?"No hay datos disponibles":"Sin accesos registrados",14,muted,false);empty.setGravity(Gravity.CENTER);rows.addView(empty,new LinearLayout.LayoutParams(-1,0,1));return;}
   int n=Math.min(max,countries.size());for(int i=0;i<n;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,0,1);lp.bottomMargin=dp(5);rows.addView(countryRow(countries.get(i)),lp);}
