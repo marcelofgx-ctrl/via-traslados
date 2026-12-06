@@ -1,4 +1,4 @@
-name: V1.2.1 schedule and fare corrections — compile and isolated tests
+name: V1.2.1 reservation timeline — compile and isolated tests
 on:
   push:
     branches: [via-v121-operational-reservations-20261206]
