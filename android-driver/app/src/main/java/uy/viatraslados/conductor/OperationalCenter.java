@@ -18,15 +18,35 @@ final class OperationalCenter {
  interface Guard{boolean valid();}
  private static final int INK=0xff243d49,MUTED=0xff557382,PETROL=0xff245d76,BORDER=0xffd4e1e7;
  private final Activity a;
- private OperationalCenter(Activity a){this.a=a;}
+ private final boolean night;
+ static boolean nightMode(Activity a){return (a.getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;}
+ private OperationalCenter(Activity a){this(a,nightMode(a));}
+ private OperationalCenter(Activity a,boolean night){this.a=a;this.night=night;}
+ private int surface(int c){
+  if(!night)return c;
+  switch(c){case Color.WHITE:return 0xff1b2d37;case 0xfff1f5f7:return 0xff101e27;case 0xffedf3f7:return 0xff243b48;case 0xffd4e1e7:case 0xffdee8ee:case 0xffcadde5:return 0xff405765;default:return c;}
+ }
+ private int foreground(int c){
+  if(!night)return c;
+  switch(c){case INK:return 0xffe8f0f4;case MUTED:return 0xffaec3cf;case PETROL:case 0xff285a73:case 0xff254f65:case 0xff476a7e:return 0xffb4dcef;case 0xffa35448:return 0xfff3b4a8;case 0xff966d25:return 0xfff1d291;case 0xff376b9b:return 0xffaacff5;case 0xff197763:return 0xff9be1ca;case 0xff536b80:return 0xffc7d9e5;case 0xff668493:return 0xffa8c4d2;default:return c;}
+ }
+ static Dialog page(Activity a,String title,String subtitle,LinearLayout[] sections){
+  OperationalCenter ui=new OperationalCenter(a);Dialog d=new Dialog(a,ui.night?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+  LinearLayout root=ui.column();root.setBackgroundColor(ui.surface(0xfff1f5f7));LinearLayout header=ui.row();header.setPadding(ui.dp(10),ui.dp(8),ui.dp(12),ui.dp(8));header.setBackground(ui.gradient());
+  Button back=ui.button("‹",false,()->d.dismiss());back.setContentDescription("Volver al panel");header.addView(back,new LinearLayout.LayoutParams(ui.dp(48),ui.dp(48)));
+  LinearLayout words=ui.column();words.setPadding(ui.dp(10),0,0,0);ui.line(words,title,19,Color.WHITE,true,2);ui.line(words,subtitle,11,0xffd4e9ed,false,0);header.addView(words,new LinearLayout.LayoutParams(0,-2,1));root.addView(header);
+  ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);LinearLayout body=ui.column();body.setPadding(ui.dp(12),ui.dp(10),ui.dp(12),ui.dp(12));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout footer=ui.column();footer.setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(10));footer.setBackgroundColor(ui.surface(Color.WHITE));root.addView(footer);sections[0]=body;sections[1]=footer;d.setContentView(root);d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-1);return d;
+ }
+
  private int dp(float n){return Math.round(n*a.getResources().getDisplayMetrics().density);}
  private LinearLayout column(){LinearLayout l=new LinearLayout(a);l.setOrientation(1);return l;}
  private LinearLayout row(){LinearLayout l=new LinearLayout(a);l.setOrientation(0);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
- private TextView text(String s,float size,int color,boolean bold){TextView t=new TextView(a);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
+ private TextView text(String s,float size,int color,boolean bold){TextView t=new TextView(a);t.setText(s);t.setTextSize(size);t.setTextColor(foreground(color));if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
  private void line(LinearLayout l,String s,float size,int color,boolean bold,int gap){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(gap);l.addView(text(s,size,color,bold),p);}
- private GradientDrawable bg(int c,int radius,int border){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),border);return d;}
+ private GradientDrawable bg(int c,int radius,int border){GradientDrawable d=new GradientDrawable();d.setColor(surface(c));d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),surface(border));return d;}
  private GradientDrawable gradient(){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff319c9f,0xff176d80,0xff173e59});g.setCornerRadius(dp(10));g.setStroke(dp(1),0xff87b8c1);return g;}
- private Button button(String title,boolean primary,Runnable run){Button b=new Button(a);b.setText(title);b.setAllCaps(false);b.setTextSize(13);b.setMinWidth(0);b.setPadding(dp(8),0,dp(8),0);b.setTextColor(primary?Color.WHITE:PETROL);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setStateListAnimator(null);b.setElevation(0);b.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x220b6174),primary?gradient():bg(Color.WHITE,9,BORDER),null));b.setOnClickListener(v->run.run());return b;}
+ private Button button(String title,boolean primary,Runnable run){Button b=new Button(a);b.setText(title);b.setAllCaps(false);b.setTextSize(13);b.setMinWidth(0);b.setPadding(dp(8),0,dp(8),0);b.setTextColor(primary?Color.WHITE:foreground(PETROL));b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setStateListAnimator(null);b.setElevation(0);b.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x220b6174),primary?gradient():bg(Color.WHITE,9,BORDER),null));b.setOnClickListener(v->run.run());return b;}
  private void space(LinearLayout l,int n){l.addView(new View(a),new LinearLayout.LayoutParams(1,dp(n)));}
  private LinearLayout card(){LinearLayout l=column();l.setBackground(bg(Color.WHITE,10,BORDER));l.setPadding(dp(12),dp(12),dp(12),dp(12));return l;}
  private void append(LinearLayout parent,View view,int gap){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(gap);parent.addView(view,p);}
@@ -45,7 +65,7 @@ final class OperationalCenter {
     for(int i=0;i<4;i++){
      if(i%2==0){group=card();line(group,i==0?"Avisos anticipados":"Planificación de salida",15,PETROL,true,10);append(body,group,9);}
      LinearLayout entry=row(),words=column();line(words,labels[i],14,INK,true,2);line(words,hints[i],11,MUTED,false,0);entry.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-     EditText field=new EditText(a);field.setSingleLine(true);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setTextSize(16);field.setTextColor(INK);field.setGravity(Gravity.CENTER);field.setText(""+config.getInt(keys[i]));field.setContentDescription(labels[i]+" en minutos");field.setBackground(bg(0xffedf3f7,8,0xffcadde5));fields[i]=field;entry.addView(field,new LinearLayout.LayoutParams(dp(62),dp(48)));entry.addView(text(" min",12,MUTED,false));group.addView(entry);space(group,7);
+     EditText field=new EditText(a);field.setSingleLine(true);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setTextSize(16);field.setTextColor(foreground(INK));field.setGravity(Gravity.CENTER);field.setText(""+config.getInt(keys[i]));field.setContentDescription(labels[i]+" en minutos");field.setBackground(bg(0xffedf3f7,8,0xffcadde5));fields[i]=field;entry.addView(field,new LinearLayout.LayoutParams(dp(62),dp(48)));entry.addView(text(" min",12,MUTED,false));group.addView(entry);space(group,7);
     }
     TextView total=text("",15,PETROL,true);body.addView(total);Runnable recalc=()->{try{total.setText("Antelación total sugerida: "+(Integer.parseInt(fields[2].getText().toString())+Integer.parseInt(fields[3].getText().toString()))+" min");}catch(Exception e){total.setText("Antelación total sugerida: —");}};
     android.text.TextWatcher watcher=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int after){}public void onTextChanged(CharSequence s,int st,int before,int count){recalc.run();}public void afterTextChanged(android.text.Editable s){}};
@@ -69,7 +89,7 @@ final class OperationalCenter {
   String[] keys={"current","running","history","cancelled"},labels={"Vigentes","En curso","Históricas","Canceladas"};int[] colors={0xffb4dfef,0xff8fe5c4,0xffd4e3ec,0xffedb7a7};
   TextView[] counts=new TextView[4];LinearLayout metrics=row();metrics.setPadding(dp(4),dp(13),dp(4),dp(13));metrics.setBackground(gradient());append(body,metrics,9);
   String[] group={"all"},searchTerm={""};int[] page={0},generation={0};LinearLayout filter=row();Button all=button("Todas",false,()->{});filter.addView(all,new LinearLayout.LayoutParams(0,dp(44),1));Button archived=button("Archivadas",false,()->{});filter.addView(archived,new LinearLayout.LayoutParams(0,dp(44),1));append(body,filter,7);
-  LinearLayout searchLine=row();EditText query=new EditText(a);query.setSingleLine(true);query.setTextSize(13);query.setTextColor(INK);query.setHintTextColor(MUTED);query.setHint("Pasajero, conductor, reserva…");query.setPadding(dp(10),0,dp(8),0);query.setBackground(bg(Color.WHITE,9,BORDER));searchLine.addView(query,new LinearLayout.LayoutParams(0,dp(48),1));Button search=button("Buscar",true,()->{});LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(84),dp(48));sp.leftMargin=dp(5);searchLine.addView(search,sp);append(body,searchLine,10);
+  LinearLayout searchLine=row();EditText query=new EditText(a);query.setSingleLine(true);query.setTextSize(13);query.setTextColor(foreground(INK));query.setHintTextColor(foreground(MUTED));query.setHint("Pasajero, conductor, reserva…");query.setPadding(dp(10),0,dp(8),0);query.setBackground(bg(Color.WHITE,9,BORDER));searchLine.addView(query,new LinearLayout.LayoutParams(0,dp(48),1));Button search=button("Buscar",true,()->{});LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(84),dp(48));sp.leftMargin=dp(5);searchLine.addView(search,sp);append(body,searchLine,10);
   TextView heading=text("TODAS LAS RESERVAS",12,0xff476a7e,true);body.addView(heading);space(body,7);LinearLayout list=column();body.addView(list);Runnable[] loader={null};
   loader[0]=()->{
    if(!guard.valid())return;int request=++generation[0];list.removeAllViews();line(list,"Consultando reservas…",13,MUTED,false,0);
@@ -103,8 +123,8 @@ final class OperationalCenter {
  private void record(JSONObject item,Api api,Guard guard,Runnable reload){
   if(!guard.valid())return;
   final String id=item.optString("id");if(id.isEmpty())return;
-  Dialog d=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
-  LinearLayout page=column();page.setBackgroundColor(0xfff1f5f7);
+  Dialog d=new Dialog(a,night?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+  LinearLayout page=column();page.setBackgroundColor(surface(0xfff1f5f7));
   LinearLayout header=row();header.setPadding(dp(10),dp(8),dp(12),dp(8));header.setBackground(gradient());
   Button back=button("‹",false,()->d.dismiss());header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
   LinearLayout heading=column();heading.setPadding(dp(10),0,0,0);line(heading,"Detalle administrativo",19,Color.WHITE,true,2);line(heading,id,11,0xffd4e9ed,false,0);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));page.addView(header);
@@ -122,14 +142,14 @@ final class OperationalCenter {
     JSONArray statuses=allowed.getJSONArray("statuses");
     if(statuses.length()>0){
      String[] names=new String[statuses.length()];for(int i=0;i<names.length;i++)names[i]=status(statuses.optString(i));
-     append(body,button("Cambiar estado",true,()->new AlertDialog.Builder(a).setTitle("Nuevo estado").setItems(names,(dialog,which)->confirmAction(d,r,"status",statuses.optString(which),path,api,guard,reload)).show()),7);
+     append(body,button("Cambiar estado",true,()->new AlertDialog.Builder(a,night?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Nuevo estado").setItems(names,(dialog,which)->confirmAction(d,r,"status",statuses.optString(which),path,api,guard,reload)).show()),7);
     }
     if(allowed.optBoolean("reschedule"))append(body,button("Modificar fecha y hora",false,()->confirmAction(d,r,"reschedule","",path,api,guard,reload)),7);
     if(allowed.optBoolean("rectifyPrice"))append(body,button("Rectificar importe",false,()->confirmAction(d,r,"rectify-price","",path,api,guard,reload)),7);
     if(allowed.optBoolean("archive"))append(body,button("Archivar reserva",false,()->confirmAction(d,r,"archive","",path,api,guard,reload)),7);
     if(allowed.optBoolean("restore"))append(body,button("Restaurar del archivo",false,()->confirmAction(d,r,"restore","",path,api,guard,reload)),7);
     if(allowed.optBoolean("delete")){
-     Button del=button("Eliminar definitivamente",false,()->confirmAction(d,r,"delete","",path,api,guard,reload));del.setTextColor(0xffa35448);append(body,del,8);
+     Button del=button("Eliminar definitivamente",false,()->confirmAction(d,r,"delete","",path,api,guard,reload));del.setTextColor(foreground(0xffa35448));append(body,del,8);
     }else if("completed".equals(r.optString("status"))||"cancelled".equals(r.optString("status")))line(body,"Se conserva la trazabilidad económica y operativa. Podés archivar la reserva cerrada.",12,MUTED,false,8);
     line(body,"HISTORIAL DEL TRASLADO",12,PETROL,true,7);
     LinearLayout history=card();if(events.length()==0)line(history,"Sin acontecimientos registrados.",13,MUTED,false,0);
@@ -141,7 +161,7 @@ final class OperationalCenter {
   });
  }
  static void timeline(Activity a,LinearLayout parent,String id,Api api,Guard guard){
-  OperationalCenter ui=new OperationalCenter(a);LinearLayout card=ui.card();
+  OperationalCenter ui=new OperationalCenter(a,false);LinearLayout card=ui.card();
   LinearLayout content=ui.column();content.setVisibility(View.GONE);
   Button toggle=ui.button("Historial del traslado  ›",false,()->{});card.addView(toggle,new LinearLayout.LayoutParams(-1,ui.dp(48)));card.addView(content);ui.append(parent,card,9);
   final boolean[] pending={false};
@@ -190,12 +210,12 @@ final class OperationalCenter {
    date.setOnClickListener(v->{try{java.time.LocalDate day=java.time.LocalDate.parse(newDate[0]);DatePickerDialog picker=new DatePickerDialog(a,(view,y,m,dd)->{newDate[0]=String.format(Locale.ROOT,"%04d-%02d-%02d",y,m+1,dd);date.setText(newDate[0]);},day.getYear(),day.getMonthValue()-1,day.getDayOfMonth());picker.getDatePicker().setMinDate(System.currentTimeMillis()-60000);picker.show();}catch(Exception e){toast("Fecha no válida.");}});
    time.setOnClickListener(v->{try{java.time.LocalTime t=java.time.LocalTime.parse(newTime[0]);new TimePickerDialog(a,(view,h,m)->{newTime[0]=String.format(Locale.ROOT,"%02d:%02d",h,m);time.setText(newTime[0]);},t.getHour(),t.getMinute(),true).show();}catch(Exception e){toast("Hora no válida.");}});
   }
-  if(priceChange){line(form,"Importe actual: "+price(r)+" UYU",13,PETROL,true,5);amount.setInputType(InputType.TYPE_CLASS_NUMBER);amount.setHint("Nuevo importe en UYU");amount.setText(""+r.optInt("priceUyu"));form.addView(amount);consent.setText("El pasajero aceptó expresamente este nuevo importe.");consent.setTextColor(INK);form.addView(consent);}
-  EditText reason=new EditText(a);reason.setHint("Motivo obligatorio");reason.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);reason.setMinLines(2);reason.setTextColor(INK);form.addView(reason);
+  if(priceChange){line(form,"Importe actual: "+price(r)+" UYU",13,PETROL,true,5);amount.setInputType(InputType.TYPE_CLASS_NUMBER);amount.setHint("Nuevo importe en UYU");amount.setText(""+r.optInt("priceUyu"));form.addView(amount);consent.setText("El pasajero aceptó expresamente este nuevo importe.");consent.setTextColor(foreground(INK));form.addView(consent);}
+  EditText reason=new EditText(a);reason.setHint("Motivo obligatorio");reason.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);reason.setMinLines(2);reason.setTextColor(foreground(INK));form.addView(reason);
   EditText confirm=new EditText(a),confirmId=new EditText(a);
   if(delete){line(form,"Escribí ELIMINAR y el identificador de la reserva.",12,0xffa35448,true,4);confirm.setSingleLine(true);confirm.setHint("ELIMINAR");form.addView(confirm);confirmId.setSingleLine(true);confirmId.setHint(r.optString("id"));form.addView(confirmId);}
   AlertDialog dialog=new AlertDialog.Builder(a).setTitle(label).setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Confirmar",null).create();dialog.show();
-  Button send=dialog.getButton(AlertDialog.BUTTON_POSITIVE);send.setTextColor(delete?0xffa35448:PETROL);send.setOnClickListener(v->{
+  Button send=dialog.getButton(AlertDialog.BUTTON_POSITIVE);send.setTextColor(foreground(delete?0xffa35448:PETROL));send.setOnClickListener(v->{
    if(!guard.valid()||!detail.isShowing())return;
    try{
     String note=reason.getText().toString().trim();if(note.length()<5||note.length()>240){reason.setError("Entre 5 y 240 caracteres");return;}
