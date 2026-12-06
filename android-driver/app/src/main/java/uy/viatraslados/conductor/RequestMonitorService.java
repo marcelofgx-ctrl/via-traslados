@@ -53,6 +53,7 @@ public final class RequestMonitorService extends Service {
     private void refreshOverlayData(String a,boolean accepted,List<JSONObject> rows,boolean fresh){
         if(!valid(a)||foreground)return;
         if(!accepted&&!AlertHours.allowsNow(this,a)){quietRequests(a);return;}
+        if(BuildConfig.VIA_PRODUCTION){List<JSONObject> current=new ArrayList<>();for(JSONObject row:rows)if(ReservationClock.offerActive(row,System.currentTimeMillis()/1000))current.add(row);rows=current;}
         if(acceptanceBatch!=accepted){removeOverlay();dismissedKey="";}
         acceptanceBatch=accepted;
         List<JSONObject> unseen=new ArrayList<>();for(JSONObject r:rows){String id=r.optString("id");if(accepted?!AcceptanceNotice.seen(this,a,id):!getSharedPreferences(SEEN,MODE_PRIVATE).getBoolean(RequestAlertQueue.key(a,ScheduleAlert.eventId(r)),false))unseen.add(r);}rows=unseen;
@@ -223,7 +224,7 @@ public final class RequestMonitorService extends Service {
             List<RequestAlertQueue.Entry> entries=new ArrayList<>();List<JSONObject> requestRows=new ArrayList<>();
             for(int i=0;i<rows.length();i++){
                 JSONObject x=rows.optJSONObject(i);
-                if(x==null||!RequestAlertQueue.eligible(x.optString("status"),x.optString("id",""),x.optBoolean("canQuote",false),x.optBoolean("canRelease",false)))continue;
+                if(x==null||(BuildConfig.VIA_PRODUCTION&&!ReservationClock.offerActive(x,System.currentTimeMillis()/1000))||!RequestAlertQueue.eligible(x.optString("status"),x.optString("id",""),x.optBoolean("canQuote",false),x.optBoolean("canRelease",false)))continue;
                 String id=ScheduleAlert.eventId(x);
                 if(!x.optBoolean("newRequestAlertAllowed",true)){
                     String key=RequestAlertQueue.key(a,id);if(!key.isEmpty())seen.edit().putBoolean(key,true).apply();
