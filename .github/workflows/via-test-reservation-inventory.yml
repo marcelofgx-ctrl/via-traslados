@@ -26,12 +26,17 @@ jobs:
           print('MATCHING_NAMES',json.dumps(names,ensure_ascii=False))
           rows=q("""SELECT b.id,b.customer_name AS name,b.status,b.updated_at,b.price_uyu,CASE WHEN lower(trim(b.customer_name))='marcelo' OR lower(trim(b.customer_name)) LIKE 'marcelo %' THEN 'marcelo' ELSE 'valeria' END AS person, EXISTS(SELECT 1 FROM staff_users u WHERE lower(u.email)=lower(b.email) AND u.role='admin') AS admin_email_match,EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=b.id) AS quoted,EXISTS(SELECT 1 FROM driver_assignments a WHERE a.booking_id=b.id) AS assigned,EXISTS(SELECT 1 FROM booking_commission_ledger l WHERE l.booking_id=b.id) AS financial,EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id) AS archived FROM bookings b WHERE lower(trim(b.customer_name)) IN ('marcelo','valeria') OR lower(trim(b.customer_name)) LIKE 'marcelo %' OR lower(trim(b.customer_name)) LIKE 'valeria %' ORDER BY b.created_at""")
           print('MATCHING_RESERVATIONS',json.dumps(rows,ensure_ascii=False))
-          tables=q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-          for table in tables:
-              n=table['name']
-              if not n.replace('_','').isalnum():continue
-              cols=q('PRAGMA table_info('+n+')');fks=q('PRAGMA foreign_key_list('+n+')')
-              if any(c['name']=='booking_id' for c in cols) or any(f['table']=='bookings' for f in fks):
-                  print('DEPENDENCY',n,json.dumps({'columns':[c['name'] for c in cols],'foreign_keys':[{'table':f['table'],'from':f['from'],'on_delete':f['on_delete']} for f in fks]}))
+          print('LEDGER_SUMMARY',json.dumps(q("""SELECT l.payment_status,COUNT(*) AS total,SUM(l.commission_cents) AS commission_cents,SUM(CASE WHEN trim(coalesce(l.payment_reference,''))<>'' THEN 1 ELSE 0 END) AS references_count FROM booking_commission_ledger l JOIN bookings b ON b.id=l.booking_id WHERE b.customer_name IN ('Marcelo Fernández','Valeria') GROUP BY l.payment_status""")))
           print('TOTAL_BOOKINGS',q('SELECT COUNT(*) AS n FROM bookings')[0]['n'])
+          try:
+              tables=q("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+              for table in tables:
+                  n=table['name']
+                  if not n.replace('_','').isalnum():continue
+                  try:
+                      cols=q('PRAGMA table_info('+n+')');fks=q('PRAGMA foreign_key_list('+n+')')
+                      if any(c['name']=='booking_id' for c in cols) or any(f['table']=='bookings' for f in fks):
+                          print('DEPENDENCY',n,json.dumps({'columns':[c['name'] for c in cols],'foreign_keys':[{'table':f['table'],'from':f['from'],'on_delete':f['on_delete']} for f in fks]}))
+                  except Exception:print('DEPENDENCY_UNAVAILABLE',n)
+          except Exception:print('SCHEMA_ENUMERATION_UNAVAILABLE')
           PY
