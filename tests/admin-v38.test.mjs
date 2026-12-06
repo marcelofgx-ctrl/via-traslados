@@ -149,7 +149,7 @@ test('reservation center includes all nine states, restricted access, search and
  const insert=db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES(?,?,'1','x','Origen QA','Destino QA','2030-01-01','12:00',1,0,'never-return',?)");
  const states=['requested','quoted','accepted','confirmed','en_route','arrived','in_progress','completed','cancelled'];for(const state of states)insert.run('QA-'+state,'Pasajero '+state,state);
  for(let i=0;i<42;i++)insert.run('QA-extra-'+i,'Extra '+i,'completed');
- const response=await handle(env,path);assert.equal(response.status,200);const j=await response.json();assert.deepEqual(j.counts,{current:4,running:3,history:43,cancelled:1});assert.equal(j.rows.length,40);assert.equal(j.hasMore,true);assert.ok(j.rows.every(x=>!Object.hasOwn(x,'access_token_hash')&&!Object.hasOwn(x,'phone')&&!Object.hasOwn(x,'email')));
+ const response=await handle(env,path);assert.equal(response.status,200);const j=await response.json();assert.deepEqual(j.counts,{current:4,running:3,history:43,cancelled:1,review:0});assert.equal(j.rows.length,40);assert.equal(j.hasMore,true);assert.ok(j.rows.every(x=>!Object.hasOwn(x,'access_token_hash')&&!Object.hasOwn(x,'phone')&&!Object.hasOwn(x,'email')));
  const next=(await (await handle(env,path+'?page=1')).json());assert.equal(next.rows.length,11);assert.equal(next.hasMore,false);
  const running=(await (await handle(env,path+'?group=running')).json());assert.equal(running.rows.length,3);
  const found=(await (await handle(env,path+'?q=Pasajero%20quoted')).json());assert.equal(found.rows.length,1);assert.equal(found.rows[0].status,'quoted');
