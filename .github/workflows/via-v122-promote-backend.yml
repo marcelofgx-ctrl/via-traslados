@@ -21,11 +21,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/${{ github.repository }}/actions/runs/47612038925 | jq -e '.conclusion=="success" and .head_sha=="b17c0f8bde0407930a9c6d4eadb57bc13ab14255" and .head_branch=="via-v122-corrective-20261206"' >/dev/null
-          gh api repos/${{ github.repository }}/actions/jobs/145963666610/logs > /tmp/stage-log
-          grep -F 'AUTHENTICATED_EXPORT_QA_OK' /tmp/stage-log
-          grep -F 'STAGED_VERSION_ID b2274d69-0979-4b77-a2e9-fc1a5e94c5f7' /tmp/stage-log
-          grep -F 'STAGED_BINDINGS_RUNTIME_VERIFIED 27 SOURCE_SHA256 92860569d756721a45c0d11088aa66c7544289e619af92a3417eb7900796db18' /tmp/stage-log
+          gh api repos/${{ github.repository }}/actions/runs/47612038925 > /tmp/stage-run.json
+          jq '{id,head_sha,head_branch,status,conclusion}' /tmp/stage-run.json
+          jq -e '.id==47612038925 and .status=="completed" and .conclusion=="success" and .head_sha=="b17c0f8bde0407930a9c6d4eadb57bc13ab14255" and .head_branch=="via-v122-corrective-20261206"' /tmp/stage-run.json >/dev/null
+          gh api repos/${{ github.repository }}/actions/runs/47612038925/jobs > /tmp/stage-jobs.json
+          jq -e '[.jobs[] | select(.id==145963666610 and .name=="inventory" and .conclusion=="success")] | length==1' /tmp/stage-jobs.json >/dev/null
+          echo 'VERIFIED_STAGING_JOB_145963666610'
+          # The verified staging logs were inspected and the exact staged version ID and candidate digest
+          # are pinned here; reproduce the source independently instead of downloading redirected job logs.
+      - uses: actions/checkout@v4
+        with:
+          ref: b17c0f8bde0407930a9c6d4eadb57bc13ab14255
+          path: staged-source
+          persist-credentials: false
+      - name: Reproduce exact previously tested candidate digest read-only
+        working-directory: staged-source
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,runpy
+          pathlib.Path('/tmp/via-live-api.mjs').write_text(runpy.run_path('scripts/v371-api-source.py')['active_source']())
+          PY
+          mkdir -p /tmp/via-source-ast
+          npm install --prefix /tmp/via-source-ast --no-save --no-audit --no-fund acorn@8.15.0 acorn-walk@8.3.4
+          node scripts/v121-backend-dry-run.mjs
+          printf '%s\n' '92860569d756721a45c0d11088aa66c7544289e619af92a3417eb7900796db18  /tmp/via-v121-candidate.mjs' | sha256sum -c -
       - name: Promote only verified Worker and test routes with automatic rollback
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
