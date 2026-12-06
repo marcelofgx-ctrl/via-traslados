@@ -155,3 +155,45 @@ test('reservation center includes all nine states, restricted access, search and
  assert.equal((await handle(env,path+'?group=invalid')).status,400);
  assert.equal((await handle(env,path,'PATCH',{status:'cancelled'})).status,405);
 });
+
+test('reservation administration requires founder, fresh revision, reason, atomic status and safe deletion',async()=>{
+ const {db,env}=setup(),base='/api/admin/reservation-center/',id='QA-DELETE',path=base+id;
+ db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES(?, 'QA','1','x','a','b','2030-01-01','12:00',1,0,'x','requested')").run(id);
+ for(const token of [driverToken,otherToken,null])assert.equal((await handle(env,path,'GET',null,token)).status,403);
+ const read=async p=>(await (await handle(env,p)).json());
+ const payload=(r,action,extra={})=>({action,reason:'Prueba aislada',expectedStatus:r.status,updatedAt:r.updatedAt,eventRevision:r.eventRevision,auditRevision:r.auditRevision,...extra});
+ let data=await read(path);assert.deepEqual(data.allowed.statuses,['cancelled']);assert.equal(data.allowed.delete,false);
+ const p=payload(data.reservation,'status',{status:'cancelled'});
+ assert.equal((await handle(env,path,'PATCH',{...p,status:'completed'})).status,409);
+ assert.equal((await handle(env,path,'PATCH',{...p,reason:'no'})).status,400);
+ assert.equal((await handle(env,path,'PATCH',p,otherToken)).status,403);
+ assert.equal((await handle(env,path,'PATCH',p)).status,200);
+ assert.equal((await handle(env,path,'PATCH',p)).status,409);
+ data=await read(path);assert.equal(data.events[0].newStatus,'cancelled');assert.equal(data.audit[0].action,'reservation-status');assert.equal(data.allowed.delete,true);
+ assert.equal((await handle(env,path,'PATCH',payload(data.reservation,'archive'))).status,200);
+ data=await read(path);assert.equal(data.reservation.archived,1);
+ assert.equal((await read('/api/admin/reservation-center')).rows.length,0);
+ assert.equal((await read('/api/admin/reservation-center?group=archived')).rows.length,1);
+ assert.equal((await handle(env,path,'PATCH',payload(data.reservation,'restore'))).status,200);
+ data=await read(path);assert.equal((await handle(env,path,'PATCH',payload(data.reservation,'delete',{confirmation:'ELIMINAR',confirmationId:'wrong'}))).status,400);
+ assert.equal((await handle(env,path,'PATCH',payload(data.reservation,'delete',{confirmation:'ELIMINAR',confirmationId:id}))).status,200);
+ assert.equal((await handle(env,path)).status,404);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE target=? AND action='reservation-delete'").get(id).n,1);
+});
+test('reservation deletion and invalid state corrections preserve assigned and financial records',async()=>{
+ const {db,env}=setup();booking(db,'confirmed');const path='/api/admin/reservation-center/QA-BOOK';
+ db.prepare("UPDATE bookings SET price_uyu=1000 WHERE id='QA-BOOK'").run();
+ const read=async()=>(await (await handle(env,path)).json());
+ const update=(r,action,extra={})=>handle(env,path,'PATCH',{action,reason:'Prueba de integridad',expectedStatus:r.status,updatedAt:r.updatedAt,eventRevision:r.eventRevision,auditRevision:r.auditRevision,...extra});
+ let j=await read();assert.equal(j.allowed.delete,false);assert.ok(j.allowed.statuses.includes('en_route'));
+ assert.equal((await update(j.reservation,'status',{status:'completed'})).status,409);
+ for(const state of ['en_route','arrived','in_progress','completed']){
+  j=await read();assert.equal((await update(j.reservation,'status',{status:state})).status,200);
+ }
+ j=await read();assert.equal(j.reservation.financial,1);assert.deepEqual(j.allowed.statuses,[]);assert.equal(j.allowed.delete,false);
+ assert.equal((await update(j.reservation,'delete',{confirmation:'ELIMINAR',confirmationId:'QA-BOOK'})).status,409);
+ assert.equal((await update(j.reservation,'status',{status:'cancelled'})).status,409);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_commission_ledger WHERE booking_id='QA-BOOK'").get().n,1);
+ assert.equal((await update(j.reservation,'archive')).status,200);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_commission_ledger WHERE booking_id='QA-BOOK'").get().n,1);
+});
