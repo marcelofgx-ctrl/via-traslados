@@ -1,0 +1,29 @@
+name: V1.2.8 promote verified geographic backend
+on:
+  push:
+    branches: [via-v128-geo-fidelity-20261206]
+    paths: ['.github/workflows/via-v128-geo-promote.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-geo-backend-production
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require exact successful backend preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/runs/47711511697 | jq -e '.conclusion=="success" and .head_sha=="54be3fa3034c445d457d09299472c80d84c13ed6" and .head_branch=="via-v128-geo-fidelity-20261206"' >/dev/null
+      - name: Promote additive endpoint and verify or roll back
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/via-v128-geo-promote.py
