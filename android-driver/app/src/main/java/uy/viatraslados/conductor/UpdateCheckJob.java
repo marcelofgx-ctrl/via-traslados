@@ -15,7 +15,7 @@ public final class UpdateCheckJob extends JobService {
     static final String OPEN="uy.viatraslados.OPEN_UPDATE", CHANNEL="via_app_updates_v1";
     static final int JOB=41260, NOTICE=41261;
     static volatile boolean foreground;
-    private volatile boolean cancelled;
+    private volatile long runGeneration;
     private Thread worker;
     private static final String BASE="https://via-traslados-api.marcelof-gx.workers.dev";
     private static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS)
@@ -40,14 +40,14 @@ public final class UpdateCheckJob extends JobService {
     }
     @Override public boolean onStartJob(JobParameters params){
         if(!BuildConfig.VIA_PRODUCTION)return false;
-        cancelled=false;
-        worker=new Thread(()->{boolean retry=false;try{retry=!check();}catch(Exception e){retry=true;}finally{if(!cancelled)jobFinished(params,retry);}},"via-update-check");
+        final long run=++runGeneration;
+        worker=new Thread(()->{boolean retry=false;try{retry=!check(run);}catch(Exception e){retry=true;}finally{if(run==runGeneration)jobFinished(params,retry);}},"via-update-check");
         worker.start();return true;
     }
-    @Override public boolean onStopJob(JobParameters params){cancelled=true;if(worker!=null)worker.interrupt();return true;}
-    private boolean current(StaffSession.Saved expected){
+    @Override public boolean onStopJob(JobParameters params){runGeneration++;if(worker!=null)worker.interrupt();return true;}
+    private boolean current(StaffSession.Saved expected,long run,long epoch){
         StaffSession.Saved now=StaffSession.read(this);
-        return !cancelled&&now!=null&&expected.actor.equals(now.actor)&&expected.refresh.equals(now.refresh);
+        return run==runGeneration&&epoch==StaffSession.updateEpoch()&&now!=null&&expected.actor.equals(now.actor);
     }
     private JSONObject getRelease(String token)throws Exception{
         Request q=new Request.Builder().url(BASE+"/api/app/version").header("Authorization","Bearer "+token)
@@ -58,38 +58,40 @@ public final class UpdateCheckJob extends JobService {
             return new JSONObject(r.body().string()).optJSONObject("release");
         }
     }
-    private boolean report(StaffSession.Saved saved,String token,int installed,String version,int target,String stage,String detail)throws Exception{
-        if(!current(saved))return false;
+    private boolean report(StaffSession.Saved saved,long run,long epoch,String token,int installed,String version,int target,String stage,String detail)throws Exception{
+        if(!current(saved,run,epoch))return false;
         JSONObject p=new JSONObject().put("code",installed).put("version",version);
         if(target>0)p.put("target",target).put("stage",stage).put("detail",detail);
         Request req=new Request.Builder().url(BASE+"/api/app/version/report").header("Authorization","Bearer "+token)
             .post(RequestBody.create(p.toString(),MediaType.get("application/json; charset=utf-8"))).build();
         try(Response r=HTTP.newCall(req).execute()){return r.isSuccessful();}
     }
-    private boolean check()throws Exception{
+    private boolean check(long run)throws Exception{
+        long epoch=StaffSession.updateEpoch();
         StaffSession.Saved saved=StaffSession.read(this);
         if(saved==null){cancelNotice(this);return true;}
         StaffSession.Result auth=StaffSession.renew(this,saved,"");
         if(!auth.ok())return auth.denied();
-        if(!current(saved))return true;
+        if(!current(saved,run,epoch))return true;
         JSONObject r;
         try{r=getRelease(auth.token);}catch(SecurityException e){
-            auth=StaffSession.renew(this,saved,auth.token);if(!auth.ok())return auth.denied();
+            StaffSession.Saved latest=StaffSession.read(this);if(!current(saved,run,epoch)||latest==null)return true;
+            auth=StaffSession.renew(this,latest,auth.token);if(!auth.ok())return auth.denied();
             r=getRelease(auth.token);
         }
-        if(!current(saved))return true;
+        if(!current(saved,run,epoch))return true;
         int installed=BuildConfig.VERSION_CODE;String version=BuildConfig.VERSION_NAME;
         if(!AppUpdateFlow.validRelease(r,installed)){
-            cancelNotice(this);return report(saved,auth.token,installed,version,0,"","");
+            cancelNotice(this);return report(saved,run,epoch,auth.token,installed,version,0,"","");
         }
         int target=r.optInt("code");
-        if(!report(saved,auth.token,installed,version,target,"detected",""))return false;
-        if(foreground||!current(saved))return true;
+        if(!report(saved,run,epoch,auth.token,installed,version,target,"detected",""))return false;
+        if(foreground||!current(saved,run,epoch))return true;
         ensureChannel(this);NotificationManager nm=getSystemService(NotificationManager.class);
         if(nm==null||!nm.areNotificationsEnabled()||
             (Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)||
             (nm.getNotificationChannel(CHANNEL)!=null&&nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)){
-            report(saved,auth.token,installed,version,target,"permission_blocked","notifications");return true;
+            report(saved,run,epoch,auth.token,installed,version,target,"permission_blocked","notifications");return true;
         }
         android.content.SharedPreferences prefs=getSharedPreferences("via_updates_v38",MODE_PRIVATE);
         long now=System.currentTimeMillis(),delay="recommended".equals(r.optString("mode"))?3600000L:86400000L;
@@ -102,9 +104,9 @@ public final class UpdateCheckJob extends JobService {
             .setStyle(new Notification.BigTextStyle().bigText("Nueva versión "+AppUpdateFlow.displayVersion(r.optString("version"))+". Abrí Vía Traslados para descargar e instalar la actualización. Tus datos se mantienen."))
             .setContentIntent(open).addAction(new Notification.Action.Builder(android.R.drawable.stat_sys_download,"Actualizar",open).build())
             .setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
-        if(current(saved)&&!foreground){
+        if(current(saved,run,epoch)&&!foreground){
             nm.notify(NOTICE,note);prefs.edit().putLong("notice_"+target,now).apply();
-            report(saved,auth.token,installed,version,target,"notice_posted","");
+            report(saved,run,epoch,auth.token,installed,version,target,"notice_posted","");
         }
         return true;
     }
