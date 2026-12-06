@@ -22,11 +22,11 @@ jobs:
           set -euo pipefail
           test "${{ github.ref }}" = refs/heads/via-production-release
           for attempt in $(seq 1 100); do
-            result=$(gh api repos/${{ github.repository }}/actions/runs/47657302368)
-            echo "$result" | jq -e '.head_sha=="f793e2f225ec8c4c162b4f3a1f80007fa91e4bdb" and .head_branch=="via-v125-admin-premium-20261206"' >/dev/null
+            result=$(gh api repos/${{ github.repository }}/actions/runs/47659804877)
+            echo "$result" | jq -e '.head_sha=="80f0a0abc7b50f372a2b33dc9227b651e3e11e67" and .head_branch=="via-v125-admin-premium-20261206"' >/dev/null
             if test "$(echo "$result" | jq -r .status)" = completed; then
               echo "$result" | jq -e '.conclusion=="success"' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/47657302368/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47659804877/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
               echo EXACT_CANDIDATE_VERIFIED
               exit 0
             fi
@@ -46,13 +46,13 @@ jobs:
         with:
           name: via-unsigned-v125
           path: unsigned
-          run-id: 47657302368
+          run-id: 47659804877
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: via-unsigned-v125-recovery4139
           path: unsigned
-          run-id: 47657302368
+          run-id: 47659804877
           github-token: ${{ github.token }}
       - name: Sign only the two verified packages using protected production certificate
         shell: bash
@@ -83,7 +83,7 @@ jobs:
           for item in v125 v125-recovery4139; do
             case "$item" in
               v125) code=4138; version=0.1.2.5 ;;
-              v125-recovery4139) code=4139; version=0.1.2.5-rollback ;;
+              v125-recovery4139) code=4139; version=0.1.2.4-rollback ;;
             esac
             input="unsigned/$item.apk"
             output="signed/via-traslados-conductor-$item.apk"
@@ -129,7 +129,7 @@ jobs:
       - name: Verify signed APKs and fetch currently installed production APK
         run: |
           (cd signed && sha256sum -c SHA256SUMS.txt)
-          curl -fL --retry 3 'https://via-traslados-apk-v125.marcelof-gx.workers.dev/via-traslados-conductor-v125.apk' -o old.apk
+          curl -fL --retry 3 'https://via-traslados-apk-v124.marcelof-gx.workers.dev/via-traslados-conductor-v124.apk' -o old.apk
       - name: Prepare real upgrade and recovery check
         run: |
           cat > /tmp/via-upgrade.sh <<'SH'
@@ -139,7 +139,7 @@ jobs:
           activity="$pkg/uy.viatraslados.conductor.MainActivity"
           adb install --no-streaming old.apk
           adb shell dumpsys package "$pkg" > /tmp/old-package.txt
-          grep -F 'versionCode=4138' /tmp/old-package.txt
+          grep -F 'versionCode=4136' /tmp/old-package.txt
           original=$(grep -m1 'firstInstallTime=' /tmp/old-package.txt | sed 's/^[[:space:]]*//')
           test -n "$original"
           # Android may return from am start before the replacement process is visible.
