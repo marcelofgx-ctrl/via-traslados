@@ -1,0 +1,164 @@
+name: V1.2.2 corrective — verified Worker staging (no deployment)
+on:
+  push:
+    branches: [via-v122-corrective-20261206]
+    paths: ['.github/workflows/via-v122-stage-backend.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Inspect routing declarations and version configuration without exposing secrets
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,hashlib,runpy,pathlib,re
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+              with urllib.request.urlopen(req,timeout=45) as r:j=json.load(r)
+              assert j['success']
+              return j['result']
+          api='via-traslados-api'
+          d=get(api+'/deployments');rows=d['deployments'] if isinstance(d,dict) else d
+          v=rows[0]['versions'];assert len(v)==1 and v[0]['percentage']==100
+          active=v[0]['version_id'];source=runpy.run_path('scripts/v371-api-source.py')['active_source']()
+          assert active=='c9559767-1fa0-41ea-bf9f-df42b0f59cb0'
+          assert hashlib.sha256(source.encode()).hexdigest()=='2f805de95f9665747c694d12a970d357ebf564463c317bf41d6343adecf41838'
+          print('SOURCE_BYTES',len(source.encode()))
+          print('SOURCE_DECLARATIONS',json.dumps(sorted(set(re.findall(r'\b(?:async\s+)?function\s+(versionRoutes\w*|staffRoutes\w*|driverLifecycle\w*)\s*\(',source)))))
+          pathlib.Path('/tmp/via-live-api.mjs').write_text(source)
+          meta=get(api+'/versions/'+active)
+          print('RESOURCE_KEYS',sorted(meta['resources']))
+          print('RUNTIME_KEYS',sorted(meta['resources']['script_runtime']))
+          print('VERSION_KEYS',sorted(meta))
+          settings=get(api+'/settings')
+          print('SETTINGS_KEYS',sorted(settings))
+          versions=get(api+'/versions')
+          items=versions.get('items',versions) if isinstance(versions,dict) else versions
+          if isinstance(items,list) and items:print('LATEST_VERSION',items[0].get('id'))
+          print('ROUTE_LINES',len([x for x in source.splitlines() if '/api/app/version/report' in x]))
+          # Read-only D1 schema inventory; never return customer records.
+          dburl='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          def query(sql):
+              req=urllib.request.Request(dburl,data=json.dumps({'sql':sql}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as r:j=json.load(r)
+              assert j['success'] and j['result'][0]['success']
+              return j['result'][0]['results']
+          for name in ('bookings','booking_quotes','booking_events','booking_schedule_changes','driver_assignments','booking_commission_ledger','admin_audit','service_settings'):
+              cols=query('PRAGMA table_info('+name+')')
+              print('SCHEMA_COLUMNS',name,json.dumps([x['name'] for x in cols]))
+          print('BOOKING_TRIGGER_NAMES',json.dumps(query("SELECT name,tbl_name FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('bookings','booking_quotes','driver_assignments') ORDER BY name")))
+
+          PY
+          mkdir -p /tmp/via-source-ast
+          npm install --prefix /tmp/via-source-ast --no-save --no-audit --no-fund acorn@8.15.0 acorn-walk@8.3.4
+          node <<'JS'
+          const fs=require('fs'),acorn=require('/tmp/via-source-ast/node_modules/acorn'),walk=require('/tmp/via-source-ast/node_modules/acorn-walk');
+          const source=fs.readFileSync('/tmp/via-live-api.mjs','utf8');
+          const ast=acorn.parse(source,{ecmaVersion:'latest',sourceType:'module'});
+          const decls=[],calls={},exports=[];
+          walk.simple(ast,{
+            FunctionDeclaration(n){
+              const name=n.id?.name||'';
+              if(/^(versionRoutes|driverLifecycle|staffRoutes)/.test(name))decls.push({name,args:n.params.map(p=>p.type==='Identifier'?p.name:p.type==='AssignmentPattern'?p.left.name:p.type),start:n.start,end:n.end});
+            },
+            CallExpression(n){if(n.callee.type==='Identifier'&&/^(versionRoutes|driverLifecycle|staffRoutes)/.test(n.callee.name))calls[n.callee.name]=(calls[n.callee.name]||0)+1;},
+            ExportDefaultDeclaration(n){exports.push({type:n.declaration.type,start:n.start,end:n.end})}
+          });
+          console.log('AST_DECLARATIONS',JSON.stringify(decls.slice(-50)));
+          console.log('AST_DECLARATION_COUNT',decls.length,'CALLS',JSON.stringify(calls),'EXPORTS',JSON.stringify(exports));
+          const hooks=[];
+          walk.ancestor(ast,{CallExpression(n,anc){
+            if(n.callee.type!=='Identifier'||!/^(staffRoutes|versionRoutes)\w*$/.test(n.callee.name))return;
+            const parents=anc.filter(x=>['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression','Property','VariableDeclarator'].includes(x.type));
+            hooks.push({callee:n.callee.name,at:n.start,parent:parents.slice(-3).map(p=>p.id?.name||p.key?.name||p.type),args:n.arguments.map(x=>x.type==='Identifier'?x.name:x.type)});
+          }});
+          console.log('ROUTE_CALL_GRAPH',JSON.stringify(hooks.slice(-80)));
+          for(const d of decls.filter(x=>x.name.startsWith('staffRoutes')).slice(-3)){
+            const block=source.slice(d.start,d.end);
+            console.log('LATEST_STAFF_ROUTE_MARKERS',d.name,JSON.stringify({preparation:block.includes('/api/staff/trip-preparation'),adminPrefix:block.includes('/api/admin/'),founder:block.includes('founderAuthorized'),version:block.includes('/api/app/version/report'),length:block.length}));
+          }
+          console.log('EXPORTED_CALL',JSON.stringify(ast.body.filter(n=>n.type==='ExportDefaultDeclaration').map(n=>({type:n.declaration.type,callee:n.declaration.callee?.name||n.declaration.callee?.type,args:n.declaration.arguments?.map(x=>x.type)}))));
+          // Only code around the exact route dispatch and authorization anchors.
+          // No bindings, configuration values, request bodies or customer information.
+          for(const d of decls.filter(x=>x.name.startsWith('staffRoutes')).slice(-1)){
+            const block=source.slice(d.start,d.end);
+            for(const marker of ["async function "+d.name,"path.startsWith(\"/api/admin/\")","const actor = await","async function founderAuthorized","const founderAuthorized","/api/app/version/report"]){
+              const at=block.indexOf(marker);if(at>=0)console.log('ROUTE_ANCHOR',marker,JSON.stringify(block.slice(Math.max(0,at-100),at+1000)));
+            }
+          }
+          for(const h of hooks.filter(x=>x.callee.startsWith('staffRoutes')).slice(-3))console.log('OUTER_DISPATCH',h.callee,JSON.stringify(source.slice(h.at-950,h.at+550)));
+          const wrapper=ast.body.find(n=>n.type==='FunctionDeclaration'&&n.id?.name==='__viaDirectoryWrap');
+          if(wrapper)console.log('DIRECTORY_WRAPPER_HEAD',JSON.stringify(source.slice(wrapper.start,Math.min(wrapper.end,wrapper.start+2400))));
+
+
+          JS
+      - name: Construct additive candidate and test its exact exported dispatch offline
+        run: |
+          set -euo pipefail
+          node scripts/v121-backend-dry-run.mjs
+          node --check /tmp/via-v121-candidate.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base=(await import('file:///tmp/via-live-api.mjs')).default;
+          const candidate=(await import('file:///tmp/via-v121-candidate.mjs')).default;
+          // Only synthetic, unauthenticated requests; deny all DB writes.
+          const DB={prepare(sql){return {bind(){return this},async first(){return null},async all(){return {results:[]}},async run(){throw Error('No writes in isolated integration')},async raw(){return []}}}};
+          const env={DB,TRAFFIC_DB:DB};
+          const ctx={waitUntil(p){Promise.resolve(p).catch(()=>{})},passThroughOnException(){}};
+          globalThis.fetch=async()=>{throw Error('External networking prohibited during isolated integration')};
+          for(const path of ['/api/staff/trip-preparation','/api/staff/reservation-timeline/QA-1','/api/admin/reservation-center','/api/admin/reservation-center/QA-1','/api/admin/operational-roster']){
+            const res=await candidate.fetch(new Request('https://qa.invalid'+path),env,ctx);
+            const data=await res.json();
+            assert.ok([401,403].includes(res.status),path+' returned '+res.status);
+            assert.ok(data.error,path+' did not deny');
+            console.log('CANDIDATE_AUTH_DENIED',path,res.status);
+          }
+          for(const path of ['/api/health','/api/public/status','/api/app/version']){
+            const old=await base.fetch(new Request('https://qa.invalid'+path),env,ctx);
+            const next=await candidate.fetch(new Request('https://qa.invalid'+path),env,ctx);
+            assert.equal(next.status,old.status,path);
+            assert.deepEqual(await next.json(),await old.json(),path);
+            console.log('LEGACY_PARITY',path,next.status);
+          }
+          console.log('OFFLINE_INTEGRATION_OK');
+          JS
+      - name: Exercise actual exported Worker with synthetic authenticated identities and SQLite
+        run: |
+          set -euo pipefail
+          node --experimental-sqlite --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {DatabaseSync} from 'node:sqlite';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const worker=(await import('file:///tmp/via-v121-candidate.mjs')).default;
+          const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON;');db.exec(readFileSync('backend/schema.sql','utf8'));db.exec(readFileSync('backend/migrations/010_operational_gate.sql','utf8'));db.exec('ALTER TABLE booking_quotes ADD COLUMN expected_schedule_revision INTEGER NOT NULL DEFAULT 0');db.exec(readFileSync('backend/migrations/014_booking_schedule_changes.sql','utf8'));
+          const founder='11111111-1111-4111-8111-111111111111',driver='22222222-2222-4222-8222-222222222222',delegate='33333333-3333-4333-8333-333333333333';
+          for(const [id,token,email,name,role,phone] of [[founder,'a','founder@example.test','QA Fundador','admin','+59899123456'],[driver,'b','driver@example.test','QA Conductor','driver','+59899123457'],[delegate,'c','delegate@example.test','QA Delegado','admin','+59899123458']]){
+            db.prepare("INSERT INTO staff_users(id,email,display_name,password_salt,password_hash,iterations,role,status) VALUES(?,?,?,'s','h',100000,?,'approved')").run(id,email,name,role);
+            db.prepare("INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES(?,?,unixepoch())").run(id,phone);
+            db.prepare("INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES(?,?,unixepoch()+3600)").run(createHash('sha256').update(token.repeat(64)).digest('hex'),id);
+          }
+          db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES('QA-1','QA','1','qa@example.test','a','b','2030-01-01','12:00',1,0,'x','requested')").run();
+          const DB={prepare(sql){let args=[];const st={bind(...a){args=a;return st},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){if(/^\s*SELECT\b/i.test(sql))return {results:db.prepare(sql).all(...args),meta:{changes:0}};return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}};return st},async batch(stmts){db.exec('BEGIN');try{const out=[];for(const st of stmts)out.push(await st.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
+          const env={DB,VIA_FOUNDER_EMAIL:'founder@example.test',VIA_FOUNDER_PHONE:'099123456'};
+          const ctx={waitUntil(p){Promise.resolve(p).catch(()=>{})},passThroughOnException(){}};
+          globalThis.fetch=async()=>{throw Error('No external networking during QA')};
+          const get=async(path,token)=>{const res=await worker.fetch(new Request('https://qa.invalid'+path,{headers:{Authorization:'Bearer '+token.repeat(64)}}),env,ctx);return {status:res.status,data:await res.json()}};
+          let x=await get('/api/staff/trip-preparation','b');assert.equal(x.status,200);assert.equal(x.data.config.first,120);
+          x=await get('/api/admin/reservation-center','a');assert.equal(x.status,200);assert.equal(x.data.counts.current,1);assert.equal(x.data.rows[0].id,'QA-1');
+          x=await get('/api/admin/operational-roster','a');assert.equal(x.status,200);assert.equal(x.data.drivers.length,3);assert.equal(x.data.drivers.filter(d=>d.eligible).length,3);assert.equal(x.data.drivers.find(d=>d.id===founder).commissionBps,0);
+          for(const t of ['b','c'])for(const p of ['/api/admin/operational-roster','/api/admin/reservation-center'])assert.equal((await get(p,t)).status,403);
+          console.log('AUTHENTICATED_EXPORT_QA_OK');
+          JS
+      - name: Upload inactive candidate and compare full binding/runtime contract
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/v122-stage-api.py
