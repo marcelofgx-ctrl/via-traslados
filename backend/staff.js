@@ -132,7 +132,7 @@ export async function staffRoutes(req,env,path,send,err){
  }
  if(path==='/api/app/version')return versionRoutes(req,env,path,send,err);
  if(path==='/api/app/version/report')return versionRoutes(req,env,path,send,err,await identity(req,env));
- const preparation=path==='/api/staff/trip-preparation';
+ const preparation=path==='/api/staff/trip-preparation'||path.startsWith('/api/staff/reservation-timeline/');
  if(!preparation&&!path.startsWith('/api/admin/'))return null;
  const actor=await identity(req,env);
  if(!preparation&&actor?.role!=='admin')return err('Solo el administrador puede realizar esta operación',403);
