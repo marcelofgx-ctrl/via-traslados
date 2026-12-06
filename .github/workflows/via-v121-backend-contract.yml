@@ -85,5 +85,17 @@ jobs:
             console.log('LATEST_STAFF_ROUTE_MARKERS',d.name,JSON.stringify({preparation:block.includes('/api/staff/trip-preparation'),adminPrefix:block.includes('/api/admin/'),founder:block.includes('founderAuthorized'),version:block.includes('/api/app/version/report'),length:block.length}));
           }
           console.log('EXPORTED_CALL',JSON.stringify(ast.body.filter(n=>n.type==='ExportDefaultDeclaration').map(n=>({type:n.declaration.type,callee:n.declaration.callee?.name||n.declaration.callee?.type,args:n.declaration.arguments?.map(x=>x.type)}))));
+          // Only code around the exact route dispatch and authorization anchors.
+          // No bindings, configuration values, request bodies or customer information.
+          for(const d of decls.filter(x=>x.name.startsWith('staffRoutes')).slice(-1)){
+            const block=source.slice(d.start,d.end);
+            for(const marker of ["async function "+d.name,"path.startsWith(\"/api/admin/\")","const actor = await","async function founderAuthorized","const founderAuthorized","/api/app/version/report"]){
+              const at=block.indexOf(marker);if(at>=0)console.log('ROUTE_ANCHOR',marker,JSON.stringify(block.slice(Math.max(0,at-100),at+1000)));
+            }
+          }
+          for(const h of hooks.filter(x=>x.callee.startsWith('staffRoutes')).slice(-3))console.log('OUTER_DISPATCH',h.callee,JSON.stringify(source.slice(h.at-950,h.at+550)));
+          const wrapper=ast.body.find(n=>n.type==='FunctionDeclaration'&&n.id?.name==='__viaDirectoryWrap');
+          if(wrapper)console.log('DIRECTORY_WRAPPER_HEAD',JSON.stringify(source.slice(wrapper.start,Math.min(wrapper.end,wrapper.start+2400))));
+
 
           JS
