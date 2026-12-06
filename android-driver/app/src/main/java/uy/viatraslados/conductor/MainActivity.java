@@ -2573,7 +2573,7 @@ public final class MainActivity extends Activity {
         LinearLayout page=column();
         page.setBackgroundColor(LIGHT);
         LinearLayout header=row();
-        boolean refined=BuildConfig.VIA_PRODUCTION&&("Equipo y conductores".equals(title)||"Detalle del traslado".equals(title)||"Cotizar traslado".equals(title));
+        boolean refined=BuildConfig.VIA_PRODUCTION&&("Equipo y conductores".equals(title)||"Detalle del traslado".equals(title)||"Cotizar traslado".equals(title)||"Centro de reservas".equals(title)||"Configuración operativa".equals(title)||"Ficha del integrante".equals(title));
         if(refined){
             LinearLayout brand=row();brand.setGravity(Gravity.CENTER);brand.setPadding(dp(8),dp(3),dp(8),dp(2));
             brand.setBackground(dashboardBackdrop(0xfffcfefe,0xffdbeef1,0,0));
@@ -3016,13 +3016,13 @@ public final class MainActivity extends Activity {
     private void openOperationalPreparation(){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];
-        Dialog panel=OperationalCenter.page(this,"Configuración operativa","Preparación de toda la flota",sections);
+        Dialog panel=premiumPage("","Configuración operativa","Preparación de toda la flota","",sections);
         OperationalCenter.preparation(this,sections,panel,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&account.equals(staffUserId)&&canManageRoles);
     }
     private void openReservationCenter(){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];
-        Dialog panel=OperationalCenter.page(this,"Centro de reservas","Supervisión y gestión operativa",sections);
+        Dialog panel=premiumPage("","Centro de reservas","Supervisión y gestión operativa","",sections);
         OperationalCenter.reservations(this,sections,panel,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&account.equals(staffUserId)&&canManageRoles);
     }
 
@@ -4032,6 +4032,15 @@ public final class MainActivity extends Activity {
     }
     private void openCompactTeam(){
         if(!"admin".equals(staffRole)||staffToken==null||!adminLoaded)return;
+        if(!canManageRoles){renderCompactTeam(null);return;}
+        final String account=staffUserId;final String session=staffToken;
+        api("GET","/api/admin/operational-roster",null,(code,response,error)->{
+            if(!account.equals(staffUserId)||!java.util.Objects.equals(session,staffToken)||!canManageRoles)return;
+            JSONArray roster=null;if(code==200)try{roster=new JSONObject(response).getJSONArray("drivers");}catch(Exception ignored){}
+            renderCompactTeam(roster);
+        });
+    }
+    private void renderCompactTeam(JSONArray roster){
         LinearLayout[] sections=new LinearLayout[2];Dialog panel=premiumPage("","Equipo y conductores","Servicio, permisos y equipo habilitado","",sections);sections[1].setVisibility(View.GONE);
         LinearLayout content=sections[0];
         if(managedAdmins.length()>0){
@@ -4048,12 +4057,14 @@ public final class MainActivity extends Activity {
                 person.addView(dashboardIcon("person",false,36),new LinearLayout.LayoutParams(dp(36),dp(36)));
                 LinearLayout details=column();LinearLayout.LayoutParams personSpace=new LinearLayout.LayoutParams(0,-2,1);personSpace.leftMargin=dp(9);
                 compactLine(details,name,14,INK,true,2);if(!phone.isEmpty()&&!"null".equals(phone))compactLine(details,phone,12,MUTED,false,3);
-                TextView role=text("Administrador",11,0xff215e7b,true);role.setPadding(dp(7),dp(3),dp(7),dp(3));role.setBackground(bg(0xffdceef5,12,0));details.addView(role,new LinearLayout.LayoutParams(-2,-2));
+                JSONObject operational=null;if(roster!=null)for(int n=0;n<roster.length();n++){JSONObject member=roster.optJSONObject(n);if(member!=null&&id.equals(member.optString("id"))){operational=member;break;}}
+                final JSONObject member=operational;
+                TextView role=text(member!=null&&member.optBoolean("eligible")?"Administrador · Conductor":"Administrador",11,0xff215e7b,true);role.setPadding(dp(7),dp(3),dp(7),dp(3));role.setBackground(bg(0xffdceef5,12,0));details.addView(role,new LinearLayout.LayoutParams(-2,-2));
                 person.addView(details,personSpace);
                 TextView menu=actionText("⋮",0xff215e7b,null);menu.setTextSize(20);menu.setContentDescription("Opciones de "+name);
                 menu.setBackground(ripple(0xffe0f0f5,0,12));menu.setOnClickListener(v->{
                     android.widget.PopupMenu popup=new android.widget.PopupMenu(this,menu);
-                    popup.getMenu().add("Ver ficha").setOnMenuItemClickListener(m->{new AlertDialog.Builder(this).setTitle(name).setMessage("Administrador").setPositiveButton("Cerrar",null).show();return true;});
+                    popup.getMenu().add("Ver ficha").setOnMenuItemClickListener(m->{openAdminMember(admin,member);return true;});
                     if(canManageRoles&&!id.isEmpty()&&!id.equals(staffUserId))popup.getMenu().add("Retirar permiso de administración").setOnMenuItemClickListener(m->{panel.dismiss();confirmTeamRole(id,name,"driver");return true;});
                     popup.show();
                 });person.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(48)));appendCard(group,person,i+1<managedAdmins.length()?6:0);
@@ -4065,7 +4076,7 @@ public final class MainActivity extends Activity {
         }
         LinearLayout headerDrivers=row();
         headerDrivers.addView(dashboardIcon("car",false,36),new LinearLayout.LayoutParams(dp(36),dp(36)));
-        TextView title=text("Conductores",19,INK,true);title.setPadding(dp(8),0,0,0);
+        TextView title=text("Conductores sin rol administrativo",16,INK,true);title.setPadding(dp(8),0,0,0);
         headerDrivers.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView counts=text(managedDrivers.length()+" registrados",12,0xff896126,true);counts.setPadding(dp(9),dp(5),dp(9),dp(5));counts.setBackground(bg(0xfff6e9cc,14,0));
         headerDrivers.addView(counts);
@@ -4073,8 +4084,8 @@ public final class MainActivity extends Activity {
         spacer(content,11);
         if(managedDrivers.length()==0){
             LinearLayout empty=card();dashboardSurface(empty,0xfffffcf6,0xfff5e8cd,12);
-            dashboardHeading(empty,"people","Todavía no hay conductores","");
-            addLine(empty,"Las solicitudes de registro aparecerán acá para que las apruebes.",
+            dashboardHeading(empty,"people","Sin conductores adicionales","");
+            addLine(empty,roster==null?"Los administradores figuran arriba. Habilitación operativa aún no consultada.":"Los administradores habilitados para conducir figuran arriba. Las nuevas solicitudes aparecerán aquí.",
                 13,MUTED,false,0);
             appendCard(content,empty,13);
         }
@@ -4131,6 +4142,29 @@ public final class MainActivity extends Activity {
         }
 
         spacer(content,5);LinearLayout note=card();dashboardSurface(note,0xfff4f9fc,0xffe4f0f7,9);compactLine(note,"ⓘ  Los conductores bloqueados pierden acceso a sus viajes y a las sesiones con huella.",12,0xff36566c,false,0);appendCard(content,note,8);
+    }
+
+    private void openAdminMember(JSONObject admin,JSONObject member){
+        LinearLayout[] sections=new LinearLayout[2];Dialog panel=premiumPage("","Ficha del integrante",admin.optString("name","Administrador"),"",sections);
+        LinearLayout body=sections[0],footer=sections[1];
+        LinearLayout info=card();dashboardSurface(info,Color.WHITE,0xffe2f1f6,12);
+        addLine(info,admin.optString("name","Administrador"),19,INK,true,8);
+        addLine(info,"Administrador",13,TEAL_DARK,true,6);
+        String phone=admin.optString("phone","");if(!phone.isEmpty()&&!"null".equals(phone)){if(!phone.contains("*")&&phone.length()>4)phone=phone.substring(0,phone.length()-4)+"****";addLine(info,phone,13,MUTED,false,6);}
+        appendCard(body,info,10);
+        LinearLayout driving=card();dashboardSurface(driving,Color.WHITE,0xffeaf5f1,12);
+        addLine(driving,"HABILITACIÓN OPERATIVA",11,TEAL_DARK,true,8);
+        if(member==null)addLine(driving,"No se pudo verificar la habilitación operativa.",13,MUTED,false,4);
+        else{
+            addLine(driving,member.optBoolean("eligible")?"Conductor habilitado":"Habilitación pendiente de verificación",15,member.optBoolean("eligible")?TEAL_DARK:ORANGE,true,6);
+            addLine(driving,member.optBoolean("emailVerified")?"Correo verificado":"Correo sin verificar",12,MUTED,false,5);
+            addLine(driving,"Modalidad interna: socio · sin comisión",13,INK,false,6);
+            JSONObject vehicle=member.optJSONObject("vehicle");String plate=vehicle==null?"":vehicle.optString("plate","");
+            addLine(driving,plate.isEmpty()||"null".equals(plate)?"Vehículo sin registrar":vehicle.optString("make","")+" "+vehicle.optString("model","")+" · "+plate,13,INK,false,5);
+        }
+        appendCard(body,driving,10);
+        addLine(body,"La versión instalada y la actividad del integrante requieren una consulta de diagnóstico independiente.",12,MUTED,false,8);
+        footer.addView(button("Cerrar",false,v->panel.dismiss()),new LinearLayout.LayoutParams(-1,dp(46)));
     }
 
     private void manage(LinearLayout content) {
@@ -4540,7 +4574,7 @@ public final class MainActivity extends Activity {
         LinearLayout list=column();
         body.addView(list);
         addLine(list,"Consultando perfiles comerciales…",13,MUTED,false,0);
-        api("GET","/api/admin/commercial-drivers",null,(status,result,error)->{
+        api("GET","/api/admin/operational-roster",null,(status,result,error)->{
             if(!panel.isShowing())return;
             list.removeAllViews();
             if(status!=200){
@@ -4561,10 +4595,11 @@ public final class MainActivity extends Activity {
                         (driver.optBoolean("canQuoteAll")?"habilitada":"no habilitada")+
                         " · Liberación: "+(driver.optBoolean("canRelease")?"sí":"no"),
                         11,MUTED,false,10);
-                    card.addView(button("Editar permisos y comisión",false,v->{
+                    if(driver.optBoolean("commercialEditable",false))card.addView(button("Editar permisos y comisión",false,v->{
                         panel.dismiss();
                         editCommercialDriver(driver);
                     }),new LinearLayout.LayoutParams(-1,dp(44)));
+                    else addLine(card,"Administrador · modalidad de socio según reglas vigentes · sin comisión",12,MUTED,false,0);
                     appendCard(list,card,10);
                 }
                 if(rows.length()==0)addLine(list,"No hay conductores registrados.",13,MUTED,false,0);
