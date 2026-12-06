@@ -5830,25 +5830,25 @@ public final class MainActivity extends Activity {
         final int[] from={initial.start},to={initial.end},days={initial.days};
         LinearLayout[] panels=new LinearLayout[2];Dialog panel=premiumPage("","Horario de alertas","Nuevas solicitudes · hora de Uruguay","",panels);
         LinearLayout body=panels[0],footer=panels[1];
-        LinearLayout hero=row();hero.setPadding(dp(12),dp(12),dp(12),dp(12));
+        LinearLayout hero=row();hero.setPadding(dp(8),dp(5),dp(8),dp(5));
         hero.setBackground(dashboardGradient(0xff009d87,0xff084b65,16,0xff7bc9c0));
-        hero.addView(dashboardIcon("bell",true,42),new LinearLayout.LayoutParams(dp(42),dp(42)));
+        hero.addView(dashboardIcon("bell",true,34),new LinearLayout.LayoutParams(dp(34),dp(34)));
         LinearLayout words=column();LinearLayout.LayoutParams wordParams=new LinearLayout.LayoutParams(0,-2,1);wordParams.leftMargin=dp(9);
-        addLine(words,"Horario personalizado",16,Color.WHITE,true,4);addLine(words,"Activá una franja para nuevos pedidos",12,0xffe2f5f5,false,0);hero.addView(words,wordParams);
+        compactLine(words,"Horario personalizado",15,Color.WHITE,true,2);compactLine(words,"Solo nuevas solicitudes",11,0xffe2f5f5,false,0);hero.addView(words,wordParams);
         android.widget.Switch enabled=new android.widget.Switch(this);enabled.setContentDescription("Activar horario personalizado");enabled.setChecked(initial.enabled);hero.addView(enabled,new LinearLayout.LayoutParams(-2,dp(48)));
-        appendCard(body,hero,10);
-        LinearLayout times=card();dashboardSurface(times,Color.WHITE,0xffeff8f8,12);dashboardHeading(times,"clock","Franja horaria permitida","Hora local de Uruguay");
+        appendCard(body,hero,6);
+        LinearLayout times=card();dashboardSurface(times,Color.WHITE,0xffeff8f8,8);compactLine(times,"Franja horaria permitida",15,INK,true,5);
         LinearLayout timeRow=row();
         TextView[] hourFields=new TextView[2];
         for(int i=0;i<2;i++){
-            final int ix=i;LinearLayout timeBox=column();dashboardSurface(timeBox,Color.WHITE,i==0?0xffd9f3e9:0xffdcecf7,8);
+            final int ix=i;LinearLayout timeBox=column();dashboardSurface(timeBox,Color.WHITE,i==0?0xffd9f3e9:0xffdcecf7,5);
             compactLine(timeBox,i==0?"Desde":"Hasta",13,i==0?TEAL_DARK:0xff245d76,true,4);
-            TextView value=text(AlertHours.time(i==0?from[0]:to[0])+"  ▾",22,INK,true);value.setGravity(Gravity.CENTER);value.setMinHeight(dp(48));
+            TextView value=text(AlertHours.time(i==0?from[0]:to[0])+"  ▾",20,INK,true);value.setGravity(Gravity.CENTER);value.setMinHeight(dp(48));
             value.setBackground(dashboardGradient(Color.WHITE,0xffe8f4f4,10,0xffc1dbdf));value.setContentDescription(i==0?"Cambiar hora desde":"Cambiar hora hasta");hourFields[i]=value;
             timeBox.addView(value,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(0,-2,1);if(i>0)t.leftMargin=dp(8);timeRow.addView(timeBox,t);
         }
-        times.addView(timeRow);spacer(times,12);dashboardHeading(times,"calendar","Días de la semana","Seleccioná los días de inicio de la franja");
+        times.addView(timeRow);spacer(times,7);compactLine(times,"Días de inicio de la franja",14,INK,true,5);
         LinearLayout week=row();String[] names={"Lun","Mar","Mié","Jue","Vie","Sáb","Dom"};TextView[] dayButtons=new TextView[7];
         TextView status=text("",13,TEAL_DARK,true);TextView explanation=text("",12,MUTED,false);
         Runnable refresh=()->{
@@ -5856,15 +5856,15 @@ public final class MainActivity extends Activity {
             for(TextView v:hourFields){v.setEnabled(enabled.isChecked());v.setAlpha(enabled.isChecked()?1f:.55f);}
             if(!enabled.isChecked()){status.setText("Sin restricción horaria");explanation.setText("Las solicitudes se avisan según tu disponibilidad y permisos.");}
             else if(from[0]==to[0]||days[0]==0){status.setText("Revisá la franja horaria");explanation.setText("Elegí horarios diferentes y al menos un día.");}
-            else{AlertHours proposed=new AlertHours(true,from[0],to[0],days[0]);status.setText(proposed.allows(java.time.ZonedDateTime.now(AlertHours.ZONE))?"● Dentro del horario":"● Fuera del horario");explanation.setText("Nuevos pedidos: "+proposed.summary()+". Fuera de la franja quedan disponibles para consulta; los que sigan vigentes podrán avisarse al reabrir.");}
+            else{AlertHours proposed=new AlertHours(true,from[0],to[0],days[0]);status.setText(proposed.allows(java.time.ZonedDateTime.now(AlertHours.ZONE))?"● Dentro del horario":"● Fuera del horario");explanation.setText(proposed.summary()+" · Fuera de horario, consultá pedidos manualmente.");}
         };
         for(int i=0;i<2;i++){final int ix=i;hourFields[i].setOnClickListener(v->{int current=ix==0?from[0]:to[0];new android.app.TimePickerDialog(this,(picker,h,m)->{if(ix==0)from[0]=h*60+m;else to[0]=h*60+m;hourFields[ix].setText(AlertHours.time(h*60+m)+"  ▾");refresh.run();},current/60,current%60,true).show();});}
-        for(int i=0;i<7;i++){final int bit=1<<i;TextView day=text("",11,INK,true);day.setGravity(Gravity.CENTER);day.setFocusable(true);day.setOnClickListener(v->{days[0]^=bit;refresh.run();});dayButtons[i]=day;LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,dp(57),1);if(i>0)w.leftMargin=dp(4);week.addView(day,w);}
-        times.addView(week);appendCard(body,times,10);
-        LinearLayout note=card();dashboardSurface(note,0xfff7fcfd,0xffdff2f2,12);dashboardHeading(note,"clock","Descanso sin interrupciones","");note.addView(status);spacer(note,5);note.addView(explanation);appendCard(body,note,10);
-        LinearLayout important=card();dashboardSurface(important,Color.WHITE,0xffeaf5f0,12);dashboardHeading(important,"shield","Avisos operativos","No están sujetos a esta franja");
-        addLine(important,"• Cotizaciones propias aceptadas\n• Cambios y cancelaciones de viajes asignados\n• Recordatorios de recogida",13,INK,false,7);
-        addLine(important,"Requieren que Android y el monitoreo permitan recibirlos. Esta preferencia es de tu cuenta en este teléfono.",11,MUTED,false,0);appendCard(body,important,8);
+        for(int i=0;i<7;i++){final int bit=1<<i;TextView day=text("",11,INK,true);day.setGravity(Gravity.CENTER);day.setFocusable(true);day.setOnClickListener(v->{days[0]^=bit;refresh.run();});dayButtons[i]=day;LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,dp(48),1);if(i>0)w.leftMargin=dp(4);week.addView(day,w);}
+        times.addView(week);appendCard(body,times,6);
+        LinearLayout note=card();dashboardSurface(note,0xfff7fcfd,0xffdff2f2,8);compactLine(note,"Descanso sin interrupciones",14,INK,true,2);note.addView(status);note.addView(explanation);appendCard(body,note,6);
+        LinearLayout important=card();dashboardSurface(important,Color.WHITE,0xffeaf5f0,8);compactLine(important,"Avisos operativos · sin restricción horaria",14,INK,true,4);
+        compactLine(important,"✓ Cotizaciones aceptadas   ✓ Cambios y cancelaciones\n✓ Recordatorios de recogida",12,TEAL_DARK,true,3);
+        compactLine(important,"Sujeto a permisos y monitoreo de Android · Preferencia de este teléfono.",10,MUTED,false,0);appendCard(body,important,4);
         enabled.setOnCheckedChangeListener((v,checked)->refresh.run());refresh.run();
         Button save=button("Guardar preferencias",true,v->{
             if(!account.equals(staffUserId)||!java.util.Objects.equals(session,staffToken)){panel.dismiss();return;}
