@@ -133,12 +133,49 @@ final class OperationalCenter {
     }else if("completed".equals(r.optString("status"))||"cancelled".equals(r.optString("status")))line(body,"Se conserva la trazabilidad económica y operativa. Podés archivar la reserva cerrada.",12,MUTED,false,8);
     line(body,"HISTORIAL DEL TRASLADO",12,PETROL,true,7);
     LinearLayout history=card();if(events.length()==0)line(history,"Sin acontecimientos registrados.",13,MUTED,false,0);
-    for(int i=0;i<events.length();i++){JSONObject e=events.getJSONObject(i);line(history,"● "+status(e.optString("newStatus")),13,PETROL,true,2);line(history,e.optString("createdAt")+" UTC · "+e.optString("actor"),11,MUTED,false,8);}append(body,history,10);
+    if(events.length()>0)renderEvents(history,events,"newStatus");append(body,history,10);
     line(body,"AUDITORÍA ADMINISTRATIVA",12,PETROL,true,7);LinearLayout log=card();if(audit.length()==0)line(log,"Sin intervenciones registradas.",13,MUTED,false,0);
-    for(int i=0;i<audit.length();i++){JSONObject e=audit.getJSONObject(i);line(log,auditLabel(e.optString("action")),13,INK,true,2);line(log,localAuditTime(e.optLong("createdAt")),11,MUTED,false,2);try{JSONObject note=new JSONObject(e.optString("detail"));line(log,note.optString("reason",""),12,MUTED,false,8);}catch(Exception ignored){}}
+    for(int i=0;i<audit.length();i++){JSONObject e=audit.getJSONObject(i);line(log,auditLabel(e.optString("action")),13,INK,true,2);line(log,localAuditTime(e.optLong("createdAt")),11,MUTED,false,2);try{JSONObject note=new JSONObject(e.optString("detail"));if(note.has("oldPrice"))line(log,"$ "+note.optInt("oldPrice")+" → $ "+note.optInt("newPrice")+" UYU",13,PETROL,true,3);if(note.has("oldDate"))line(log,note.optString("oldDate")+" "+note.optString("oldTime")+" → "+note.optString("newDate")+" "+note.optString("newTime"),12,PETROL,true,3);line(log,note.optString("reason",""),12,MUTED,false,8);}catch(Exception ignored){}}
     append(body,log,10);
    }catch(Exception ex){body.removeAllViews();line(body,"Respuesta administrativa inválida.",13,0xffa35448,true,0);}
   });
+ }
+ static void timeline(Activity a,LinearLayout parent,String id,Api api,Guard guard){
+  OperationalCenter ui=new OperationalCenter(a);LinearLayout card=ui.card();
+  LinearLayout content=ui.column();content.setVisibility(View.GONE);
+  Button toggle=ui.button("Historial del traslado  ›",false,()->{});card.addView(toggle,new LinearLayout.LayoutParams(-1,ui.dp(48)));card.addView(content);ui.append(parent,card,9);
+  final boolean[] pending={false};
+  toggle.setOnClickListener(v->{
+   if(!guard.valid())return;
+   boolean open=content.getVisibility()!=View.VISIBLE;content.setVisibility(open?View.VISIBLE:View.GONE);toggle.setText(open?"Ocultar historial":"Historial del traslado  ›");
+   if(!open||pending[0])return;
+   pending[0]=true;content.removeAllViews();ui.line(content,"Consultando acontecimientos…",12,MUTED,false,0);
+   api.call("GET","/api/staff/reservation-timeline/"+Uri.encode(id),null,(code,response,error)->{
+    pending[0]=false;if(!guard.valid())return;content.removeAllViews();
+    if(code!=200){ui.line(content,"Historial no disponible. Volvé a abrirlo para reintentar.",12,MUTED,false,0);return;}
+    try{JSONObject data=new JSONObject(response);JSONArray events=data.getJSONArray("events"),changes=data.getJSONArray("changes");
+     ui.renderEvents(content,events,"status");
+     if(changes.length()>0){ui.space(content,8);ui.line(content,"CAMBIOS DE HORARIO",11,PETROL,true,7);
+      for(int i=0;i<changes.length();i++){JSONObject e=changes.getJSONObject(i);ui.line(content,e.optString("oldDate")+" · "+e.optString("oldTime")+" → "+e.optString("newDate")+" · "+e.optString("newTime"),12,INK,true,3);ui.line(content,eventTime(e.optString("createdAt")),11,MUTED,false,7);}}
+    }catch(Exception e){content.removeAllViews();ui.line(content,"No se pudo interpretar el historial.",12,MUTED,false,0);}
+   });
+  });
+ }
+ private void renderEvents(LinearLayout parent,JSONArray events,String statusKey)throws JSONException{
+  if(events.length()==0){line(parent,"Sin acontecimientos registrados.",13,MUTED,false,0);return;}
+  for(int i=0;i<events.length();i++){
+   JSONObject e=events.getJSONObject(i);String state=e.optString(statusKey);
+   int color="en_route".equals(state)?0xff236b9c:"arrived".equals(state)?0xffac781e:"in_progress".equals(state)?0xff13836b:"completed".equals(state)||"cancelled".equals(state)?0xffa34b49:PETROL;
+   LinearLayout entry=row();entry.setGravity(Gravity.TOP);
+   View dot=new View(a);dot.setBackground(bg(color,8,0));LinearLayout.LayoutParams dpDot=new LinearLayout.LayoutParams(dp(9),dp(9));dpDot.topMargin=dp(6);entry.addView(dot,dpDot);
+   LinearLayout words=column();words.setPadding(dp(10),0,0,0);line(words,status(state),13,INK,true,2);line(words,eventTime(e.optString("createdAt")),11,MUTED,false,8);entry.addView(words,new LinearLayout.LayoutParams(0,-2,1));parent.addView(entry);
+  }
+ }
+ private static String eventTime(String raw){
+  try{
+   String iso=raw.replace(' ','T');if(!iso.endsWith("Z")&&!iso.matches(".*[+-]\\d{2}:\\d{2}$"))iso+="Z";
+   return java.time.OffsetDateTime.parse(iso).atZoneSameInstant(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm",Locale.ROOT));
+  }catch(Exception e){return "Fecha no disponible";}
  }
  private static String auditLabel(String action){switch(action){case "reservation-status":return "Corrección de estado";case "reservation-archive":return "Archivada";case "reservation-restore":return "Restaurada";case "reservation-reschedule":return "Cambio de horario";case "reservation-price-correction":return "Rectificación de importe";case "reservation-delete":return "Eliminada";default:return action;}}
  private static String localAuditTime(long seconds){try{return java.time.Instant.ofEpochSecond(seconds).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));}catch(Exception e){return "Fecha no disponible";}}
