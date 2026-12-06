@@ -31,6 +31,22 @@ export async function operationalRoutes(req,env,path,send,err,actor,founder=fals
   const res=await env.DB.batch([change,audit]);if(res[0].meta.changes!==1)return err('La configuración cambió; volvé a consultarla',409);
   return send({config});
  }
+ const timeline=path.match(/^\/api\/staff\/reservation-timeline\/([A-Z0-9-]{1,100})$/i);
+ if(timeline){
+  if(!approved(actor))return err('No autorizado',401);
+  if(req.method!=='GET')return err('Método inválido',405);
+  // Authorize against current assignment in the same query that returns events.
+  // Do not expose private administrative notes, identifiers or other customers.
+  const id=timeline[1];
+  const access="EXISTS(SELECT 1 FROM bookings b JOIN driver_assignments a ON a.booking_id=b.id WHERE b.id=? AND a.driver_id=?)";
+  const [permission,events,changes]=await env.DB.batch([
+   env.DB.prepare("SELECT "+access+" AS allowed").bind(id,actor.id),
+   env.DB.prepare("SELECT e.id,e.new_status AS status,e.created_at AS createdAt FROM booking_events e WHERE e.booking_id=? AND "+access+" ORDER BY e.id DESC LIMIT 100").bind(id,id,actor.id),
+   env.DB.prepare("SELECT c.id,c.old_date AS oldDate,c.old_time AS oldTime,c.new_date AS newDate,c.new_time AS newTime,c.changed_at AS createdAt FROM booking_schedule_changes c WHERE c.booking_id=? AND "+access+" ORDER BY c.id DESC LIMIT 50").bind(id,id,actor.id)
+  ]);
+  if(!permission.results[0]?.allowed)return err('Traslado no disponible',404);
+  return send({events:events.results,changes:changes.results});
+ }
  const match=path.match(/^\/api\/admin\/reservation-center\/([A-Z0-9-]{1,100})$/i);
  if(path!=='/api/admin/reservation-center'&&!match)return null;
  if(!approved(actor)||actor.role!=='admin'||!founder)return err('Solo administración fundadora',403);
