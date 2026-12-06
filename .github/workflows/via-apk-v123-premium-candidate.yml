@@ -379,3 +379,5 @@ jobs:
 # Re-run exact candidate after asynchronous Android dialog test correction.
 
 # Rebuild after correcting Android widget imports.
+
+# Re-run with operational roster labels and numeric regression in Android instrumentation.
