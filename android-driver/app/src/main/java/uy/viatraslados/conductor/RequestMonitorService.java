@@ -52,6 +52,7 @@ public final class RequestMonitorService extends Service {
     private String eventKey(JSONObject r,boolean accepted){return accepted?"accepted:"+r.optString("id"):"request:"+ScheduleAlert.eventId(r);}
     private void refreshOverlayData(String a,boolean accepted,List<JSONObject> rows,boolean fresh){
         if(!valid(a)||foreground)return;
+        if(!accepted&&!AlertHours.allowsNow(this,a)){quietRequests(a);return;}
         if(acceptanceBatch!=accepted){removeOverlay();dismissedKey="";}
         acceptanceBatch=accepted;
         List<JSONObject> unseen=new ArrayList<>();for(JSONObject r:rows){String id=r.optString("id");if(accepted?!AcceptanceNotice.seen(this,a,id):!getSharedPreferences(SEEN,MODE_PRIVATE).getBoolean(RequestAlertQueue.key(a,ScheduleAlert.eventId(r)),false))unseen.add(r);}rows=unseen;
@@ -74,6 +75,11 @@ public final class RequestMonitorService extends Service {
     private static final String REVIEW="uy.viatraslados.REVIEW_REQUESTS";
     static boolean reviewIntent(Intent i){return i!=null&&REVIEW.equals(i.getAction());}
     private String batchTag(String a){return "via_batch_"+a;}
+    private void quietRequests(String a){
+        NotificationManager nm=getSystemService(NotificationManager.class);
+        if(nm!=null){nm.cancel(batchTag(a),ALERT_ID);for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())if(n.getId()==ALERT_ID&&n.getTag()!=null&&n.getTag().startsWith("via_req_"+a+"_"))nm.cancel(n.getTag(),ALERT_ID);}
+        ui.post(()->{if(valid(a)&&!acceptanceBatch&&!AlertHours.allowsNow(this,a)){latestPending=0;removeOverlay();selected=null;selectedKey="";pendingRows=Collections.emptyList();}});
+    }
 
     static String status(){return state;}
     static boolean validBearer(String value){return value!=null&&!value.isEmpty()&&value.length()<=8192&&value.chars().noneMatch(ch->ch<=32||ch==127);}
@@ -131,6 +137,7 @@ public final class RequestMonitorService extends Service {
     private boolean valid(String a){return !stopped&&running&&a.equals(activeActor)&&desired(this,a);}
     private void poll(String a){
         if(!valid(a)||foreground)return;
+        if(!AlertHours.allowsNow(this,a))quietRequests(a);
         String t=token;
         try(Response r=client.newCall(new Request.Builder().url(API).header("Authorization","Bearer "+t).header("Accept","application/json").header("Cache-Control","no-cache").build()).execute()){
             if(!valid(a)||foreground)return;
@@ -212,6 +219,7 @@ public final class RequestMonitorService extends Service {
             }
             cancelAcceptance(this,a);acceptanceSignature="";
             ui.post(()->{if(acceptanceBatch){removeOverlay();acceptanceBatch=false;}});
+            if(!AlertHours.allowsNow(this,a)){quietRequests(a);return;}
             List<RequestAlertQueue.Entry> entries=new ArrayList<>();List<JSONObject> requestRows=new ArrayList<>();
             for(int i=0;i<rows.length();i++){
                 JSONObject x=rows.optJSONObject(i);
@@ -252,6 +260,7 @@ public final class RequestMonitorService extends Service {
                     .setCategory(Notification.CATEGORY_EVENT).setContentIntent(open()).setAutoCancel(true)
                     .setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
                 if(!valid(a)||foreground)return;
+                if(!AlertHours.allowsNow(this,a)){quietRequests(a);return;}
                 nm.notify(batchTag(a),ALERT_ID,note);
                 android.content.SharedPreferences.Editor edit=posted.edit();
                 for(String id:batch.unannounced){String key=RequestAlertQueue.key(a,id);edit.putBoolean(key,true);AlertSignal.markSounded(this,key);}
@@ -292,7 +301,7 @@ public final class RequestMonitorService extends Service {
         if(replaying){AlertSignal.stop(this);replaying=false;}
     }
     private boolean canPresent(String a){
-        if(!valid(a)||foreground||!Settings.canDrawOverlays(this))return false;
+        if(!valid(a)||foreground||!Settings.canDrawOverlays(this)||(!acceptanceBatch&&!AlertHours.allowsNow(this,a)))return false;
         KeyguardManager kg=getSystemService(KeyguardManager.class);PowerManager pm=getSystemService(PowerManager.class);
         NotificationManager nm=getSystemService(NotificationManager.class);
         return kg!=null&&!kg.isKeyguardLocked()&&pm!=null&&pm.isInteractive()&&nm!=null;
