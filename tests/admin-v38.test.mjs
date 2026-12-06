@@ -16,11 +16,11 @@ function setup(){
  for(const [id,email,name,role,token,phone] of [[admin,'founder@example.test','Fundador','admin',adminToken,'099123456'],[driver,'driver@example.test','Conductor','driver',driverToken,'099123457'],[other,'other@example.test','Delegado','admin',otherToken,'099123458']]){
   insert.run(id,email,name,role);db.prepare('INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES(?,?,unixepoch())').run(id,'+598'+phone.slice(1));db.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES(?,?,unixepoch()+3600)').run(hash(token),id);
  }
- const DB={prepare(sql){let args=[];const st={bind(...a){args=a;return st},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}};return st},async batch(stmts){db.exec('BEGIN');try{const out=[];for(const st of stmts)out.push(await st.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
+ const DB={prepare(sql){let args=[];const st={bind(...a){args=a;return st},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){if(/^\s*SELECT\b/i.test(sql))return {results:db.prepare(sql).all(...args),meta:{changes:0}};return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}};return st},async batch(stmts){db.exec('BEGIN');try{const out=[];for(const st of stmts)out.push(await st.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
  return {db,env:{DB,VIA_FOUNDER_PHONE:'099123456',VIA_FOUNDER_EMAIL:'founder@example.test'}};
 }
 function request(path,method='GET',p=null,token=adminToken){return new Request('https://qa.invalid'+path,{method,headers:token?{'Authorization':'Bearer '+token,'Content-Type':'application/json'}:{},...(p?{body:JSON.stringify(p)}:{})})}
-async function handle(env,path,method,p,token){const req=request(path,method,p,token);return staffRoutes(req,env,path,send,err)}
+async function handle(env,path,method,p,token){const req=request(path,method,p,token);return staffRoutes(req,env,new URL(req.url).pathname,send,err)}
 const lifecycle='/api/admin/drivers/'+driver+'/lifecycle';
 const remove={action:'delete',confirmation:'ELIMINAR',note:'Prueba aislada'};
 const revoke={action:'revoke',confirmation:'REVOCAR',note:'Prueba aislada'};
@@ -125,4 +125,33 @@ test('update telemetry is scoped to active release and actor, preserves mileston
  assert.equal((await handle(env,center,'PATCH',{action:'suspend'})).status,200);
  assert.equal((await handle(env,app,'POST',base,driverToken)).status,409);
  assert.equal((await handle(env,app,'POST',{code:4128,version:'0.1.2.0'},driverToken)).status,200);
+});
+
+test('global preparation: authenticated reads, founder writes, revision CAS, validation and one audit',async()=>{
+ const {db,env}=setup(),path='/api/staff/trip-preparation';
+ const base={first:120,second:60,travel:15,margin:15,revision:0};
+ assert.equal((await handle(env,path,'GET',null,null)).status,401);
+ for(const token of [driverToken,otherToken,adminToken])assert.deepEqual((await (await handle(env,path,'GET',null,token)).json()).config,base);
+ for(const token of [driverToken,otherToken])assert.equal((await handle(env,path,'PATCH',{...base,travel:30},token)).status,403);
+ assert.equal((await handle(env,path,'PATCH',{...base,first:20})).status,400);
+ assert.equal((await handle(env,path,'PATCH',{...base,revision:1})).status,409);
+ const saved=await handle(env,path,'PATCH',{...base,travel:30});assert.equal(saved.status,200);
+ const conf=(await saved.json()).config;assert.equal(conf.revision,1);assert.equal(conf.travel,30);
+ assert.equal((await handle(env,path,'PATCH',{...base,travel:60})).status,409);
+ const read=(await (await handle(env,path,'GET',null,driverToken)).json()).config;assert.equal(read.travel,30);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE action='trip-preparation-update'").get().n,1);
+});
+test('reservation center includes all nine states, restricted access, search and bounded paging, no secrets',async()=>{
+ const {db,env}=setup(),path='/api/admin/reservation-center';
+ for(const token of [driverToken,otherToken,null])assert.equal((await handle(env,path,'GET',null,token)).status,403);
+ const insert=db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES(?,?,'1','x','Origen QA','Destino QA','2030-01-01','12:00',1,0,'never-return',?)");
+ const states=['requested','quoted','accepted','confirmed','en_route','arrived','in_progress','completed','cancelled'];for(const state of states)insert.run('QA-'+state,'Pasajero '+state,state);
+ for(let i=0;i<42;i++)insert.run('QA-extra-'+i,'Extra '+i,'completed');
+ const response=await handle(env,path);assert.equal(response.status,200);const j=await response.json();assert.deepEqual(j.counts,{current:4,running:3,history:43,cancelled:1});assert.equal(j.rows.length,40);assert.equal(j.hasMore,true);assert.ok(j.rows.every(x=>!Object.hasOwn(x,'access_token_hash')&&!Object.hasOwn(x,'phone')&&!Object.hasOwn(x,'email')));
+ const next=(await (await handle(env,path+'?page=1')).json());assert.equal(next.rows.length,11);assert.equal(next.hasMore,false);
+ const running=(await (await handle(env,path+'?group=running')).json());assert.equal(running.rows.length,3);
+ const found=(await (await handle(env,path+'?q=Pasajero%20quoted')).json());assert.equal(found.rows.length,1);assert.equal(found.rows[0].status,'quoted');
+ assert.equal((await (await handle(env,path+'?q=%25')).json()).rows.length,0);
+ assert.equal((await handle(env,path+'?group=invalid')).status,400);
+ assert.equal((await handle(env,path,'PATCH',{status:'cancelled'})).status,405);
 });
