@@ -17,7 +17,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{checkCompactDashboard();checkUpdateFlow();}catch(Throwable t){error[0]=t;}
+        try{checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();}catch(Throwable t){error[0]=t;}
         runOnMainSync(()->{try{
             if(error[0]!=null)return;
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
@@ -41,7 +41,26 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         }catch(Throwable t){error[0]=t;}});
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+    }
+
+    private void checkAgendaPolicy() throws Exception {
+        org.json.JSONArray source=new org.json.JSONArray();
+        String actor="driver-qa";
+        long now=TripReminderPolicy.departure("2026-12-09","12:00");
+        String[] ids={"later","earlier","active","overdue","closed","foreign","unassigned","unknown"};
+        String[] dates={"2026-12-10","2026-12-09","2026-12-09","2026-12-08","2026-12-09","2026-12-09","2026-12-09","bad"};
+        String[] times={"14:00","18:00","12:00","12:00","10:00","10:00","10:00","12:00"};
+        String[] states={"confirmed","accepted","in_progress","confirmed","completed","confirmed","confirmed","confirmed"};
+        for(int i=0;i<ids.length;i++)source.put(new JSONObject().put("id",ids[i]).put("date",dates[i]).put("time",times[i]).put("status",states[i]).put("assignedDriverId",i==5?"other":i==6?"":actor));
+        java.util.List<JSONObject> rows=DriverAgenda.rows(source,actor,now);
+        require(rows.size()==5,"agenda excludes other driver, unassigned and completed");
+        String[] order={"active","overdue","earlier","later","unknown"};
+        for(int i=0;i<order.length;i++)require(order[i].equals(rows.get(i).getString("id")),"agenda order "+i);
+        require(DriverAgenda.rows(source,"",now).isEmpty(),"agenda account scope");
+        require("09/12 · 17:30".equals(DriverAgenda.suggested(rows.get(2),30)),"agenda local suggested time");
+        require("—".equals(DriverAgenda.suggested(rows.get(4),30)),"agenda invalid date");
+        require("08/12 · 23:45".equals(DriverAgenda.suggested(new JSONObject().put("date","2026-12-09").put("time","00:15"),30)),"agenda previous day");
     }
 
     private void checkUpdateFlow() throws Throwable {
