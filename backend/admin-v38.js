@@ -41,6 +41,30 @@ async function verifiedCandidates(env){
   .filter(r=>validRelease(r.value)&&r.value.code>=migrationFloor&&r.key===candidatePrefix+r.value.code)
   .map(r=>r.value).sort((a,b)=>b.code-a.code);
 }
+const updatePrefix='driver_app_update:';
+const updateStages=new Map([
+ ['detected',['']],['notice_posted',['']],['screen_presented',['']],
+ ['download_started',['']],['download_verified',['']],['installer_opened',['']],
+ ['permission_blocked',['notifications','installation']],['download_error',['']],['verification_error',['']]
+]);
+function validUpdateEvent(p){
+ return Number.isSafeInteger(p.target)&&p.target>p.code&&typeof p.stage==='string'&&
+  typeof p.detail==='string'&&(updateStages.get(p.stage)||[]).includes(p.detail);
+}
+async function saveUpdateEvent(env,actor,p,at){
+ const event={target:p.target,stage:p.stage,detail:p.detail,at,hits:{[p.stage]:at}};
+ // A single statement checks the live target and merges milestones for the same target.
+ // Older target events cannot replace newer target state; plain legacy reports never touch it.
+ return env.DB.prepare(`INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by)
+ SELECT ?,?,unixepoch(),? WHERE EXISTS (
+ SELECT 1 FROM service_settings WHERE setting_key='driver_app_active' AND json_extract(setting_value,'$.code')=?)
+ ON CONFLICT(setting_key) DO UPDATE SET setting_value=CASE
+ WHEN json_extract(service_settings.setting_value,'$.target')=?
+ THEN json_patch(service_settings.setting_value,excluded.setting_value)
+ ELSE excluded.setting_value END,updated_at=unixepoch(),updated_by=excluded.updated_by
+ WHERE COALESCE(json_extract(service_settings.setting_value,'$.target'),0)<=?`)
+ .bind(updatePrefix+actor.id,JSON.stringify(event),actor.id,p.target,p.target,p.target).run();
+}
 async function readBody(req){const raw=await req.text();if(raw.length>5000)throw Error('Datos demasiado extensos');return JSON.parse(raw)}
 export async function versionRoutes(req,env,path,send,err,actor=null,founder=false){
  if(path==='/api/app/version'&&req.method==='GET'){
@@ -49,8 +73,17 @@ export async function versionRoutes(req,env,path,send,err,actor=null,founder=fal
  if(path==='/api/app/version/report'&&req.method==='POST'){
    if(!actor||actor.master||!safeId.test(actor.id))return err('No autorizado',401);
    let p;try{p=await readBody(req)}catch{return err('Datos inválidos',400)}
-   if(!Number.isSafeInteger(p.code)||p.code<1||!versionRE.test(p.version))return err('Versión inválida',400);
-   await setting(env,'driver_app_seen:'+actor.id,{code:p.code,version:p.version,at:Math.floor(Date.now()/1000)},actor.id).run();
+   if(!p||!Number.isSafeInteger(p.code)||p.code<1||typeof p.version!=='string'||!versionRE.test(p.version))return err('Versión inválida',400);
+   const at=Math.floor(Date.now()/1000);
+   const event=['target','stage','detail'].some(k=>Object.hasOwn(p,k));
+   if(event){
+     if(actor.status!=='approved'||!validUpdateEvent(p))return err('Evento de actualización inválido',400);
+     const release=parsed(await select(env,active));
+     if(!validRelease(release)||release.code!==p.target)return err('Distribución no vigente',409);
+     const saved=await saveUpdateEvent(env,actor,p,at);
+     if(saved.meta.changes!==1)return err('Distribución cambió',409);
+   }
+   await setting(env,'driver_app_seen:'+actor.id,{code:p.code,version:p.version,at},actor.id).run();
    return send({ok:true});
  }
  if(path!=='/api/admin/app-versions')return null;
@@ -63,9 +96,17 @@ export async function versionRoutes(req,env,path,send,err,actor=null,founder=fal
    const team=await env.DB.prepare("SELECT id,display_name AS name,role FROM staff_users WHERE status='approved' AND email NOT LIKE '%@deleted.invalid' ORDER BY display_name LIMIT 500").all();
    const reported=team.results.map(u=>{const seen=devices.find(d=>d.id===u.id);return {id:u.id,name:u.name,role:u.role,...(seen?{code:seen.code,version:seen.version,at:seen.at}:{})}});
    if(!founder)return send({canDistribute:false,devices:reported.filter(u=>u.role==='driver')});
+   const updates=await env.DB.prepare("SELECT setting_key,setting_value FROM service_settings WHERE setting_key LIKE 'driver_app_update:%'").all();
+   const byActor=new Map(updates.results.map(row=>[row.setting_key.slice(updatePrefix.length),parsed(row)]));
+   const current=parsed(await select(env,active));
+   for(const user of reported){
+     const event=byActor.get(user.id);
+     if(event)user.update={...event,confirmed: user.code===event.target};
+     if(current&&validRelease(current))user.offered={code:current.code,version:current.version};
+   }
    let candidates=[],catalogAvailable=true;
    try{candidates=(await verifiedCandidates(env)).filter(v=>!releases.some(r=>r.code===v.code));}catch{catalogAvailable=false;}
-   return send({active:parsed(await select(env,active)),releases,devices:reported,candidates,catalogAvailable,canDistribute:true});
+   return send({active:current,releases,devices:reported,candidates,catalogAvailable,canDistribute:true});
  }
  if(req.method!=='PATCH')return err('Método inválido',405);
  let p;try{p=await readBody(req)}catch{return err('Datos inválidos',400)}
@@ -118,6 +159,7 @@ export async function driverLifecycle(req,env,id,actor,send,err){
    // Keep the non-authenticating tombstone for foreign-key/accounting history.
    for(const table of ['staff_contacts','staff_email_codes','staff_password_resets','staff_sessions','staff_refresh_tokens','driver_identity_profiles','driver_vehicle_profiles','driver_vehicle_prefill','driver_commercial_profiles'])add('DELETE FROM '+table+' WHERE staff_id=?',id);
    add("DELETE FROM service_settings WHERE setting_key=?", 'driver_app_seen:'+id);
+    add("DELETE FROM service_settings WHERE setting_key=?", updatePrefix+id);
    add("UPDATE staff_users SET email=?,display_name='Conductor eliminado',password_salt=?,password_hash=?,updated_at=unixepoch() WHERE id=?",archived,crypto.randomUUID().replaceAll('-',''),crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),id);
  }
  qs.push(env.DB.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) SELECT ?,?,?,? WHERE "+condition).bind(actor.id,'driver-'+p.action,id,note,marker,value));
