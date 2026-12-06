@@ -76,6 +76,14 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         String[] order={"active","overdue","earlier","later","unknown"};
         for(int i=0;i<order.length;i++)require(order[i].equals(rows.get(i).getString("id")),"agenda order "+i);
         require(DriverAgenda.rows(source,"",now).isEmpty(),"agenda account scope");
+        require(ReservationClock.review(rows.get(1),now),"overdue confirmed must require review");
+        require(!ReservationClock.review(rows.get(0),now),"in-progress trip must remain active");
+        require(ReservationClock.offerActive(rows.get(2),now),"future accepted remains eligible");
+        require(!ReservationClock.offerActive(rows.get(4),now),"invalid schedule never actionable");
+        JSONObject past= new JSONObject().put("status","accepted").put("date","2026-12-09").put("time","12:00");
+        require(!ReservationClock.offerActive(past,now),"acceptance expires at scheduled minute");
+        require("Vencida · Sin confirmar".equals(ReservationClock.reviewLabel(past,now)),"accepted expiry reason");
+        require(!ReservationClock.review(new JSONObject().put("status","completed").put("date","2026-12-08").put("time","12:00"),now),"completed history remains closed");
         require("09/12 · 17:30".equals(DriverAgenda.suggested(rows.get(2),30)),"agenda local suggested time");
         require("—".equals(DriverAgenda.suggested(rows.get(4),30)),"agenda invalid date");
         require("08/12 · 23:45".equals(DriverAgenda.suggested(new JSONObject().put("date","2026-12-09").put("time","00:15"),30)),"agenda previous day");
