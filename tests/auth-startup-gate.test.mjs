@@ -51,7 +51,7 @@ test('enrollment waits for modal dismissal, verifies persistence, and does not e
  assert.match(enrollment,/saved&&BiometricVault.hasSavedFor\(this,account\)/);
  assert.match(enrollment,/Huella vinculada correctamente/);
  assert.match(vault,/stillCurrent.getAsBoolean\(\)/);
- const lock=section('button("Bloquear acceso · conservar huella"','Button leave=button("Cerrar sesión"');
+ const lock=section('security.addView(settingsAction("lock","Bloquear acceso · conservar huella"','security.addView(settingsAction("lock","Cerrar sesión"');
  assert.match(lock,/loginScreen\(true\)/);
  assert.doesNotMatch(lock,/BiometricVault.clear|StaffSession.clear|logout-device/);
  const logout=section('private void closeStaffSession(boolean unlink)','private void loginScreen()');
