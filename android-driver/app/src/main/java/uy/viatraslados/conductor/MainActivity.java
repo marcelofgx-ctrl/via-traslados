@@ -2108,7 +2108,7 @@ public final class MainActivity extends Activity {
                 include="nuevas".equals(subtab)?"requested".equals(state):"quoted".equals(state);
                 if(include)include=requestMatches(item);
             }else if("historial".equals(mode))
-                include="completed".equals(state)||"cancelled".equals(state);
+                include=("completed".equals(state)||"cancelled".equals(state))&&("all".equals(historyFilter)||state.equals(historyFilter));
             else
                 include="accepted".equals(state)||"confirmed".equals(state)
                     ||"en_route".equals(state)||"arrived".equals(state)||"in_progress".equals(state);
@@ -2126,6 +2126,7 @@ public final class MainActivity extends Activity {
                 });
             }
         }
+        if("historial".equals(mode))rows.sort((a,b)->(b.optString("date")+" "+b.optString("time")).compareTo(a.optString("date")+" "+a.optString("time")));
         if(rows.isEmpty()){
             LinearLayout empty=card();
             empty.setPadding(dp(16),dp(15),dp(16),dp(15));
@@ -2133,7 +2134,7 @@ public final class MainActivity extends Activity {
             addLine(empty,"Probá otra pestaña o quitá los filtros.",
                 12,MUTED,false,0);
             appendCard(container,empty,8);
-        }else for(JSONObject item:rows)bookingCard(container,item);
+        }else{String month="";for(JSONObject item:rows){if("historial".equals(mode)){String d=item.optString("date");String group=d.length()>=7?d.substring(0,7):"Sin fecha";if(!group.equals(month)){month=group;String title=group;try{title=java.time.YearMonth.parse(group).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy",new java.util.Locale("es","UY")));}catch(Exception ignored){}compactLine(container,title.toUpperCase(new java.util.Locale("es","UY")),12,TEAL_DARK,true,5);}}bookingCard(container,item);}}
         if("solicitudes".equals(mode)){
             String count=rows.size()+" resultado"+(rows.size()==1?"":"s");
             addLine(container,count+" · Actualización cada 20 s",11,MUTED,false,5);
@@ -2235,36 +2236,68 @@ public final class MainActivity extends Activity {
             addLine(body,"Mis viajes",22,INK,true,4);
             addLine(body,"Aceptados, confirmados y en curso",12,MUTED,false,12);
         }else{
-            addLine(body,"Historial",22,INK,true,4);
-            addLine(body,"Finalizados y cancelados",12,MUTED,false,12);
+            showHistory(body);return;
         }
         LinearLayout results=column();
         body.addView(results,new LinearLayout.LayoutParams(-1,-2));
         showBookings(results,mode);
     }
 
+    private String historyFilter="all";
+    private void showHistory(LinearLayout body){
+        addLine(body,"Historial",21,INK,true,2);addLine(body,"Registro de servicios cerrados",11,MUTED,false,7);
+        int done=0,cancel=0;for(int i=0;i<bookings.length();i++){JSONObject item=bookings.optJSONObject(i);if(item==null)continue;if("completed".equals(item.optString("status")))done++;else if("cancelled".equals(item.optString("status")))cancel++;}
+        LinearLayout metrics=row();String[] counts={""+(done+cancel),""+done,""+cancel},labels={"Total","Finalizados","Cancelados"};
+        for(int i=0;i<3;i++){LinearLayout tile=column();dashboardSurface(tile,Color.WHITE,i==2?0xfff8e9e3:0xffe1f4ed,6);compactLine(tile,counts[i],20,i==2?0xff99564a:TEAL_DARK,true,0);compactLine(tile,labels[i],10,INK,false,0);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(5);metrics.addView(tile,p);}
+        appendCard(body,metrics,6);
+        LinearLayout filters=row();String[] keys={"all","completed","cancelled"},names={"Todos","Finalizados","Cancelados"};
+        for(int i=0;i<3;i++){final String key=keys[i];TextView filter=requestControl(names[i],v->{historyFilter=key;dashboard();});if(key.equals(historyFilter)){filter.setTextColor(Color.WHITE);filter.setBackground(dashboardGradient(0xff009582,0xff074c61,11,0));}LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(42),1);if(i>0)p.leftMargin=dp(4);filters.addView(filter,p);}
+        appendCard(body,filters,7);
+        LinearLayout results=column();body.addView(results);showBookings(results,"historial");
+    }
+
+    private String agendaStatus(JSONObject item,long now){
+        String label=ReservationClock.reviewLabel(item,now);
+        return label.isEmpty()?("accepted".equals(item.optString("status"))?"Pendiente de confirmar":statusName(item.optString("status"))):label;
+    }
+    private LinearLayout agendaRow(JSONObject item,long now,boolean review){
+        LinearLayout entry=row();dashboardSurface(entry,Color.WHITE,review?0xfffff3e2:0xffedf7f6,8);
+        LinearLayout date=column();date.setGravity(Gravity.CENTER);date.setPadding(dp(5),dp(5),dp(5),dp(5));date.setBackground(dashboardGradient(0xfff4fcfc,review?0xfff8e5cc:0xffd9eeee,10,0xffc8dfdf));
+        String raw=item.optString("date");compactLine(date,raw.length()==10?raw.substring(8):"—",21,0xff154d61,true,0);compactLine(date,compactDate(raw),10,0xff285a73,false,2);compactLine(date,item.optString("time","—"),12,0xff285a73,true,0);entry.addView(date,new LinearLayout.LayoutParams(dp(56),-2));
+        LinearLayout words=column();words.setPadding(dp(9),0,dp(4),0);
+        compactRouteRow(words,"A",item.optString("origin"),true);spacer(words,3);compactRouteRow(words,"B",item.optString("destination"),false);
+        compactLine(words,agendaStatus(item,now),11,review||"accepted".equals(item.optString("status"))?0xff915e20:TEAL_DARK,true,0);
+        entry.addView(words,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("›",21,TEAL_DARK,true);entry.addView(arrow,new LinearLayout.LayoutParams(dp(16),-2));entry.setFocusable(true);entry.setOnClickListener(v->details(item));return entry;
+    }
     private void showPersonalAgenda(LinearLayout body){
-        addLine(body,"Mi agenda",22,0xff183e53,true,4);
-        addLine(body,"Servicios asignados a tu cuenta · horarios de Uruguay",12,MUTED,false,10);
+        addLine(body,"Mi agenda",21,INK,true,2);
+        addLine(body,"Servicios asignados · hora de Uruguay",11,MUTED,false,6);
         long now=System.currentTimeMillis()/1000;
-        java.util.List<JSONObject> rows=DriverAgenda.rows(bookings,staffUserId,now);
-        if(rows.isEmpty()){LinearLayout empty=card();addLine(empty,"No hay servicios asignados",15,INK,true,5);addLine(empty,"Los próximos traslados aparecerán aquí al confirmarse o aceptarse.",12,MUTED,false,0);appendCard(body,empty,8);return;}
-        JSONObject next=rows.get(0);int rank=DriverAgenda.rank(next,now);
-        LinearLayout hero=column();hero.setPadding(dp(14),dp(13),dp(14),dp(13));hero.setBackground(dashboardGradient(0xff368e9c,0xff17384f,11,0));
-        addLine(hero,rank==0?"TRASLADO EN CURSO":rank==1?"HORARIO ALCANZADO":rank==2?"PRÓXIMO TRASLADO":"HORARIO A REVISAR",11,0xffb9dce5,true,8);
-        LinearLayout metrics=row();
-        LinearLayout primary=column();addLine(primary,"Recogida programada",11,0xffdceef3,false,3);addLine(primary,next.optString("time","—"),27,Color.WHITE,true,0);addLine(primary,compactDate(next.optString("date")),12,0xffdceef3,false,0);metrics.addView(primary,new LinearLayout.LayoutParams(0,-2,1));
-        if(rank==2&&"confirmed".equals(next.optString("status"))){LinearLayout departure=column();addLine(departure,"Salida sugerida",11,0xffdceef3,false,3);addLine(departure,DriverAgenda.suggested(next,TripReminderNotice.travel(this,staffUserId)+TripReminderNotice.margin(this,staffUserId)),16,Color.WHITE,true,0);addLine(departure,"Estimación",10,0xffdceef3,false,0);metrics.addView(departure,new LinearLayout.LayoutParams(0,-2,1));}
-        hero.addView(metrics);spacer(hero,9);addLine(hero,prettyAddress(next.optString("origin"))+" → "+prettyAddress(next.optString("destination")),13,Color.WHITE,true,3);addLine(hero,statusName(next.optString("status")),11,0xffbce9d8,false,0);
-        hero.setContentDescription("Abrir traslado "+next.optString("id"));hero.setFocusable(true);hero.setOnClickListener(v->details(next));appendCard(body,hero,11);
-        addLine(body,"SERVICIOS ASIGNADOS · "+rows.size(),12,0xff476a7e,true,8);
-        for(JSONObject item:rows){
-            LinearLayout entry=row();entry.setPadding(dp(8),dp(8),dp(8),dp(8));entry.setBackground(ripple(Color.WHITE,0xffd4e1e7,10));
-            LinearLayout date=column();date.setGravity(Gravity.CENTER);date.setPadding(dp(4),dp(5),dp(4),dp(5));date.setBackground(bg(0xffedf3f7,7,0xffdee8ee));String raw=item.optString("date");addLine(date,raw.length()==10?raw.substring(8):"—",19,0xff285a73,true,1);addLine(date,item.optString("time","—"),11,0xff285a73,true,0);entry.addView(date,new LinearLayout.LayoutParams(dp(52),-2));
-            LinearLayout words=column();words.setPadding(dp(9),0,dp(5),0);addLine(words,prettyAddress(item.optString("origin"))+" → "+prettyAddress(item.optString("destination")),13,INK,true,3);addLine(words,compactDate(raw)+" · "+statusName(item.optString("status")),11,0xff557382,false,0);entry.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-            TextView arrow=text("›",23,0xff658798,false);entry.addView(arrow,new LinearLayout.LayoutParams(dp(20),-2));entry.setFocusable(true);entry.setOnClickListener(v->details(item));appendCard(body,entry,7);
+        java.util.List<JSONObject> rows=DriverAgenda.rows(bookings,staffUserId,now),active=new java.util.ArrayList<>(),review=new java.util.ArrayList<>();
+        int running=0;
+        for(JSONObject item:rows){if(ReservationClock.review(item,now))review.add(item);else{active.add(item);if(DriverAgenda.rank(item,now)==0)running++;}}
+        LinearLayout totals=row();String[] labels={"Programados","En curso","Por revisar"},numbers={""+(active.size()-running),""+running,""+review.size()};
+        for(int i=0;i<3;i++){LinearLayout metric=column();dashboardSurface(metric,Color.WHITE,i==2?0xffffefd9:0xffdff1ed,5);compactLine(metric,numbers[i],19,i==2?0xff996520:TEAL_DARK,true,0);compactLine(metric,labels[i],10,INK,false,0);LinearLayout.LayoutParams m=new LinearLayout.LayoutParams(0,-2,1);if(i>0)m.leftMargin=dp(5);totals.addView(metric,m);}
+        appendCard(body,totals,7);
+        if(!active.isEmpty()){
+            JSONObject next=active.get(0);int rank=DriverAgenda.rank(next,now);
+            LinearLayout hero=column();hero.setPadding(dp(11),dp(9),dp(11),dp(9));hero.setBackground(dashboardBackdrop(0xff007e73,0xff07384d,15,0xff65c6be,"road"));hero.setElevation(dp(2));
+            LinearLayout top=row();TextView head=text(rank==0?"TRASLADO EN CURSO":"PRÓXIMO TRASLADO",11,0xffd1f6ec,true);top.addView(head,new LinearLayout.LayoutParams(0,-2,1));TextView chip=text(agendaStatus(next,now),11,"accepted".equals(next.optString("status"))?0xffffe3ac:0xffdcf9e5,true);top.addView(chip);hero.addView(top);
+            LinearLayout metrics=row();LinearLayout primary=column();compactLine(primary,next.optString("time","—"),28,Color.WHITE,true,0);compactLine(primary,compactDate(next.optString("date")),12,0xffdceef3,false,0);metrics.addView(primary,new LinearLayout.LayoutParams(0,-2,1));
+            if(rank==2&&"confirmed".equals(next.optString("status"))){LinearLayout departure=column();compactLine(departure,"Salida sugerida",11,0xffdceef3,false,0);compactLine(departure,DriverAgenda.suggested(next,TripReminderNotice.travel(this,staffUserId)+TripReminderNotice.margin(this,staffUserId)),15,Color.WHITE,true,0);metrics.addView(departure,new LinearLayout.LayoutParams(0,-2,1));}
+            hero.addView(metrics);spacer(hero,4);compactLine(hero,prettyAddress(next.optString("origin"))+" → "+prettyAddress(next.optString("destination")),13,Color.WHITE,true,4);
+            JSONObject route=routeResults.get(next.optString("id"));if(route==null)route=next.optJSONObject("route");
+            compactLine(hero,(route==null?"":routeMetrics(route)+" · ")+next.optInt("passengers",1)+" pax · "+next.optInt("bags",0)+" val.",11,0xffdcf4f0,false,5);
+            hero.addView(settingsAction("route","Ver detalle",0xffdbeeea,TEAL_DARK,()->details(next)),new LinearLayout.LayoutParams(-1,-2));
+            appendCard(body,hero,8);
+            if(active.size()>1){compactLine(body,"Próximos traslados · "+(active.size()-1),15,INK,true,5);for(int i=1;i<active.size();i++)appendCard(body,agendaRow(active.get(i),now,false),5);}
+        }else{LinearLayout empty=card();dashboardSurface(empty,Color.WHITE,0xffe6f4ef,10);compactLine(empty,"No hay próximos servicios",15,INK,true,2);compactLine(empty,"Los traslados futuros aparecerán aquí.",12,MUTED,false,0);appendCard(body,empty,7);}
+        if(!review.isEmpty()){
+            LinearLayout incident=card();dashboardSurface(incident,Color.WHITE,0xfffff3df,8);dashboardHeading(incident,"clock","Reservas por revisar · "+review.size(),"Fuera de plazo o con horario inválido");
+            LinearLayout items=column();items.setVisibility(View.GONE);
+            TextView expand=actionText("Ver incidencias  ›",0xff8d5c20,v->{items.setVisibility(items.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);});incident.addView(expand,new LinearLayout.LayoutParams(-1,dp(44)));
+            for(JSONObject item:review)appendCard(items,agendaRow(item,now,true),5);incident.addView(items);appendCard(body,incident,6);
         }
-        addLine(body,"Los horarios de salida son sugeridos; ningún recordatorio inicia el viaje.",11,MUTED,false,6);
     }
 
     // Los kilómetros permanecen vinculados a la reserva y se solicitan una sola vez
@@ -2426,8 +2459,7 @@ public final class MainActivity extends Activity {
         final String status=item.optString("status","");
         final String id=item.optString("id","");
         LinearLayout tile=column();
-        tile.setPadding(dp(12),dp(11),dp(12),dp(11));
-        tile.setBackground(bg(Color.WHITE,15,BORDER));
+        dashboardSurface(tile,Color.WHITE,0xfff2f8f7,8);
         tile.setClickable(true);
         tile.setFocusable(true);
         tile.setOnClickListener(v->details(item));
@@ -2442,10 +2474,11 @@ public final class MainActivity extends Activity {
         date.setSingleLine(true);
         date.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(date,new LinearLayout.LayoutParams(0,-2,1));
-        TextView statusChip=text(statusName(status),10,stateColor(status),true);
+        String displayStatus=agendaStatus(item,System.currentTimeMillis()/1000);
+        TextView statusChip=text(displayStatus,10,"cancelled".equals(status)?0xff9b5046:ReservationClock.review(item,System.currentTimeMillis()/1000)?0xff95621e:stateColor(status),true);
         statusChip.setGravity(Gravity.CENTER);
         statusChip.setPadding(dp(8),dp(5),dp(8),dp(5));
-        statusChip.setBackground(bg(SOFT,10,0));
+        statusChip.setBackground(bg("cancelled".equals(status)?0xfff9e7e2:ReservationClock.review(item,System.currentTimeMillis()/1000)?0xffffefd3:SOFT,10,0));
         LinearLayout.LayoutParams chipParams=new LinearLayout.LayoutParams(-2,-2);
         chipParams.leftMargin=dp(7);
         head.addView(statusChip,chipParams);
@@ -2699,6 +2732,8 @@ public final class MainActivity extends Activity {
         Dialog panel=premiumPage("","Detalle del traslado",id,statusName(state),views);
         TripWatch pickupWatch=watchTrip(panel,item,false);
         LinearLayout body=views[0],footer=views[1];
+        final boolean overdueOffer=BuildConfig.VIA_PRODUCTION&&ReservationClock.openOffer(state)&&ReservationClock.review(item,System.currentTimeMillis()/1000);
+        if(ReservationClock.review(item,System.currentTimeMillis()/1000)){LinearLayout warning=card();dashboardSurface(warning,Color.WHITE,0xffffefda,8);compactLine(warning,agendaStatus(item,System.currentTimeMillis()/1000),15,0xff965d20,true,3);compactLine(warning,overdueOffer?"Oferta fuera de plazo. Consultá a administración.":"Revisá el resultado real del servicio antes de cerrarlo.",12,INK,false,0);appendCard(body,warning,7);}
 
         LinearLayout facts=row();
         LinearLayout date=metricFact("calendar","FECHA Y HORA",compactDate(item.optString("date"))+" · "+item.optString("time"),0xffdfedf6,INK);
@@ -2836,7 +2871,7 @@ public final class MainActivity extends Activity {
         appendCard(body,people,7);
         LinearLayout driverCard=card();dashboardSurface(driverCard,Color.WHITE,0xfff5ead5,9);
         addLine(driverCard,"CONDUCTOR ASIGNADO",11,0xff896126,true,5);
-        final boolean assignable="admin".equals(staffRole)&&(
+        final boolean assignable=!overdueOffer&&"admin".equals(staffRole)&&(
             "requested".equals(state)||"quoted".equals(state)||
             "accepted".equals(state)||"confirmed".equals(state));
         String assigned=item.optString("assignedDriverName","");
@@ -2861,9 +2896,9 @@ public final class MainActivity extends Activity {
 
         // La actividad comercial tiene un único CTA en el pie. Las operaciones
         // de administración se agrupan y están cerradas por defecto.
-        final boolean canQuote="requested".equals(state)&&item.optBoolean("canQuote",
+        final boolean canQuote=!overdueOffer&&"requested".equals(state)&&item.optBoolean("canQuote",
             BuildConfig.VIA_PREVIEW||"admin".equals(staffRole));
-        final boolean canRelease="requested".equals(state)&&
+        final boolean canRelease=!overdueOffer&&"requested".equals(state)&&
             item.optBoolean("canRelease",false)&&!hasDriver;
         final boolean assignedToViewer=!item.isNull("assignedDriverId")&&
             staffUserId.equals(item.optString("assignedDriverId",""));
@@ -2959,7 +2994,7 @@ public final class MainActivity extends Activity {
 
         String next="",nextTitle="";
         switch(state){
-            case "accepted": next="confirmed";nextTitle="Confirmar servicio";break;
+            case "accepted": if(!overdueOffer){next="confirmed";nextTitle="Confirmar servicio";}break;
             case "confirmed": next="en_route";nextTitle="Ir a recoger";break;
             case "en_route": next="arrived";nextTitle="Llegué";break;
             case "arrived": next="in_progress";nextTitle="Iniciar viaje";break;
