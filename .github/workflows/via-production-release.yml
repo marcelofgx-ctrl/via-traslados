@@ -83,7 +83,7 @@ jobs:
           for item in v125 v125-recovery4139; do
             case "$item" in
               v125) code=4138; version=0.1.2.5 ;;
-              v125-recovery4139) code=4139; version=0.1.2.4-rollback ;;
+              v125-recovery4139) code=4139; version=0.1.2.5-rollback ;;
             esac
             input="unsigned/$item.apk"
             output="signed/via-traslados-conductor-$item.apk"
@@ -129,7 +129,7 @@ jobs:
       - name: Verify signed APKs and fetch currently installed production APK
         run: |
           (cd signed && sha256sum -c SHA256SUMS.txt)
-          curl -fL --retry 3 'https://via-traslados-apk-v124.marcelof-gx.workers.dev/via-traslados-conductor-v124.apk' -o old.apk
+          curl -fL --retry 3 'https://via-traslados-apk-v125.marcelof-gx.workers.dev/via-traslados-conductor-v125.apk' -o old.apk
       - name: Prepare real upgrade and recovery check
         run: |
           cat > /tmp/via-upgrade.sh <<'SH'
@@ -139,7 +139,7 @@ jobs:
           activity="$pkg/uy.viatraslados.conductor.MainActivity"
           adb install --no-streaming old.apk
           adb shell dumpsys package "$pkg" > /tmp/old-package.txt
-          grep -F 'versionCode=4136' /tmp/old-package.txt
+          grep -F 'versionCode=4138' /tmp/old-package.txt
           original=$(grep -m1 'firstInstallTime=' /tmp/old-package.txt | sed 's/^[[:space:]]*//')
           test -n "$original"
           # Android may return from am start before the replacement process is visible.
