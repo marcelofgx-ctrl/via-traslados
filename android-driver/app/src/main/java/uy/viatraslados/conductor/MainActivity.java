@@ -1480,7 +1480,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean newRequestEligible(JSONObject r){
-        return r!=null && r.optBoolean("newRequestAlertAllowed",true) && RequestAlertQueue.eligible(r.optString("status"),r.optString("id",""),r.optBoolean("canQuote",false),r.optBoolean("canRelease",false));
+        return r!=null && (!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,System.currentTimeMillis()/1000)) && r.optBoolean("newRequestAlertAllowed",true) && RequestAlertQueue.eligible(r.optString("status"),r.optString("id",""),r.optBoolean("canQuote",false),r.optBoolean("canRelease",false));
     }
 
     private android.content.SharedPreferences newRequestPrefs(){
@@ -1751,22 +1751,28 @@ public final class MainActivity extends Activity {
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||staffToken==null||staffUserId.isEmpty())return;
         boolean on=RequestMonitorService.desired(this,staffUserId),running=RequestMonitorService.runningFor(staffUserId);
         LinearLayout line=row();line.setPadding(dp(17),dp(4),dp(17),dp(4));line.setBackgroundColor(SOFT);
-        if(premiumManagement()){dashboardSurface(line,0xfff1fbf7,0xffceeee6,compactManagement()?7:10);line.setBackground(dashboardBackdrop(0xfff5fffc,0xffc6eae5,16,0xffadd9d4,"road"));}
+        if(premiumManagement()){
+            dashboardSurface(line,on?0xff006f61:0xffeff4f5,on?0xff063e52:0xffdce7ea,7);
+            line.setBackground(dashboardBackdrop(on?0xff008c78:0xfff4f7f8,on?0xff073d52:0xffdbe8eb,15,on?0xff56c4b3:0xffb8cfd4,"road"));
+            line.addView(dashboardIcon("car",on,39),new LinearLayout.LayoutParams(dp(39),dp(39)));
+        }
         LinearLayout label=column();
-        addLine(label,on?"●  Disponible":"○  No disponible",13,on?TEAL_DARK:MUTED,true,1);
-        monitorStatusLabel=text(monitorStatusText(),10,MUTED,false);
+        if(premiumManagement())label.setPadding(dp(8),0,0,0);
+        addLine(label,on?"●  Disponible":"○  No disponible",premiumManagement()?18:13,on&&premiumManagement()?Color.WHITE:on?TEAL_DARK:MUTED,true,1);
+        monitorStatusLabel=text(monitorStatusText(),11,on&&premiumManagement()?0xffe0f8f3:MUTED,false);
         label.addView(monitorStatusLabel);
         externalPermissionLabel=null;
         if(on||!requestNotificationPermission()||!overlayAllowed()){
-            externalPermissionLabel=text(externalPermissionText(),11,TEAL_DARK,true);
+            externalPermissionLabel=text(externalPermissionText(),11,on&&premiumManagement()?0xffc7f6dd:TEAL_DARK,true);
             externalPermissionLabel.setPadding(0,dp(compactManagement()?2:5),0,dp(compactManagement()?2:5));externalPermissionLabel.setOnClickListener(v->configureExternalPopup());label.addView(externalPermissionLabel);
         }
         if(on){
-            TextView mode=text(RequestMonitorService.autoOpen(this,staffUserId)?"Modo: Automático  ›":"Modo: Discreto  ›",11,TEAL_DARK,true);
+            TextView mode=text(RequestMonitorService.autoOpen(this,staffUserId)?"Modo: Automático  ›":"Modo: Discreto  ›",11,premiumManagement()?0xffe0f8f3:TEAL_DARK,true);
             mode.setPadding(0,dp(compactManagement()?2:5),0,dp(compactManagement()?2:5));mode.setOnClickListener(v->configureAlertMode());label.addView(mode);}
         line.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        if(on){TextView restart=actionText("↻",TEAL_DARK,v->{lastMonitorAttempt=0;if(!requestNotificationPermission()){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},354);}else startRequestMonitor();});restart.setContentDescription("Reactivar monitoreo externo");line.addView(restart,new LinearLayout.LayoutParams(dp(44),dp(44)));}
-        android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);toggle.setContentDescription("Disponibilidad para recibir solicitudes");
+        if(on){TextView restart=actionText("↻",premiumManagement()?Color.WHITE:TEAL_DARK,v->{lastMonitorAttempt=0;if(!requestNotificationPermission()){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},354);}else startRequestMonitor();});restart.setContentDescription("Reactivar monitoreo externo");line.addView(restart,new LinearLayout.LayoutParams(dp(44),dp(44)));}
+        android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);
+        if(premiumManagement()){toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));toggle.setTrackTintList(android.content.res.ColorStateList.valueOf(on?0xff30c477:0xff8fa9af));}toggle.setContentDescription("Disponibilidad para recibir solicitudes");
         toggle.setOnCheckedChangeListener((v,checked)->changeRequestAvailability(checked));
         line.addView(toggle,new LinearLayout.LayoutParams(-2,dp(48)));
         LinearLayout.LayoutParams availability=new LinearLayout.LayoutParams(-1,-2);if(premiumManagement()){availability.setMargins(dp(12),dp(2),dp(12),dp(5));}root.addView(line,availability);
@@ -1781,7 +1787,7 @@ public final class MainActivity extends Activity {
     }
 
     // V1.1.3: native dashboard surfaces; original handlers and permissions stay unchanged.
-    private boolean premiumManagement(){return "admin".equals(staffRole)&&"administrar".equals(tab)&&!BuildConfig.VIA_DRIVER_PROFILE_QA;}
+    private boolean premiumManagement(){return !BuildConfig.VIA_DRIVER_PROFILE_QA&&(BuildConfig.VIA_PRODUCTION||("admin".equals(staffRole)&&"administrar".equals(tab)));}
     private boolean compactManagement(){return BuildConfig.VIA_PRODUCTION&&premiumManagement();}
     private GradientDrawable dashboardGradient(int start,int end,int radius,int border){
         GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{start,end});
@@ -1912,7 +1918,7 @@ public final class MainActivity extends Activity {
         bl.leftMargin = dp(11);
         header.addView(brand, bl);
         addLine(brand, "Vía Traslados", compactManagement()?17:18, INK, true, compactManagement()?1:3);
-        addLine(brand, "admin".equals(staffRole) ? "Centro de operaciones" : "Mi espacio de conductor",
+        addLine(brand, "ajustes".equals(tab)?"Ajustes":"historial".equals(tab)?"Historial":"viajes".equals(tab)?"Agenda de traslados":"admin".equals(staffRole) ? "Centro de operaciones" : "Mi espacio de conductor",
             12, MUTED, false, 0);
 
         TextView refresh = actionText("↻", TEAL_DARK, v -> {
@@ -1925,7 +1931,7 @@ public final class MainActivity extends Activity {
         refresh.setBackground(dashboardGradient(0xfffaffff,0xffd5eeea,12,0xffc2e0da));
         refresh.setContentDescription("Actualizar solicitudes");
         header.addView(refresh, new LinearLayout.LayoutParams(dp(38), dp(38)));
-        int acceptedCount=count("accepted");
+        int acceptedCount=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(r!=null&&"accepted".equals(r.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,now)))acceptedCount++;}
         if (acceptedCount>0) {
             TextView badge=text(acceptedCount+" aceptada"+(acceptedCount==1?"":"s"),10,TEAL_DARK,true);
             badge.setGravity(Gravity.CENTER);
@@ -1941,8 +1947,9 @@ public final class MainActivity extends Activity {
         }
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         bookingSyncLabel=text("",10,MUTED,false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setPadding(dp(8),dp(2),dp(8),dp(2));root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));renderBookingSync();
-        addRequestAvailability();
-        if(driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty()){
+        monitorStatusLabel=null;externalPermissionLabel=null;
+        if(!"ajustes".equals(tab)&&!"historial".equals(tab))addRequestAvailability();
+        if(!"ajustes".equals(tab)&&!"historial".equals(tab)&&!"viajes".equals(tab)&&driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty()){
             driverProfile.setAccount(staffUserId);
             LinearLayout profileActions=row();profileActions.setPadding(dp(14),dp(3),dp(14),dp(3));
             if(BuildConfig.VIA_PRODUCTION||!"admin".equals(staffRole))profileActions.addView(compactManagement()?compactProfile("person","Mi perfil",()->driverProfile.open()):button("Mi perfil",false,v->driverProfile.open()),new LinearLayout.LayoutParams(0,dp(compactManagement()?48:45),1));
@@ -5831,6 +5838,13 @@ public final class MainActivity extends Activity {
         });save.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40ffffff),dashboardGradient(0xff00a58b,0xff064d65,13,0xff72c5be),null));footer.addView(save,new LinearLayout.LayoutParams(-1,dp(49)));
     }
 
+    private View settingsAction(String kind,String label,int tint,int ink,Runnable click){
+        LinearLayout line=row();line.setMinimumHeight(dp(46));line.setPadding(dp(8),dp(5),dp(8),dp(5));line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22007872),dashboardGradient(Color.WHITE,tint,11,0xffd3e3e1),null));
+        line.addView(new AlertGlyph(this,kind,ink),new LinearLayout.LayoutParams(dp(22),dp(22)));
+        TextView title=text(label,12,ink,true);title.setPadding(dp(7),0,dp(3),0);line.addView(title,new LinearLayout.LayoutParams(0,-2,1));line.setContentDescription(label);line.setFocusable(true);line.setOnClickListener(v->click.run());return line;
+    }
+
     private void settings(LinearLayout body) {
         addLine(body,"Ajustes",25,INK,true,4);
         if(BuildConfig.VIA_ONLINE_QA){
@@ -5902,27 +5916,28 @@ public final class MainActivity extends Activity {
                 11,MUTED,false,0);
             return;
         }
-        addLine(body,"Cuenta, seguridad y aplicación",13,MUTED,false,12);
+        addLine(body,"Cuenta, seguridad y aplicación",12,MUTED,false,5);
         if(staffToken!=null&&!staffUserId.isEmpty())appendCard(body,compactTile("bell","Horario de alertas",AlertHours.load(this,staffUserId).summary(),0xffe4f5ef,()->openAlertHours()),9);
         if(staffToken!=null&&!staffUserId.isEmpty()){LinearLayout reminder=card();dashboardSurface(reminder,Color.WHITE,0xffe7f1f6,9);compactLine(reminder,"Traslados programados",15,INK,true,3);compactLine(reminder,"Avisos y antelación definidos para toda la flota",12,MUTED,false,0);appendCard(body,reminder,9);}
-        if(appUpdates!=null){LinearLayout update=card();addLine(update,"ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(update,"Versión "+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME),15,INK,true,4);addLine(update,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),11,MUTED,false,8);update.addView(button("Buscar actualizaciones",false,v->appUpdates.check(true)),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(body,update,14);}
+        if(appUpdates!=null)appendCard(body,settingsAction("layers","Buscar actualizaciones",0xffd2ede8,TEAL_DARK,()->appUpdates.check(true)),7);
 
-        LinearLayout account=card();
-        addLine(account,"MI CUENTA",11,MUTED,true,10);
+        LinearLayout account=card();dashboardSurface(account,Color.WHITE,0xffeff8f5,9);
+        dashboardHeading(account,"person","Mi cuenta","");
         addLine(account,staffName.isEmpty()?
             ("admin".equals(staffRole)?"Administrador general":"Conductor"):
             staffName,19,INK,true,5);
         addLine(account,"admin".equals(staffRole)?"Acceso: administración":"Acceso: conductor autorizado",
-            13,TEAL,true,15);
+            13,TEAL,true,6);
         if(staffToken!=null && (BiometricVault.supported(this)||BiometricVault.belongsTo(this,staffUserId))){
             if(BiometricVault.belongsTo(this,staffUserId)){
                 addLine(account,"✓ Acceso con huella habilitado",13,TEAL_DARK,true,11);
-                account.addView(button("Renovar vinculación",false,v->saveBiometric()),new LinearLayout.LayoutParams(-1,dp(47)));spacer(account,6);
-                account.addView(button("Desactivar acceso con huella",false,v->{
+                LinearLayout bioActions=row();bioActions.addView(settingsAction("fingerprint","Renovar vinculación",0xffd9f1e8,TEAL_DARK,()->saveBiometric()),new LinearLayout.LayoutParams(0,-2,1));
+                LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.leftMargin=dp(6);
+                bioActions.addView(settingsAction("lock","Desactivar huella",0xffe4eff6,0xff225a76,()->{
                     BiometricVault.clear(this,"Desactivación explícita");
                     message("La huella quedó desactivada en este teléfono.");
                     dashboard();
-                }),new LinearLayout.LayoutParams(-1,dp(47)));
+                }),bp);account.addView(bioActions);
             }else{
                 addLine(account,"Protegé tu acceso con la huella del teléfono.",13,MUTED,false,12);
                 account.addView(button("Activar huella",false,v->saveBiometric()),
@@ -5930,23 +5945,24 @@ public final class MainActivity extends Activity {
             }
             spacer(account,12);
         }
-        addLine(account,"La contraseña no se guarda en el dispositivo.",12,MUTED,false,12);
+        addLine(account,"La contraseña no se guarda en el dispositivo.",11,MUTED,false,4);
+        appendCard(body,account,7);
+        LinearLayout security=card();dashboardSurface(security,Color.WHITE,0xfff2f8f6,8);dashboardHeading(security,"shield","Seguridad","");
         if(staffToken!=null&&BiometricVault.belongsTo(this,staffUserId)){
-            account.addView(button("Bloquear acceso · conservar huella",false,v->{
+            security.addView(settingsAction("lock","Bloquear acceso · conservar huella",0xffe1f2ee,TEAL_DARK,()->{
                 if(tripWatch!=null){message("Finalizá el traslado activo antes de bloquear el acceso.");return;}
                 rememberActiveSession();loginScreen(true);
-            }),new LinearLayout.LayoutParams(-1,dp(48)));spacer(account,8);
+            }),new LinearLayout.LayoutParams(-1,-2));spacer(security,4);
         }
-        Button leave=button("Cerrar sesión",false,v->closeStaffSession(false));
-        account.addView(leave,new LinearLayout.LayoutParams(-1,dp(46)));
+        security.addView(settingsAction("lock","Cerrar sesión",0xfffff1d8,0xff885b1b,()->closeStaffSession(false)),new LinearLayout.LayoutParams(-1,-2));
         if(BiometricVault.belongsTo(this,staffUserId)){
-            spacer(account,8);
-            account.addView(button("Desvincular este teléfono",false,v->new AlertDialog.Builder(this)
+            spacer(security,4);
+            security.addView(settingsAction("phone","Desvincular este teléfono",0xfff9e6e4,0xff9e3936,()->new AlertDialog.Builder(this)
                 .setTitle("Desvincular este teléfono")
                 .setMessage("Se eliminará el acceso con huella de este dispositivo. Para volver a vincularlo necesitarás tu contraseña.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Desvincular",(d,w)->closeStaffSession(true)).show()),new LinearLayout.LayoutParams(-1,dp(46)));
+                .setNegativeButton("Cancelar",null).setPositiveButton("Desvincular",(d,w)->closeStaffSession(true)).show()),new LinearLayout.LayoutParams(-1,-2));
         }
-        appendCard(body,account,14);
+        appendCard(body,security,7);
 
         if("admin".equals(staffRole) && operatorKey!=null){
             LinearLayout bootstrap=card();
@@ -5962,13 +5978,12 @@ public final class MainActivity extends Activity {
             appendCard(body,bootstrap,14);
         }
 
-        LinearLayout info=card();
-        addLine(info,"INFORMACIÓN",11,MUTED,true,9);
+        LinearLayout info=card();dashboardSurface(info,Color.WHITE,0xffeff7fa,8);
+        dashboardHeading(info,"document","Aplicación","");
         addLine(info,"Vía Traslados",17,INK,true,7);
-        addLine(info,"Versión 0.9.0 · Rutas Geoapify",13,MUTED,false,5);
-        addLine(info,"Actualización de viajes: cada 30 segundos",13,MUTED,false,12);
-        info.addView(button("Comprobar conexión",false,v->fetchBookings(true)),
-            new LinearLayout.LayoutParams(-1,dp(46)));
+        addLine(info,"Versión "+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME)+" · "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),12,MUTED,false,3);
+        addLine(info,"Sincronización automática · 20 s / 5 s en viaje",11,MUTED,false,6);
+        info.addView(settingsAction("screen","Comprobar conexión",0xffdcefe9,TEAL_DARK,()->fetchBookings(true)),new LinearLayout.LayoutParams(-1,-2));
         appendCard(body,info,13);
 
         addLine(body,"Vía Traslados funciona de forma independiente de cualquier otra aplicación.",
