@@ -99,3 +99,30 @@ test('read-only admin directory is identical, masked, and never grants privilege
  assert.equal((await handle(env,'/api/admin/team/'+admin+'/role','PATCH',{role:'driver'},otherToken)).status,403);
  assert.equal((await handle(env,'/api/admin/team/'+admin+'/role','PATCH',{role:'driver'},adminToken)).status,409);
 });
+
+test('update telemetry is scoped to active release and actor, preserves milestones, and accepts legacy reports',async()=>{
+ const {db,env}=setup(), app='/api/app/version/report', center='/api/admin/app-versions';
+ const target={...release,code:4128,version:'0.1.2.0',url:'https://via-traslados-apk-v120.marcelof-gx.workers.dev/via-traslados-conductor-v120.apk'};
+ db.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES(?,?,unixepoch(),?)").run('driver_app_candidate:4128',JSON.stringify(target),'system');
+ assert.equal((await handle(env,center,'PATCH',{action:'register',code:4128})).status,200);
+ const base={code:4126,version:'0.1.1.9',target:4128,stage:'detected',detail:''};
+ assert.equal((await handle(env,app,'POST',base,driverToken)).status,409);
+ assert.equal((await handle(env,center,'PATCH',{action:'activate',code:4128,mode:'recommended'})).status,200);
+ assert.equal((await handle(env,app,'POST',{...base,target:9999},driverToken)).status,409);
+ assert.equal((await handle(env,app,'POST',{...base,stage:'arbitrary'},driverToken)).status,400);
+ assert.equal((await handle(env,app,'POST',{...base,detail:'secret'},driverToken)).status,400);
+ assert.equal((await handle(env,app,'POST',{...base,actor:other,stage:'download_verified'},driverToken)).status,200);
+ assert.equal((await handle(env,app,'POST',base,driverToken)).status,200);
+ assert.equal((await handle(env,app,'POST',{code:4126,version:'0.1.1.9'},driverToken)).status,200);
+ let data=await (await handle(env,center)).json(), device=data.devices.find(x=>x.id===driver);
+ assert.equal(device.update.stage,'detected');assert.ok(device.update.hits.download_verified);
+ assert.equal(device.update.confirmed,false);assert.equal(device.offered.code,4128);
+ assert.equal(data.devices.find(x=>x.id===other).update,undefined);
+ const delegated=await (await handle(env,center,'GET',null,otherToken)).json();
+ assert.equal(delegated.devices[0].update,undefined);
+ assert.equal((await handle(env,app,'POST',{code:4128,version:'0.1.2.0'},driverToken)).status,200);
+ data=await (await handle(env,center)).json();assert.equal(data.devices.find(x=>x.id===driver).update.confirmed,true);
+ assert.equal((await handle(env,center,'PATCH',{action:'suspend'})).status,200);
+ assert.equal((await handle(env,app,'POST',base,driverToken)).status,409);
+ assert.equal((await handle(env,app,'POST',{code:4128,version:'0.1.2.0'},driverToken)).status,200);
+});
