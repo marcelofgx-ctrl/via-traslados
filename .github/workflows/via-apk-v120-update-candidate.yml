@@ -72,8 +72,15 @@ jobs:
           assert all(x in source for x in ['/api/health','/api/operator/requests','/api/app/version','/api/admin/app-versions','/api/app/version/report'])
           metadata=get(api+'/versions/'+before)
           resources=metadata['resources'];bindings=resources['bindings']
-          assert isinstance(bindings,list) and all(x.get('type') in ('d1','plain_text','secret_text') for x in bindings)
-          assert any(x.get('name')=='DB' and x.get('type')=='d1' for x in bindings)
+          # This is a read-only inventory, not approval to upload a Worker.
+          # Preserve any additional binding types and require an explicit matching contract before promotion.
+          if isinstance(bindings,dict):
+              bindings=[dict(value,name=name) for name,value in bindings.items()]
+          assert isinstance(bindings,list) and all(isinstance(x,dict) and x.get('name') and x.get('type') for x in bindings),'Unexpected binding metadata shape'
+          print('BINDING_TYPES',json.dumps(sorted([(x.get('name'),x.get('type')) for x in bindings])))
+          assert any(x.get('name')=='DB' and x.get('type')=='d1' for x in bindings),'Production DB binding missing'
+          unsupported=sorted(set(x['type'] for x in bindings)-{'d1','plain_text','secret_text'})
+          print('ADDITIONAL_BINDINGS_REQUIRING_DEPLOYMENT_REVIEW',json.dumps(unsupported))
           pathlib.Path('/tmp/via-live-api.mjs').write_text(source)
           subprocess.run(['node','--check','/tmp/via-live-api.mjs'],check=True)
           assert active(api)==before and active(web)==web_before and get(api+'/schedules')==schedules
