@@ -90,6 +90,10 @@ public final class MainActivity extends Activity {
     private String requestSearch = "";
     private boolean requestSearchVisible = false;
     private boolean loading = false;
+    private long bookingSyncAt=0;
+    private String bookingSyncState="initial";
+    private TextView bookingSyncLabel;
+    private boolean personalAgenda=true;
     private boolean visible = false;
     private Dialog liveTripNotice;
     private TripWatch tripWatch;
@@ -113,7 +117,7 @@ public final class MainActivity extends Activity {
     private static final String GUIDE_PREF="via_alert_permissions_setup_v359";
     private boolean permissionsGuideActive=false;
     private final Runnable initialPermissionsGuide=()->maybeGuideAlertPermissions();
-    private final Runnable monitorStatusTick=new Runnable(){ public void run(){ if(!visible)return; if(monitorStatusLabel!=null)monitorStatusLabel.setText(monitorStatusText());if(externalPermissionLabel!=null)externalPermissionLabel.setText(externalPermissionText()); handler.postDelayed(this,1500); }};
+    private final Runnable monitorStatusTick=new Runnable(){ public void run(){ if(!visible)return; if(monitorStatusLabel!=null)monitorStatusLabel.setText(monitorStatusText());if(externalPermissionLabel!=null)externalPermissionLabel.setText(externalPermissionText());renderBookingSync(); handler.postDelayed(this,1500); }};
     private final Runnable advanceRequestAlerts=()->{notifyAcceptedProposals(bookings);notifyTripReminder(bookings);notifyNewRequests(bookings);};
     private void scheduleRequestAlerts(){
         handler.removeCallbacks(advanceRequestAlerts);
@@ -1076,7 +1080,7 @@ public final class MainActivity extends Activity {
         if(biometricOfferDialog!=null)biometricOfferDialog.dismiss();
         sessionGeneration++;
         renewingSession=false;restoredSession=false;lastSessionRenewal=0;
-        adminLoaded=false;loading=false;lastPayload="";siteEnabled=false;
+        adminLoaded=false;loading=false;lastPayload="";siteEnabled=false;bookingSyncAt=0;bookingSyncState="initial";bookingSyncLabel=null;personalAgenda=true;
         managedDrivers=new JSONArray();approvedDrivers=new JSONArray();bookings=new JSONArray();
         if(acceptanceDialog!=null)acceptanceDialog.dismiss();
         if(tripReminderDialog!=null)tripReminderDialog.dismiss();
@@ -1346,7 +1350,7 @@ public final class MainActivity extends Activity {
 
     private void fetchBookings(boolean login) {
         if ((operatorKey == null && staffToken == null) || loading || renewingSession) return;
-        loading = true;
+        loading = true;bookingSyncState="loading";renderBookingSync();
         api("GET", "/api/operator/requests", null, (status, result, error) -> {
             loading = false;
             if (status == 200) {
@@ -1365,6 +1369,7 @@ public final class MainActivity extends Activity {
                         }
                     }
                     bookings = next;
+                    bookingSyncAt=android.os.SystemClock.elapsedRealtime();bookingSyncState="ok";renderBookingSync();
                     restoredSession=false;lastSessionRenewal=0;
                     validateTripWatch(next);
                     boolean review=reviewRequestsOnRefresh&&(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA);
@@ -1384,6 +1389,7 @@ public final class MainActivity extends Activity {
                     notifyTripReminder(next);
                     notifyNewRequests(next);
                 } catch (Exception e) {
+                    bookingSyncState="error";renderBookingSync();
                     message("El servidor devolvió un formato incorrecto.");
                     if(login){
                         if(BuildConfig.VIA_ONBOARD_QA)qaWelcome();
@@ -1392,6 +1398,7 @@ public final class MainActivity extends Activity {
                     }
                 }
             } else if (status == 401 || status == 403) {
+                bookingSyncState="auth";renderBookingSync();
                 if(BuildConfig.VIA_PRODUCTION&&staffToken!=null&&StaffSession.read(this)!=null){
                     if(android.os.SystemClock.elapsedRealtime()-lastSessionRenewal>15000||lastSessionRenewal==0)renewStaffSession(login);
                     else if(login)sessionRetryScreen("No se pudo validar el acceso a las solicitudes.");
@@ -1413,7 +1420,8 @@ public final class MainActivity extends Activity {
                     loginScreen();
                 }
             } else {
-                message(error.isEmpty() ? "No fue posible actualizar las solicitudes." : error);
+                bookingSyncState="error";renderBookingSync();
+                if(login)message(error.isEmpty() ? "No fue posible actualizar las solicitudes." : error);
                 if(login){
                     if(BuildConfig.VIA_PRODUCTION&&staffToken!=null&&StaffSession.read(this)!=null)sessionRetryScreen("Sin conexión. Tu sesión se conserva.");
                     else if(BuildConfig.VIA_ONLINE_QA)startQaSession(BuildConfig.VIA_DRIVER_PROFILE_QA?"driver":"admin");
@@ -1926,6 +1934,7 @@ public final class MainActivity extends Activity {
             header.addView(badge,badgeParams);
         }
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        bookingSyncLabel=text("",10,MUTED,false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setPadding(dp(8),dp(2),dp(8),dp(2));root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));renderBookingSync();
         addRequestAvailability();
         if(driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty()){
             driverProfile.setAccount(staffUserId);
@@ -1990,6 +1999,20 @@ public final class MainActivity extends Activity {
         // Consultar solo tarjetas visibles: no realizar decenas de llamadas
         // si la lista contiene muchos viajes o se actualiza cada 30 segundos.
         handler.post(()->{if(!isFinishing())requestVisibleRoutes();});
+    }
+
+    private void renderBookingSync(){
+        if(bookingSyncLabel==null)return;
+        long age=bookingSyncAt==0?0:Math.max(0,(android.os.SystemClock.elapsedRealtime()-bookingSyncAt)/1000);
+        String since=age<60?"hace "+age+" s":age<3600?"hace "+(age/60)+" min":"hace "+(age/3600)+" h";
+        String value;int color;
+        if("auth".equals(bookingSyncState)){value="Sesión · verificando acceso";color=0xffa67525;}
+        else if("error".equals(bookingSyncState)){value=bookingSyncAt==0?"No se pudo sincronizar":"Datos anteriores · "+since;color=0xffa67525;}
+        else if("loading".equals(bookingSyncState)){value="Actualizando información…";color=0xff347eaf;}
+        else if(bookingSyncAt==0){value="Sin datos sincronizados";color=MUTED;}
+        else if(age>60){value="Última sincronización · "+since;color=0xffa67525;}
+        else{value="● Sincronizado · "+since;color=0xff197763;}
+        bookingSyncLabel.setText(value);bookingSyncLabel.setTextColor(color);
     }
 
     private int count(String status) {
@@ -2187,6 +2210,15 @@ public final class MainActivity extends Activity {
             }
             spacer(body,8);
         }else if("viajes".equals(mode)){
+            if(staffToken!=null&&!staffUserId.isEmpty()){
+                if("admin".equals(staffRole)){
+                    LinearLayout toggle=row();
+                    toggle.addView(button("Mi agenda",personalAgenda,v->{personalAgenda=true;dashboard();}),new LinearLayout.LayoutParams(0,dp(45),1));
+                    toggle.addView(button("Todos los viajes",!personalAgenda,v->{personalAgenda=false;dashboard();}),new LinearLayout.LayoutParams(0,dp(45),1));
+                    body.addView(toggle);spacer(body,9);
+                }
+                if(!"admin".equals(staffRole)||personalAgenda){showPersonalAgenda(body);return;}
+            }
             addLine(body,"Mis viajes",22,INK,true,4);
             addLine(body,"Aceptados, confirmados y en curso",12,MUTED,false,12);
         }else{
@@ -2196,6 +2228,30 @@ public final class MainActivity extends Activity {
         LinearLayout results=column();
         body.addView(results,new LinearLayout.LayoutParams(-1,-2));
         showBookings(results,mode);
+    }
+
+    private void showPersonalAgenda(LinearLayout body){
+        addLine(body,"Mi agenda",22,0xff183e53,true,4);
+        addLine(body,"Servicios asignados a tu cuenta · horarios de Uruguay",12,MUTED,false,10);
+        long now=System.currentTimeMillis()/1000;
+        java.util.List<JSONObject> rows=DriverAgenda.rows(bookings,staffUserId,now);
+        if(rows.isEmpty()){LinearLayout empty=card();addLine(empty,"No hay servicios asignados",15,INK,true,5);addLine(empty,"Los próximos traslados aparecerán aquí al confirmarse o aceptarse.",12,MUTED,false,0);appendCard(body,empty,8);return;}
+        JSONObject next=rows.get(0);int rank=DriverAgenda.rank(next,now);
+        LinearLayout hero=column();hero.setPadding(dp(14),dp(13),dp(14),dp(13));hero.setBackground(dashboardGradient(0xff368e9c,0xff17384f,11,0));
+        addLine(hero,rank==0?"TRASLADO EN CURSO":rank==1?"HORARIO ALCANZADO":rank==2?"PRÓXIMO TRASLADO":"HORARIO A REVISAR",11,0xffb9dce5,true,8);
+        LinearLayout metrics=row();
+        LinearLayout primary=column();addLine(primary,"Recogida programada",11,0xffdceef3,false,3);addLine(primary,next.optString("time","—"),27,Color.WHITE,true,0);addLine(primary,compactDate(next.optString("date")),12,0xffdceef3,false,0);metrics.addView(primary,new LinearLayout.LayoutParams(0,-2,1));
+        if(rank==2&&"confirmed".equals(next.optString("status"))){LinearLayout departure=column();addLine(departure,"Salida sugerida",11,0xffdceef3,false,3);addLine(departure,DriverAgenda.suggested(next,TripReminderNotice.travel(this,staffUserId)+TripReminderNotice.margin(this,staffUserId)),16,Color.WHITE,true,0);addLine(departure,"Estimación",10,0xffdceef3,false,0);metrics.addView(departure,new LinearLayout.LayoutParams(0,-2,1));}
+        hero.addView(metrics);spacer(hero,9);addLine(hero,prettyAddress(next.optString("origin"))+" → "+prettyAddress(next.optString("destination")),13,Color.WHITE,true,3);addLine(hero,statusName(next.optString("status")),11,0xffbce9d8,false,0);
+        hero.setContentDescription("Abrir traslado "+next.optString("id"));hero.setFocusable(true);hero.setOnClickListener(v->details(next));appendCard(body,hero,11);
+        addLine(body,"SERVICIOS ASIGNADOS · "+rows.size(),12,0xff476a7e,true,8);
+        for(JSONObject item:rows){
+            LinearLayout entry=row();entry.setPadding(dp(8),dp(8),dp(8),dp(8));entry.setBackground(ripple(Color.WHITE,0xffd4e1e7,10));
+            LinearLayout date=column();date.setGravity(Gravity.CENTER);date.setPadding(dp(4),dp(5),dp(4),dp(5));date.setBackground(bg(0xffedf3f7,7,0xffdee8ee));String raw=item.optString("date");addLine(date,raw.length()==10?raw.substring(8):"—",19,0xff285a73,true,1);addLine(date,item.optString("time","—"),11,0xff285a73,true,0);entry.addView(date,new LinearLayout.LayoutParams(dp(52),-2));
+            LinearLayout words=column();words.setPadding(dp(9),0,dp(5),0);addLine(words,prettyAddress(item.optString("origin"))+" → "+prettyAddress(item.optString("destination")),13,INK,true,3);addLine(words,compactDate(raw)+" · "+statusName(item.optString("status")),11,0xff557382,false,0);entry.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+            TextView arrow=text("›",23,0xff658798,false);entry.addView(arrow,new LinearLayout.LayoutParams(dp(20),-2));entry.setFocusable(true);entry.setOnClickListener(v->details(item));appendCard(body,entry,7);
+        }
+        addLine(body,"Los horarios de salida son sugeridos; ningún recordatorio inicia el viaje.",11,MUTED,false,6);
     }
 
     // Los kilómetros permanecen vinculados a la reserva y se solicitan una sola vez
