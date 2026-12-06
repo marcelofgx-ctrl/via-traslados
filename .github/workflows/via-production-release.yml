@@ -142,19 +142,37 @@ jobs:
           grep -F 'versionCode=4126' /tmp/old-package.txt
           original=$(grep -m1 'firstInstallTime=' /tmp/old-package.txt | sed 's/^[[:space:]]*//')
           test -n "$original"
+          # Android may return from am start before the replacement process is visible.
+          verify_start() {
+            adb shell am force-stop "$pkg"
+            adb logcat -c
+            adb shell am start -W -n "$activity" | tee /tmp/start-result.txt
+            grep -F 'Status: ok' /tmp/start-result.txt
+            for attempt in $(seq 1 30); do
+              if adb shell pidof "$pkg" >/dev/null; then
+                sleep 3
+                if adb shell pidof "$pkg" && ! adb logcat -d -b crash | grep -F "Process: $pkg,"; then
+                  return 0
+                fi
+                break
+              fi
+              sleep 1
+            done
+            adb logcat -d -b crash
+            adb shell dumpsys activity activities | tail -80
+            return 1
+          }
           adb logcat -c
           adb install -r --no-streaming signed/via-traslados-conductor-v120.apk || { adb logcat -d -t 3000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|permission' | tail -150; exit 1; }
           adb shell dumpsys package "$pkg" > /tmp/new-package.txt
           grep -F 'versionCode=4128' /tmp/new-package.txt
           grep -F "$original" /tmp/new-package.txt
-          adb shell am start -W -n "$activity"
-          adb shell pidof "$pkg"
+          verify_start
           adb install -r --no-streaming signed/via-traslados-conductor-v120-recovery4129.apk
           adb shell dumpsys package "$pkg" > /tmp/recovery-package.txt
           grep -F 'versionCode=4129' /tmp/recovery-package.txt
           grep -F "$original" /tmp/recovery-package.txt
-          adb shell am start -W -n "$activity"
-          adb shell pidof "$pkg"
+          verify_start
           echo UPGRADE_AND_RECOVERY_OK
           SH
           chmod 700 /tmp/via-upgrade.sh
