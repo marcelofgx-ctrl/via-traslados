@@ -1,5 +1,11 @@
 // Global preparation settings and paginated administrative reservation inventory.
 const key='trip_preparation_global_v1';
+function validFuture(date,time){
+ if(typeof date!=='string'||typeof time!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return false;
+ const day=new Date(date+'T12:00:00Z');if(!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==date)return false;
+ const t=Date.parse(date+'T'+time+':00-03:00'),now=Date.now();
+ return Number.isFinite(t)&&t>now&&t<=now+366*86400000;
+}
 export const defaults=Object.freeze({first:120,second:60,travel:15,margin:15,revision:0});
 export function validPreparation(p){return !!p&&['first','second','travel','margin'].every(k=>Number.isSafeInteger(p[k]))&&p.first>p.second&&p.second>=1&&p.first<=1440&&p.travel>=0&&p.travel<=720&&p.margin>=0&&p.margin<=120}
 export function reservationGroup(status){return ['requested','quoted','accepted','confirmed'].includes(status)?'current':['en_route','arrived','in_progress'].includes(status)?'running':status==='completed'?'history':status==='cancelled'?'cancelled':null}
@@ -46,11 +52,11 @@ export async function operationalRoutes(req,env,path,send,err,actor,founder=fals
 }
 
 const transitions={requested:['cancelled'],quoted:['cancelled'],accepted:['confirmed','cancelled'],confirmed:['en_route','cancelled'],en_route:['confirmed','arrived','cancelled'],arrived:['en_route','in_progress','cancelled'],in_progress:['arrived','completed'],completed:[],cancelled:[]};
-const rowSQL="SELECT b.id,b.status,b.updated_at AS updatedAt,b.price_uyu AS priceUyu,b.trip_date AS date,b.trip_time AS time,b.customer_name AS name,b.origin,b.destination,a.driver_id AS assignedDriverId,u.display_name AS driverName,EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=b.id) AS quoted,EXISTS(SELECT 1 FROM booking_commission_ledger l WHERE l.booking_id=b.id) AS financial,EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id) AS archived,COALESCE((SELECT MAX(e.id) FROM booking_events e WHERE e.booking_id=b.id),0) AS eventRevision,COALESCE((SELECT MAX(t.id) FROM admin_audit t WHERE t.target=b.id),0) AS auditRevision FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN staff_users u ON u.id=a.driver_id WHERE b.id=?";
+const rowSQL="SELECT b.id,b.status,b.updated_at AS updatedAt,b.price_uyu AS priceUyu,b.trip_date AS date,b.trip_time AS time,b.customer_name AS name,b.origin,b.destination,a.driver_id AS assignedDriverId,u.display_name AS driverName,EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=b.id) AS quoted,(SELECT q.price_uyu FROM booking_quotes q WHERE q.booking_id=b.id) AS quotePrice,(SELECT q.driver_id FROM booking_quotes q WHERE q.booking_id=b.id) AS quoteDriver,EXISTS(SELECT 1 FROM booking_commission_ledger l WHERE l.booking_id=b.id) AS financial,EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id) AS archived,COALESCE((SELECT MAX(e.id) FROM booking_events e WHERE e.booking_id=b.id),0) AS eventRevision,COALESCE((SELECT MAX(t.id) FROM admin_audit t WHERE t.target=b.id),0) AS auditRevision FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN staff_users u ON u.id=a.driver_id WHERE b.id=?";
 function permissions(row){
  const terminal=['completed','cancelled'].includes(row.status);
  const choices=row.archived||row.financial?[]:(transitions[row.status]||[]).filter(t=>t==='cancelled'||(row.assignedDriverId&&row.priceUyu>0));
- return {statuses:choices,archive:terminal&&!row.archived,restore:!!row.archived,delete:row.status==='cancelled'&&!row.quoted&&!row.financial&&!row.assignedDriverId&&row.priceUyu==null};
+ return {statuses:choices,reschedule:!row.archived&&!row.financial&&row.status==='requested'&&!row.quoted&&!row.assignedDriverId&&row.priceUyu==null,rectifyPrice:!row.archived&&!row.financial&&row.status==='confirmed'&&!!row.assignedDriverId&&row.quoteDriver===row.assignedDriverId&&row.quotePrice===row.priceUyu&&row.priceUyu>0,archive:terminal&&!row.archived,restore:!!row.archived,delete:row.status==='cancelled'&&!row.quoted&&!row.financial&&!row.assignedDriverId&&row.priceUyu==null};
 }
 async function reservationRecord(req,env,id,send,err,actor){
  const row=await env.DB.prepare(rowSQL).bind(id).first();
@@ -68,9 +74,9 @@ async function reservationRecord(req,env,id,send,err,actor){
  if(p.expectedStatus!==row.status||p.updatedAt!==row.updatedAt||p.eventRevision!==row.eventRevision||p.auditRevision!==row.auditRevision)return err('La reserva cambió; actualizá el detalle',409);
  const db=env.DB,archiveKey='reservation_archive:'+id;
  // State, assignment, financial and audit revisions are compared inside the write.
- const guard="id=? AND status=? AND updated_at=? AND COALESCE((SELECT MAX(e.id) FROM booking_events e WHERE e.booking_id=bookings.id),0)=? AND COALESCE((SELECT MAX(t.id) FROM admin_audit t WHERE t.target=bookings.id),0)=? AND (SELECT driver_id FROM driver_assignments WHERE booking_id=bookings.id) IS ? AND price_uyu IS ?";
- const args=[id,row.status,row.updatedAt,row.eventRevision,row.auditRevision,row.assignedDriverId,row.priceUyu];
- const detail=JSON.stringify({from:row.status,to:p.status||row.status,reason:p.reason.trim()});
+ const guard="id=? AND status=? AND updated_at=? AND COALESCE((SELECT MAX(e.id) FROM booking_events e WHERE e.booking_id=bookings.id),0)=? AND COALESCE((SELECT MAX(t.id) FROM admin_audit t WHERE t.target=bookings.id),0)=? AND (SELECT driver_id FROM driver_assignments WHERE booking_id=bookings.id) IS ? AND price_uyu IS ? AND trip_date=? AND trip_time=?";
+ const args=[id,row.status,row.updatedAt,row.eventRevision,row.auditRevision,row.assignedDriverId,row.priceUyu,row.date,row.time];
+ let detail=JSON.stringify({from:row.status,to:p.status||row.status,reason:p.reason.trim()});
  const audit=action=>db.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) SELECT ?,?,?,? WHERE changes()=1").bind(actor.id,action,id,detail);
  let statements;
  if(p.action==='status'){
@@ -79,6 +85,22 @@ async function reservationRecord(req,env,id,send,err,actor){
   // changes() excludes trigger effects. Record event only for the successful update.
   const event=db.prepare("INSERT INTO booking_events(booking_id,old_status,new_status,actor) SELECT ?,?,?,'operator' WHERE changes()=1").bind(id,row.status,p.status);
   statements=[write,event,audit('reservation-status')];
+ }else if(p.action==='reschedule'){
+  if(!allowed.reschedule)return err('Solo se modifica directamente una solicitud nueva sin cotización ni asignación',409);
+  if(!validFuture(p.date,p.time))return err('Elegí una fecha y hora futura válida',400);
+  if(p.date===row.date&&p.time===row.time)return err('El horario no cambió',400);
+  detail=JSON.stringify({oldDate:row.date,oldTime:row.time,newDate:p.date,newTime:p.time,reason:p.reason.trim()});
+  // Existing production schedule trigger keeps the same revision and prevents stale quotes.
+  const write=db.prepare("UPDATE bookings SET trip_date=?,trip_time=?,updated_at=datetime('now') WHERE "+guard+" AND NOT EXISTS(SELECT 1 FROM booking_quotes WHERE booking_id=bookings.id) AND NOT EXISTS(SELECT 1 FROM booking_commission_ledger WHERE booking_id=bookings.id) AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)").bind(p.date,p.time,...args,archiveKey);
+  statements=[write,audit('reservation-reschedule')];
+ }else if(p.action==='rectify-price'){
+  if(!allowed.rectifyPrice)return err('Solo se rectifica una reserva confirmada, coherente y sin liquidación',409);
+  if(p.passengerConsent!==true)return err('Confirmá que el pasajero aceptó expresamente el nuevo importe',400);
+  if(!Number.isSafeInteger(p.priceUyu)||p.priceUyu<1||p.priceUyu>10000000||p.priceUyu===row.priceUyu)return err('Ingresá un nuevo importe válido en UYU',400);
+  detail=JSON.stringify({oldPrice:row.priceUyu,newPrice:p.priceUyu,passengerConsent:true,reason:p.reason.trim()});
+  const write=db.prepare("UPDATE bookings SET price_uyu=?,updated_at=datetime('now') WHERE "+guard+" AND EXISTS(SELECT 1 FROM booking_quotes WHERE booking_id=bookings.id AND driver_id=? AND price_uyu=?) AND NOT EXISTS(SELECT 1 FROM booking_commission_ledger WHERE booking_id=bookings.id) AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)").bind(p.priceUyu,...args,row.quoteDriver,row.quotePrice,archiveKey);
+  const quote=db.prepare("UPDATE booking_quotes SET price_uyu=? WHERE booking_id=? AND driver_id=? AND price_uyu=? AND changes()=1").bind(p.priceUyu,id,row.quoteDriver,row.quotePrice);
+  statements=[write,quote,audit('reservation-price-correction')];
  }else if(p.action==='archive'){
   if(!allowed.archive)return err('Solo se archivan reservas cerradas',409);
   const write=db.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) SELECT ?,'1',unixepoch(),? FROM bookings WHERE "+guard+" ON CONFLICT(setting_key) DO NOTHING").bind(archiveKey,actor.id,...args);
@@ -98,7 +120,7 @@ async function reservationRecord(req,env,id,send,err,actor){
  }else return err('Acción inválida',400);
  const result=await db.batch(statements);
  // The audit result is reliable even when D1 counts triggered/cascaded rows.
- const auditIndex=p.action==='status'?2:1;
+ const auditIndex=p.action==='status'||p.action==='rectify-price'?2:1;
  if(result[auditIndex].meta.changes!==1)return err('La reserva cambió; actualizá el detalle',409);
  return send({ok:true,id,action:p.action,status:p.action==='status'?p.status:row.status});
 }
