@@ -22,8 +22,8 @@ jobs:
       - name: Require successful exact source run before retrieving signed artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-          SIGNING_RUN: 47638004867
-          SIGNING_SHA: ae89f9ad40ce5150d4553ddee7beea3d85322d4c
+          SIGNING_RUN: 47645701866
+          SIGNING_SHA: ea27923349b95dca53033950ba3db3fb31995ad2
         run: |
           set -euo pipefail
           [[ "$SIGNING_RUN" =~ ^[0-9]+$ && "$SIGNING_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -43,13 +43,13 @@ jobs:
         with:
           name: via-v123-and-recovery-signed
           path: signed
-          run-id: 47638004867
+          run-id: 47645701866
           github-token: ${{ github.token }}
       - name: Confirm exact successful source run
         env:
           GH_TOKEN: ${{ github.token }}
-          SIGNING_RUN: 47638004867
-          SIGNING_SHA: ae89f9ad40ce5150d4553ddee7beea3d85322d4c
+          SIGNING_RUN: 47645701866
+          SIGNING_SHA: ea27923349b95dca53033950ba3db3fb31995ad2
         run: |
           gh api repos/${{ github.repository }}/actions/runs/$SIGNING_RUN | jq -e --arg sha "$SIGNING_SHA" '.conclusion=="success" and .head_sha==$sha and .head_branch=="via-production-release" and .path==".github/workflows/via-production-release.yml"' >/dev/null
           gh api repos/${{ github.repository }}/actions/runs/$SIGNING_RUN/jobs | jq -e '[.jobs[] | select(.name | startswith("validate ("))] | length==4 and all(.[]; .conclusion=="success")' >/dev/null
