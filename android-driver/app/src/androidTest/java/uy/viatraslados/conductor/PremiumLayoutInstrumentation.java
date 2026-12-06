@@ -17,7 +17,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{checkCompactDashboard();}catch(Throwable t){error[0]=t;}
+        try{checkCompactDashboard();checkUpdateFlow();}catch(Throwable t){error[0]=t;}
         runOnMainSync(()->{try{
             if(error[0]!=null)return;
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
@@ -41,6 +41,64 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
         else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 16 slider gesture cases, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
     }
+
+    private void checkUpdateFlow() throws Throwable {
+        require(!BuildConfig.VIA_PRODUCTION&&!BuildConfig.VIA_ONLINE_QA,"offline update test only");
+        MainActivity a=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        final Throwable[] failure={null};
+        runOnMainSync(()->{AppUpdateFlow flow=null;try{
+            final java.util.ArrayList<AppUpdateFlow.Reply> requests=new java.util.ArrayList<>();
+            final java.util.ArrayList<JSONObject> reports=new java.util.ArrayList<>();
+            final boolean[] busy={false};
+            flow=new AppUpdateFlow(a,(method,path,payload,reply)->{
+                if("GET".equals(method))requests.add(reply);
+                else{reports.add(payload);reply.call(200,"{}","");}
+            },()->busy[0]);
+            int installed=BuildConfig.VERSION_CODE,target=installed+1;
+            JSONObject release=new JSONObject().put("code",target).put("version","0.1.2.0").put("sha256",new String(new char[64]).replace('\0','a'))
+                .put("url","https://via-traslados-apk-v120.marcelof-gx.workers.dev/via-traslados-conductor-v120.apk").put("mode","recommended").put("notes","Synthetic QA");
+            String response=new JSONObject().put("release",release).toString();
+            require(AppUpdateFlow.validRelease(release,installed),"higher release");
+            require(!AppUpdateFlow.validRelease(release,target),"equal installed code");
+            require(!AppUpdateFlow.validRelease(release,target+1),"lower release");
+            require(!AppUpdateFlow.validRelease(null,installed),"no active release");
+            require(!AppUpdateFlow.validRelease(new JSONObject(release.toString()).put("sha256","bad"),installed),"bad digest");
+            require(!AppUpdateFlow.validRelease(new JSONObject(release.toString()).put("url","https://evil.invalid/a.apk"),installed),"bad host");
+            flow.resume();require(requests.isEmpty(),"unauthenticated UI must not check");
+            flow.account("synthetic-A");require(requests.size()==1,"first authenticated check");
+            flow.check(true);require(requests.size()==1,"manual request coalesces");
+            flow.account("synthetic-B");require(requests.size()==2,"account switch must restart check");
+            int before=reports.size();
+            requests.get(0).call(200,response,"");
+            require(reports.size()==before,"old account callback must be ignored");
+            busy[0]=true;requests.get(1).call(200,response,"");
+            require(getField(flow,"dialog")==null,"no update screen during trip");
+            busy[0]=false;flow.check(true);require(requests.size()==3,"manual check after trip");
+            requests.get(2).call(200,response,"");
+            android.app.AlertDialog offer=(android.app.AlertDialog)getField(flow,"dialog");
+            require(offer!=null&&offer.isShowing(),"authorized release shows offer");
+            require(offer.getButton(-1).getText().toString().equals("Actualizar ahora"),"primary update action");
+            offer.getButton(-2).performClick();
+            android.content.SharedPreferences prefs=a.getSharedPreferences("via_updates_v38",0);
+            String keyA=AppUpdateFlow.preferenceKey("synthetic-A","remind",target),keyB=AppUpdateFlow.preferenceKey("synthetic-B","remind",target);
+            require(!keyA.equals(keyB)&&prefs.getLong(keyA,0)==0&&prefs.getLong(keyB,0)>System.currentTimeMillis(),"snooze is scoped to user");
+            flow.account("");flow.check(true);require(requests.size()==3,"logout prevents checks");
+            flow.account("synthetic-C");require(requests.size()==4,"login recovers");
+            requests.get(3).call(200,"{\"release\":null}","");
+            require(getField(flow,"active")==null,"suspended release cleared");
+            require(UpdateCheckJob.openIntent(new android.content.Intent().setAction(UpdateCheckJob.OPEN)),"update intent recognized");
+            require(!UpdateCheckJob.openIntent(new android.content.Intent()),"other intents rejected");
+            UpdateCheckJob.ensureChannel(a);
+            android.app.NotificationManager nm=a.getSystemService(android.app.NotificationManager.class);
+            require(nm.getNotificationChannel(UpdateCheckJob.CHANNEL)!=null,"independent Android notification channel");
+            UpdateCheckJob.schedule(a);
+            android.app.job.JobScheduler js=a.getSystemService(android.app.job.JobScheduler.class);
+            require(js.getPendingJob(UpdateCheckJob.JOB)==null,"QA never schedules production polling");
+            android.util.Log.i("ViaUpdateQA","UPDATE_FLOW_ISOLATED_OK");
+        }catch(Throwable t){failure[0]=t;}finally{if(flow!=null)flow.close();a.finish();}});
+        if(failure[0]!=null)throw failure[0];
+    }
+
     /** Native emulator sensor + actual Android Keystore. All credentials are synthetic and local. */
     private void checkBiometricLifecycle(){
         Bundle result=new Bundle();MainActivity activity=null;
