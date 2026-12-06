@@ -1,0 +1,45 @@
+name: V1.2.4 — verified review projection server release
+on:
+  push:
+    branches: [via-v124-agenda-20261206]
+    paths: ['.github/workflows/via-v124-release-review-backend.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v124-review-backend
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Require exact successful isolated Worker QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/${{ github.repository }}/actions/runs/47653637038 | jq -e '.head_sha=="f58950a20126f07ed94101285ae26d78a0822086" and .head_branch=="via-v124-agenda-20261206" and .conclusion=="success"' >/dev/null
+          gh api repos/${{ github.repository }}/actions/runs/47653637038/jobs | jq -e '[.jobs[]] | length==1 and all(.[]; .conclusion=="success")' >/dev/null
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Reproduce verified candidate before staging
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 scripts/v124-review-candidate.py
+          python3 tests/reservation-review-sql.py
+          printf '%s\n' 'd89b43bab498ba73952a8b36dc188bddf7773fe239a9d1a103bd4f347f2f9631  /tmp/via-v121-candidate.mjs' | sha256sum -c -
+      - name: Stage exact candidate without altering production records
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/v124-stage-review-api.py
+      - name: Activate verified module only, test protected and public routes, roll back on failure
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/v124-promote-review-api.py
