@@ -386,3 +386,5 @@ jobs:
 # Repeat exact candidate with updated review and security-control regression assertions.
 
 # Re-run after removing duplicate instrumentation helper; all gates retained.
+
+# Validate explicit bulk operation against synthetic SQLite data; production eligibility unchanged.
