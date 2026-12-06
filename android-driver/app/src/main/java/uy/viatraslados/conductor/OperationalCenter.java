@@ -20,7 +20,7 @@ final class OperationalCenter {
  private final Activity a;
  private final boolean night;
  static boolean nightMode(Activity a){return (a.getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;}
- private OperationalCenter(Activity a){this(a,nightMode(a));}
+ private OperationalCenter(Activity a){this(a,false);}
  private OperationalCenter(Activity a,boolean night){this.a=a;this.night=night;}
  private int surface(int c){
   if(!night)return c;
@@ -125,9 +125,9 @@ final class OperationalCenter {
   final String id=item.optString("id");if(id.isEmpty())return;
   Dialog d=new Dialog(a,night?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
   LinearLayout page=column();page.setBackgroundColor(surface(0xfff1f5f7));
-  LinearLayout header=row();header.setPadding(dp(10),dp(8),dp(12),dp(8));header.setBackground(gradient());
-  Button back=button("‹",false,()->d.dismiss());header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
-  LinearLayout heading=column();heading.setPadding(dp(10),0,0,0);line(heading,"Detalle administrativo",19,Color.WHITE,true,2);line(heading,id,11,0xffd4e9ed,false,0);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));page.addView(header);
+  LinearLayout header=row();header.setPadding(dp(10),dp(8),dp(12),dp(8));header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xfff7fcfd,0xffd8edf1}));
+  TextView back=text("‹",28,PETROL,true);back.setGravity(Gravity.CENTER);back.setContentDescription("Volver");back.setOnClickListener(v->d.dismiss());header.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));
+  LinearLayout heading=column();heading.setPadding(dp(10),0,0,0);line(heading,"Detalle administrativo",19,INK,true,2);line(heading,id,11,MUTED,false,0);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));page.addView(header);
   ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);LinearLayout body=column();body.setPadding(dp(12),dp(12),dp(12),dp(12));scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));d.setContentView(page);d.show();
   if(d.getWindow()!=null)d.getWindow().setLayout(-1,-1);
   String path="/api/admin/reservation-center/"+Uri.encode(id);
