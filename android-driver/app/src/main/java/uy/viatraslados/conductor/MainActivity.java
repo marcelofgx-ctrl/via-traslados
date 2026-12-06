@@ -1949,6 +1949,7 @@ public final class MainActivity extends Activity {
         bookingSyncLabel=text("",10,MUTED,false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setPadding(dp(8),dp(2),dp(8),dp(2));root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));renderBookingSync();
         monitorStatusLabel=null;externalPermissionLabel=null;
         if(!"ajustes".equals(tab)&&!"historial".equals(tab))addRequestAvailability();
+        if(driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty())driverProfile.setAccount(staffUserId);
         if(!"ajustes".equals(tab)&&!"historial".equals(tab)&&!"viajes".equals(tab)&&driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty()){
             driverProfile.setAccount(staffUserId);
             LinearLayout profileActions=row();profileActions.setPadding(dp(14),dp(3),dp(14),dp(3));
@@ -2130,7 +2131,7 @@ public final class MainActivity extends Activity {
         if(rows.isEmpty()){
             LinearLayout empty=card();
             empty.setPadding(dp(16),dp(15),dp(16),dp(15));
-            addLine(empty,"Sin solicitudes para mostrar",15,INK,true,5);
+            addLine(empty,"historial".equals(mode)?"Sin movimientos para mostrar":"Sin solicitudes para mostrar",15,INK,true,5);
             addLine(empty,"Probá otra pestaña o quitá los filtros.",
                 12,MUTED,false,0);
             appendCard(container,empty,8);
@@ -5873,11 +5874,11 @@ public final class MainActivity extends Activity {
         });save.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40ffffff),dashboardGradient(0xff00a58b,0xff064d65,13,0xff72c5be),null));footer.addView(save,new LinearLayout.LayoutParams(-1,dp(49)));
     }
 
-    private View settingsAction(String kind,String label,int tint,int ink,Runnable click){
+    private LinearLayout settingsAction(String kind,String label,int tint,int ink,Runnable click){
         LinearLayout line=row();line.setMinimumHeight(dp(46));line.setPadding(dp(8),dp(5),dp(8),dp(5));line.setGravity(Gravity.CENTER_VERTICAL);
         line.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22007872),dashboardGradient(Color.WHITE,tint,11,0xffd3e3e1),null));
         line.addView(new AlertGlyph(this,kind,ink),new LinearLayout.LayoutParams(dp(22),dp(22)));
-        TextView title=text(label,12,ink,true);title.setPadding(dp(7),0,dp(3),0);line.addView(title,new LinearLayout.LayoutParams(0,-2,1));line.setContentDescription(label);line.setFocusable(true);line.setOnClickListener(v->click.run());return line;
+        TextView title=text(label,12,ink,true);title.setPadding(dp(7),0,dp(3),0);line.addView(title,new LinearLayout.LayoutParams(0,-2,1));line.setContentDescription(label);line.setFocusable(true);line.setOnClickListener(v->click.run());title.setOnClickListener(v->click.run());return line;
     }
 
     private void settings(LinearLayout body) {
