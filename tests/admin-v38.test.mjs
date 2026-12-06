@@ -238,3 +238,18 @@ test('confirmed fare correction requires recorded consent, updates quote atomica
  assert.equal(ledger.fare_uyu,1200);assert.equal(ledger.commission_cents,30000);
  assert.equal((await (await handle(env,path)).json()).allowed.rectifyPrice,false);
 });
+
+test('driver timeline is assignment scoped, includes recorded schedule history, excludes private notes',async()=>{
+ const {db,env}=setup();booking(db,'confirmed');const path='/api/staff/reservation-timeline/QA-BOOK';
+ db.prepare("INSERT INTO booking_events(booking_id,old_status,new_status,actor) VALUES('QA-BOOK','accepted','confirmed','operator')").run();
+ db.prepare("UPDATE bookings SET trip_time='13:15' WHERE id='QA-BOOK'").run();
+ db.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) VALUES(?,'reservation-status','QA-BOOK','Private test note')").run(admin);
+ assert.equal((await handle(env,path,'GET',null,null)).status,401);
+ for(const token of [adminToken,otherToken])assert.equal((await handle(env,path,'GET',null,token)).status,404);
+ const response=await handle(env,path,'GET',null,driverToken);assert.equal(response.status,200);
+ const data=await response.json();assert.equal(data.events[0].status,'confirmed');assert.equal(data.changes[0].newTime,'13:15');
+ assert.equal(Object.hasOwn(data.events[0],'actor'),false);assert.equal(JSON.stringify(data).includes('Private test note'),false);
+ assert.equal((await handle(env,path,'PATCH',{},driverToken)).status,405);
+ db.prepare("DELETE FROM driver_assignments WHERE booking_id='QA-BOOK'").run();
+ assert.equal((await handle(env,path,'GET',null,driverToken)).status,404);
+});
