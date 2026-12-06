@@ -1,0 +1,89 @@
+name: V1.2.1 active backend contract (read only)
+on:
+  push:
+    branches: [via-v121-operational-reservations-20261206]
+    paths: ['.github/workflows/via-v121-backend-contract.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Inspect routing declarations and version configuration without exposing secrets
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,hashlib,runpy,pathlib,re
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+              with urllib.request.urlopen(req,timeout=45) as r:j=json.load(r)
+              assert j['success']
+              return j['result']
+          api='via-traslados-api'
+          d=get(api+'/deployments');rows=d['deployments'] if isinstance(d,dict) else d
+          v=rows[0]['versions'];assert len(v)==1 and v[0]['percentage']==100
+          active=v[0]['version_id'];source=runpy.run_path('scripts/v371-api-source.py')['active_source']()
+          assert active=='c9559767-1fa0-41ea-bf9f-df42b0f59cb0'
+          assert hashlib.sha256(source.encode()).hexdigest()=='2f805de95f9665747c694d12a970d357ebf564463c317bf41d6343adecf41838'
+          print('SOURCE_BYTES',len(source.encode()))
+          print('SOURCE_DECLARATIONS',json.dumps(sorted(set(re.findall(r'\b(?:async\s+)?function\s+(versionRoutes\w*|staffRoutes\w*|driverLifecycle\w*)\s*\(',source)))))
+          pathlib.Path('/tmp/via-live-api.mjs').write_text(source)
+          meta=get(api+'/versions/'+active)
+          print('RESOURCE_KEYS',sorted(meta['resources']))
+          print('RUNTIME_KEYS',sorted(meta['resources']['script_runtime']))
+          print('VERSION_KEYS',sorted(meta))
+          settings=get(api+'/settings')
+          print('SETTINGS_KEYS',sorted(settings))
+          versions=get(api+'/versions')
+          items=versions.get('items',versions) if isinstance(versions,dict) else versions
+          if isinstance(items,list) and items:print('LATEST_VERSION',items[0].get('id'))
+          print('ROUTE_LINES',len([x for x in source.splitlines() if '/api/app/version/report' in x]))
+          # Read-only D1 schema inventory; never return customer records.
+          dburl='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          def query(sql):
+              req=urllib.request.Request(dburl,data=json.dumps({'sql':sql}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=30) as r:j=json.load(r)
+              assert j['success'] and j['result'][0]['success']
+              return j['result'][0]['results']
+          for name in ('bookings','booking_quotes','booking_events','booking_schedule_changes','driver_assignments','booking_commission_ledger','admin_audit','service_settings'):
+              cols=query('PRAGMA table_info('+name+')')
+              print('SCHEMA_COLUMNS',name,json.dumps([x['name'] for x in cols]))
+          print('BOOKING_TRIGGER_NAMES',json.dumps(query("SELECT name,tbl_name FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('bookings','booking_quotes','driver_assignments') ORDER BY name")))
+
+          PY
+          mkdir -p /tmp/via-source-ast
+          npm install --prefix /tmp/via-source-ast --no-save --no-audit --no-fund acorn@8.15.0 acorn-walk@8.3.4
+          node <<'JS'
+          const fs=require('fs'),acorn=require('/tmp/via-source-ast/node_modules/acorn'),walk=require('/tmp/via-source-ast/node_modules/acorn-walk');
+          const source=fs.readFileSync('/tmp/via-live-api.mjs','utf8');
+          const ast=acorn.parse(source,{ecmaVersion:'latest',sourceType:'module'});
+          const decls=[],calls={},exports=[];
+          walk.simple(ast,{
+            FunctionDeclaration(n){
+              const name=n.id?.name||'';
+              if(/^(versionRoutes|driverLifecycle|staffRoutes)/.test(name))decls.push({name,args:n.params.map(p=>p.type==='Identifier'?p.name:p.type==='AssignmentPattern'?p.left.name:p.type),start:n.start,end:n.end});
+            },
+            CallExpression(n){if(n.callee.type==='Identifier'&&/^(versionRoutes|driverLifecycle|staffRoutes)/.test(n.callee.name))calls[n.callee.name]=(calls[n.callee.name]||0)+1;},
+            ExportDefaultDeclaration(n){exports.push({type:n.declaration.type,start:n.start,end:n.end})}
+          });
+          console.log('AST_DECLARATIONS',JSON.stringify(decls.slice(-50)));
+          console.log('AST_DECLARATION_COUNT',decls.length,'CALLS',JSON.stringify(calls),'EXPORTS',JSON.stringify(exports));
+          const hooks=[];
+          walk.ancestor(ast,{CallExpression(n,anc){
+            if(n.callee.type!=='Identifier'||!/^(staffRoutes|versionRoutes)\w*$/.test(n.callee.name))return;
+            const parents=anc.filter(x=>['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression','Property','VariableDeclarator'].includes(x.type));
+            hooks.push({callee:n.callee.name,at:n.start,parent:parents.slice(-3).map(p=>p.id?.name||p.key?.name||p.type),args:n.arguments.map(x=>x.type==='Identifier'?x.name:x.type)});
+          }});
+          console.log('ROUTE_CALL_GRAPH',JSON.stringify(hooks.slice(-80)));
+          for(const d of decls.filter(x=>x.name.startsWith('staffRoutes')).slice(-3)){
+            const block=source.slice(d.start,d.end);
+            console.log('LATEST_STAFF_ROUTE_MARKERS',d.name,JSON.stringify({preparation:block.includes('/api/staff/trip-preparation'),adminPrefix:block.includes('/api/admin/'),founder:block.includes('founderAuthorized'),version:block.includes('/api/app/version/report'),length:block.length}));
+          }
+          console.log('EXPORTED_CALL',JSON.stringify(ast.body.filter(n=>n.type==='ExportDefaultDeclaration').map(n=>({type:n.declaration.type,callee:n.declaration.callee?.name||n.declaration.callee?.type,args:n.declaration.arguments?.map(x=>x.type)}))));
+
+          JS
