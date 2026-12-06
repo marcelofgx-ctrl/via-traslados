@@ -1503,6 +1503,10 @@ public final class MainActivity extends Activity {
                 if(!key.isEmpty())newRequestPrefs().edit().putBoolean(key,true).apply();
             }
         }
+        if(!AlertHours.allowsNow(this,staffUserId)){
+            if(newRequestDialog!=null)newRequestDialog.dismiss();
+            return;
+        }
         if(newRequestDialog!=null){
             boolean stillOpen=false;
             for(int i=0;i<rows.length();i++){
@@ -1537,7 +1541,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showNewRequestDialog(JSONObject booking,int pending){
-        if(!visible||isFinishing()||newRequestDialog!=null||booking==null)return;
+        if(!visible||isFinishing()||newRequestDialog!=null||booking==null||!AlertHours.allowsNow(this,staffUserId))return;
         final String account=staffUserId,id=booking.optString("id",""),eventId=ScheduleAlert.eventId(booking),seenKey=newRequestKey(eventId);
         if(seenKey.isEmpty())return;
         Dialog dialog=new Dialog(this);
@@ -1556,7 +1560,7 @@ public final class MainActivity extends Activity {
         });
         newRequestDialog=dialog;newRequestDialogId=eventId;
         dialog.setCancelable(true);dialog.setCanceledOnTouchOutside(false);dialog.setOnCancelListener(d->acknowledge.run());
-        Runnable pulse=new Runnable(){public void run(){if(newRequestDialog==dialog&&visible&&dialog.isShowing()&&account.equals(staffUserId)){AlertSignal.playInside(MainActivity.this,seenKey);handler.postDelayed(this,AlertSignal.REPEAT_MS);}}};
+        Runnable pulse=new Runnable(){public void run(){if(newRequestDialog==dialog&&visible&&dialog.isShowing()&&account.equals(staffUserId)){if(!AlertHours.allowsNow(MainActivity.this,account)){dialog.dismiss();return;}AlertSignal.playInside(MainActivity.this,seenKey);handler.postDelayed(this,AlertSignal.REPEAT_MS);}}};
         dialog.setOnDismissListener(d->{handler.removeCallbacks(pulse);AlertSignal.stop(this);if(newRequestDialog==dialog){newRequestDialog=null;newRequestDialogId="";}scheduleRequestAlerts();});
         dialog.setContentView(sheet);dialog.show();handler.post(pulse);
         Window w=dialog.getWindow();if(w!=null){
@@ -1822,7 +1826,7 @@ public final class MainActivity extends Activity {
     private void dashboardSurface(LinearLayout box,int start,int end,int padding){
         box.setBackground(dashboardBackdrop(start,end,16,0xffd6e8e3));
         box.setPadding(dp(padding),dp(padding),dp(padding),dp(padding));
-        box.setElevation(dp(1));box.setClipToOutline(true);
+        box.setElevation(dp(2));box.setClipToOutline(true);
     }
     private View dashboardIcon(String kind,boolean strong,int size){
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
@@ -1896,10 +1900,11 @@ public final class MainActivity extends Activity {
         header.setPadding(dp(compactManagement()?12:17), dp(compactManagement()?4:premiumManagement()?6:9), dp(compactManagement()?12:17), dp(compactManagement()?4:premiumManagement()?6:9));
         header.setBackgroundColor(Color.WHITE);
 
-        TextView emblem = text("V", 21, Color.WHITE, true);
-        emblem.setGravity(Gravity.CENTER);
-        emblem.setBackground(premiumManagement()?dashboardGradient(0xff008d71,0xff00564f,12,0):bg(TEAL, 11, 0));
-        header.addView(emblem, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        android.widget.ImageView emblem=new android.widget.ImageView(this);
+        emblem.setImageResource(R.drawable.driver_icon);emblem.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        emblem.setContentDescription("Vía Traslados");
+        header.addView(emblem,new LinearLayout.LayoutParams(dp(39),dp(39)));
+        if(premiumManagement())header.setBackground(dashboardBackdrop(Color.WHITE,0xffdceff1,0,0));
 
         LinearLayout brand = column();
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1);
@@ -1916,7 +1921,7 @@ public final class MainActivity extends Activity {
             fetchBookings(true);
         });
         refresh.setTextSize(21);
-        refresh.setBackground(ripple(SOFT,0,12));
+        refresh.setBackground(dashboardGradient(0xfffaffff,0xffd5eeea,12,0xffc2e0da));
         refresh.setContentDescription("Actualizar solicitudes");
         header.addView(refresh, new LinearLayout.LayoutParams(dp(38), dp(38)));
         int acceptedCount=count("accepted");
@@ -1924,7 +1929,7 @@ public final class MainActivity extends Activity {
             TextView badge=text(acceptedCount+" aceptada"+(acceptedCount==1?"":"s"),10,TEAL_DARK,true);
             badge.setGravity(Gravity.CENTER);
             badge.setPadding(dp(8),dp(5),dp(8),dp(5));
-            badge.setBackground(bg(SOFT,10,Color.rgb(187,225,205)));
+            badge.setBackground(dashboardGradient(0xfff2fff6,0xffd2eee0,11,0xffbce0ce));
             badge.setContentDescription(acceptedCount+" presupuestos aceptados sin confirmar. Abrir Mis viajes.");
             badge.setClickable(true);
             badge.setFocusable(true);
@@ -2573,7 +2578,7 @@ public final class MainActivity extends Activity {
         LinearLayout page=column();
         page.setBackgroundColor(LIGHT);
         LinearLayout header=row();
-        boolean refined=BuildConfig.VIA_PRODUCTION&&("Equipo y conductores".equals(title)||"Detalle del traslado".equals(title)||"Cotizar traslado".equals(title)||"Centro de reservas".equals(title)||"Configuración operativa".equals(title)||"Ficha del integrante".equals(title));
+        boolean refined=BuildConfig.VIA_PRODUCTION&&("Equipo y conductores".equals(title)||"Detalle del traslado".equals(title)||"Cotizar traslado".equals(title)||"Centro de reservas".equals(title)||"Configuración operativa".equals(title)||"Ficha del integrante".equals(title)||"Horario de alertas".equals(title));
         if(refined){
             LinearLayout brand=row();brand.setGravity(Gravity.CENTER);brand.setPadding(dp(8),dp(3),dp(8),dp(2));
             brand.setBackground(dashboardBackdrop(0xfffcfefe,0xffdbeef1,0,0));
@@ -3956,7 +3961,7 @@ public final class MainActivity extends Activity {
     }
 
     private View compactProfile(String kind,String label,Runnable action){
-        LinearLayout line=row();line.setGravity(Gravity.CENTER);line.setBackground(ripple(Color.WHITE,0xffd6e8e3,13));
+        LinearLayout line=row();line.setGravity(Gravity.CENTER);line.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x20007872),dashboardGradient(Color.WHITE,0xffedf8f6,13,0xffc7dfdf),null));line.setElevation(dp(2));
         line.addView(new AlertGlyph(this,kind,TEAL_DARK),new LinearLayout.LayoutParams(dp(20),dp(20)));
         TextView words=text(label,13,TEAL_DARK,true);LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(-2,-2);w.leftMargin=dp(7);line.addView(words,w);
         line.setContentDescription(label);line.setOnClickListener(v->action.run());line.setFocusable(true);return line;
@@ -4001,7 +4006,7 @@ public final class MainActivity extends Activity {
             LinearLayout words=column();LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,-2,1);w.leftMargin=dp(6);
             compactLine(words,"WEB DE PASAJEROS",10,MUTED,true,2);compactLine(words,siteEnabled?"● Servicio activo":"● Servicio suspendido",13,siteEnabled?0xff21694e:0xffa84843,true,0);line.addView(words,w);
             LinearLayout actions=column();actions.setGravity(Gravity.CENTER);
-            TextView toggle=actionText(siteEnabled?"Suspender solicitudes":"Reactivar servicio",TEAL_DARK,v->confirmServiceSwitch());toggle.setTextSize(11);toggle.setIncludeFontPadding(false);toggle.setMinHeight(dp(48));toggle.setPadding(dp(5),dp(2),dp(5),dp(2));toggle.setBackground(ripple(0xfff6fcf9,0xff9dd7c6,12));
+            TextView toggle=actionText(siteEnabled?"Suspender solicitudes":"Reactivar servicio",TEAL_DARK,v->confirmServiceSwitch());toggle.setTextSize(11);toggle.setIncludeFontPadding(false);toggle.setMinHeight(dp(48));toggle.setPadding(dp(5),dp(2),dp(5),dp(2));toggle.setTextColor(Color.WHITE);toggle.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40ffffff),dashboardGradient(0xff009b8b,0xff064c63,12,0xff70c9bd),null));
             actions.addView(toggle,new LinearLayout.LayoutParams(-1,-2));line.addView(actions,new LinearLayout.LayoutParams(dp(126),-2));service.addView(line);appendCard(content,service,5);
         }
         java.util.ArrayList<LinearLayout> tiles=new java.util.ArrayList<>();
@@ -5768,6 +5773,56 @@ public final class MainActivity extends Activity {
         }),new LinearLayout.LayoutParams(-1,dp(46)));
     }
 
+    private void openAlertHours(){
+        if(staffToken==null||staffUserId.isEmpty())return;
+        final String account=staffUserId,session=staffToken;
+        final AlertHours initial=AlertHours.load(this,account);
+        final int[] from={initial.start},to={initial.end},days={initial.days};
+        LinearLayout[] panels=new LinearLayout[2];Dialog panel=premiumPage("","Horario de alertas","Nuevas solicitudes · hora de Uruguay","",panels);
+        LinearLayout body=panels[0],footer=panels[1];
+        LinearLayout hero=row();hero.setPadding(dp(12),dp(12),dp(12),dp(12));
+        hero.setBackground(dashboardGradient(0xff009d87,0xff084b65,16,0xff7bc9c0));
+        hero.addView(dashboardIcon("bell",true,42),new LinearLayout.LayoutParams(dp(42),dp(42)));
+        LinearLayout words=column();LinearLayout.LayoutParams wordParams=new LinearLayout.LayoutParams(0,-2,1);wordParams.leftMargin=dp(9);
+        addLine(words,"Horario personalizado",16,Color.WHITE,true,4);addLine(words,"Activá una franja para nuevos pedidos",12,0xffe2f5f5,false,0);hero.addView(words,wordParams);
+        Switch enabled=new Switch(this);enabled.setContentDescription("Activar horario personalizado");enabled.setChecked(initial.enabled);hero.addView(enabled,new LinearLayout.LayoutParams(-2,dp(48)));
+        appendCard(body,hero,10);
+        LinearLayout times=card();dashboardSurface(times,Color.WHITE,0xffeff8f8,12);dashboardHeading(times,"clock","Franja horaria permitida","Hora local de Uruguay");
+        LinearLayout timeRow=row();
+        TextView[] hourFields=new TextView[2];
+        for(int i=0;i<2;i++){
+            final int ix=i;LinearLayout timeBox=column();dashboardSurface(timeBox,Color.WHITE,i==0?0xffd9f3e9:0xffdcecf7,8);
+            compactLine(timeBox,i==0?"Desde":"Hasta",13,i==0?TEAL_DARK:0xff245d76,true,4);
+            TextView value=text(AlertHours.time(i==0?from[0]:to[0])+"  ▾",22,INK,true);value.setGravity(Gravity.CENTER);value.setMinHeight(dp(48));
+            value.setBackground(dashboardGradient(Color.WHITE,0xffe8f4f4,10,0xffc1dbdf));value.setContentDescription(i==0?"Cambiar hora desde":"Cambiar hora hasta");hourFields[i]=value;
+            timeBox.addView(value,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(0,-2,1);if(i>0)t.leftMargin=dp(8);timeRow.addView(timeBox,t);
+        }
+        times.addView(timeRow);spacer(times,12);dashboardHeading(times,"calendar","Días de la semana","Seleccioná los días de inicio de la franja");
+        LinearLayout week=row();String[] names={"Lun","Mar","Mié","Jue","Vie","Sáb","Dom"};TextView[] dayButtons=new TextView[7];
+        TextView status=text("",13,TEAL_DARK,true);TextView explanation=text("",12,MUTED,false);
+        Runnable refresh=()->{
+            for(int i=0;i<7;i++){boolean chosen=(days[0]&(1<<i))!=0;TextView v=dayButtons[i];if(v==null)continue;v.setText((chosen?"✓":"○")+"\n"+names[i]);v.setTextColor(chosen?Color.WHITE:INK);v.setBackground(dashboardGradient(chosen?0xff009b86:Color.WHITE,chosen?0xff07536a:0xffeaf3f6,10,chosen?0xff6ebfb2:0xffcbdde2));v.setEnabled(enabled.isChecked());v.setAlpha(enabled.isChecked()?1f:.55f);v.setContentDescription(names[i]+(chosen?", seleccionado":", sin seleccionar"));}
+            for(TextView v:hourFields){v.setEnabled(enabled.isChecked());v.setAlpha(enabled.isChecked()?1f:.55f);}
+            if(!enabled.isChecked()){status.setText("Sin restricción horaria");explanation.setText("Las solicitudes se avisan según tu disponibilidad y permisos.");}
+            else if(from[0]==to[0]||days[0]==0){status.setText("Revisá la franja horaria");explanation.setText("Elegí horarios diferentes y al menos un día.");}
+            else{AlertHours proposed=new AlertHours(true,from[0],to[0],days[0]);status.setText(proposed.allows(java.time.ZonedDateTime.now(AlertHours.ZONE))?"● Dentro del horario":"● Fuera del horario");explanation.setText("Nuevos pedidos: "+proposed.summary()+". Fuera de la franja quedan disponibles para consulta; los que sigan vigentes podrán avisarse al reabrir.");}
+        };
+        for(int i=0;i<2;i++){final int ix=i;hourFields[i].setOnClickListener(v->{int current=ix==0?from[0]:to[0];new TimePickerDialog(this,(picker,h,m)->{if(ix==0)from[0]=h*60+m;else to[0]=h*60+m;hourFields[ix].setText(AlertHours.time(h*60+m)+"  ▾");refresh.run();},current/60,current%60,true).show();});}
+        for(int i=0;i<7;i++){final int bit=1<<i;TextView day=text("",11,INK,true);day.setGravity(Gravity.CENTER);day.setFocusable(true);day.setOnClickListener(v->{days[0]^=bit;refresh.run();});dayButtons[i]=day;LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,dp(57),1);if(i>0)w.leftMargin=dp(4);week.addView(day,w);}
+        times.addView(week);appendCard(body,times,10);
+        LinearLayout note=card();dashboardSurface(note,0xfff7fcfd,0xffdff2f2,12);dashboardHeading(note,"clock","Descanso sin interrupciones","");note.addView(status);spacer(note,5);note.addView(explanation);appendCard(body,note,10);
+        LinearLayout important=card();dashboardSurface(important,Color.WHITE,0xffeaf5f0,12);dashboardHeading(important,"shield","Avisos operativos","No están sujetos a esta franja");
+        addLine(important,"• Cotizaciones propias aceptadas\n• Cambios y cancelaciones de viajes asignados\n• Recordatorios de recogida",13,INK,false,7);
+        addLine(important,"Requieren que Android y el monitoreo permitan recibirlos. Esta preferencia es de tu cuenta en este teléfono.",11,MUTED,false,0);appendCard(body,important,8);
+        enabled.setOnCheckedChangeListener((v,checked)->refresh.run());refresh.run();
+        Button save=button("Guardar preferencias",true,v->{
+            if(!account.equals(staffUserId)||!java.util.Objects.equals(session,staffToken)){panel.dismiss();return;}
+            try{AlertHours next=new AlertHours(enabled.isChecked(),from[0],to[0],days[0]);if(!next.save(this,account)){message("No se pudieron guardar las preferencias.");return;}if(!next.allows(java.time.ZonedDateTime.now(AlertHours.ZONE))&&newRequestDialog!=null)newRequestDialog.dismiss();panel.dismiss();dashboard();scheduleRequestAlerts();message("Horario de alertas guardado.");}
+            catch(IllegalArgumentException e){message("Elegí horarios distintos y al menos un día.");}
+        });save.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40ffffff),dashboardGradient(0xff00a58b,0xff064d65,13,0xff72c5be),null));footer.addView(save,new LinearLayout.LayoutParams(-1,dp(49)));
+    }
+
     private void settings(LinearLayout body) {
         addLine(body,"Ajustes",25,INK,true,4);
         if(BuildConfig.VIA_ONLINE_QA){
@@ -5840,6 +5895,7 @@ public final class MainActivity extends Activity {
             return;
         }
         addLine(body,"Cuenta, seguridad y aplicación",13,MUTED,false,12);
+        if(staffToken!=null&&!staffUserId.isEmpty())appendCard(body,compactTile("bell","Horario de alertas",AlertHours.load(this,staffUserId).summary(),0xffe4f5ef,()->openAlertHours()),9);
         if(staffToken!=null&&!staffUserId.isEmpty()){LinearLayout reminder=card();dashboardSurface(reminder,Color.WHITE,0xffe7f1f6,9);compactLine(reminder,"Traslados programados",15,INK,true,3);compactLine(reminder,"Avisos y antelación definidos para toda la flota",12,MUTED,false,0);appendCard(body,reminder,9);}
         if(appUpdates!=null){LinearLayout update=card();addLine(update,"ACTUALIZACIONES",11,TEAL_DARK,true,8);addLine(update,"Versión "+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME),15,INK,true,4);addLine(update,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),11,MUTED,false,8);update.addView(button("Buscar actualizaciones",false,v->appUpdates.check(true)),new LinearLayout.LayoutParams(-1,dp(46)));appendCard(body,update,14);}
 
@@ -5939,20 +5995,20 @@ public final class MainActivity extends Activity {
             boolean active=next.equals(tab);
             LinearLayout slot=column();
             slot.setGravity(Gravity.CENTER);
-            slot.setBackground(premiumManagement()&&active?dashboardGradient(0xffeaf8f4,0xffd1eee5,14,0):ripple(active?SOFT:Color.WHITE,0,12));
+            slot.setBackground(premiumManagement()&&active?dashboardGradient(0xff008f7b,0xff075269,14,0xff6bbdb0):ripple(active?SOFT:Color.WHITE,0,12));
             LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(compactManagement()?50:57),1);
             if(i>0)sp.leftMargin=dp(2);
 
             if(compactManagement()){
                 String kind="administrar".equals(next)?"management":"solicitudes".equals(next)?"requests":"viajes".equals(next)?"trips":"historial".equals(next)?"clock":"settings";
-                slot.addView(new AlertGlyph(this,kind,active?TEAL_DARK:MUTED),new LinearLayout.LayoutParams(dp(21),dp(21)));
+                slot.addView(new AlertGlyph(this,kind,active?Color.WHITE:MUTED),new LinearLayout.LayoutParams(dp(21),dp(21)));
             }else{
                 TextView icon=text(icons[i],20,active?TEAL_DARK:MUTED,false);
                 icon.setGravity(Gravity.CENTER);
                 slot.addView(icon);
             }
             spacer(slot,2);
-            TextView name=text(titles[i],admin?10:11,active?TEAL_DARK:MUTED,active);
+            TextView name=text(titles[i],admin?10:11,active?(premiumManagement()?Color.WHITE:TEAL_DARK):MUTED,active);
             name.setGravity(Gravity.CENTER);
             name.setSingleLine(true);
             slot.addView(name);
