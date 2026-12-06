@@ -33,13 +33,15 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             for(int width:new int[]{320,360,384,411})for(float font:new float[]{1f,1.3f}){
                 for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);
                 checkSchedule(width,font,false);checkSchedule(width,font,true);
+                checkSlider(width,font,"Deslizá para ir a recoger");
+                checkSlider(width,font,"Deslizá para confirmar llegada");
                 checkSlider(width,font,"Deslizá para iniciar viaje");
                 checkSlider(width,font,"Deslizá para finalizar viaje");
             }
         }catch(Throwable t){error[0]=t;}});
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 16 slider gesture cases, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
     }
 
     private void checkUpdateFlow() throws Throwable {
@@ -214,18 +216,18 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 render.invoke(activity,body);
                 int px=Math.round((width-24)*density);
                 body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());
-                for(String label:new String[]{"Tráfico y seguridad","Centro de versiones","Presentación a hoteles","Alertas por conductor","Equipo y conductores","Despacho y tarifas","Administradores","Conductores","Por aprobar","Habilitados","Suspender solicitudes"}){
+                for(String label:new String[]{"Tráfico y seguridad","Centro de versiones","Presentación a hoteles","Alertas por conductor","Equipo y conductores","Despacho y tarifas","Centro de reservas","Configuración operativa","Administradores","Conductores","Por aprobar","Habilitados","Suspender solicitudes"}){
                     TextView t=find(body,label);require(t!=null&&t.getHeight()>0&&t.getWidth()>0,"missing compact element: "+label);
                     require(t.getLayout()!=null&&t.getLayout().getLineCount()>0,"unmeasured text: "+label);
                     android.text.Layout layout=t.getLayout();int last=layout.getLineCount()-1;
                     require(layout.getLineEnd(last)==t.getText().length()&&layout.getEllipsisCount(last)==0,"clipped compact label: "+label);
                     if(label.equals("Suspender solicitudes"))require(t.getHeight()>=Math.round(48*density),"service action below 48dp");
-                    else if(label.equals("Despacho y tarifas")||label.equals("Equipo y conductores")||label.equals("Tráfico y seguridad")||label.equals("Centro de versiones")||label.equals("Presentación a hoteles")||label.equals("Alertas por conductor")){
+                    else if(label.equals("Despacho y tarifas")||label.equals("Equipo y conductores")||label.equals("Tráfico y seguridad")||label.equals("Centro de versiones")||label.equals("Presentación a hoteles")||label.equals("Alertas por conductor")||label.equals("Centro de reservas")||label.equals("Configuración operativa")){
                         View target=(View)t.getParent().getParent();require(target.isClickable()&&target.getHeight()>=Math.round(48*density),"module touch target below 48dp: "+label);
                     }
                 }
                 require(find(body,"ACTIVA")==null&&find(body,"● Servicio activo")!=null,"redundant web status or missing integrated state");
-                require(body.getHeight()<=Math.round(440*density),"compact dashboard exceeds 440dp at "+width+": "+body.getHeight()/density);
+                require(body.getHeight()<=Math.round(520*density),"compact dashboard exceeds 520dp with two additional modules at "+width+": "+body.getHeight()/density);
                 android.util.Log.i("ViaCompactQA","COMPACT_BODY_DP width="+width+" height="+body.getHeight()/density);
                 if(width==384){
                     android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
@@ -235,7 +237,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 // A delegated admin must not see founder-only controls.
                 setField(activity,"canManageRoles",false);
                 LinearLayout restricted=new LinearLayout(activity);restricted.setOrientation(LinearLayout.VERTICAL);render.invoke(activity,restricted);
-                for(String label:new String[]{"Tráfico y seguridad","Despacho y tarifas","Suspender solicitudes","Administradores","Alertas por conductor","Centro de versiones"})require(find(restricted,label)==null,"founder control leaked: "+label);
+                for(String label:new String[]{"Tráfico y seguridad","Despacho y tarifas","Suspender solicitudes","Administradores","Alertas por conductor","Centro de versiones","Centro de reservas","Configuración operativa"})require(find(restricted,label)==null,"founder control leaked: "+label);
                 setField(activity,"canManageRoles",true);
             }
         }catch(Throwable t){failure[0]=t;}finally{
@@ -366,7 +368,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         cfg.screenWidthDp=width;cfg.fontScale=font;
         Context c=getTargetContext().createConfigurationContext(cfg);
         float density=c.getResources().getDisplayMetrics().density;
-        int w=Math.round((width-28)*density),h=Math.round(56*density);
+        int w=Math.round((width-28)*density),h=Math.round(62*density);
         int[] count={0};SlideConfirmButton[] control={null};
         SlideConfirmButton b=new SlideConfirmButton(c,title,()->{count[0]++;control[0].setEnabled(false);});
         control[0]=b;LinearLayout parent=new LinearLayout(c);parent.addView(b,new LinearLayout.LayoutParams(w,h));
