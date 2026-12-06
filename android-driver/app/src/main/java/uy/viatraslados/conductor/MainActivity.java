@@ -2854,6 +2854,10 @@ public final class MainActivity extends Activity {
             item.optBoolean("canRelease",false)&&!hasDriver;
         final boolean assignedToViewer=!item.isNull("assignedDriverId")&&
             staffUserId.equals(item.optString("assignedDriverId",""));
+        if(assignedToViewer&&staffToken!=null&&!staffUserId.isEmpty()){
+            final String timelineAccount=staffUserId;
+            OperationalCenter.timeline(this,body,id,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&timelineAccount.equals(staffUserId)&&staffToken!=null);
+        }
         final boolean cancellable=("admin".equals(staffRole)||assignedToViewer)&&(
             "requested".equals(state)||"quoted".equals(state)||
             "accepted".equals(state)||"confirmed".equals(state)||
@@ -3058,7 +3062,7 @@ public final class MainActivity extends Activity {
         return null;
     }
     private int tripGuard(TripWatch w,JSONObject current){
-        if(current!=null&&"requested".equals(w.state)&&"requested".equals(current.optString("status"))&&(w.scheduleRevision!=ScheduleAlert.revision(current)||!w.scheduleDate.equals(current.optString("date"))||!w.scheduleTime.equals(current.optString("time"))))return LiveTripGuard.CHANGED;
+        if(current!=null&&w.state.equals(current.optString("status"))&&(w.scheduleRevision!=ScheduleAlert.revision(current)||!w.scheduleDate.equals(current.optString("date"))||!w.scheduleTime.equals(current.optString("time"))))return LiveTripGuard.CHANGED;
         return LiveTripGuard.check(w.state,w.assignment,w.quoting,w.canQuote,w.canRelease,current!=null,
             current==null?"":current.optString("status",""),current==null?"":current.optString("assignedDriverId",""),
             current!=null&&current.optBoolean("canQuote",false),current!=null&&current.optBoolean("canRelease",false));
