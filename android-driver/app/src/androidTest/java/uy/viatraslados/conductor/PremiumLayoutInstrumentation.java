@@ -176,8 +176,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             finish(-1,result);
         }catch(Throwable e){result.putString("stream","\nBIO_LIFECYCLE_FAILED: "+e.getMessage()+"\n");if(activity!=null){final MainActivity close=activity;runOnMainSync(close::finish);}finish(0,result);}
     }
-    private static Object getField(MainActivity activity,String name)throws Exception{
-        java.lang.reflect.Field field=MainActivity.class.getDeclaredField(name);field.setAccessible(true);return field.get(activity);
+    private static Object getField(Object activity,String name)throws Exception{
+        java.lang.reflect.Field field=activity.getClass().getDeclaredField(name);field.setAccessible(true);return field.get(activity);
     }
     private View findDescription(View view,String description){
         if(description.contentEquals(view.getContentDescription()==null?"":view.getContentDescription()))return view;
