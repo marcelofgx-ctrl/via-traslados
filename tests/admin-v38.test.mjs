@@ -253,3 +253,28 @@ test('driver timeline is assignment scoped, includes recorded schedule history, 
  db.prepare("DELETE FROM driver_assignments WHERE booking_id='QA-BOOK'").run();
  assert.equal((await handle(env,path,'GET',null,driverToken)).status,404);
 });
+
+test('operational roster includes administrators independently from driver lifecycle and excludes unauthorized access',async()=>{
+ const {db,env}=setup();const path='/api/admin/operational-roster';
+ assert.equal((await handle(env,path,'GET',null,driverToken)).status,403);
+ assert.equal((await handle(env,path,'GET',null,otherToken)).status,403);
+ const res=await handle(env,path);assert.equal(res.status,200);
+ const rows=(await res.json()).drivers;assert.equal(rows.length,3);
+ const a=rows.find(x=>x.id===admin);assert.equal(a.eligible,true);assert.equal(a.role,'admin');assert.equal(a.commissionBps,0);assert.equal(a.commercialEditable,false);
+ const d=rows.find(x=>x.id===driver);assert.equal(d.commercialEditable,true);
+ db.prepare("UPDATE staff_users SET status='blocked' WHERE id=?").run(other);
+ const next=(await (await handle(env,path)).json()).drivers;assert.equal(next.find(x=>x.id===other).eligible,false);
+ assert.equal(db.prepare("SELECT role FROM staff_users WHERE id=?").get(admin).role,'admin');
+});
+test('approved verified administrators are assignable without removing management rights',async()=>{
+ const {db,env}=setup();booking(db,'confirmed');
+ const path='/api/admin/requests/QA-BOOK';
+ const options=await handle(env,path+'/assignment-options');assert.equal(options.status,200);
+ assert.ok((await options.json()).drivers.some(x=>x.id===admin));
+ const assign=await handle(env,path+'/assign','POST',{driverId:admin,expectedDriverId:driver});
+ assert.equal(assign.status,200);
+ assert.equal(db.prepare("SELECT driver_id FROM driver_assignments WHERE booking_id='QA-BOOK'").get().driver_id,admin);
+ assert.equal(db.prepare("SELECT role FROM staff_users WHERE id=?").get(admin).role,'admin');
+ db.prepare("UPDATE staff_contacts SET email_verified_at=NULL WHERE staff_id=?").run(other);
+ assert.equal((await handle(env,path+'/assign','POST',{driverId:other,expectedDriverId:admin})).status,409);
+});
