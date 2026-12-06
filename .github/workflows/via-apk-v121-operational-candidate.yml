@@ -1,4 +1,4 @@
-name: V1.2.1 reservation administration — compile and isolated tests
+name: V1.2.1 personal agenda and synchronization — compile and isolated tests
 on:
   push:
     branches: [via-v121-operational-reservations-20261206]
