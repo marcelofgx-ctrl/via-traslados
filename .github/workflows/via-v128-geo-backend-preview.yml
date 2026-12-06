@@ -1,0 +1,28 @@
+name: V1.2.8 geographic live backend preview
+on:
+  push:
+    branches: [via-v128-geo-fidelity-20261206]
+    paths: ['.github/workflows/via-v128-geo-backend-preview.yml','scripts/via-v128-geo-preview.py']
+permissions:
+  contents: read
+concurrency:
+  group: via-v128-geo-backend-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run geographic route regression tests
+        run: node --test tests/traffic-geo.test.mjs
+      - name: Upload isolated preview only and verify existing production bindings
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/via-v128-geo-preview.py
