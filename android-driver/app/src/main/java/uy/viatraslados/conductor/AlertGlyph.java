@@ -37,6 +37,15 @@ final class AlertGlyph extends View {
         case "screen":c.drawRoundRect(3,4,21,17,2,2,p);c.drawLine(12,17,12,21,p);c.drawLine(7,21,17,21,p);break;
         case "shield":a.moveTo(12,3);a.lineTo(21,7);a.lineTo(21,12);a.cubicTo(21,17,16,21,12,22);a.cubicTo(8,21,3,17,3,12);a.lineTo(3,7);a.close();c.drawPath(a,p);a.reset();a.moveTo(8,12);a.lineTo(11,15);a.lineTo(16,9);c.drawPath(a,p);break;
         case "layers":a.moveTo(2,8);a.lineTo(12,3);a.lineTo(22,8);a.lineTo(12,13);a.close();c.drawPath(a,p);a.reset();a.moveTo(2,12);a.lineTo(12,17);a.lineTo(22,12);a.moveTo(2,16);a.lineTo(12,21);a.lineTo(22,16);c.drawPath(a,p);break;
+        case "check":a.moveTo(4,12);a.lineTo(9,17);a.lineTo(20,6);c.drawPath(a,p);break;
+        case "block":c.drawCircle(12,12,9,p);c.drawLine(6,6,18,18,p);break;
+        case "info":c.drawCircle(12,12,9,p);c.drawPoint(12,7,p);c.drawLine(12,10,12,17,p);break;
+        case "chart":c.drawLine(5,20,5,14,p);c.drawLine(12,20,12,9,p);c.drawLine(19,20,19,4,p);break;
+        case "spark":a.moveTo(12,2);a.quadTo(14,10,22,12);a.quadTo(14,14,12,22);a.quadTo(10,14,2,12);a.quadTo(10,10,12,2);c.drawPath(a,p);break;
+        case "down":a.moveTo(6,9);a.lineTo(12,15);a.lineTo(18,9);c.drawPath(a,p);break;
+        case "right":a.moveTo(9,6);a.lineTo(15,12);a.lineTo(9,18);c.drawPath(a,p);break;
+        case "left":a.moveTo(15,6);a.lineTo(9,12);a.lineTo(15,18);c.drawPath(a,p);break;
+        case "refresh":c.drawArc(4,4,20,20,40,290,false,p);a.moveTo(20,3);a.lineTo(20,10);a.lineTo(13,10);c.drawPath(a,p);break;
         case "globe":c.drawCircle(12,12,9,p);c.drawOval(8,3,16,21,p);c.drawLine(3,12,21,12,p);break;
         case "hotel":c.drawRoundRect(4,4,20,21,1,1,p);c.drawRect(10,16,14,21,p);for(int x=7;x<=17;x+=5)for(int y=8;y<=12;y+=4)c.drawPoint(x,y,p);break;
         case "calculator":c.drawRoundRect(5,2,19,22,2,2,p);c.drawRect(8,5,16,9,p);for(int x=8;x<=16;x+=4)for(int y=13;y<=19;y+=3)c.drawPoint(x,y,p);break;
