@@ -7,7 +7,7 @@ import android.view.View;
 final class AlertGlyph extends View {
     private final String kind;private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     AlertGlyph(Context context,String kind,int color){super(context);this.kind=kind;p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
-    @Override protected void onDraw(Canvas c){super.onDraw(c);float scale=Math.min(getWidth(),getHeight())/24f;c.save();c.translate((getWidth()-24*scale)/2,(getHeight()-24*scale)/2);c.scale(scale,scale);
+    @Override protected void onDraw(Canvas c){super.onDraw(c);int width=getWidth()-getPaddingLeft()-getPaddingRight(),height=getHeight()-getPaddingTop()-getPaddingBottom();float scale=Math.min(width,height)/24f;c.save();c.translate(getPaddingLeft()+(width-24*scale)/2,getPaddingTop()+(height-24*scale)/2);c.scale(scale,scale);
         Path a=new Path();
         switch(kind){
         case "premiumBell":

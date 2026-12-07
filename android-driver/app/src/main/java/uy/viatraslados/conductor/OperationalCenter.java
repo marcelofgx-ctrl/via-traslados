@@ -194,18 +194,17 @@ final class OperationalCenter {
   String state=item.optString("status");boolean needsReview="review".equals(item.optString("operationalBucket"))||ReservationClock.review(item,System.currentTimeMillis()/1000);int tint=needsReview?0xff966d25:"cancelled".equals(state)?0xffa35448:"completed".equals(state)?0xff536b80:"requested".equals(state)?0xff966d25:"quoted".equals(state)?0xff376b9b:0xff197763;
   LinearLayout bottom=row();TextView chip=text(needsReview?ReservationClock.reviewLabel(item,System.currentTimeMillis()/1000).isEmpty()?"Por revisar":ReservationClock.reviewLabel(item,System.currentTimeMillis()/1000):status(state),10,tint,true);chip.setPadding(dp(6),dp(4),dp(6),dp(4));chip.setBackground(bg((tint&0xffffff)|0x19000000,6,0));bottom.addView(chip);TextView amount=text(price(item),12,0xff254f65,true);amount.setGravity(Gravity.END);bottom.addView(amount,new LinearLayout.LayoutParams(0,-2,1));info.addView(bottom);card.addView(info,ip);TextView arrow=text("›",23,0xff668493,false);arrow.setGravity(Gravity.CENTER);card.addView(arrow,new LinearLayout.LayoutParams(dp(20),dp(48)));card.setFocusable(true);card.setOnClickListener(v->open.run());return card;
  }
- private void record(JSONObject item,Api api,Guard guard,Runnable reload){
-  if(!guard.valid())return;
-  final String id=item.optString("id");if(id.isEmpty())return;
+ Dialog record(JSONObject item,Api api,Guard guard,Runnable reload){
+  if(!guard.valid())return null;
+  final String id=item.optString("id");if(id.isEmpty())return null;
   final OperationalCenter ui=new OperationalCenter(a,nightMode(a));
-  final Dialog[] detail={null};
-  detail[0]=new Dialog(a,ui.night?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
-  Dialog d=detail[0];
+  Dialog d=new Dialog(a,ui.night?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
   LinearLayout page=ui.column();page.setBackgroundColor(ui.night?0xff14282e:0xffeef6f4);
   LinearLayout header=ui.row();header.setPadding(ui.dp(8),ui.dp(6),ui.dp(12),ui.dp(6));header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,ui.night?new int[]{0xff20383f,0xff17343c}:new int[]{0xfffbfefd,0xffdaeee9}));
-  TextView back=ui.text("‹",27,PETROL,true);back.setGravity(Gravity.CENTER);back.setContentDescription("Volver");back.setOnClickListener(v->d.dismiss());header.addView(back,new LinearLayout.LayoutParams(ui.dp(40),ui.dp(44)));
+  AlertGlyph back=new AlertGlyph(a,"left",ui.foreground(PETROL));back.setPadding(ui.dp(11),ui.dp(11),ui.dp(11),ui.dp(11));back.setFocusable(true);back.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);back.setContentDescription("Volver");back.setOnClickListener(v->d.dismiss());header.addView(back,new LinearLayout.LayoutParams(ui.dp(48),ui.dp(48)));
   LinearLayout heading=ui.column();ui.line(heading,"Detalle administrativo",19,INK,true,2);ui.line(heading,id,11,MUTED,false,0);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));header.addView(new AlertGlyph(a,"shield",ui.night?0xff91ded1:0xff08796c),new LinearLayout.LayoutParams(ui.dp(28),ui.dp(28)));page.addView(header);
-  LinearLayout body=ui.column();body.setPadding(ui.dp(10),ui.dp(6),ui.dp(10),ui.dp(6));page.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+  ScrollView scroll=new ScrollView(a);scroll.setVerticalScrollBarEnabled(false);
+  LinearLayout body=ui.column();body.setPadding(ui.dp(10),ui.dp(6),ui.dp(10),ui.dp(6));scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout footer=ui.row();footer.setPadding(ui.dp(10),0,ui.dp(10),ui.dp(8));page.addView(footer,new LinearLayout.LayoutParams(-1,-2));d.setContentView(page);d.show();if(d.getWindow()!=null)d.getWindow().setLayout(-1,-1);
   String path="/api/admin/reservation-center/"+Uri.encode(id);
   ui.line(body,"Consultando estado actual…",13,MUTED,false,0);
@@ -217,6 +216,7 @@ final class OperationalCenter {
     ui.renderCompactRecord(body,footer,d,r,allowed,events,audit,path,api,guard,reload);
    }catch(Exception ex){body.removeAllViews();ui.line(body,"Respuesta administrativa inválida.",13,0xffa35448,true,0);}
   });
+  return d;
  }
  private LinearLayout compactRecordCard(){LinearLayout p=column();p.setPadding(dp(9),dp(6),dp(9),dp(6));GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,night?new int[]{0xff20383f,0xff253e45}:new int[]{0xfffbfefd,0xfff2faf6});g.setCornerRadius(dp(14));g.setStroke(dp(1),night?0xff40575b:0xffd2e4de);p.setBackground(g);return p;}
  private TextView oneLine(String s,int size,int color,boolean bold){TextView t=text(s,size,color,bold);t.setIncludeFontPadding(false);t.setSingleLine(true);t.setEllipsize(android.text.TextUtils.TruncateAt.END);return t;}
@@ -228,7 +228,7 @@ final class OperationalCenter {
  private static String compactEventDate(String raw){java.time.Instant t=eventInstant(raw);return t==null?"Fecha no disponible":t.atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("d MMM · HH:mm",new Locale("es","UY")));}
  private static String eventGlyph(String state){switch(state){case "completed":return "shield";case "cancelled":return "lock";case "in_progress":return "car";case "arrived":return "route";case "en_route":return "route";case "confirmed":return "calendar";case "accepted":return "document";case "quoted":return "wallet";default:return "clock";}}
  private int eventColor(String state){return foreground("completed".equals(state)||"in_progress".equals(state)?0xff197763:"cancelled".equals(state)?0xffa35448:"arrived".equals(state)?0xff966d25:"requested".equals(state)?MUTED:0xff376b9b);}
- private Dialog premiumSheet(String title,LinearLayout content){Dialog sheet=new Dialog(a);LinearLayout shell=compactRecordCard();shell.setPadding(dp(14),dp(10),dp(14),dp(12));View grip=new View(a);grip.setBackground(bg(0xff668493,4,0));LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(dp(36),dp(4));gp.gravity=Gravity.CENTER; shell.addView(grip,gp);space(shell,8);line(shell,title,18,INK,true,8);ScrollView scroll=new ScrollView(a);scroll.addView(content);content.measure(View.MeasureSpec.makeMeasureSpec(Math.max(dp(100),a.getResources().getDisplayMetrics().widthPixels-dp(44)),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));shell.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(content.getMeasuredHeight(),Math.round(a.getResources().getDisplayMetrics().heightPixels*.63f))));space(shell,8);shell.addView(button("Cerrar",false,sheet::dismiss),new LinearLayout.LayoutParams(-1,dp(44)));sheet.setContentView(shell);sheet.show();Window w=sheet.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-2);w.setGravity(Gravity.BOTTOM);}return sheet;}
+ private Dialog premiumSheet(String title,LinearLayout content){Dialog sheet=new Dialog(a,night?android.R.style.Theme_Material_Dialog:android.R.style.Theme_Material_Light_Dialog);LinearLayout shell=compactRecordCard();shell.setPadding(dp(14),dp(10),dp(14),dp(12));View grip=new View(a);grip.setBackground(bg(0xff668493,4,0));LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(dp(36),dp(4));gp.gravity=Gravity.CENTER; shell.addView(grip,gp);space(shell,8);line(shell,title,18,INK,true,8);ScrollView scroll=new ScrollView(a);scroll.addView(content);content.measure(View.MeasureSpec.makeMeasureSpec(Math.max(dp(100),a.getResources().getDisplayMetrics().widthPixels-dp(44)),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));shell.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(content.getMeasuredHeight(),Math.round(a.getResources().getDisplayMetrics().heightPixels*.63f))));space(shell,8);shell.addView(button("Cerrar",false,sheet::dismiss),new LinearLayout.LayoutParams(-1,dp(44)));sheet.setContentView(shell);sheet.show();Window w=sheet.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-2);w.setGravity(Gravity.BOTTOM);}return sheet;}
  private void auditSheet(JSONArray audit){LinearLayout log=column();if(audit.length()==0)line(log,"Sin intervenciones registradas.",13,MUTED,false,0);for(int i=0;i<audit.length();i++){JSONObject e=audit.optJSONObject(i);if(e==null)continue;line(log,auditLabel(e.optString("action")),13,INK,true,2);line(log,localAuditTime(e.optLong("createdAt")),11,MUTED,false,2);try{JSONObject n=new JSONObject(e.optString("detail"));if(n.has("oldPrice"))line(log,"$ "+n.optInt("oldPrice")+" → $ "+n.optInt("newPrice")+" UYU",13,PETROL,true,3);if(n.has("oldDate"))line(log,n.optString("oldDate")+" "+n.optString("oldTime")+" → "+n.optString("newDate")+" "+n.optString("newTime"),12,PETROL,true,3);line(log,n.optString("reason",""),12,MUTED,false,6);}catch(Exception ignored){line(log,e.optString("detail"),12,MUTED,false,6);}}premiumSheet("Auditoría administrativa",log);}
  private void renderCompactRecord(LinearLayout body,LinearLayout footer,Dialog d,JSONObject r,JSONObject allowed,JSONArray events,JSONArray audit,String path,Api api,Guard guard,Runnable reload)throws JSONException{
   String state=r.optString("status"),actual="";java.time.Instant completed=null;for(int i=0;i<events.length();i++){JSONObject e=events.optJSONObject(i);if(e!=null&&state.equals(e.optString("newStatus"))){actual=e.optString("createdAt");if("completed".equals(state))completed=eventInstant(actual);break;}}
@@ -237,10 +237,27 @@ final class OperationalCenter {
   compactPair(summary,miniField("Programado",shortSchedule(r),true),miniField("completed".equals(state)?"Finalizado":"Último estado",actual.isEmpty()?"—":compactEventDate(actual),true));append(body,summary,6);
   LinearLayout route=compactRecordCard();miniHeading(route,"route","Recorrido  ›");route.addView(oneLine("Origen · "+r.optString("origin"),12,INK,true));space(route,3);route.addView(oneLine("Destino · "+r.optString("destination"),12,INK,true));route.setOnClickListener(v->{if(!guard.valid())return;LinearLayout full=column();line(full,"Origen",11,PETROL,true,3);line(full,r.optString("origin"),14,INK,true,12);line(full,"Destino",11,PETROL,true,3);line(full,r.optString("destination"),14,INK,true,0);premiumSheet("Recorrido completo",full);});append(body,route,6);
   LinearLayout history=compactRecordCard();miniHeading(history,"clock","Historial del traslado  ›");
-  LinearLayout entries=column();history.addView(entries,new LinearLayout.LayoutParams(-1,0,1));body.addView(history,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout entries=column();
+  history.addView(entries);
   Runnable historySheet=()->{if(!guard.valid())return;LinearLayout full=column();try{renderEvents(full,events,"newStatus");}catch(Exception ignored){}premiumSheet("Historial completo",full);};
-  history.setOnClickListener(v->historySheet.run());entries.post(()->{if(!d.isShowing())return;int count=Math.min(events.length(),Math.max(0,entries.getHeight()/dp(24)));entries.removeAllViews();if(events.length()==0){line(entries,"Sin acontecimientos registrados.",12,MUTED,false,0);return;}if(count<events.length())count=Math.max(0,count-1);for(int i=0;i<count;i++){JSONObject e=events.optJSONObject(i);if(e==null)continue;String st=e.optString("newStatus");LinearLayout h=row();h.addView(new AlertGlyph(a,eventGlyph(st),eventColor(st)),new LinearLayout.LayoutParams(dp(19),dp(19)));TextView label=oneLine(status(st),12,INK,true);label.setPadding(dp(7),0,0,0);h.addView(label,new LinearLayout.LayoutParams(0,-2,1));h.addView(oneLine(compactEventDate(e.optString("createdAt")),11,MUTED,false));entries.addView(h,new LinearLayout.LayoutParams(-1,dp(24)));}if(count<events.length()){TextView more=oneLine("Ver historial completo · "+events.length()+" eventos  ›",11,PETROL,true);more.setGravity(Gravity.CENTER_VERTICAL);more.setOnClickListener(v->historySheet.run());entries.addView(more,new LinearLayout.LayoutParams(-1,dp(24)));}});
-  long scheduled=ReservationClock.scheduled(r);if((completed!=null&&scheduled!=Long.MIN_VALUE&&completed.getEpochSecond()<scheduled)||("completed".equals(state)&&completed==null)||scheduled==Long.MIN_VALUE){LinearLayout note=compactRecordCard();miniHeading(note,"clock","Observación temporal");String msg=scheduled==Long.MIN_VALUE?"Horario programado inválido":completed==null?"Finalización sin fecha de evento verificable":"Finalización anterior al horario previsto";note.addView(oneLine(msg,11,0xff966d25,true));LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(5);body.addView(note,np);}
+  history.setFocusable(true);
+  history.setOnClickListener(v->historySheet.run());
+  int previewRows=Math.min(events.length(),a.getResources().getConfiguration().screenHeightDp>=720?4:2);
+  if(events.length()==0)line(entries,"Sin acontecimientos registrados.",12,MUTED,false,0);
+  for(int i=0;i<previewRows;i++){
+   JSONObject event=events.optJSONObject(i);
+   if(event==null)continue;
+   String eventStatus=event.optString("newStatus");
+   LinearLayout entry=row();entry.setMinimumHeight(dp(26));
+   entry.addView(new AlertGlyph(a,eventGlyph(eventStatus),eventColor(eventStatus)),new LinearLayout.LayoutParams(dp(19),dp(19)));
+   TextView label=text(status(eventStatus),12,INK,true);label.setPadding(dp(7),0,dp(5),0);
+   entry.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+   entry.addView(text(compactEventDate(event.optString("createdAt")),11,MUTED,false));
+   entries.addView(entry);
+  }
+  if(previewRows<events.length())line(entries,"Ver historial completo · "+events.length()+" eventos  ›",11,PETROL,true,0);
+  append(body,history,6);
+  long scheduled=ReservationClock.scheduled(r);if((completed!=null&&scheduled!=Long.MIN_VALUE&&completed.getEpochSecond()<scheduled)||("completed".equals(state)&&completed==null)||scheduled==Long.MIN_VALUE){LinearLayout note=compactRecordCard();miniHeading(note,"clock","Observación temporal");String msg=scheduled==Long.MIN_VALUE?"Horario programado inválido":completed==null?"Finalización sin fecha de evento verificable":"Finalización anterior al horario previsto";note.addView(text(msg,11,0xff966d25,true));LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(5);body.addView(note,np);}
   Button auditButton=button("Auditoría · "+audit.length(),false,()->{if(guard.valid())auditSheet(audit);});footer.addView(auditButton,new LinearLayout.LayoutParams(0,dp(44),1));
   java.util.ArrayList<String> actions=new java.util.ArrayList<>(),labels=new java.util.ArrayList<>();JSONArray statuses=allowed.getJSONArray("statuses");
   for(int i=0;i<statuses.length();i++){String st=statuses.optString(i);actions.add("status:"+st);labels.add("Cambiar a "+status(st));}

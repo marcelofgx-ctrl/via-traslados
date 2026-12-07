@@ -13,12 +13,13 @@ import org.json.JSONObject;
 /** Measures actual Android views; no server, accounts or real bookings. */
 public final class PremiumLayoutInstrumentation extends Instrumentation {
     private String bioPhase="";
-    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");start();}
+    private boolean visualOnly;
+    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));start();}
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkGeoDashboard();checkTrafficOverview();checkAdminDetail();}catch(Throwable t){error[0]=t;}
-        if(error[0]==null)try{
+        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkTrafficOverview();}checkGeoDashboard();checkAdminDetail();}catch(Throwable t){error[0]=t;}
+        if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
                     java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
@@ -64,30 +65,40 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
 
     private void checkAdminDetail() throws Throwable {
         MainActivity a=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-        final android.app.Dialog[] dialog={null};final android.widget.LinearLayout[] root={null},body={null};
+        final android.app.Dialog[] dialog={null};
+        Configuration original=new Configuration(a.getResources().getConfiguration());
         JSONObject r=new JSONObject().put("id","QA-ADMIN-DETAIL").put("status","completed").put("name","Pasajero de prueba").put("driverName","Conductor de prueba").put("date","2026-12-29").put("time","10:00").put("origin","Shangrilá, Canelones").put("destination","Aeropuerto de Carrasco").put("priceUyu",850);
         JSONObject allowed=new JSONObject().put("statuses",new org.json.JSONArray()).put("archive",true);
         org.json.JSONArray events=new org.json.JSONArray();for(String st:new String[]{"completed","in_progress","arrived","en_route","confirmed","accepted","quoted","requested"})events.put(new JSONObject().put("newStatus",st).put("createdAt","2026-12-03 10:27:00"));
         try{
             for(boolean night:new boolean[]{false,true}){
                 uiStep("admin detail "+night,()->{
-                    java.lang.reflect.Constructor<OperationalCenter> c=OperationalCenter.class.getDeclaredConstructor(android.app.Activity.class,boolean.class);c.setAccessible(true);OperationalCenter ui=c.newInstance(a,night);
-                    dialog[0]=new android.app.Dialog(a,night?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
-                    root[0]=new android.widget.LinearLayout(a);root[0].setOrientation(1);root[0].setPadding(10,10,10,10);root[0].setBackgroundColor(night?0xff14282e:0xffeef6f4);
-                    TextView heading=new TextView(a);heading.setText("Detalle administrativo");heading.setTextSize(19);heading.setTextColor(night?0xffecf7f5:0xff243d49);root[0].addView(heading,new android.widget.LinearLayout.LayoutParams(-1,54));
-                    body[0]=new android.widget.LinearLayout(a);body[0].setOrientation(1);root[0].addView(body[0],new android.widget.LinearLayout.LayoutParams(-1,0,1));android.widget.LinearLayout footer=new android.widget.LinearLayout(a);root[0].addView(footer,new android.widget.LinearLayout.LayoutParams(-1,-2));
-                    dialog[0].setContentView(root[0]);dialog[0].show();dialog[0].getWindow().setLayout(-1,-1);
-                    java.lang.reflect.Method method=OperationalCenter.class.getDeclaredMethod("renderCompactRecord",android.widget.LinearLayout.class,android.widget.LinearLayout.class,android.app.Dialog.class,JSONObject.class,JSONObject.class,org.json.JSONArray.class,org.json.JSONArray.class,String.class,OperationalCenter.Api.class,OperationalCenter.Guard.class,Runnable.class);method.setAccessible(true);
-                    method.invoke(ui,body[0],footer,dialog[0],r,allowed,events,new org.json.JSONArray(),"/qa",(OperationalCenter.Api)(m,p,payload,reply)->{throw new AssertionError("layout test must not use API");},(OperationalCenter.Guard)()->true,(Runnable)()->{});
+                    Configuration theme=new Configuration(original);
+                    theme.uiMode=(theme.uiMode&~Configuration.UI_MODE_NIGHT_MASK)|(night?Configuration.UI_MODE_NIGHT_YES:Configuration.UI_MODE_NIGHT_NO);
+                    a.getResources().updateConfiguration(theme,a.getResources().getDisplayMetrics());
+                    java.lang.reflect.Constructor<OperationalCenter> constructor=OperationalCenter.class.getDeclaredConstructor(android.app.Activity.class,boolean.class);
+                    constructor.setAccessible(true);
+                    OperationalCenter ui=constructor.newInstance(a,night);
+                    String response=new JSONObject().put("reservation",r).put("allowed",allowed).put("events",events).put("audit",new org.json.JSONArray()).toString();
+                    dialog[0]=ui.record(r,(method,path,payload,reply)->{
+                        require("GET".equals(method)&&"/api/admin/reservation-center/QA-ADMIN-DETAIL".equals(path),"actual detail route");
+                        reply.done(200,response,"");
+                    },()->true,()->{});
+                    require(dialog[0]!=null&&dialog[0].isShowing(),"detail visible");
                 });
                 uiStep("admin detail viewport "+night,()->{
-                    require(body[0].getHeight()>0,"admin measured");for(int i=0;i<body[0].getChildCount();i++){View child=body[0].getChildAt(i);require(!(child instanceof android.widget.ScrollView),"no main scroll");require(child.getBottom()<=body[0].getHeight(),"admin child fits "+i);}
-                    android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root[0].getWidth(),root[0].getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root[0].draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,night?"admin-detail-dark-synthetic.png":"admin-detail-light-synthetic.png");
-                    dialog[0].dismiss();
+                    View root=dialog[0].getWindow().getDecorView();
+                    require(find(root,"Detalle administrativo")!=null,"detail title visible");
+                    require(find(root,"Finalización anterior al horario previsto")!=null,"early diagnostic visible");
+                    require(find(root,"3 dic · 07:27")!=null||find(root,"Finalizado")!=null,"recorded completion shown");
+                    android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+                    root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,night?"admin-detail-dark-synthetic.png":"admin-detail-light-synthetic.png");
+                    View back=findDescription(root,"Volver");
+                    require(back!=null&&back.performClick()&&!dialog[0].isShowing(),"detail back returns");
                 });
             }
             flushImages();
-        }finally{uiStep("close admin detail QA",()->{if(dialog[0]!=null)dialog[0].dismiss();a.finish();});}
+        }finally{uiStep("close admin detail QA",()->{if(dialog[0]!=null)dialog[0].dismiss();a.getResources().updateConfiguration(original,a.getResources().getDisplayMetrics());a.finish();});}
     }
 
     private void checkTrafficOverview() throws Throwable {
@@ -120,7 +131,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         final String sample=new JSONObject().put("items",items).put("controls",new JSONObject().put("state","available").put("revision","qa").put("blocked",new org.json.JSONArray().put("RU").put("CN")).put("challenged",new org.json.JSONArray().put("SG"))).toString();
         uiStep("geographic real Android view",()->{
             java.lang.reflect.Constructor<GeoSecurityCenter> c=GeoSecurityCenter.class.getDeclaredConstructor(android.app.Activity.class,String.class,GeoSecurityCenter.Api.class,GeoSecurityCenter.Guard.class);c.setAccessible(true);
-            center[0]=c.newInstance(a,"24h",(GeoSecurityCenter.Api)(method,path,payload,reply)->{require("GET".equals(method),"synthetic layout must not write");reply.done(200,sample,"");},(GeoSecurityCenter.Guard)()->true);
+            center[0]=c.newInstance(a,"24h",(GeoSecurityCenter.Api)(method,path,payload,reply)->{require("GET".equals(method)&&"/api/admin/traffic/geo?period=24h".equals(path),"actual geography route");reply.done(200,sample,"");},(GeoSecurityCenter.Guard)()->true);
             java.lang.reflect.Method show=GeoSecurityCenter.class.getDeclaredMethod("show");show.setAccessible(true);show.invoke(center[0]);
             java.lang.reflect.Field f=GeoSecurityCenter.class.getDeclaredField("dialog");f.setAccessible(true);main[0]=(android.app.Dialog)f.get(center[0]);
         });
@@ -135,7 +146,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 java.lang.reflect.Field nf=GeoSecurityCenter.class.getDeclaredField("note");nf.setAccessible(true);String note=((TextView)nf.get(center[0])).getText().toString();require(note.contains("1 con política sin actividad")&&note.contains("7 accesos sin país identificado"),"configured-only and unknown traffic disclosed");
                 ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-dashboard-synthetic.png");
-                java.lang.reflect.Method choose=GeoSecurityCenter.class.getDeclaredMethod("choose",String.class);choose.setAccessible(true);choose.invoke(center[0],"RU");
+                View blocked=findDescription(root,"Rusia, Bloqueado, cambiar política");require(blocked!=null&&blocked.performClick(),"country policy navigation");
                 java.lang.reflect.Field sf=GeoSecurityCenter.class.getDeclaredField("policySheet");sf.setAccessible(true);sheet[0]=(android.app.Dialog)sf.get(center[0]);require(sheet[0]!=null&&sheet[0].isShowing(),"policy sheet visible");
             });
             uiStep("capture geographic policy sheet",()->{
