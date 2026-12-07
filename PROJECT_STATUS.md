@@ -68,3 +68,11 @@ La revisión independiente comunicada por la sesión principal confirmó 15 fina
 La corrida de cierre sobre `42d85d3` aprobó Android API 35 y Chromium/WebKit con datos sintéticos. El artefacto de Android contiene las capturas de acceso geográfico, política y detalle administrativo, y los resultados de la instrumentación. La comparación con los bocetos queda pendiente de recibir el ZIP visual. [Ejecución](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/47860008216) · [Capturas QA](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/47860008216/artifacts/16079315070)
 
 `scripts/via-v131-prepare-web.py` recibe una exportación íntegra, su manifiesto SHA-256 y el ID de versión activa confirmado. Verifica el inventario, prepara una copia separada y exige que cambien solo los cuatro archivos del parche. La prueba local rechazó un recurso alterado y confirmó la conservación de los recursos ajenos al cambio. La exportación activa y su manifiesto siguen pendientes.
+
+## Ajuste con el boceto original aprobado
+
+El ZIP de referencias se recibió y revisó. Se reutilizaron solo el recorte de minibús y montañas del boceto y sus cinco banderas. Los conteos, la selección de países y las políticas siguen derivándose de la respuesta del servicio. El resumen prioriza cinco países observados con código conocido y deja el listado completo y las reglas accesibles. El diseño conserva desplazamiento de respaldo para tamaños pequeños y texto ampliado.
+
+El detalle administrativo distribuye el espacio libre entre filas de historial y agrupa las fechas coincidentes. El detalle del conductor usa su propia ruta de navegación y conserva la consulta protegida de historial. Su resumen diferencia la hora programada de la finalización registrada. El diseño administrativo se contrastó con la especificación escrita del ZIP, que carece de un PNG aprobado para esa pantalla.
+
+La [QA del candidato](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/47865474055) usa Android API 35 con un perfil emulado de 1440 × 3088 a 560 dpi en ambos modos y otro perfil compacto con texto ampliado. Las comparativas toman como punto de partida las capturas de QA anteriores. No se usa una APK de distribución.
