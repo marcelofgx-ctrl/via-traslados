@@ -1,4 +1,4 @@
-name: V1.3.1 independent audit closure regression and read-only reconciliation
+name: V1.3.1 independent audit closure regression and read-only reconciliation (SQL fix)
 on:
   push:
     branches: [via-v131-consolidation-20261207]
