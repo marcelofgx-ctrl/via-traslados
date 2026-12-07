@@ -1,0 +1,40 @@
+name: Diagnose missing new request alert without changing data
+on:
+  push:
+    branches: [via-v129-traffic-compact-20261206]
+    paths: ['.github/workflows/via-alert-diagnostic-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read request eligibility inputs and administrator alert policy only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          def query(sql,params=[]):
+           req=urllib.request.Request(url,data=json.dumps({'sql':sql,'params':params}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=25) as res:j=json.load(res)
+           assert j['success'] and j['result'][0]['success']
+           return j['result'][0]['results']
+          bcols={r['name'] for r in query("PRAGMA table_info(bookings)")}
+          cols=[c for c in ['id','status','date','time','created_at','updated_at','released','released_at','released_to_drivers','assigned_driver_id','schedule_revision','booking_date','booking_time','pickup_date','pickup_time'] if c in bcols]
+          print('BOOKING_SCHEMA_SAFE',json.dumps(cols))
+          rows=query('SELECT '+','.join(cols)+' FROM bookings WHERE UPPER(id)=?',['VIA-40533ECA-FB7'])
+          for r in rows:
+           r.pop('assigned_driver_id',None);r.pop('id',None)
+          print('REQUEST_DIAGNOSTIC',json.dumps(rows))
+          admins=query("SELECT u.status,CASE WHEN c.email_verified_at IS NULL THEN 0 ELSE 1 END AS email_verified, CASE WHEN v.staff_id IS NULL THEN 0 ELSE 1 END AS vehicle_exists, s.setting_value FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id LEFT JOIN driver_vehicle_profiles v ON v.staff_id=u.id LEFT JOIN service_settings s ON s.setting_key='new_request_alerts:'||u.id WHERE u.role='admin' AND u.email NOT LIKE '%@deleted.invalid' AND LOWER(u.display_name) LIKE 'marcelo%'")
+          for a in admins:
+           try:p=json.loads(a.pop('setting_value') or '{}')
+           except:p={}
+           a['alerts_enabled']=p.get('enabled') is not False;a['resumeAt']=p.get('resumeAt',0)
+          print('ADMIN_ALERT_DIAGNOSTIC',json.dumps(admins))
+          print('READ_ONLY_NO_CHANGES')
+          PY
