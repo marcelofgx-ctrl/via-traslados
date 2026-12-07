@@ -56,7 +56,7 @@ final class TrafficOverview {
   security=panel();add(content,security,-2,6);
   status=text("Consultando estadísticas…",11,muted,false);status.setMaxLines(2);add(content,status,-2,6);
   updated=text("Última consulta: —",10,muted,false);add(content,updated,-2,3);
-  dialog.setContentView(root);dialog.setOnDismissListener(v->{sequence++;handler.removeCallbacks(tick);});dialog.show();Window w=dialog.getWindow();if(w!=null)w.setLayout(-1,-1);
+  dialog.setContentView(root);dialog.setOnDismissListener(v->{sequence++;handler.removeCallbacks(tick);});dialog.show();Window w=dialog.getWindow();if(w!=null){w.setLayout(-1,-1);skin.applyWindow(w);}
   render(null);handler.post(tick);
  }
  private void selectPeriod(){PopupMenu menu=new PopupMenu(a,filter);for(int i=0;i<LABELS.length;i++)menu.getMenu().add(0,i,i,LABELS[i]);menu.setOnMenuItemClickListener(item->{period=item.getItemId();filter.setText(LABELS[period]+"  ▾");sequence++;busy=false;render(null);updated.setText("Última consulta: —");load();return true;});menu.show();}
