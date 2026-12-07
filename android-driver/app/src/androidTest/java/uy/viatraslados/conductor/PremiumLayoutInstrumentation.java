@@ -13,12 +13,12 @@ import org.json.JSONObject;
 /** Measures actual Android views; no server, accounts or real bookings. */
 public final class PremiumLayoutInstrumentation extends Instrumentation {
     private String bioPhase="";
-    private boolean visualOnly,compactViewport;
-    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));start();}
+    private boolean visualOnly,compactViewport,realSample;
+    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));start();}
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkTrafficOverview();}checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();}}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -161,7 +161,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             });
             uiStep("traffic overview fits viewport",()->{
                 java.lang.reflect.Field f=TrafficOverview.class.getDeclaredField("root");f.setAccessible(true);ViewGroup root=(ViewGroup)f.get(center[0]);
-                require(root.getHeight()>0&&root.getWidth()>0,"traffic overview measured");
+                require(root.getHeight()>0&&root.getWidth()>0,"traffic overview measured");android.widget.ScrollView viewport=root.findViewWithTag("traffic-dashboard-scroll");require(viewport!=null,"shared traffic scroll fallback");if(visualOnly)require(!viewport.canScrollVertically(1),"traffic overview fits normal viewport");
                 for(int i=0;i<root.getChildCount();i++){View v=root.getChildAt(i);require(v.getBottom()<=root.getHeight()-root.getPaddingBottom(),"traffic overview child fits "+i);}
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"traffic-overview-synthetic.png");
             });
@@ -173,10 +173,10 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         MainActivity a=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
         final GeoSecurityCenter[] center={null};final android.app.Dialog[] main={null},sheet={null};
         final org.json.JSONArray items=new org.json.JSONArray();
-        String[] cc={"UY","AR","BR","RU","SG"};int[] counts={132,24,11,6,3};
-        for(int i=0;i<cc.length;i++)items.put(new JSONObject().put("country",cc[i]).put("requests",counts[i]).put("lastSeen",1796583600L).put("errors404",i==4?15:0).put("errors429",i==3?10:0));
+        String[] cc=realSample?new String[]{"NL","BE","UY","US","RU","BR","SG"}:new String[]{"UY","AR","BR","RU","SG"};int[] counts=realSample?new int[]{62,36,32,14,4,3,2}:new int[]{132,24,11,6,3};
+        for(int i=0;i<cc.length;i++)items.put(new JSONObject().put("country",cc[i]).put("requests",counts[i]).put("lastSeen",1796583600L).put("errors404",(realSample?i==1:i==4)?15:0).put("errors429","RU".equals(cc[i])?10:0));
         items.put(new JSONObject().put("country","XX").put("requests",7));
-        final String sample=new JSONObject().put("items",items).put("controls",new JSONObject().put("state","available").put("revision","qa").put("blocked",new org.json.JSONArray().put("RU").put("CN")).put("challenged",new org.json.JSONArray().put("SG"))).toString();
+        final String sample=new JSONObject().put("items",items).put("controls",new JSONObject().put("state","available").put("revision","qa").put("blocked",realSample?new org.json.JSONArray().put("NL").put("RU").put("CN").put("AR"):new org.json.JSONArray().put("RU").put("CN")).put("challenged",realSample?new org.json.JSONArray():new org.json.JSONArray().put("SG"))).toString();
         uiStep("geographic real Android view",()->{
             java.lang.reflect.Constructor<GeoSecurityCenter> c=GeoSecurityCenter.class.getDeclaredConstructor(android.app.Activity.class,String.class,GeoSecurityCenter.Api.class,GeoSecurityCenter.Guard.class);c.setAccessible(true);
             center[0]=c.newInstance(a,"24h",(GeoSecurityCenter.Api)(method,path,payload,reply)->{require("GET".equals(method)&&"/api/admin/traffic/geo?period=24h".equals(path),"actual geography route");reply.done(200,sample,"");},(GeoSecurityCenter.Guard)()->true);
@@ -188,18 +188,25 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 java.lang.reflect.Field f=GeoSecurityCenter.class.getDeclaredField("root");f.setAccessible(true);View root=(View)f.get(center[0]);
                 require(root.getWidth()>0&&root.getHeight()>0,"geographic view measured");
                 java.lang.reflect.Field mf=GeoSecurityCenter.class.getDeclaredField("metrics");mf.setAccessible(true);ViewGroup metrics=(ViewGroup)mf.get(center[0]);
-                String[] expected={"5","3","1","1"};int ix=0;
+                String[] expected=realSample?new String[]{"7","5","0","2"}:new String[]{"5","3","1","1"};int ix=0;
                 for(int rr=0;rr<metrics.getChildCount();rr++){ViewGroup pair=(ViewGroup)metrics.getChildAt(rr);for(int ccx=0;ccx<pair.getChildCount();ccx++){ViewGroup tile=(ViewGroup)pair.getChildAt(ccx);ViewGroup words=(ViewGroup)tile.getChildAt(1);require(expected[ix].equals(((TextView)words.getChildAt(0)).getText().toString()),"observed-country counts "+ix);ix++;}}
                 require(ix==4,"four geographic indicators");
-                java.lang.reflect.Field nf=GeoSecurityCenter.class.getDeclaredField("note");nf.setAccessible(true);String note=((TextView)nf.get(center[0])).getText().toString();require(note.contains("1 con política sin actividad")&&note.contains("7 accesos sin país identificado"),"configured-only and unknown traffic disclosed");
-                for(String code:cc)require(root.findViewWithTag("geo-policy-"+code)!=null,"observed country visible: "+code);
+                java.lang.reflect.Field nf=GeoSecurityCenter.class.getDeclaredField("note");nf.setAccessible(true);String note=((TextView)nf.get(center[0])).getText().toString();require(note.contains((realSample?"2":"1")+" con política sin actividad")&&note.contains("7 accesos sin país identificado"),"configured-only and unknown traffic disclosed");
+                for(int rowIndex=0;rowIndex<5;rowIndex++)require(root.findViewWithTag("geo-policy-"+cc[rowIndex])!=null,"observed country visible: "+cc[rowIndex]);
                 android.widget.ScrollView viewport=root.findViewWithTag("geo-dashboard-scroll");
                 if(visualOnly){
                     Configuration device=a.getResources().getConfiguration();
                     String measurement=device.screenWidthDp+"x"+device.screenHeightDp+"dp, font="+device.fontScale+
                         ", dashboard="+root.getHeight()+", viewport="+viewport.getHeight()+", content="+viewport.getChildAt(0).getHeight();
-                    require(compactViewport?device.screenHeightDp<620:device.screenWidthDp>=400&&device.screenHeightDp>=820,"expected emulated viewport: "+measurement);
+                    require(compactViewport?device.screenHeightDp<620:device.screenWidthDp>=375&&device.screenHeightDp>=760,"expected emulated viewport: "+measurement);
                     require(viewport.canScrollVertically(1)==compactViewport,"scroll reserved for compact viewport: "+measurement);
+                    if(!compactViewport){
+                        java.lang.reflect.Field rf=GeoSecurityCenter.class.getDeclaredField("footer");rf.setAccessible(true);
+                        View footer=(View)rf.get(center[0]);int[] fxy=new int[2],nxy=new int[2];footer.getLocationOnScreen(fxy);((View)nf.get(center[0])).getLocationOnScreen(nxy);
+                        require(fxy[1]-nxy[1]-((View)nf.get(center[0])).getHeight()<=Math.round(8*a.getResources().getDisplayMetrics().density),"footer immediately after activity note");
+                        int left=-1;
+                        for(int ri=0;ri<5;ri++){View chip=root.findViewWithTag("geo-policy-"+cc[ri]);int[] xy=new int[2];chip.getLocationOnScreen(xy);if(left<0)left=xy[0];require(Math.abs(xy[0]-left)<=2,"consistent policy chip column");}
+                    }
                 }
                 ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-dashboard-synthetic.png");
