@@ -36,5 +36,7 @@ jobs:
            except:p={}
            a['alerts_enabled']=p.get('enabled') is not False;a['resumeAt']=p.get('resumeAt',0)
           print('ADMIN_ALERT_DIAGNOSTIC',json.dumps(admins))
+          rows=query("SELECT b.status,b.trip_date,b.trip_time, EXISTS(SELECT 1 FROM driver_assignments a WHERE a.booking_id=b.id) AS assigned, EXISTS(SELECT 1 FROM booking_dispatch_releases r WHERE r.booking_id=b.id) AS released, (SELECT COUNT(*) FROM bookings x WHERE x.trip_date>b.trip_date OR (x.trip_date=b.trip_date AND x.trip_time>b.trip_time)) AS newer_trip_slots FROM bookings b WHERE b.id=?",['VIA-40533ECA-FB7'])
+          print('REQUEST_ELIGIBILITY_INPUTS',json.dumps(rows))
           print('READ_ONLY_NO_CHANGES')
           PY
