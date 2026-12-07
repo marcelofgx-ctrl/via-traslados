@@ -45,5 +45,15 @@ final class AlertHours {
     }
     private boolean selected(int d){return (days&(1<<d))!=0;}
     static String time(int minute){return String.format(Locale.ROOT,"%02d:%02d",minute/60,minute%60);}
+    String currentStatus(){return statusAt(ZonedDateTime.now(ZONE));}
+    String statusAt(ZonedDateTime instant){
+        if(!enabled)return "Sin restricción horaria";
+        ZonedDateTime local=instant.withZoneSameInstant(ZONE);
+        int d=local.getDayOfWeek().getValue()-1,m=local.getHour()*60+local.getMinute();
+        if(allows(d,m))return "Dentro del horario";
+        int selectedDay=start>end&&m<end?(d+6)%7:d;
+        if(!selected(selectedDay)){String[] names={"Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"};return names[selectedDay]+" no habilitado";}
+        return "Fuera de la franja horaria";
+    }
     String summary(){return enabled?time(start)+" – "+time(end)+(end<start?" (+1 día)":""):"Sin restricción horaria";}
 }
