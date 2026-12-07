@@ -17,7 +17,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkGeoDashboard();}catch(Throwable t){error[0]=t;}
+        try{checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkGeoDashboard();checkTrafficOverview();}catch(Throwable t){error[0]=t;}
         if(error[0]==null)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -60,6 +60,26 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         try{for(int i=0;i<pendingImages.size();i++)try(java.io.OutputStream out=new java.io.FileOutputStream(pendingFiles.get(i))){
             require(pendingImages.get(i).compress(android.graphics.Bitmap.CompressFormat.PNG,100,out),"PNG compression");
         }}finally{for(android.graphics.Bitmap image:pendingImages)image.recycle();pendingImages.clear();pendingFiles.clear();}
+    }
+
+    private void checkTrafficOverview() throws Throwable {
+        MainActivity a=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        final TrafficOverview[] center={null};final android.app.Dialog[] main={null};
+        final String data=new JSONObject().put("commercial",new JSONObject().put("visits",5).put("pageviews",17)).put("ip",new JSONObject().put("unique",39).put("recurrentIps",6)).put("technical",new JSONObject().put("web",new JSONObject().put("requests",181).put("errors",0)).put("api",new JSONObject().put("requests",5222).put("errors",0))).put("countries",new JSONObject().put("items",new org.json.JSONArray().put(new JSONObject().put("country","UY").put("visits",3)).put(new JSONObject().put("country","US").put("visits",2)))).put("updatedAt","2026-12-06T22:47:04Z").toString();
+        try{
+            uiStep("traffic overview show",()->{
+                center[0]=new TrafficOverview(a,(path,reply)->reply.done(200,data,""),()->true,p->{},p->{},p->{});
+                center[0].show();
+                java.lang.reflect.Field f=TrafficOverview.class.getDeclaredField("dialog");f.setAccessible(true);main[0]=(android.app.Dialog)f.get(center[0]);
+            });
+            uiStep("traffic overview fits viewport",()->{
+                java.lang.reflect.Field f=TrafficOverview.class.getDeclaredField("root");f.setAccessible(true);ViewGroup root=(ViewGroup)f.get(center[0]);
+                require(root.getHeight()>0&&root.getWidth()>0,"traffic overview measured");
+                for(int i=0;i<root.getChildCount();i++){View v=root.getChildAt(i);require(v.getBottom()<=root.getHeight()-root.getPaddingBottom(),"traffic overview child fits "+i);}
+                android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"traffic-overview-synthetic.png");
+            });
+            flushImages();
+        }finally{uiStep("close traffic overview QA",()->{if(main[0]!=null)main[0].dismiss();a.finish();});}
     }
 
     private void checkGeoDashboard() throws Throwable {
