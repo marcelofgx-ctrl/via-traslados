@@ -146,7 +146,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 java.lang.reflect.Field nf=GeoSecurityCenter.class.getDeclaredField("note");nf.setAccessible(true);String note=((TextView)nf.get(center[0])).getText().toString();require(note.contains("1 con política sin actividad")&&note.contains("7 accesos sin país identificado"),"configured-only and unknown traffic disclosed");
                 ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-dashboard-synthetic.png");
-                View blocked=findDescription(root,"Rusia, Bloqueado, cambiar política");require(blocked!=null&&blocked.performClick(),"country policy navigation");
+                View argentina=root.findViewWithTag("geo-policy-AR");
+                require(argentina!=null&&argentina.performClick(),"country policy navigation from the visible Argentina row");
                 java.lang.reflect.Field sf=GeoSecurityCenter.class.getDeclaredField("policySheet");sf.setAccessible(true);sheet[0]=(android.app.Dialog)sf.get(center[0]);require(sheet[0]!=null&&sheet[0].isShowing(),"policy sheet visible");
             });
             uiStep("capture geographic policy sheet",()->{
