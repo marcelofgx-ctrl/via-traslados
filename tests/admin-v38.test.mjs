@@ -190,7 +190,10 @@ test('reservation deletion and invalid state corrections preserve assigned and f
  let j=await read();assert.equal(j.allowed.delete,false);assert.ok(j.allowed.statuses.includes('en_route'));
  assert.equal((await update(j.reservation,'status',{status:'completed'})).status,409);
  for(const state of ['en_route','arrived','in_progress','completed']){
-  j=await read();assert.equal((await update(j.reservation,'status',{status:state})).status,200);
+  j=await read();
+  assert.equal((await update(j.reservation,'status',{status:state})).status,409);
+  assert.equal((await update(j.reservation,'status',{status:state,earlyOverride:true})).status,200);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE target='QA-BOOK' AND action='reservation-status' AND json_extract(detail,'$.earlyOverride')=1 AND json_extract(detail,'$.to')=?").get(state).n,1);
  }
  j=await read();assert.equal(j.reservation.financial,1);assert.deepEqual(j.allowed.statuses,[]);assert.equal(j.allowed.delete,false);
  assert.equal((await update(j.reservation,'delete',{confirmation:'ELIMINAR',confirmationId:'QA-BOOK'})).status,409);
