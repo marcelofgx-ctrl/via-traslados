@@ -1,0 +1,68 @@
+name: V1.3.1 independent audit closure regression and read-only reconciliation
+on:
+  push:
+    branches: [via-v131-consolidation-20261207]
+    paths: ['.github/workflows/via-v131-completion-qa.yml']
+permissions:
+  contents: read
+jobs:
+  regressions:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run check && npm test && python3 tests/operational-window-sql.py
+  stage:
+    needs: regressions
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage correction only, do not activate
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/via-v131-completion-preview.py
+  reconcile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read completed reservation chronology, ledger and Worker names
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          VIA_GEO_WAF_TOKEN: ${{ secrets.VIA_GEO_WAF_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          base='https://api.cloudflare.com/client/v4'
+          account=base+'/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          def call(url,data=None,token=None):
+           req=urllib.request.Request(url,data=None if data is None else json.dumps(data).encode(),headers={'Authorization':'Bearer '+(token or os.environ['CLOUDFLARE_API_TOKEN']),'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=45) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          def q(sql):
+           x=call(account+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',{'sql':sql})
+           assert x[0]['success'];return x[0]['results']
+          rows=q("""SELECT b.id,b.trip_date,b.trip_time,b.price_uyu,
+           (SELECT MIN(e.created_at) FROM booking_events e WHERE e.booking_id=b.id AND e.new_status='completed') AS first_completion_utc,
+           (SELECT MAX(e.created_at) FROM booking_events e WHERE e.booking_id=b.id AND e.new_status='completed') AS last_completion_utc,
+           (SELECT COUNT(*) FROM booking_events e WHERE e.booking_id=b.id AND e.new_status='completed') AS completion_events,
+           (SELECT COUNT(*) FROM booking_schedule_changes c WHERE c.booking_id=b.id) AS schedule_changes,
+           (SELECT COUNT(*) FROM admin_audit a WHERE a.target=b.id) AS admin_actions,
+           l.fare_uyu,l.rate_bps,l.commission_cents,l.payment_status,
+           CASE WHEN l.driver_id IS NULL THEN 'missing_ledger' WHEN l.driver_id IS NOT a.driver_id THEN 'assignment_mismatch' WHEN l.fare_uyu IS NOT b.price_uyu THEN 'fare_mismatch' ELSE 'match' END AS ledger_consistency
+           FROM bookings b LEFT JOIN booking_commission_ledger l ON l.booking_id=b.id LEFT JOIN driver_assignments a ON a.booking_id=b.id
+           WHERE b.status='completed' ORDER BY b.id""")
+          print('COMPLETED_RECONCILIATION',json.dumps(rows))
+          print('SCHEDULE_CHRONOLOGY',json.dumps(q("SELECT c.booking_id,c.old_date,c.old_time,c.new_date,c.new_time,c.changed_at FROM booking_schedule_changes c JOIN bookings b ON b.id=c.booking_id WHERE b.status='completed' ORDER BY c.booking_id,c.id")))
+          print('EVENT_CHRONOLOGY',json.dumps(q("SELECT e.booking_id,e.old_status,e.new_status,e.actor,e.created_at FROM booking_events e JOIN bookings b ON b.id=e.booking_id WHERE b.status='completed' ORDER BY e.booking_id,e.id")))
+          workers=call(account+'/workers/scripts')
+          print('WORKER_INVENTORY',json.dumps(sorted(x['id'] for x in workers)))
+          zones=call(base+'/zones?name=viatraslados.com',token=os.environ['VIA_GEO_WAF_TOKEN']);assert len(zones)==1
+          waf=call(base+'/zones/'+zones[0]['id']+'/rulesets/phases/http_request_firewall_custom/entrypoint',token=os.environ['VIA_GEO_WAF_TOKEN'])
+          print('GEO_POLICY_READ_ONLY',json.dumps([{k:x.get(k) for k in ['ref','action','enabled','expression']} for x in waf['rules'] if x.get('ref') in ['via_geo_block_v1','via_geo_challenge_v1']]))
+          print('READ_ONLY_RECONCILIATION_COMPLETE')
+          PY
