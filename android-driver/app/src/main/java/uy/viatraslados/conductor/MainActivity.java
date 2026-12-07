@@ -2870,9 +2870,11 @@ public final class MainActivity extends Activity {
         if("null".equals(assigned))assigned="";
         final boolean hasDriver=!assigned.isEmpty();
         addLine(driverCard,hasDriver?assigned:"Sin asignar",15,INK,true,4);
-        addLine(driverCard,hasDriver?
-            "Adjudicado al traslado · ubicación aún no verificada":
-            "Pendiente de adjudicación",11,MUTED,false,0);
+        String assignmentNote;
+        if("completed".equals(state))assignmentNote=hasDriver?"Conductor registrado en el servicio finalizado":"Sin conductor registrado · revisar";
+        else if("cancelled".equals(state))assignmentNote=hasDriver?"Conductor registrado antes de la cancelación":"Sin conductor asignado";
+        else assignmentNote=hasDriver?"Conductor asignado al traslado":"Pendiente de adjudicación";
+        addLine(driverCard,assignmentNote,11,MUTED,false,0);
         appendCard(body,driverCard,8);
 
         String notes=item.optString("notes","");
