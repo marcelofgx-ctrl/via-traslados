@@ -1,0 +1,27 @@
+name: V1.3.0 stage timing guard on exact live backend
+on:
+  push:
+    branches: [via-v130-admin-detail-20261206]
+    paths: ['.github/workflows/via-v130-temporal-preview.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-backend-preview
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify timing contract
+        run: |
+          node --test tests/operational-window.test.mjs
+          python3 tests/operational-window-sql.py
+      - name: Stage exact live API with no activation
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/via-v130-temporal-preview.py
