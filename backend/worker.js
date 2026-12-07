@@ -30,6 +30,7 @@ export function validateBooking(p){
  return q
 }
 const publicRow=r=>({id:r.id,origin:r.origin,destination:r.destination,date:r.trip_date,time:r.trip_time,passengers:r.passengers,bags:r.bags,notes:r.notes,status:r.status,price:r.price_uyu,created_at:r.created_at,updated_at:r.updated_at,
+ completedAt:r.status==='completed'?(r.completed_at??null):null,
  route:r.route_provider==='geoapify-traffic-v2'&&Number(r.route_distance_m)>0&&Number(r.route_duration_s)>0?
  {distanceKm:Math.round(Number(r.route_distance_m)/100)/10,durationMinutes:Math.ceil(Number(r.route_duration_s)/60),
   estimate:true,trafficIncluded:false,trafficModel:'approximated',source:'Geoapify',attribution:'© OpenStreetMap contributors · Powered by Geoapify'}:null});
@@ -74,13 +75,13 @@ const getBooking=async(req,env,id)=>{
  // Si hay una cuenta autenticada, únicamente puede consultar sus propias reservas.
  // Un token antiguo en un teléfono compartido no prevalece sobre otra identidad.
  if(account){
-  return env.DB.prepare(`SELECT ${FIELDS},${routeSelect('bookings')} FROM bookings WHERE id=? AND email=?`)
+  return env.DB.prepare(`SELECT ${FIELDS},${routeSelect('bookings')},CASE WHEN bookings.status='completed' THEN (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at) FROM booking_events e WHERE e.booking_id=bookings.id AND e.new_status='completed' ORDER BY e.id DESC LIMIT 1) ELSE NULL END AS completed_at FROM bookings WHERE id=? AND email=?`)
    .bind(id,account.email).first();
  }
  // Compatibilidad con reservas anteriores al sistema de cuentas: enlace con token.
  const token=req.headers.get('X-Booking-Token')||'';
  if(!token||token.length>200)return null;
- const row=await env.DB.prepare(`SELECT ${FIELDS},${routeSelect('bookings')},access_token_hash FROM bookings WHERE id=?`).bind(id).first();
+ const row=await env.DB.prepare(`SELECT ${FIELDS},${routeSelect('bookings')},CASE WHEN bookings.status='completed' THEN (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at) FROM booking_events e WHERE e.booking_id=bookings.id AND e.new_status='completed' ORDER BY e.id DESC LIMIT 1) ELSE NULL END AS completed_at,access_token_hash FROM bookings WHERE id=?`).bind(id).first();
  return row&&equal(await hash(token),row.access_token_hash)?row:null;
 };
 // The SQL guard is evaluated in the same UPDATE as the state transition.
