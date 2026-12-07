@@ -24,7 +24,7 @@ final class OperationalCenter {
  private OperationalCenter(Activity a,boolean night){this.a=a;this.night=night;}
  private int surface(int c){
   if(!night)return c;
-  switch(c){case Color.WHITE:return 0xff1b2d37;case 0xfff1f5f7:return 0xff101e27;case 0xffedf3f7:return 0xff243b48;case 0xffd4e1e7:case 0xffdee8ee:case 0xffcadde5:return 0xff405765;default:return c;}
+  switch(c){case Color.WHITE:return 0xff1b2d37;case 0xfff1f5f7:return 0xff101e27;case 0xffedf3f7:return 0xff243b48;case 0xffe6f6ee:return 0xff224338;case 0xffd4e1e7:case 0xffdee8ee:case 0xffcadde5:return 0xff405765;default:return c;}
  }
  private int foreground(int c){
   if(!night)return c;
@@ -222,7 +222,13 @@ final class OperationalCenter {
  private TextView oneLine(String s,int size,int color,boolean bold){TextView t=text(s,size,color,bold);t.setIncludeFontPadding(false);t.setSingleLine(true);t.setEllipsize(android.text.TextUtils.TruncateAt.END);return t;}
  private void miniHeading(LinearLayout p,String glyph,String title){LinearLayout h=row();h.addView(new AlertGlyph(a,glyph,night?0xff91ded1:0xff08796c),new LinearLayout.LayoutParams(dp(20),dp(20)));TextView t=oneLine(title,14,INK,true);t.setPadding(dp(6),0,0,0);h.addView(t,new LinearLayout.LayoutParams(0,-2,1));p.addView(h);}
  private void compactPair(LinearLayout p,View x,View y){LinearLayout h=row();h.addView(x,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,-2,1);q.leftMargin=dp(6);h.addView(y,q);p.addView(h);}
- private LinearLayout miniField(String label,String value,boolean date){LinearLayout p=column();p.setPadding(dp(6),dp(4),dp(6),dp(4));if(date)p.setBackground(bg(0xffedf3f7,9,BORDER));p.addView(oneLine(label,10,MUTED,false));p.addView(oneLine(value,12,INK,true));return p;}
+ private LinearLayout miniField(String label,String value,boolean date){return miniField(label,value,date,false);}
+ private LinearLayout miniField(String label,String value,boolean date,boolean completed){
+  LinearLayout field=column();field.setPadding(dp(6),dp(4),dp(6),dp(4));
+  if(date)field.setBackground(bg(completed?0xffe6f6ee:0xffedf3f7,9,BORDER));
+  int tint=completed?0xff197763:date?0xff376b9b:INK;
+  field.addView(text(label,10,MUTED,false));field.addView(text(value,12,tint,true));return field;
+ }
  private static String shortSchedule(JSONObject r){try{return java.time.LocalDate.parse(r.optString("date")).format(java.time.format.DateTimeFormatter.ofPattern("d MMM",new Locale("es","UY")))+" · "+r.optString("time");}catch(Exception e){return "Fecha no disponible";}}
  private static java.time.Instant eventInstant(String raw){try{String iso=raw.replace(' ','T');if(!iso.endsWith("Z")&&!iso.matches(".*[+-]\\d{2}:\\d{2}$"))iso+="Z";return java.time.OffsetDateTime.parse(iso).toInstant();}catch(Exception e){return null;}}
  private static String compactEventDate(String raw){java.time.Instant t=eventInstant(raw);return t==null?"Fecha no disponible":t.atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("d MMM · HH:mm",new Locale("es","UY")));}
@@ -232,10 +238,15 @@ final class OperationalCenter {
  private void auditSheet(JSONArray audit){LinearLayout log=column();if(audit.length()==0)line(log,"Sin intervenciones registradas.",13,MUTED,false,0);for(int i=0;i<audit.length();i++){JSONObject e=audit.optJSONObject(i);if(e==null)continue;line(log,auditLabel(e.optString("action")),13,INK,true,2);line(log,localAuditTime(e.optLong("createdAt")),11,MUTED,false,2);try{JSONObject n=new JSONObject(e.optString("detail"));if(n.has("oldPrice"))line(log,"$ "+n.optInt("oldPrice")+" → $ "+n.optInt("newPrice")+" UYU",13,PETROL,true,3);if(n.has("oldDate"))line(log,n.optString("oldDate")+" "+n.optString("oldTime")+" → "+n.optString("newDate")+" "+n.optString("newTime"),12,PETROL,true,3);line(log,n.optString("reason",""),12,MUTED,false,6);}catch(Exception ignored){line(log,e.optString("detail"),12,MUTED,false,6);}}premiumSheet("Auditoría administrativa",log);}
  private void renderCompactRecord(LinearLayout body,LinearLayout footer,Dialog d,JSONObject r,JSONObject allowed,JSONArray events,JSONArray audit,String path,Api api,Guard guard,Runnable reload)throws JSONException{
   String state=r.optString("status"),actual="";java.time.Instant completed=null;for(int i=0;i<events.length();i++){JSONObject e=events.optJSONObject(i);if(e!=null&&state.equals(e.optString("newStatus"))){actual=e.optString("createdAt");if("completed".equals(state))completed=eventInstant(actual);break;}}
-  LinearLayout summary=compactRecordCard(),top=row();TextView tag=oneLine(status(state)+(r.optInt("archived")==1?" · Archivada":""),13,eventColor(state),true);tag.setPadding(dp(8),dp(5),dp(8),dp(5));tag.setBackground(bg(0xffedf3f7,18,BORDER));top.addView(tag,new LinearLayout.LayoutParams(0,-2,1));LinearLayout amount=column();amount.setGravity(Gravity.END);amount.addView(oneLine("Importe del traslado",10,MUTED,false));amount.addView(oneLine(price(r)+(r.isNull("priceUyu")?"":" UYU"),18,INK,true));top.addView(amount,new LinearLayout.LayoutParams(-2,-2));summary.addView(top);space(summary,5);
+  LinearLayout summary=compactRecordCard(),top=row();TextView tag=oneLine(status(state)+(r.optInt("archived")==1?" · Archivada":""),13,eventColor(state),true);tag.setPadding(dp(8),dp(5),dp(8),dp(5));tag.setBackground(bg("completed".equals(state)?0xffe6f6ee:0xffedf3f7,18,BORDER));top.addView(tag);top.addView(new View(a),new LinearLayout.LayoutParams(0,1,1));LinearLayout amount=column();amount.setGravity(Gravity.END);amount.addView(oneLine("Importe del traslado",10,MUTED,false));amount.addView(oneLine(price(r)+(r.isNull("priceUyu")?"":" UYU"),18,INK,true));top.addView(amount,new LinearLayout.LayoutParams(-2,-2));summary.addView(top);space(summary,5);
   compactPair(summary,miniField("Pasajero",r.optString("name","—"),false),miniField("Conductor",r.isNull("driverName")?"Sin asignar":r.optString("driverName"),false));space(summary,4);
-  compactPair(summary,miniField("Programado",shortSchedule(r),true),miniField("completed".equals(state)?"Finalizado":"Último estado",actual.isEmpty()?"—":compactEventDate(actual),true));append(body,summary,6);
-  LinearLayout route=compactRecordCard();miniHeading(route,"route","Recorrido  ›");route.addView(oneLine("Origen · "+r.optString("origin"),12,INK,true));space(route,3);route.addView(oneLine("Destino · "+r.optString("destination"),12,INK,true));route.setOnClickListener(v->{if(!guard.valid())return;LinearLayout full=column();line(full,"Origen",11,PETROL,true,3);line(full,r.optString("origin"),14,INK,true,12);line(full,"Destino",11,PETROL,true,3);line(full,r.optString("destination"),14,INK,true,0);premiumSheet("Recorrido completo",full);});append(body,route,6);
+  compactPair(summary,miniField("Programado",shortSchedule(r),true),miniField("completed".equals(state)?"Finalizado":"Último estado",actual.isEmpty()?"Fecha no disponible":compactEventDate(actual),true,"completed".equals(state)));append(body,summary,6);
+  LinearLayout route=compactRecordCard();miniHeading(route,"route","Recorrido  ›");route.addView(routeStop("Origen",r.optString("origin"),"route"));
+  View connector=new View(a);connector.setBackgroundColor(surface(BORDER));
+  LinearLayout.LayoutParams connectorParams=new LinearLayout.LayoutParams(dp(1),dp(5));connectorParams.leftMargin=dp(9);route.addView(connector,connectorParams);
+  route.addView(routeStop("Destino",r.optString("destination"),"check"));
+  JSONObject estimate=r.optJSONObject("route");String routeSummary=routeEstimate(estimate);
+  if(!routeSummary.isEmpty())line(route,routeSummary,11,MUTED,false,0);route.setOnClickListener(v->{if(!guard.valid())return;LinearLayout full=column();line(full,"Origen",11,PETROL,true,3);line(full,r.optString("origin"),14,INK,true,12);line(full,"Destino",11,PETROL,true,3);line(full,r.optString("destination"),14,INK,true,0);if(!routeSummary.isEmpty())line(full,routeSummary,11,MUTED,false,0);premiumSheet("Recorrido completo",full);});append(body,route,6);
   LinearLayout history=compactRecordCard();miniHeading(history,"clock","Historial del traslado  ›");
   LinearLayout entries=column();
   history.addView(entries);
@@ -244,7 +255,7 @@ final class OperationalCenter {
   history.setOnClickListener(v->historySheet.run());
   int initialRows=Math.min(events.length(),2);
   if(events.length()==0)line(entries,"Sin acontecimientos registrados.",12,MUTED,false,0);
-  for(int i=0;i<initialRows;i++){View row=historyEntry(events.optJSONObject(i));if(row!=null)entries.addView(row);}
+  for(int i=0;i<initialRows;i++){View row=historyEntry(events.optJSONObject(i),i>0?events.optJSONObject(i-1):null);if(row!=null)entries.addView(row);}
   if(initialRows<events.length()){
    TextView more=text("Ver historial completo · "+events.length()+" eventos  ›",11,PETROL,true);
    entries.addView(more);
@@ -256,7 +267,7 @@ final class OperationalCenter {
      int remaining=viewport.getHeight()-body.getHeight();
      int width=View.MeasureSpec.makeMeasureSpec(entries.getWidth(),View.MeasureSpec.EXACTLY);
      for(int i=initialRows;i<events.length();i++){
-      View row=historyEntry(events.optJSONObject(i));
+      View row=historyEntry(events.optJSONObject(i),i>0?events.optJSONObject(i-1):null);
       if(row==null)continue;
       row.measure(width,View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
       int available=remaining+(i==events.length()-1?more.getHeight():0);
@@ -278,14 +289,36 @@ final class OperationalCenter {
   java.util.function.IntConsumer execute=i->{if(!guard.valid()||!d.isShowing())return;String action=actions.get(i);confirmAction(d,r,action.startsWith("status:")?"status":action,action.startsWith("status:")?action.substring(7):"",path,api,guard,reload);};
   if(!actions.isEmpty()){Button action=button(actions.size()==1?labels.get(0):"Acciones  ›",false,()->{if(!guard.valid())return;if(actions.size()==1){execute.accept(0);return;}LinearLayout options=column();final Dialog[] sheet={null};for(int i=0;i<labels.size();i++){final int index=i;Button b=button(labels.get(i),false,()->{if(sheet[0]!=null)sheet[0].dismiss();execute.accept(index);});append(options,b,5);}sheet[0]=premiumSheet("Acciones administrativas",options);});action.setBackground(bg(0xffedf3f7,12,BORDER));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(44),1);p.leftMargin=dp(6);footer.addView(action,p);}
  }
- private View historyEntry(JSONObject event){
+ private LinearLayout routeStop(String label,String address,String glyph){
+  LinearLayout stop=row();
+  stop.addView(new AlertGlyph(a,glyph,foreground(PETROL)),new LinearLayout.LayoutParams(dp(19),dp(19)));
+  TextView value=oneLine(label+" · "+address,12,INK,true);value.setPadding(dp(6),0,0,0);stop.addView(value);
+  return stop;
+ }
+ private static String routeEstimate(JSONObject route){
+  if(route==null)return "";
+  double distance=route.optDouble("distanceKm"), duration=route.optDouble("durationMinutes");
+  if(!Double.isFinite(distance)||!Double.isFinite(duration)||distance<=0||duration<=0)return "";
+  return String.format(new Locale("es","UY"),"Estimado · %.1f km · %d min",distance,Math.round(duration));
+ }
+ private static java.time.ZonedDateTime localEventTime(JSONObject event){
+  if(event==null)return null;
+  java.time.Instant time=eventInstant(event.optString("createdAt"));
+  return time==null?null:time.atZone(java.time.ZoneId.of("America/Montevideo"));
+ }
+ private View historyEntry(JSONObject event,JSONObject previous){
   if(event==null)return null;
   String status=event.optString("newStatus");
   LinearLayout entry=row();entry.setMinimumHeight(dp(26));entry.setTag("compact-trip-event");
   entry.addView(new AlertGlyph(a,eventGlyph(status),eventColor(status)),new LinearLayout.LayoutParams(dp(19),dp(19)));
   TextView label=text(status(status),12,INK,true);label.setPadding(dp(7),0,dp(5),0);
   entry.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-  entry.addView(text(compactEventDate(event.optString("createdAt")),11,MUTED,false));
+  java.time.ZonedDateTime time=localEventTime(event);
+  java.time.ZonedDateTime earlierRow=localEventTime(previous);
+  String timestamp=time!=null&&earlierRow!=null&&time.toLocalDate().equals(earlierRow.toLocalDate())
+      ?time.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+      :compactEventDate(event.optString("createdAt"));
+  entry.addView(text(timestamp,11,MUTED,false));
   return entry;
  }
  static void timeline(Activity a,LinearLayout parent,JSONObject trip,Api api,Guard guard){
