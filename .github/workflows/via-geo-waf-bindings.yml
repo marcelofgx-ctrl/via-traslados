@@ -27,3 +27,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           VIA_GEO_WAF_TOKEN: ${{ secrets.VIA_GEO_WAF_TOKEN }}
         run: python3 scripts/via-geo-waf-bindings.py
+
+# Resume the exact verified version after Cloudflare metadata propagation.
