@@ -1,0 +1,54 @@
+name: Inventory reusable download Worker contracts without modifying production
+on:
+  push:
+    branches: [via-v131-consolidation-20261207]
+    paths: ['.github/workflows/via-v131-download-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect existing distribution and registered URLs
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error,re
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          def call(path,sql=None,raw=False):
+           req=urllib.request.Request(base+path,data=json.dumps({'sql':sql}).encode() if sql else None,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=40) as r:
+            if raw:return r.headers.get('Content-Type',''),r.read()
+            j=json.load(r)
+           assert j['success'];return j['result']
+          for n in ('via-traslados-descargas','via-traslados-conductor-release','via-traslados-apk-v129'):
+           p='/workers/scripts/'+n
+           d=call(p+'/deployments');rows=d['deployments'] if isinstance(d,dict) else d;v=rows[0]['versions']
+           assert len(v)==1 and v[0]['percentage']==100
+           vid=v[0]['version_id'];m=call(p+'/versions/'+vid)
+           b=m['resources'].get('bindings',[])
+           print('DOWNLOAD_WORKER',n,vid,'BINDING_NAMES',list(b) if isinstance(b,dict) else [x.get('name') for x in b])
+           print('RUNTIME',n,json.dumps(m['resources'].get('script_runtime',{})))
+           typ,raw=call(p,raw=True)
+           import email.parser,email.policy
+           if 'multipart/' in typ.lower():
+            msg=email.parser.BytesParser(policy=email.policy.default).parsebytes(('Content-Type: '+typ+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw)
+            for part in msg.iter_parts():
+             name=part.get_param('name',header='content-disposition') or part.get_filename() or ''
+             if name.endswith(('.js','.mjs','.json')):
+              body=part.get_payload(decode=True)
+              # Only inspect distribution paths and names, not secret values.
+              print('MODULE',n,name,len(body))
+              print('APK_FILENAMES',n,sorted(set(re.findall(r'via-traslados-[A-Za-z0-9._-]+\.apk',body.decode('utf8','replace')))))
+           else:print('MODULE_SIZE',n,len(raw),'APK_FILENAMES',sorted(set(re.findall(r'via-traslados-[A-Za-z0-9._-]+\.apk',raw.decode('utf8','replace')))))
+          q=call('/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',"SELECT setting_key,setting_value FROM service_settings WHERE setting_key LIKE 'driver_app_%'")
+          for row in q[0]['results']:
+           raw=row['setting_value'];urls=re.findall(r'https://[^"\s]+',raw)
+           print('CATALOG_KEY',row['setting_key'],'DOWNLOAD_URLS',urls)
+          print('NO_MUTATIONS')
+          PY
