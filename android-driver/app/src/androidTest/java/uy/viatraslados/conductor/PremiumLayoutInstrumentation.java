@@ -82,7 +82,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     String response=new JSONObject().put("reservation",r).put("allowed",allowed).put("events",events).put("audit",new org.json.JSONArray()).toString();
                     dialog[0]=ui.record(r,(method,path,payload,reply)->{
                         require("GET".equals(method)&&"/api/admin/reservation-center/QA-ADMIN-DETAIL".equals(path),"actual detail route");
-                        reply.done(200,response,"");
+                        reply.call(200,response,"");
                     },()->true,()->{});
                     require(dialog[0]!=null&&dialog[0].isShowing(),"detail visible");
                 });
