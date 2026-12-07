@@ -194,7 +194,12 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 java.lang.reflect.Field nf=GeoSecurityCenter.class.getDeclaredField("note");nf.setAccessible(true);String note=((TextView)nf.get(center[0])).getText().toString();require(note.contains("1 con política sin actividad")&&note.contains("7 accesos sin país identificado"),"configured-only and unknown traffic disclosed");
                 for(String code:cc)require(root.findViewWithTag("geo-policy-"+code)!=null,"observed country visible: "+code);
                 android.widget.ScrollView viewport=root.findViewWithTag("geo-dashboard-scroll");
-                if(visualOnly)require(viewport.canScrollVertically(1)==compactViewport,"scroll reserved for compact viewport");
+                if(visualOnly){
+                    Configuration device=a.getResources().getConfiguration();
+                    String measurement=device.screenWidthDp+"x"+device.screenHeightDp+"dp, font="+device.fontScale+
+                        ", dashboard="+root.getHeight()+", viewport="+viewport.getHeight()+", content="+viewport.getChildAt(0).getHeight();
+                    require(viewport.canScrollVertically(1)==compactViewport,"scroll reserved for compact viewport: "+measurement);
+                }
                 ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-dashboard-synthetic.png");
                 View argentina=root.findViewWithTag("geo-policy-AR");
