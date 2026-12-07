@@ -20,7 +20,7 @@ for night in no yes; do
     printf '::error::Android visual QA (%s): %s\n' "$night" "${diagnostic:-instrumentation did not report completion}"
     exit 1
   fi
-  for image in geo-dashboard geo-policy geo-policy-overlay admin-detail-light admin-detail-dark trip-detail traffic-overview; do
+  for image in geo-dashboard geo-policy geo-policy-overlay admin-detail-light admin-detail-dark trip-detail trip-detail-new traffic-overview; do
     adb exec-out run-as "$package" cat "files/$image-synthetic.png" > "visual-qa/$image-$night.png"
     test -s "visual-qa/$image-$night.png"
   done
@@ -34,7 +34,7 @@ for night in no yes; do
   adb shell am force-stop "$package"
   adb shell am instrument -w -e visual_only true -e real_sample true "$runner" | tee "visual-qa/test-real-$night.txt"
   grep -F PREMIUM_LAYOUT_OK "visual-qa/test-real-$night.txt"
-  for image in geo-dashboard geo-policy geo-policy-overlay traffic-overview; do
+  for image in geo-dashboard geo-policy geo-policy-overlay traffic-overview trip-detail-new; do
     adb exec-out run-as "$package" cat "files/$image-synthetic.png" > "visual-qa/real-$image-$night.png"
     test -s "visual-qa/real-$image-$night.png"
   done
