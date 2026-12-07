@@ -2,7 +2,7 @@ import pathlib,re,sqlite3,json,datetime
 source=pathlib.Path('backend/worker.js').read_text()
 guard=re.search(r'const viaOperationalWindowSQL = ("[^\n]+");',source).group(1)
 guard=json.loads(guard)
-completion=json.loads(re.search(r'const viaCompletionWindowSQL = ("[^\\n]+");',source).group(1))
+completion=json.loads(re.search(r'const viaCompletionWindowSQL = ("[^\n]+");',source).group(1))
 db=sqlite3.connect(':memory:')
 db.executescript("CREATE TABLE bookings(id TEXT PRIMARY KEY,status TEXT,trip_date TEXT,trip_time TEXT); CREATE TABLE service_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT); CREATE TABLE admin_audit(target TEXT,action TEXT,detail TEXT);")
 now=datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(hours=3)
