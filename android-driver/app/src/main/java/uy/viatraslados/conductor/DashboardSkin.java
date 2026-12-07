@@ -39,7 +39,8 @@ final class DashboardSkin {
    }
   };
   art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-  hero.addView(art,new FrameLayout.LayoutParams(dp(168),-1,Gravity.END));
+  // A custom View with MATCH_PARENT can consume the entire available height in a wrap-content FrameLayout.
+  hero.addView(art,new FrameLayout.LayoutParams(dp(168),dp(56),Gravity.END|Gravity.BOTTOM));
   LinearLayout h=row();h.addView(buttonGlyph("left","Volver",back),new LinearLayout.LayoutParams(dp(42),dp(48)));
   LinearLayout words=col();words.setPadding(0,dp(7),0,dp(7));words.addView(text(title,21,ink,true));TextView sub=text(subtitle,12,muted,false);sub.setPadding(0,dp(3),0,0);words.addView(sub);h.addView(words,new LinearLayout.LayoutParams(0,-2,1));h.setPadding(0,0,dp(40),0);hero.addView(h,new FrameLayout.LayoutParams(-1,-2));
   LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(2);hp.bottomMargin=dp(4);root.addView(hero,hp);
