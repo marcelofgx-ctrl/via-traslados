@@ -13,7 +13,8 @@ adb shell svc data disable
 for night in no yes; do
   adb shell cmd uimode night "$night"
   adb shell am force-stop "$package"
-  adb shell am instrument -w -e visual_only true "$runner" | tee "visual-qa/test-$night.txt"
+  graphite=false; if [ "$night" = yes ]; then graphite=true; fi
+  adb shell am instrument -w -e visual_only true -e graphite "$graphite" "$runner" | tee "visual-qa/test-$night.txt"
   if ! grep -F PREMIUM_LAYOUT_OK "visual-qa/test-$night.txt"; then
     diagnostic=$(grep -m1 -E 'LAYOUT FAILED|INSTRUMENTATION_FAILED|Error:' "visual-qa/test-$night.txt" || true)
     printf '::error::Android visual QA (%s): %s\n' "$night" "${diagnostic:-instrumentation did not report completion}"
@@ -24,6 +25,7 @@ for night in no yes; do
     test -s "visual-qa/$image-$night.png"
   done
 done
+# In both real handset cases the approved light palette must remain the default, even when Android is dark.
 # Reproduce the real handset's narrower logical layout and the observed-country fixture.
 adb shell wm size 720x1544
 adb shell wm density 300
