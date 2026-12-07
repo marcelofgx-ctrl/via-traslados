@@ -1,0 +1,45 @@
+name: Vendor all country flags for offline dashboard rendering
+on:
+  push:
+    branches: [via-v132-visual-unification-20261207]
+    paths: ['.github/workflows/via-v132-vendor-flags.yml']
+permissions:
+  contents: write
+jobs:
+  vendor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: via-v132-visual-unification-20261207
+      - uses: actions/checkout@v4
+        with:
+          repository: lipis/flag-icons
+          ref: fe15c16e7463d0c66d6c5730e9d0e832438d98e1
+          path: .flag-source
+          persist-credentials: false
+      - name: Convert pinned MIT assets and commit only flags
+        run: |
+          set -euo pipefail
+          test "$(git -C .flag-source rev-parse HEAD)" = fe15c16e7463d0c66d6c5730e9d0e832438d98e1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq librsvg2-bin
+          out=android-driver/app/src/main/assets/geo_flags
+          mkdir -p "$out"
+          for svg in .flag-source/flags/4x3/??.svg; do
+            n=$(basename "$svg" .svg)
+            rsvg-convert --width=96 --height=72 "$svg" > "$out/$n.png"
+          done
+          test "$(find "$out" -name '*.png' | wc -l)" -ge 249
+          for cc in uy ar br ru sg nl be us cn; do test -s "$out/$cc.png"; done
+          cp .flag-source/LICENSE "$out/LICENSE"
+          printf 'flag-icons 7.3.2 — MIT — fe15c16e7463d0c66d6c5730e9d0e832438d98e1\nhttps://github.com/lipis/flag-icons\n' > "$out/SOURCE.txt"
+          (cd "$out" && sha256sum *.png > SHA256SUMS.txt)
+          git add "$out"
+          git diff --cached --stat | tail -3
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Vendor uniform offline country flags from pinned MIT source'
+          git push origin HEAD:refs/heads/via-v132-visual-unification-20261207
+          echo OFFLINE_FLAGS_COMMITTED
