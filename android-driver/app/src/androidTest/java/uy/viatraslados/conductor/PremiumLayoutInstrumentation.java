@@ -161,7 +161,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             });
             uiStep("traffic overview fits viewport",()->{
                 java.lang.reflect.Field f=TrafficOverview.class.getDeclaredField("root");f.setAccessible(true);ViewGroup root=(ViewGroup)f.get(center[0]);
-                require(root.getHeight()>0&&root.getWidth()>0,"traffic overview measured");android.widget.ScrollView viewport=root.findViewWithTag("traffic-dashboard-scroll");require(viewport!=null,"shared traffic scroll fallback");if(visualOnly)require(!viewport.canScrollVertically(1),"traffic overview fits normal viewport");
+                require(root.getHeight()>0&&root.getWidth()>0,"traffic overview measured");android.widget.ScrollView viewport=root.findViewWithTag("traffic-dashboard-scroll");require(viewport!=null,"shared traffic scroll fallback");if(visualOnly)require(!viewport.canScrollVertically(1),"traffic overview fits normal viewport; root="+root.getHeight()+", viewport="+viewport.getHeight()+", content="+viewport.getChildAt(0).getHeight());
                 for(int i=0;i<root.getChildCount();i++){View v=root.getChildAt(i);require(v.getBottom()<=root.getHeight()-root.getPaddingBottom(),"traffic overview child fits "+i);}
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"traffic-overview-synthetic.png");
             });
@@ -192,7 +192,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 for(int rr=0;rr<metrics.getChildCount();rr++){ViewGroup pair=(ViewGroup)metrics.getChildAt(rr);for(int ccx=0;ccx<pair.getChildCount();ccx++){ViewGroup tile=(ViewGroup)pair.getChildAt(ccx);ViewGroup words=(ViewGroup)tile.getChildAt(1);require(expected[ix].equals(((TextView)words.getChildAt(0)).getText().toString()),"observed-country counts "+ix);ix++;}}
                 require(ix==4,"four geographic indicators");
                 java.lang.reflect.Field nf=GeoSecurityCenter.class.getDeclaredField("note");nf.setAccessible(true);String note=((TextView)nf.get(center[0])).getText().toString();require(note.contains((realSample?"2":"1")+" con política sin actividad")&&note.contains("7 accesos sin país identificado"),"configured-only and unknown traffic disclosed");
-                for(int rowIndex=0;rowIndex<5;rowIndex++)require(root.findViewWithTag("geo-policy-"+cc[rowIndex])!=null,"observed country visible: "+cc[rowIndex]);
+                for(int rowIndex=0;rowIndex<5;rowIndex++){require(root.findViewWithTag("geo-policy-"+cc[rowIndex])!=null,"observed country visible: "+cc[rowIndex]);require(root.findViewWithTag("geo-flat-flag-"+cc[rowIndex])!=null,"uniform flag asset: "+cc[rowIndex]);}
                 android.widget.ScrollView viewport=root.findViewWithTag("geo-dashboard-scroll");
                 if(visualOnly){
                     Configuration device=a.getResources().getConfiguration();
