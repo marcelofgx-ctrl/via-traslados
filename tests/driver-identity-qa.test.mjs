@@ -84,3 +84,15 @@ test('web presentation never uses arbitrary URLs or unescaped name, only active 
  assert.equal(render({...b,status:'cancelled'}),'');assert.equal(render({...b,status:'accepted'}),'');
  assert(!render({...b,driverProfile:{...b.driverProfile,photos:{...b.driverProfile.photos,front:'https://example.com/photo'}}}).includes('<img'));
 });
+
+test('passenger completion date is an event, not the scheduled or updated date, and remains private',async()=>{
+ const {db,call}=environment(),booking='/api/requests/VIA-QA-0001',list='/api/customer/bookings';
+ db.prepare("UPDATE bookings SET status='completed',updated_at='2026-12-05 22:00:00' WHERE id='VIA-QA-0001'").run();
+ assert.equal((await call(booking,'GET',customerTokens[0])).body.completedAt,null);
+ db.prepare("INSERT INTO booking_events(booking_id,old_status,new_status,actor,created_at) VALUES('VIA-QA-0001','in_progress','completed','operator','2026-12-03 10:27:55')").run();
+ const detail=await call(booking,'GET',customerTokens[0]);assert.equal(detail.status,200);assert.equal(detail.body.completedAt,'2026-12-03T10:27:55Z');assert.equal(detail.body.date,'2027-01-01');
+ const mine=await call(list,'GET',customerTokens[0]);assert.equal(mine.status,200);assert.equal(mine.body[0].completedAt,detail.body.completedAt);
+ assert.equal((await call(booking,'GET',customerTokens[1])).status,404);assert.equal((await call(list,'GET',customerTokens[1])).body.length,0);
+ db.prepare("UPDATE bookings SET status='confirmed' WHERE id='VIA-QA-0001'").run();assert.equal((await call(booking,'GET',customerTokens[0])).body.completedAt,null);
+ db.close();
+});
