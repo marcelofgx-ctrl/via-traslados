@@ -1,0 +1,59 @@
+name: V1.3.1 actual passenger completion timestamp regression and preview
+on:
+  push:
+    branches: [via-v131-consolidation-20261207]
+    paths: ['.github/workflows/via-v131-passenger-completion.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regressions:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run check && npm test && python3 tests/operational-window-sql.py
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: public-passenger-source
+          run-id: 47795689464
+          github-token: ${{ github.token }}
+          path: public-web-source
+      - run: |
+          python3 scripts/via-v131-passenger-web-patch.py public-web-source
+          node --check public-web-source/app.js
+          node --check public-web-source/sw.js
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+          const s=fs.readFileSync('public-web-source/app.js','utf8');
+          const block=s.slice(s.indexOf('function viaCompletionLabel('),s.indexOf('function statusHTML(b)'));
+          const ctx=vm.createContext({esc:s=>String(s)});
+          vm.runInContext(block,ctx);
+          const b={status:'completed',date:'2026-12-29',time:'10:00',completedAt:'2026-12-03T10:27:55Z'};
+          assert.match(ctx.viaCompletionFacts(b),/07:27/);assert.match(ctx.viaCompletionFacts(b),/03/);
+          assert.match(ctx.viaCompletionFacts({...b,completedAt:null}),/Fecha no disponible/);
+          assert.equal(ctx.viaCompletionFacts({...b,status:'confirmed'}),'');
+          assert.equal(ctx.viaCompletionLabel({...b,completedAt:'2026-12-03 10:27:55'}),null);
+          console.log('PASSENGER_COMPLETION_RENDER_OK');
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passenger-completion-patched-assets
+          path: public-web-source
+  api-preview:
+    needs: [regressions,web]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage actual completion field only, no activation
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/via-v131-passenger-api-preview.py
