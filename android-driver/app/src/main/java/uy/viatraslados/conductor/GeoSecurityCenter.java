@@ -53,7 +53,7 @@ final class GeoSecurityCenter {
   LinearLayout tips=panel();heading(tips,"spark","Sugerencias automáticas");suggestions=col();add(tips,suggestions,-2,5);add(content,tips,-2,7);
   note=text("Consultando datos y reglas…",11,muted,false);add(content,note,-2,6);
   footer=row();TextView all=text("Ver todos los países  ›",13,dark?0xff8adfd1:TEAL,true);all.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);all.setOnClickListener(v->showAll());TextView rules=text("Reglas geográficas  ›",12,skin.accent,true);rules.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);rules.setMinHeight(dp(44));rules.setOnClickListener(v->showRules());rules.setFocusable(true);all.setTextSize(12);all.setMinHeight(dp(44));all.setFocusable(true);footer.addView(rules,new LinearLayout.LayoutParams(0,-2,1));footer.addView(all,new LinearLayout.LayoutParams(0,-2,1));add(content,footer,-2,2);
-  dialog.setContentView(root);dialog.show();Window w=dialog.getWindow();if(w!=null)w.setLayout(-1,-1);load();
+  dialog.setContentView(root);dialog.show();Window w=dialog.getWindow();if(w!=null){w.setLayout(-1,-1);skin.applyWindow(w);}load();
  }
  private String periodLabel(){switch(period){case "1h":return "Última hora";case "today":return "Hoy";case "7d":return "7 días";case "30d":return "30 días";default:return "24 horas";}}
  private void load(){if(!active()||busy)return;busy=true;note.setText("Consultando Cloudflare…");api.call("GET",path(),null,(code,body,error)->{
