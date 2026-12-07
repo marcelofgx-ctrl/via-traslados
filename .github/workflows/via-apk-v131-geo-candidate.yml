@@ -1,7 +1,7 @@
-name: V1.3.1 consolidation of geographic metrics and reservation history — candidate QA
+name: V1.3.1 final Codex integration — candidate QA
 on:
   push:
-    branches: [via-v131-consolidation-20261207]
+    branches: [via-v131-consolidation-20261207, codex/v131-cloud-dev]
     paths: ['.github/workflows/via-apk-v131-geo-candidate.yml', 'android-driver/**', 'backend/**', 'tests/**']
   workflow_dispatch:
 permissions:
