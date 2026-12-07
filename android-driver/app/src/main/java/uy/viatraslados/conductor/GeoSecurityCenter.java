@@ -165,11 +165,15 @@ final class GeoSecurityCenter {
   LinearLayout line=row();
   line.setMinimumHeight(dp(40));line.setPadding(dp(9),dp(1),dp(5),dp(1));
   line.setBackground(outlined(surface,dark?0xff1d363b:0xfff6fbf9,12));
-  line.addView(flagView(cc),new LinearLayout.LayoutParams(dp(34),dp(25)));
+  LinearLayout identity=row();
+  identity.addView(flagView(cc),new LinearLayout.LayoutParams(dp(34),dp(25)));
   LinearLayout names=col();names.setPadding(dp(12),0,dp(3),0);
   TextView title=text(name(cc),13,ink,true);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
   names.addView(title);names.addView(text(!stats.containsKey(cc)?"Sin actividad en período":count(cc)+" accesos",11,muted,false));
-  line.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+  identity.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+  android.content.res.Configuration configuration=a.getResources().getConfiguration();
+  boolean alignColumns=configuration.screenWidthDp>=400&&configuration.fontScale<=1.15f;
+  line.addView(identity,new LinearLayout.LayoutParams(0,-2,alignColumns?46:1));
   View separator=new View(a);separator.setBackgroundColor(border);
   LinearLayout.LayoutParams divider=new LinearLayout.LayoutParams(dp(1),dp(23));
   divider.rightMargin=dp(9);line.addView(separator,divider);
@@ -185,8 +189,8 @@ final class GeoSecurityCenter {
   state.setTag("geo-policy-"+cc);
   state.setContentDescription(name(cc)+", "+label(p)+(editable?", cambiar política":", ver actividad"));
   state.setFocusable(true);state.setOnClickListener(v->{if(editable)choose(cc);else detail(cc);});
-  line.addView(state,new LinearLayout.LayoutParams(-2,-2));
-
+  LinearLayout actions=row();
+  actions.addView(state,new LinearLayout.LayoutParams(-2,-2));
   LinearLayout viewAction=row();viewAction.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
   int accent=dark?0xff8adfd1:TEAL;
   viewAction.addView(text("Ver",12,accent,true));
@@ -195,7 +199,8 @@ final class GeoSecurityCenter {
   arrowSize.leftMargin=dp(4);viewAction.addView(arrow,arrowSize);
   viewAction.setOnClickListener(v->detail(cc));viewAction.setFocusable(true);
   viewAction.setContentDescription("Ver actividad de "+name(cc));
-  line.addView(viewAction,new LinearLayout.LayoutParams(dp(60),dp(40)));
+  actions.addView(viewAction,new LinearLayout.LayoutParams(alignColumns?0:dp(46),dp(40),alignColumns?1:0));
+  line.addView(actions,new LinearLayout.LayoutParams(alignColumns?0:-2,-2,alignColumns?54:0));
   return line;
  }
  private void detail(String cc){JSONObject x=stats.get(cc);String last="—";if(x!=null&&x.optLong("lastSeen")>0)last=java.time.Instant.ofEpochSecond(x.optLong("lastSeen")).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"));new AlertDialog.Builder(a,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert).setTitle(flag(cc)+" "+name(cc)).setMessage("Accesos web observados: "+count(cc)+"\nIPs únicas: "+(x==null||!x.has("uniqueIps")?"—":x.optLong("uniqueIps"))+"\nÚltimo acceso: "+last+" UYT\nEstado: "+label(policy(cc))+"\n\nNo incluye todos los accesos ni intentos detenidos por WAF.").setPositiveButton("Cerrar",null).show();}
