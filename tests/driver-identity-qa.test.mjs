@@ -15,7 +15,7 @@ const names=['Conductor QA','Administrador QA','Otro conductor QA'];
 const jpeg=n=>Buffer.from([255,216,255,192,0,11,8,1,224,2,128,1,1,17,n,255,218,0,8,1,1,0,0,63,0,2,255,217]).toString('base64');
 const payload=()=>({consent:true,plate:'abc 1234',make:'Marca QA',model:'Modelo QA',color:'Blanco',year:2022,photos:{driver:jpeg(1),front:jpeg(2),rear:jpeg(3)},recognition:{face:'pass',front:'pass',rear:'review',frontPlate:'ABC 1234',rearPlate:'ABC1234'}});
 function environment(){
- const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));
+ const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));db.exec(readFileSync(new URL('../backend/migrations/010_operational_gate.sql',import.meta.url),'utf8'));
  const prepare=sql=>{let args=[];return {bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)||null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return {success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},execute(){return /RETURNING/i.test(sql)?{results:db.prepare(sql).all(...args)}:{success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}}};
  const env={VIA_DRIVER_IDENTITY_ENABLED:'true',PUBLIC_ORIGIN:'https://qa.example.invalid',DB:{prepare,async batch(statements){db.exec('BEGIN');try{const out=statements.map(s=>s.execute());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}}};
  for(let i=0;i<3;i++){
