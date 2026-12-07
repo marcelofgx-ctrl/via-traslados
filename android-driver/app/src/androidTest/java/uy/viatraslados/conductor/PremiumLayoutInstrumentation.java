@@ -116,7 +116,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         final org.json.JSONArray items=new org.json.JSONArray();
         String[] cc={"UY","AR","BR","RU","SG"};int[] counts={132,24,11,6,3};
         for(int i=0;i<cc.length;i++)items.put(new JSONObject().put("country",cc[i]).put("requests",counts[i]).put("lastSeen",1796583600L).put("errors404",i==4?15:0).put("errors429",i==3?10:0));
-        final String sample=new JSONObject().put("items",items).put("controls",new JSONObject().put("state","available").put("revision","qa").put("blocked",new org.json.JSONArray().put("RU")).put("challenged",new org.json.JSONArray().put("SG"))).toString();
+        items.put(new JSONObject().put("country","XX").put("requests",7));
+        final String sample=new JSONObject().put("items",items).put("controls",new JSONObject().put("state","available").put("revision","qa").put("blocked",new org.json.JSONArray().put("RU").put("CN")).put("challenged",new org.json.JSONArray().put("SG"))).toString();
         uiStep("geographic real Android view",()->{
             java.lang.reflect.Constructor<GeoSecurityCenter> c=GeoSecurityCenter.class.getDeclaredConstructor(android.app.Activity.class,String.class,GeoSecurityCenter.Api.class,GeoSecurityCenter.Guard.class);c.setAccessible(true);
             center[0]=c.newInstance(a,"24h",(GeoSecurityCenter.Api)(method,path,payload,reply)->{require("GET".equals(method),"synthetic layout must not write");reply.done(200,sample,"");},(GeoSecurityCenter.Guard)()->true);
@@ -127,6 +128,11 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             uiStep("capture geographic dashboard",()->{
                 java.lang.reflect.Field f=GeoSecurityCenter.class.getDeclaredField("root");f.setAccessible(true);View root=(View)f.get(center[0]);
                 require(root.getWidth()>0&&root.getHeight()>0,"geographic view measured");
+                java.lang.reflect.Field mf=GeoSecurityCenter.class.getDeclaredField("metrics");mf.setAccessible(true);ViewGroup metrics=(ViewGroup)mf.get(center[0]);
+                String[] expected={"5","3","1","1"};int ix=0;
+                for(int rr=0;rr<metrics.getChildCount();rr++){ViewGroup pair=(ViewGroup)metrics.getChildAt(rr);for(int ccx=0;ccx<pair.getChildCount();ccx++){ViewGroup tile=(ViewGroup)pair.getChildAt(ccx);ViewGroup words=(ViewGroup)tile.getChildAt(1);require(expected[ix].equals(((TextView)words.getChildAt(0)).getText().toString()),"observed-country counts "+ix);ix++;}}
+                require(ix==4,"four geographic indicators");
+                java.lang.reflect.Field nf=GeoSecurityCenter.class.getDeclaredField("note");nf.setAccessible(true);String note=((TextView)nf.get(center[0])).getText().toString();require(note.contains("1 con política sin actividad")&&note.contains("7 accesos sin país identificado"),"configured-only and unknown traffic disclosed");
                 ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-dashboard-synthetic.png");
                 java.lang.reflect.Method choose=GeoSecurityCenter.class.getDeclaredMethod("choose",String.class);choose.setAccessible(true);choose.invoke(center[0],"RU");
