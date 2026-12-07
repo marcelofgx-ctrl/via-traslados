@@ -1,0 +1,29 @@
+name: Enable verified geographic WAF bindings in production
+on:
+  push:
+    branches: [via-v128-geo-fidelity-20261206]
+    paths: ['.github/workflows/via-geo-waf-bindings.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-geo-backend-production
+  cancel-in-progress: false
+jobs:
+  activate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require exact successful rule initialization
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/${{ github.repository }}/actions/runs/47729854114 | jq -e '.conclusion=="success" and .head_sha=="37e740432e7f6349fa2769710bfbf1393b66d672"' >/dev/null
+      - name: Preserve existing live backend and activate scoped secret bindings with rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          VIA_GEO_WAF_TOKEN: ${{ secrets.VIA_GEO_WAF_TOKEN }}
+        run: python3 scripts/via-geo-waf-bindings.py
