@@ -77,6 +77,18 @@ export async function operationalRoutes(req,env,path,send,err,actor,founder=fals
  const rows=results[1].results;return send({counts,rows:rows.slice(0,40),hasMore:rows.length>40,page});
 }
 
+// Forward operational transitions are allowed only within the configured lead time.
+// A founder can explicitly acknowledge an exception; the reason and exception are audited.
+export function departureWindow(date,time,lead,now=Date.now()){
+ if(typeof date!=='string'||typeof time!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!Number.isSafeInteger(lead)||lead<0||lead>840)return null;
+ const day=new Date(date+'T12:00:00Z');if(!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==date)return null;
+ const at=Date.parse(date+'T'+time+':00-03:00');return {early:now<at-lead*60000,opensAt:at-lead*60000};
+}
+async function operationalLead(env){
+ const row=await env.DB.prepare("SELECT setting_value FROM service_settings WHERE setting_key=?").bind(key).first();
+ if(!row)return defaults.travel+defaults.margin;
+ try{const p=JSON.parse(row.setting_value);return validPreparation(p)?p.travel+p.margin:null}catch{return null}
+}
 const transitions={requested:['cancelled'],quoted:['cancelled'],accepted:['confirmed','cancelled'],confirmed:['en_route','cancelled'],en_route:['confirmed','arrived','cancelled'],arrived:['en_route','in_progress','cancelled'],in_progress:['arrived','completed'],completed:[],cancelled:[]};
 const rowSQL="SELECT b.id,b.status,b.updated_at AS updatedAt,b.price_uyu AS priceUyu,b.trip_date AS date,b.trip_time AS time,b.customer_name AS name,b.origin,b.destination,a.driver_id AS assignedDriverId,u.display_name AS driverName,("+reviewSQL+") AS needsReview,EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=b.id) AS quoted,(SELECT q.price_uyu FROM booking_quotes q WHERE q.booking_id=b.id) AS quotePrice,(SELECT q.driver_id FROM booking_quotes q WHERE q.booking_id=b.id) AS quoteDriver,EXISTS(SELECT 1 FROM booking_commission_ledger l WHERE l.booking_id=b.id) AS financial,EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id) AS archived,COALESCE((SELECT MAX(e.id) FROM booking_events e WHERE e.booking_id=b.id),0) AS eventRevision,COALESCE((SELECT MAX(t.id) FROM admin_audit t WHERE t.target=b.id),0) AS auditRevision FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN staff_users u ON u.id=a.driver_id WHERE b.id=?";
 function permissions(row){
@@ -107,6 +119,12 @@ async function reservationRecord(req,env,id,send,err,actor){
  let statements;
  if(p.action==='status'){
   if(!allowed.statuses.includes(p.status))return err('Cambio no permitido por el estado o los registros económicos',409);
+  if(['en_route','arrived','in_progress','completed'].includes(p.status)){
+   const lead=await operationalLead(env),window=departureWindow(row.date,row.time,lead);
+   if(!window)return err('Horario o configuración operativa no verificable',409);
+   if(window.early&&p.earlyOverride!==true)return err('Fuera de la franja operativa: confirmá una excepción administrativa y su motivo',409);
+   if(window.early)detail=JSON.stringify({from:row.status,to:p.status,reason:p.reason.trim(),earlyOverride:true,scheduledDate:row.date,scheduledTime:row.time,leadMinutes:lead});
+  }
   const write=db.prepare("UPDATE bookings SET status=?,updated_at=datetime('now') WHERE "+guard+" AND NOT EXISTS(SELECT 1 FROM booking_commission_ledger WHERE booking_id=bookings.id) AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?) AND (?<>'confirmed' OR status<>'accepted' OR datetime(trip_date||' '||trip_time)>datetime('now','-3 hours'))").bind(p.status,...args,archiveKey,p.status);
   // changes() excludes trigger effects. Record event only for the successful update.
   const event=db.prepare("INSERT INTO booking_events(booking_id,old_status,new_status,actor) SELECT ?,?,?,'operator' WHERE changes()=1").bind(id,row.status,p.status);
