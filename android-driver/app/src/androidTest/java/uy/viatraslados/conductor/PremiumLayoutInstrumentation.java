@@ -18,7 +18,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();}}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -147,6 +147,39 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             });
             flushImages();
         }finally{uiStep("close trip detail QA",()->{if(detail[0]!=null)detail[0].dismiss();activity.finish();});}
+    }
+
+    private void checkApprovedNewTrip() throws Throwable{
+        MainActivity activity=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        android.app.Dialog[] detail={null};
+        JSONObject trip=new JSONObject().put("id","VIA-QA-NEW-001").put("status","requested")
+            .put("date","2030-12-20").put("time","18:00").put("origin","Cerca de CALLE DE PRUEBA 1234, Barrio de ensayo, Canelones")
+            .put("destination","Aeropuerto de ejemplo, Localidad de ensayo, Canelones").put("name","Pasajera de prueba")
+            .put("phone","000000000").put("email","pasajera@example.invalid").put("passengers",1).put("bags",1)
+            .put("canQuote",true).put("canRelease",true).put("route",new JSONObject().put("distanceKm",2.9).put("durationMinutes",13));
+        try{
+            uiStep("open real new trip detail",()->{
+                setField(activity,"staffRole","admin");
+                detail[0]=activity.details(trip,(method,path,payload,reply)->{throw new AssertionError("No live calls from synthetic unassigned trip");});
+            });
+            uiStep("approved detail fits and contains working controls",()->{
+                View root=detail[0].getWindow().getDecorView();View page=root.findViewWithTag("approved-trip-detail");
+                require(page!=null,"approved route selected");
+                android.widget.ImageView car=root.findViewWithTag("approved-trip-vehicle");require(car!=null&&car.getDrawable()!=null,"actual approved SUV crop decoded");
+                android.widget.ScrollView scroll=root.findViewWithTag("approved-trip-scroll");require(scroll!=null,"accessible overflow fallback");
+                if(visualOnly)require(!scroll.canScrollVertically(1),"new trip complete without scrolling: viewport="+scroll.getHeight()+", content="+scroll.getChildAt(0).getHeight());
+                require(find(root,"Nueva")!=null&&find(root,"Sin precio")!=null&&find(root,"Sin asignar")!=null,"correct new trip state");
+                View call=find(root,"Llamar"),quote=find(root,"Cotizar y tomar viaje   →"),manage=findDescription(root,"Mostrar opciones administrativas del traslado");
+                require(call!=null&&call.isEnabled()&&quote!=null&&quote.isEnabled()&&manage!=null,"original actions preserved");
+                android.graphics.Rect visible=new android.graphics.Rect();
+                if(visualOnly)require(manage.getGlobalVisibleRect(visible)&&visible.height()>=manage.getHeight()-2,"manage action entirely visible");
+                android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(page.getWidth(),page.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+                page.draw(new android.graphics.Canvas(bmp));int pixel=bmp.getPixel(1,1);require(android.graphics.Color.red(pixel)>235&&android.graphics.Color.green(pixel)>235&&android.graphics.Color.blue(pixel)>235,"light palette regardless of Android theme");
+                queueImage(activity,bmp,"trip-detail-new-synthetic.png");
+                require(manage.performClick()&&find(root,"Asignar conductor manualmente   ›")!=null&&find(root,"Cancelar solicitud")!=null,"management expansion retains actions");
+            });
+            flushImages();
+        }finally{uiStep("close new trip QA",()->{if(detail[0]!=null)detail[0].dismiss();activity.finish();});}
     }
 
     private void checkTrafficOverview() throws Throwable {
