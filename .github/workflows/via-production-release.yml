@@ -1,4 +1,4 @@
-name: Via 1.2.8 production signing and installation validation
+name: Via 1.2.9 production signing and installation validation
 on:
   push:
     branches: [via-production-release]
@@ -22,11 +22,11 @@ jobs:
           set -euo pipefail
           test "${{ github.ref }}" = refs/heads/via-production-release
           for attempt in $(seq 1 100); do
-            result=$(gh api repos/${{ github.repository }}/actions/runs/47711409764)
-            echo "$result" | jq -e '.head_sha=="94ea3ac7e67ae429395dda298bca87f0ff8903c7" and .head_branch=="via-v128-geo-fidelity-20261206"' >/dev/null
+            result=$(gh api repos/${{ github.repository }}/actions/runs/47733023998)
+            echo "$result" | jq -e '.head_sha=="bf5ba02a890d6e5cd4e827266035671f4ae4eb58" and .head_branch=="via-v129-traffic-compact-20261206"' >/dev/null
             if test "$(echo "$result" | jq -r .status)" = completed; then
               echo "$result" | jq -e '.conclusion=="success"' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/47711409764/jobs | jq -e '[.jobs[]] | length==7 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47733023998/jobs | jq -e '[.jobs[]] | length==7 and all(.[]; .conclusion=="success")' >/dev/null
               echo EXACT_CANDIDATE_VERIFIED
               exit 0
             fi
@@ -44,15 +44,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: via-unsigned-v128
+          name: via-unsigned-v129
           path: unsigned
-          run-id: 47711409764
+          run-id: 47733023998
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: via-unsigned-v128-recovery4145
+          name: via-unsigned-v129-recovery4147
           path: unsigned
-          run-id: 47711409764
+          run-id: 47733023998
           github-token: ${{ github.token }}
       - name: Sign only the two verified packages using protected production certificate
         shell: bash
@@ -80,10 +80,10 @@ jobs:
           grep -Fi "$old" "$secure/lineage-check"
           grep -Fi "$new" "$secure/lineage-check"
           mkdir -p signed
-          for item in v128 v128-recovery4145; do
+          for item in v129 v129-recovery4147; do
             case "$item" in
-              v128) code=4144; version=0.1.2.8 ;;
-              v128-recovery4145) code=4145; version=0.1.2.5-rollback ;;
+              v129) code=4146; version=0.1.2.9 ;;
+              v129-recovery4147) code=4147; version=0.1.2.8-rollback ;;
             esac
             input="unsigned/$item.apk"
             output="signed/via-traslados-conductor-$item.apk"
@@ -105,10 +105,10 @@ jobs:
           (cd signed && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: via-v128-and-recovery-signed
+          name: via-v129-and-recovery-signed
           path: |
-            signed/via-traslados-conductor-v128.apk
-            signed/via-traslados-conductor-v128-recovery4145.apk
+            signed/via-traslados-conductor-v129.apk
+            signed/via-traslados-conductor-v129-recovery4147.apk
             signed/SHA256SUMS.txt
             signed/*.epoch
           if-no-files-found: error
@@ -124,12 +124,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: via-v128-and-recovery-signed
+          name: via-v129-and-recovery-signed
           path: signed
       - name: Verify signed APKs and fetch currently installed production APK
         run: |
           (cd signed && sha256sum -c SHA256SUMS.txt)
-          curl -fL --retry 3 'https://via-traslados-apk-v127.marcelof-gx.workers.dev/via-traslados-conductor-v127.apk' -o old.apk
+          curl -fL --retry 3 'https://via-traslados-apk-v128.marcelof-gx.workers.dev/via-traslados-conductor-v128.apk' -o old.apk
       - name: Prepare real upgrade and recovery check
         run: |
           cat > /tmp/via-upgrade.sh <<'SH'
@@ -139,7 +139,7 @@ jobs:
           activity="$pkg/uy.viatraslados.conductor.MainActivity"
           adb install --no-streaming old.apk
           adb shell dumpsys package "$pkg" > /tmp/old-package.txt
-          grep -F 'versionCode=4142' /tmp/old-package.txt
+          grep -F 'versionCode=4144' /tmp/old-package.txt
           original=$(grep -m1 'firstInstallTime=' /tmp/old-package.txt | sed 's/^[[:space:]]*//')
           test -n "$original"
           # Android may return from am start before the replacement process is visible.
@@ -163,14 +163,14 @@ jobs:
             return 1
           }
           adb logcat -c
-          adb install -r --no-streaming signed/via-traslados-conductor-v128.apk || { adb logcat -d -t 3000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|permission' | tail -150; exit 1; }
+          adb install -r --no-streaming signed/via-traslados-conductor-v129.apk || { adb logcat -d -t 3000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|permission' | tail -150; exit 1; }
           adb shell dumpsys package "$pkg" > /tmp/new-package.txt
-          grep -F 'versionCode=4144' /tmp/new-package.txt
+          grep -F 'versionCode=4146' /tmp/new-package.txt
           grep -F "$original" /tmp/new-package.txt
           verify_start
-          adb install -r --no-streaming signed/via-traslados-conductor-v128-recovery4145.apk
+          adb install -r --no-streaming signed/via-traslados-conductor-v129-recovery4147.apk
           adb shell dumpsys package "$pkg" > /tmp/recovery-package.txt
-          grep -F 'versionCode=4145' /tmp/recovery-package.txt
+          grep -F 'versionCode=4147' /tmp/recovery-package.txt
           grep -F "$original" /tmp/recovery-package.txt
           verify_start
           echo UPGRADE_AND_RECOVERY_OK
