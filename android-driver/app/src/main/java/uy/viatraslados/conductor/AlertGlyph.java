@@ -45,6 +45,8 @@ final class AlertGlyph extends View {
         case "down":a.moveTo(6,9);a.lineTo(12,15);a.lineTo(18,9);c.drawPath(a,p);break;
         case "right":a.moveTo(9,6);a.lineTo(15,12);a.lineTo(9,18);c.drawPath(a,p);break;
         case "left":a.moveTo(15,6);a.lineTo(9,12);a.lineTo(15,18);c.drawPath(a,p);break;
+        case "sun":c.drawCircle(12,12,4,p);for(int i=0;i<8;i++){c.save();c.rotate(i*45,12,12);c.drawLine(12,2,12,5,p);c.restore();}break;
+        case "moon":a.moveTo(14,3);a.cubicTo(5,1,1,11,7,18);a.cubicTo(12,24,21,19,21,12);a.cubicTo(15,17,8,10,14,3);c.drawPath(a,p);break;
         case "refresh":c.drawArc(4,4,20,20,40,290,false,p);a.moveTo(20,3);a.lineTo(20,10);a.lineTo(13,10);c.drawPath(a,p);break;
         case "globe":c.drawCircle(12,12,9,p);c.drawOval(8,3,16,21,p);c.drawLine(3,12,21,12,p);break;
         case "hotel":c.drawRoundRect(4,4,20,21,1,1,p);c.drawRect(10,16,14,21,p);for(int x=7;x<=17;x+=5)for(int y=8;y<=12;y+=4)c.drawPoint(x,y,p);break;
