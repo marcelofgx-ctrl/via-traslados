@@ -1758,7 +1758,7 @@ public final class MainActivity extends Activity {
         LinearLayout words=column();words.setPadding(dp(9),0,dp(4),0);
         compactLine(words,on?"●  Disponible":"○  No disponible",18,on?Color.WHITE:INK,true,1);
         boolean inHours=AlertHours.allowsNow(this,staffUserId);
-        compactLine(words,on?(running&&inHours&&requestNotificationPermission()?"Recibiendo nuevas solicitudes":!inHours?"Fuera del horario de alertas":"Monitoreo en preparación"):"Solicitudes sin aviso automático",11,on?0xffd6f3e9:MUTED,false,0);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        compactLine(words,on?(running&&inHours&&requestNotificationPermission()?"Recibiendo nuevas solicitudes":!inHours?AlertHours.load(this,staffUserId).currentStatus():"Monitoreo en preparación"):"Solicitudes sin aviso automático",11,on?0xffd6f3e9:MUTED,false,0);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);toggle.setShowText(false);toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff42c86b,0xff849da5}));
         toggle.setContentDescription("Disponibilidad para recibir solicitudes");toggle.setOnCheckedChangeListener((v,checked)->changeRequestAvailability(checked));hero.addView(toggle,new LinearLayout.LayoutParams(dp(53),dp(48)));appendCard(panel,hero,5);
         LinearLayout controls=row();controls.setPadding(dp(6),dp(3),dp(6),dp(3));controls.setBackground(dashboardGradient(Color.WHITE,0xffe7f4f4,12,0xffc4dcda));
@@ -3036,9 +3036,12 @@ public final class MainActivity extends Activity {
             if(!panel.isShowing()||!account.equals(staffUserId))return;
             long remaining=TripReminderNotice.remaining(trip,System.currentTimeMillis()/1000);
             int lead=TripReminderNotice.travel(MainActivity.this,account)+TripReminderNotice.margin(MainActivity.this,account);
+            boolean ready=remaining!=Long.MIN_VALUE&&TripReminderPolicy.ready(remaining,lead);
+            if(!ready)slider.setEnabled(false);else if(!slider.isEnabled())slider.setEnabled(true);
+            slider.setAlpha(ready?1f:.55f);
             if(remaining==Long.MIN_VALUE)countdown.setText("Horario no disponible");
             else if(remaining<=0)countdown.setText("Horario de recogida alcanzado");
-            else {long minutes=(remaining+59)/60;countdown.setText("Recogida en "+(minutes/1440>0?(minutes/1440)+" d ":"")+(minutes%1440/60>0?(minutes%1440/60)+" h ":"")+(minutes%60)+" min · "+(TripReminderPolicy.ready(remaining,lead)?"Salida sugerida":"Avisos automáticos"));}
+            else {long minutes=(remaining+59)/60;countdown.setText("Recogida en "+(minutes/1440>0?(minutes/1440)+" d ":"")+(minutes%1440/60>0?(minutes%1440/60)+" h ":"")+(minutes%60)+" min · "+(TripReminderPolicy.ready(remaining,lead)?"Salida habilitada":"Recogida aún no habilitada"));}
             footer.postDelayed(this,1000);
         }};tick.run();
     }
@@ -5764,7 +5767,7 @@ public final class MainActivity extends Activity {
             android.app.NotificationChannel ch=nm==null?null:nm.getNotificationChannel(AlertSignal.CHANNEL);
             boolean available=RequestMonitorService.desired(this,account),inHours=AlertHours.allowsNow(this,account),permission=requestNotificationPermission()&&nm!=null&&nm.areNotificationsEnabled();
             addLine(local,"Disponibilidad: "+(available?"Disponible":"No disponible"),13,available?TEAL_DARK:ORANGE,true,5);
-            addLine(local,"Horario actual: "+(inHours?"Dentro de la franja":"Fuera de la franja o día no seleccionado")+" · "+hours.summary(),13,inHours?TEAL_DARK:ORANGE,true,5);
+            addLine(local,"Horario actual: "+(hours.currentStatus())+" · "+hours.summary(),13,inHours?TEAL_DARK:ORANGE,true,5);
             addLine(local,"Notificaciones Android: "+(permission?"Permitidas":"Desactivadas"),13,permission?TEAL_DARK:ORANGE,true,5);
             addLine(local,"Canal de avisos: "+(ch==null?"Aún no creado":ch.getImportance()==android.app.NotificationManager.IMPORTANCE_NONE?"Bloqueado":"Habilitado"),13,MUTED,false,5);
             addLine(local,"Emergente externo: "+(overlayAllowed()?"Autorizado":"No autorizado"),13,MUTED,false,5);
@@ -5927,7 +5930,7 @@ public final class MainActivity extends Activity {
         }
         addLine(body,"Cuenta, seguridad y aplicación",12,MUTED,false,5);
         if(staffToken!=null&&!staffUserId.isEmpty()){
-            appendCard(body,compactTile("bell","Horario de alertas",AlertHours.load(this,staffUserId).summary()+" · "+(AlertHours.allowsNow(this,staffUserId)?"Dentro del horario":"Fuera del horario"),0xffe4f5ef,()->openAlertHours()),7);
+            appendCard(body,compactTile("bell","Horario de alertas",AlertHours.load(this,staffUserId).summary()+" · "+AlertHours.load(this,staffUserId).currentStatus(),0xffe4f5ef,()->openAlertHours()),7);
             appendCard(body,compactTile("shield","Diagnóstico de alertas",monitorStatusText(),0xffe7f1f6,()->openAlertDiagnostics()),7);
         }
         if(staffToken!=null&&!staffUserId.isEmpty()){LinearLayout reminder=card();dashboardSurface(reminder,Color.WHITE,0xffe7f1f6,9);compactLine(reminder,"Traslados programados",15,INK,true,3);compactLine(reminder,"Avisos y antelación definidos para toda la flota",12,MUTED,false,0);appendCard(body,reminder,9);}
