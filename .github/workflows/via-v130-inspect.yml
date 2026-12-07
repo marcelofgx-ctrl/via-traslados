@@ -1,0 +1,31 @@
+name: Inspect live trip transition contract and temporal anomalies
+on:
+  push:
+    branches: [via-v130-admin-detail-20261206]
+    paths: ['.github/workflows/via-v130-inspect.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read only source contracts and aggregate integrity
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,runpy
+          s=runpy.run_path('scripts/v371-api-source.py')['active_source']()
+          for needle in ["if(!validTransition(row.status,to)", "if (!validTransition(row.status, to)", "function transition(", "async function transition(", "reservation-status", "trip_preparation_global_v1"]:
+           i=s.find(needle)
+           if i>=0: print('CONTRACT',needle,s[max(0,i-220):i+850])
+          u='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          def q(sql):
+           r=urllib.request.Request(u,data=json.dumps({'sql':sql}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(r,timeout=30) as f: j=json.load(f)
+           assert j['success'] and j['result'][0]['success'];return j['result'][0]['results']
+          print('TEMPORAL_COUNTS',json.dumps(q("SELECT COUNT(*) AS completed_total,SUM(CASE WHEN EXISTS(SELECT 1 FROM booking_events e WHERE e.booking_id=b.id AND e.new_status='completed' AND datetime(e.created_at,'-3 hours')<datetime(b.trip_date||' '||b.trip_time)) THEN 1 ELSE 0 END) AS completed_early,SUM(CASE WHEN NOT EXISTS(SELECT 1 FROM booking_events e WHERE e.booking_id=b.id AND e.new_status='completed') THEN 1 ELSE 0 END) AS missing_completion_event FROM bookings b WHERE b.status='completed'")))
+          print('READ_ONLY_NO_CHANGES')
+          PY
