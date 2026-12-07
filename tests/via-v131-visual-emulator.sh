@@ -14,7 +14,11 @@ for night in no yes; do
   adb shell cmd uimode night "$night"
   adb shell am force-stop "$package"
   adb shell am instrument -w -e visual_only true "$runner" | tee "visual-qa/test-$night.txt"
-  grep -F PREMIUM_LAYOUT_OK "visual-qa/test-$night.txt"
+  if ! grep -F PREMIUM_LAYOUT_OK "visual-qa/test-$night.txt"; then
+    diagnostic=$(grep -m1 -E 'LAYOUT FAILED|INSTRUMENTATION_FAILED|Error:' "visual-qa/test-$night.txt" || true)
+    printf '::error::Android visual QA (%s): %s\n' "$night" "${diagnostic:-instrumentation did not report completion}"
+    exit 1
+  fi
   for image in geo-dashboard geo-policy admin-detail-light admin-detail-dark; do
     adb exec-out run-as "$package" cat "files/$image-synthetic.png" > "visual-qa/$image-$night.png"
     test -s "visual-qa/$image-$night.png"
