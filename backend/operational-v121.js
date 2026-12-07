@@ -120,9 +120,9 @@ async function reservationRecord(req,env,id,send,err,actor){
  if(p.action==='status'){
   if(!allowed.statuses.includes(p.status))return err('Cambio no permitido por el estado o los registros económicos',409);
   if(['en_route','arrived','in_progress','completed'].includes(p.status)){
-   const lead=await operationalLead(env),window=departureWindow(row.date,row.time,lead);
+   const lead=p.status==='completed'?0:await operationalLead(env),window=departureWindow(row.date,row.time,lead);
    if(!window)return err('Horario o configuración operativa no verificable',409);
-   if(window.early&&p.earlyOverride!==true)return err('Fuera de la franja operativa: confirmá una excepción administrativa y su motivo',409);
+   if(window.early&&p.earlyOverride!==true)return err(p.status==='completed'?'Finalización anterior al horario programado: confirmá una excepción administrativa específica y su motivo':'Fuera de la franja operativa: confirmá una excepción administrativa y su motivo',409);
    if(window.early)detail=JSON.stringify({from:row.status,to:p.status,reason:p.reason.trim(),earlyOverride:true,scheduledDate:row.date,scheduledTime:row.time,leadMinutes:lead});
   }
   const write=db.prepare("UPDATE bookings SET status=?,updated_at=datetime('now') WHERE "+guard+" AND NOT EXISTS(SELECT 1 FROM booking_commission_ledger WHERE booking_id=bookings.id) AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?) AND (?<>'confirmed' OR status<>'accepted' OR datetime(trip_date||' '||trip_time)>datetime('now','-3 hours'))").bind(p.status,...args,archiveKey,p.status);
