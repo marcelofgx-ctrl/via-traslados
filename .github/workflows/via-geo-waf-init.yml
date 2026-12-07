@@ -1,0 +1,22 @@
+name: Geographic WAF credential and inactive rule initialization
+on:
+  push:
+    branches: [via-v128-geo-fidelity-20261206]
+    paths: ['.github/workflows/via-geo-waf-init.yml','scripts/via-geo-waf-init.py']
+permissions:
+  contents: read
+concurrency:
+  group: via-geo-waf-initialization
+  cancel-in-progress: false
+jobs:
+  initialize:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify scoped token and initialize only disabled dedicated rules
+        env:
+          VIA_GEO_WAF_TOKEN: ${{ secrets.VIA_GEO_WAF_TOKEN }}
+        run: python3 scripts/via-geo-waf-init.py
