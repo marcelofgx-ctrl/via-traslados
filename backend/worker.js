@@ -86,10 +86,13 @@ const getBooking=async(req,env,id)=>{
 // The SQL guard is evaluated in the same UPDATE as the state transition.
 // Existing explicit founder exceptions are valid only for the same scheduled date/time.
 const viaOperationalWindowSQL = "length(trip_date)=10 AND length(trip_time)=5 AND date(trip_date,'+0 days')=trip_date AND trip_time GLOB '[0-2][0-9]:[0-5][0-9]' AND substr(trip_time,1,2)<='23' AND datetime(trip_date||' '||trip_time) IS NOT NULL AND (EXISTS(SELECT 1 FROM admin_audit aa WHERE aa.target=bookings.id AND aa.action='reservation-status' AND CASE WHEN json_valid(aa.detail) THEN json_extract(aa.detail,'$.earlyOverride')=1 AND json_extract(aa.detail,'$.scheduledDate')=bookings.trip_date AND json_extract(aa.detail,'$.scheduledTime')=bookings.trip_time ELSE 0 END) OR datetime(trip_date||' '||trip_time)<=datetime('now','-3 hours','+'||(COALESCE((SELECT CASE WHEN json_valid(setting_value) THEN CASE WHEN json_type(setting_value,'$.travel')='integer' AND json_type(setting_value,'$.margin')='integer' AND json_extract(setting_value,'$.travel') BETWEEN 0 AND 720 AND json_extract(setting_value,'$.margin') BETWEEN 0 AND 120 THEN json_extract(setting_value,'$.travel')+json_extract(setting_value,'$.margin') ELSE -1000000 END ELSE -1000000 END FROM service_settings WHERE setting_key='trip_preparation_global_v1'),30))||' minutes'))";
+// Dispatch lead time authorizes preparation, never an ordinary early completion.
+const viaCompletionWindowSQL = "length(trip_date)=10 AND length(trip_time)=5 AND date(trip_date,'+0 days')=trip_date AND trip_time GLOB '[0-2][0-9]:[0-5][0-9]' AND substr(trip_time,1,2)<='23' AND datetime(trip_date||' '||trip_time) IS NOT NULL AND datetime(trip_date||' '||trip_time)<=datetime('now','-3 hours')";
+const viaWindowFor = to => to==='completed'?viaCompletionWindowSQL:viaOperationalWindowSQL;
 const viaOperationalForward = (from,to,actor)=>actor==='operator'&&[['confirmed','en_route'],['en_route','arrived'],['arrived','in_progress'],['in_progress','completed']].some(pair=>pair[0]===from&&pair[1]===to);
 async function transition(env,id,from,to,actor,price){
  const withPrice=price!==null;
- const statement=`UPDATE bookings SET status=?,updated_at=datetime('now')${withPrice?',price_uyu=?':''} WHERE id=? AND status=?${viaOperationalForward(from,to,actor)?' AND ('+viaOperationalWindowSQL+')':''} RETURNING id,status`;
+ const statement=`UPDATE bookings SET status=?,updated_at=datetime('now')${withPrice?',price_uyu=?':''} WHERE id=? AND status=?${viaOperationalForward(from,to,actor)?' AND ('+viaWindowFor(to)+')':''} RETURNING id,status`;
  const args=withPrice?[to,price,id,from]:[to,id,from];
  // UPDATE RETURNING confirma exactamente el registro modificado; los triggers
  // de comisión pueden incrementar meta.changes y no deben producir falsos 409.
@@ -229,7 +232,7 @@ export default {async fetch(req,env,ctx){
          commissionUyu:outcome.commissionUyu,driverNetUyu:outcome.driverNetUyu}});
    }
    if(!validTransition(row.status,to)||to==='accepted')return err('Cambio no permitido',409);
-   if(viaOperationalForward(row.status,to,'operator')&&!await env.DB.prepare("SELECT id FROM bookings WHERE id=? AND ("+viaOperationalWindowSQL+")").bind(id).first())return err('Fuera de la franja operativa. Revisá el horario de recogida o contactá a administración.',409);
+   if(viaOperationalForward(row.status,to,'operator')&&!await env.DB.prepare("SELECT id FROM bookings WHERE id=? AND ("+viaWindowFor(to)+")").bind(id).first())return err(to==='completed'?'No se puede finalizar antes del horario de recogida programado. Contactá a administración si corresponde una excepción.':'Fuera de la franja operativa. Revisá el horario de recogida o contactá a administración.',409);
    if(!await transition(env,id,row.status,to,'operator',null))return err('Reserva modificada',409);
    const updated=await env.DB.prepare(`SELECT ${OP_FIELDS} FROM bookings WHERE id=?`).bind(id).first();
    return send(operatorRow(updated))
