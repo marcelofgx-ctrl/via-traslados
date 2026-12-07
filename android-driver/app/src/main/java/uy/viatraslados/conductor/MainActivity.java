@@ -5259,78 +5259,10 @@ public final class MainActivity extends Activity {
     private void openTraffic(){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         final String account=staffUserId;
-        LinearLayout[] sections=new LinearLayout[2];
-        Dialog d=premiumPage("","Tráfico y seguridad","Estadísticas de navegación y servicios","",sections);
-        sections[1].setVisibility(View.GONE);
-        LinearLayout filters=card();dashboardSurface(filters,Color.WHITE,0xffe7f4ef,12);
-        String[] names={"Última hora","Hoy","Últimas 24 horas","Últimos 7 días","Últimos 30 días"};
-        String[] values={"1h","today","24h","7d","30d"};
-        android.widget.Spinner filter=new android.widget.Spinner(this);
-        android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names);
-        filter.setAdapter(adapter);filter.setSelection(2);
-        filters.addView(filter,new LinearLayout.LayoutParams(-1,dp(48)));
-        versionAction(filters,"Acceso geográfico","Control por país · estado de Cloudflare",()->GeoSecurityCenter.open(this,values[Math.max(0,Math.min(4,filter.getSelectedItemPosition()))],(method,path,payload,reply)->api(method,path,payload,(geoCode,geoResponse,geoError)->reply.done(geoCode,geoResponse,geoError)),()->canManageRoles&&"admin".equals(staffRole)&&staffToken!=null&&java.util.Objects.equals(account,staffUserId)));
-        appendCard(sections[0],filters,10);
-        LinearLayout results=column();sections[0].addView(results);
-        final boolean[] busy={false}; final int[] sequence={0};
-        Runnable load=()->{
-            if(!d.isShowing()||!canManageRoles||staffToken==null||!java.util.Objects.equals(account,staffUserId)||busy[0])return;
-            int seq=++sequence[0];busy[0]=true;
-            results.removeAllViews();addLine(results,"Consultando estadísticas…",13,MUTED,false,10);
-            int selected=filter.getSelectedItemPosition();
-            api("GET","/api/admin/traffic/summary?period="+values[Math.max(0,Math.min(4,selected))],null,(code,body,error)->{
-                busy[0]=false;
-                if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId)||sequence[0]!=seq)return;
-                if(filter.getSelectedItemPosition()!=selected){handler.post(()->{if(d.isShowing())filter.setSelection(filter.getSelectedItemPosition());});results.removeAllViews();addLine(results,"Período cambiado. Actualizá para consultar.",13,MUTED,false,10);return;}
-                results.removeAllViews();
-                if(code!=200){addLine(results,code==403?"No disponible":code==503?"Módulo aún no habilitado":"Estadísticas no disponibles. Reintentá.",14,MUTED,false,8);return;}
-                try{
-                    JSONObject data=new JSONObject(body),commercial=data.optJSONObject("commercial"),technical=data.optJSONObject("technical");
-                    JSONObject observed=data.optJSONObject("ip"),locations=data.optJSONObject("countries");
-                    JSONArray countryItems=locations==null?null:locations.optJSONArray("items");
-                    java.util.ArrayList<LinearLayout> measures=new java.util.ArrayList<>();
-                    measures.add(dashboardMetric("screen",trafficValue(commercial,"visits"),"Visitas estimadas",false));
-                    measures.add(dashboardMetric("people",trafficValue(observed,"unique"),"IPs únicas observadas",false));
-                    measures.add(dashboardMetric("globe",countryItems==null?"—":String.valueOf(countryItems.length()),"Países en respuesta",false));
-                    measures.add(dashboardMetric("layers",trafficValue(commercial,"pageviews"),"Páginas vistas",false));
-                    dashboardGrid(results,measures);
-                    LinearLayout c=card();dashboardSurface(c,Color.WHITE,0xffe8f6f0,13);dashboardHeading(c,"screen","Navegación web","Estimaciones Cloudflare");
-                    addLine(c,"Visitas Cloudflare   "+trafficValue(commercial,"visits"),20,INK,true,8);
-                    addLine(c,"Páginas vistas   "+trafficValue(commercial,"pageviews"),17,INK,true,8);
-                    addLine(c,"Estimaciones RUM · No equivalen a personas únicas ni sesiones propias.",12,MUTED,false,2);appendCard(results,c,10);
-                    LinearLayout t=card();dashboardSurface(t,Color.WHITE,0xffe9f3f8,13);dashboardHeading(t,"layers","Infraestructura","Solicitudes y errores de ejecución");
-                    JSONObject w=technical==null?null:technical.optJSONObject("web"),a=technical==null?null:technical.optJSONObject("api");
-                    addLine(t,"Worker web · "+trafficValue(w,"requests")+" solicitudes",15,INK,true,5);
-                    addLine(t,"Errores de ejecución · "+trafficValue(w,"errors"),12,MUTED,false,8);
-                    addLine(t,"Worker API · "+trafficValue(a,"requests")+" solicitudes",15,INK,true,5);
-                    addLine(t,"Errores de ejecución · "+trafficValue(a,"errors"),12,MUTED,false,2);appendCard(results,t,10);
-                    LinearLayout geo=card();dashboardSurface(geo,Color.WHITE,0xffedf7f4,13);dashboardHeading(geo,"globe","Países","Visitas estimadas");
-                    JSONObject countries=data.optJSONObject("countries");JSONArray list=countries==null?null:countries.optJSONArray("items");
-                    if(list==null)addLine(geo,"Fuente geográfica no disponible",13,MUTED,false,4);
-                    else if(list.length()==0)addLine(geo,"Sin registros en el período",13,MUTED,false,4);
-                    else for(int i=0;i<Math.min(3,list.length());i++){JSONObject country=list.optJSONObject(i);if(country==null)continue;String cc=country.optString("country","XX");String name="XX".equals(cc)?"Desconocido":new java.util.Locale("",cc).getDisplayCountry(new java.util.Locale("es","UY"));addLine(geo,name+"   ·   "+trafficValue(country,"visits"),14,INK,true,7);}
-                    addLine(geo,"Ubicación aproximada · VPN y redes compartidas pueden alterarla.",11,MUTED,false,0);appendCard(results,geo,10);
-                    LinearLayout secure=card();dashboardSurface(secure,Color.WHITE,0xffe7f4ef,13);dashboardHeading(secure,"shield","Seguridad","Observación técnica · sin bloqueos propios");
-                    JSONObject ipStats=data.optJSONObject("ip");
-                    addLine(secure,"IPs únicas observadas · "+trafficValue(ipStats,"unique"),17,INK,true,5);
-                    addLine(secure,"IPs recurrentes · "+trafficValue(ipStats,"recurrentIps"),13,MUTED,false,4);
-                    if(ipStats!=null&&ipStats.optBoolean("budgetReached"))addLine(secure,"Límite diario alcanzado · datos parciales",12,ORANGE,true,5);
-                    addLine(secure,"Recurrencia de conexión, no de personas. Registro parcial.",11,MUTED,false,5);
-                    versionAction(secure,"Actividad por IP","Contador de accesos e historial",()->openGroupedTraffic(values[Math.max(0,Math.min(4,selected))]));
-                    versionAction(secure,"Alertas de seguridad","Patrones observados, sin bloqueos",()->openTrafficActivity(values[Math.max(0,Math.min(4,selected))],true));appendCard(results,secure,10);
-                    String updated=data.optString("updatedAt");
-                    try{updated=java.time.Instant.parse(updated).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm:ss"));}catch(Exception ignored){updated="no disponible";}
-                    addLine(results,"Última consulta: "+updated+" UYT",11,MUTED,false,8);
-                }catch(Exception ignored){addLine(results,"Respuesta de estadísticas no disponible.",13,MUTED,false,8);}
-            });
-        };
-        filters.addView(button("Actualizar",false,v->load.run()),new LinearLayout.LayoutParams(-1,dp(46)));
-        filter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){load.run();}
-            public void onNothingSelected(android.widget.AdapterView<?> p){}
-        });
-        Runnable tick=new Runnable(){public void run(){if(!d.isShowing()||!canManageRoles||!java.util.Objects.equals(account,staffUserId))return;load.run();handler.postDelayed(this,60000);}};
-        handler.post(tick);
+        TrafficOverview.Guard guard=()->canManageRoles&&"admin".equals(staffRole)&&staffToken!=null&&java.util.Objects.equals(account,staffUserId);
+        new TrafficOverview(this,(path,reply)->api("GET",path,null,(code,response,error)->reply.done(code,response,error)),guard,
+            period->GeoSecurityCenter.open(this,period,(method,path,payload,reply)->api(method,path,payload,(code,response,error)->reply.done(code,response,error)),guard::valid),
+            this::openGroupedTraffic,period->openTrafficActivity(period,true)).show();
     }
     private String trafficTime(long epoch){
         if(epoch<=0)return "—";
