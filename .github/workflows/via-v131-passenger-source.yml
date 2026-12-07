@@ -1,0 +1,45 @@
+name: V1.3.1 exact public passenger UI and API completion contract (read only)
+on:
+  push:
+    branches: [via-v131-consolidation-20261207]
+    paths: ['.github/workflows/via-v131-passenger-source.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect current deployed sources without modifying
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import re,runpy,urllib.request,pathlib
+          s=runpy.run_path('scripts/v371-api-source.py')['active_source']()
+          for match in list(re.finditer(r'(?:const|let|var|function|async function)\s+(?:publicRow|operatorRow|listMyBookings|getBooking|bookingRow|requestRow)\b',s)):
+           print('API_PROJECTION',s[max(0,match.start()-100):match.start()+1400])
+          for match in list(re.finditer(r'/api/(?:requests|customer/requests|customer/bookings|me/requests)',s))[:25]:
+           print('API_ROUTE',s[max(0,match.start()-130):match.start()+270].replace('\n',' '))
+          def get(p):
+           req=urllib.request.Request('https://viatraslados.com/'+p,headers={'Cache-Control':'no-cache','User-Agent':'Via-QA/1.0'})
+           with urllib.request.urlopen(req,timeout=30) as r:return r.read().decode('utf8')
+          names={'reserva.html','mis-reservas.html','store.js','sw.js'}
+          for n in list(names):
+           if n.endswith('.html'):
+            h=get(n);names.update(re.findall(r'<script[^>]+src=["\'](?:\./)?([A-Za-z0-9._-]+\.js)',h))
+          print('PASSENGER_ASSETS',sorted(names))
+          out=pathlib.Path('public-web-source');out.mkdir()
+          for n in sorted(names):
+           try:s=get(n);(out/n).write_text(s)
+           except Exception as e:print('UNAVAILABLE',n,type(e).__name__);continue
+           for m in list(re.finditer(r'Tu viaje finaliz|Traslado finaliz|Finalizado|Finalizada|completedAt|status\s*===?\s*["\']completed|completed\s*:',s,re.I))[:8]:
+            print('WEB_RENDER',n,s[max(0,m.start()-220):m.start()+400].replace('\n',' '))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-passenger-source
+          path: public-web-source
