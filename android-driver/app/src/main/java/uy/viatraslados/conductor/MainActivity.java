@@ -5748,6 +5748,55 @@ public final class MainActivity extends Activity {
         }),new LinearLayout.LayoutParams(-1,dp(46)));
     }
 
+    // Local read-only diagnostics: never change hours, availability or acknowledgement history.
+    private void openAlertDiagnostics(){
+        if(staffToken==null||staffUserId.isEmpty())return;
+        final String account=staffUserId;
+        LinearLayout[] panels=new LinearLayout[2];Dialog d=premiumPage("","Diagnóstico de alertas","Comprobaciones de este teléfono","",panels);
+        LinearLayout body=panels[0],footer=panels[1];
+        Runnable render=()->{
+            if(!d.isShowing()||!account.equals(staffUserId)||staffToken==null)return;
+            body.removeAllViews();
+            LinearLayout local=card();dashboardSurface(local,Color.WHITE,0xffedf7f3,9);
+            dashboardHeading(local,"bell","Preferencias y permisos","");
+            AlertHours hours=AlertHours.load(this,account);
+            android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
+            android.app.NotificationChannel ch=nm==null?null:nm.getNotificationChannel(AlertSignal.CHANNEL);
+            boolean available=RequestMonitorService.desired(this,account),inHours=AlertHours.allowsNow(this,account),permission=requestNotificationPermission()&&nm!=null&&nm.areNotificationsEnabled();
+            addLine(local,"Disponibilidad: "+(available?"Disponible":"No disponible"),13,available?TEAL_DARK:ORANGE,true,5);
+            addLine(local,"Horario actual: "+(inHours?"Dentro de la franja":"Fuera de la franja o día no seleccionado")+" · "+hours.summary(),13,inHours?TEAL_DARK:ORANGE,true,5);
+            addLine(local,"Notificaciones Android: "+(permission?"Permitidas":"Desactivadas"),13,permission?TEAL_DARK:ORANGE,true,5);
+            addLine(local,"Canal de avisos: "+(ch==null?"Aún no creado":ch.getImportance()==android.app.NotificationManager.IMPORTANCE_NONE?"Bloqueado":"Habilitado"),13,MUTED,false,5);
+            addLine(local,"Emergente externo: "+(overlayAllowed()?"Autorizado":"No autorizado"),13,MUTED,false,5);
+            addLine(local,"Monitoreo: "+monitorStatusText(),13,MUTED,false,5);
+            appendCard(body,local,8);
+            int requested=0,eligible=0,muted=0,seen=0,pending=0,invalidDate=0;
+            if(bookings!=null)for(int i=0;i<bookings.length();i++){
+                JSONObject r=bookings.optJSONObject(i);if(r==null||!"requested".equals(r.optString("status")))continue;
+                requested++;
+                if(!ReservationClock.offerActive(r,System.currentTimeMillis()/1000)){invalidDate++;continue;}
+                if(!RequestAlertQueue.eligible(r.optString("status"),r.optString("id"),r.optBoolean("canQuote",false),r.optBoolean("canRelease",false)))continue;
+                eligible++;
+                if(!r.optBoolean("newRequestAlertAllowed",true)){muted++;continue;}
+                if(newRequestPrefs().getBoolean(newRequestKey(ScheduleAlert.eventId(r)),false))seen++;else pending++;
+            }
+            LinearLayout queue=card();dashboardSurface(queue,Color.WHITE,0xffeaf2f7,9);
+            dashboardHeading(queue,"requests","Última sincronización local","");
+            addLine(queue,"Solicitudes pendientes de cotización: "+requested,13,INK,true,5);
+            addLine(queue,"Elegibles para avisar: "+eligible+" · Fecha vencida o inválida: "+invalidDate,12,MUTED,false,5);
+            addLine(queue,"Silenciadas por servidor: "+muted+" · Ya atendidas: "+seen,12,MUTED,false,5);
+            addLine(queue,"Avisos aún no atendidos: "+pending,14,TEAL_DARK,true,5);
+            addLine(queue,"Estos datos no modifican solicitudes ni vuelven a marcar avisos como nuevos.",11,MUTED,false,0);
+            appendCard(body,queue,8);
+            versionAction(body,"Ajustes de notificaciones","Consultar permiso y canal del sistema",()->{try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(RuntimeException e){message("Abrí los ajustes de notificaciones de Android.");}});
+        };
+        LinearLayout buttons=row();
+        buttons.addView(button("Comprobar",false,v->{fetchBookings(false);render.run();handler.postDelayed(render,1500);}),new LinearLayout.LayoutParams(0,dp(46),1));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);p.leftMargin=dp(6);
+        buttons.addView(button("Probar sonido",false,v->{if(!AlertSignal.replayExternal(this))message(AlertSignal.diagnostic(this));handler.postDelayed(()->{if(newRequestDialog==null&&acceptanceDialog==null)AlertSignal.stop(this);},AlertSignal.REPEAT_MS);}),p);
+        footer.addView(buttons);render.run();
+    }
+
     private void openAlertHours(){
         if(staffToken==null||staffUserId.isEmpty())return;
         final String account=staffUserId,session=staffToken;
@@ -5877,7 +5926,10 @@ public final class MainActivity extends Activity {
             return;
         }
         addLine(body,"Cuenta, seguridad y aplicación",12,MUTED,false,5);
-        if(staffToken!=null&&!staffUserId.isEmpty())appendCard(body,compactTile("bell","Horario de alertas",AlertHours.load(this,staffUserId).summary(),0xffe4f5ef,()->openAlertHours()),9);
+        if(staffToken!=null&&!staffUserId.isEmpty()){
+            appendCard(body,compactTile("bell","Horario de alertas",AlertHours.load(this,staffUserId).summary()+" · "+(AlertHours.allowsNow(this,staffUserId)?"Dentro del horario":"Fuera del horario"),0xffe4f5ef,()->openAlertHours()),7);
+            appendCard(body,compactTile("shield","Diagnóstico de alertas",monitorStatusText(),0xffe7f1f6,()->openAlertDiagnostics()),7);
+        }
         if(staffToken!=null&&!staffUserId.isEmpty()){LinearLayout reminder=card();dashboardSurface(reminder,Color.WHITE,0xffe7f1f6,9);compactLine(reminder,"Traslados programados",15,INK,true,3);compactLine(reminder,"Avisos y antelación definidos para toda la flota",12,MUTED,false,0);appendCard(body,reminder,9);}
         if(appUpdates!=null)appendCard(body,settingsAction("layers","Buscar actualizaciones",0xffd2ede8,TEAL_DARK,()->appUpdates.check(true)),7);
 
