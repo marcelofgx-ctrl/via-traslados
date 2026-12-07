@@ -198,6 +198,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     Configuration device=a.getResources().getConfiguration();
                     String measurement=device.screenWidthDp+"x"+device.screenHeightDp+"dp, font="+device.fontScale+
                         ", dashboard="+root.getHeight()+", viewport="+viewport.getHeight()+", content="+viewport.getChildAt(0).getHeight();
+                    require(compactViewport?device.screenHeightDp<620:device.screenWidthDp>=400&&device.screenHeightDp>=820,"expected emulated viewport: "+measurement);
                     require(viewport.canScrollVertically(1)==compactViewport,"scroll reserved for compact viewport: "+measurement);
                 }
                 ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");

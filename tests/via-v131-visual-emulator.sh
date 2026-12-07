@@ -5,8 +5,8 @@ runner="$package.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation"
 mkdir -p visual-qa
 adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell wm size 1440x3088
-adb shell wm density 560
+adb shell wm size 720x1544
+adb shell wm density 280
 # Instrumentation uses synthetic responses. Disable device networking as a second boundary.
 adb shell svc wifi disable
 adb shell svc data disable
