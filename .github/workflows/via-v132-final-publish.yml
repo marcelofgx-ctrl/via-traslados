@@ -1,0 +1,208 @@
+name: Publish signed V1.3.2 on existing download Worker with rollback
+on:
+  push:
+    branches: [via-v132-visual-unification-20261207]
+    paths: ['.github/workflows/via-v132-final-publish.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-existing-download-stage
+  cancel-in-progress: false
+jobs:
+  signed-verified:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Require exact successful signing and all four upgrade tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 135); do
+            result=$(gh api repos/${{ github.repository }}/actions/runs/47892959176)
+            echo "$result" | jq -e '.head_sha=="8c30848c1fb55f7d6bbdf29a73e5b013560fab2d" and .head_branch=="via-production-release"' >/dev/null
+            if test "$(echo "$result" | jq -r .status)" = completed; then
+              echo "$result" | jq -e '.conclusion=="success"' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47892959176/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
+              exit 0
+            fi
+            sleep 25
+          done
+          exit 1
+  stage:
+    needs: signed-verified
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-v132-and-recovery-signed
+          run-id: 47892959176
+          github-token: ${{ github.token }}
+          path: new
+      - name: Download six immutable existing packages
+        run: |
+          set -euo pipefail
+          mkdir -p old
+          cat > old/SHA256SUMS.txt <<'SUMS'
+          3c62db210a2a1022966a4ea5127d407dbc0649203b4585752987c8bf4eaa52df  via-traslados-conductor-v129-recovery4147.apk
+          ead475de4be68da0d63d4eff58f2802b877d5e9007e743e2520a94c1f599a9b3  via-traslados-conductor-v129.apk
+          d55829512b179c653848653d87ed4983ea18e51b29ca8a9558625ef3a65a5310  via-traslados-conductor-v130-recovery4149.apk
+          10c01eeed911224ae3b401a2637d03722bd4b6c60839821e054cf37ab71c5bb8  via-traslados-conductor-v130.apk
+          9af12ab6659ce679ffa8fc0edaf9a18f9ce43b8f70cb46a225037ed76cb7e1e8  via-traslados-conductor-v131.apk
+          8f0f961ef37692b73bd609e194c0b80cbc77b78ca1dad3a7ed6c56915b0e2f50  via-traslados-conductor-v131-recovery4151.apk
+          SUMS
+          for apk in $(awk '{print $2}' old/SHA256SUMS.txt); do
+            curl -fLsS --retry 5 --retry-all-errors --max-time 180 "https://via-traslados-apk-v129.marcelof-gx.workers.dev/$apk" -o "old/$apk"
+          done
+      - name: Preserve original downloads and verify new signed artifacts
+        run: |
+          set -euo pipefail
+          (cd old && sha256sum -c SHA256SUMS.txt)
+          (cd new && sha256sum -c SHA256SUMS.txt)
+          for apk in old/*.apk new/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > /tmp/signature.txt
+            grep -F '08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994' /tmp/signature.txt
+          done
+          for apk in old/*.apk; do
+            n=$(basename "$apk")
+            curl -fLsS --retry 5 --retry-all-errors --max-time 180 "https://via-traslados-apk-v129.marcelof-gx.workers.dev/$n" -o "/tmp/$n"
+            cmp "$apk" "/tmp/$n"
+          done
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          root=pathlib.Path('consolidated');assets=root/'assets';assets.mkdir(parents=True)
+          manifest={};chunk=16*1024*1024
+          expected={'via-traslados-conductor-v129.apk','via-traslados-conductor-v129-recovery4147.apk','via-traslados-conductor-v130.apk','via-traslados-conductor-v130-recovery4149.apk','via-traslados-conductor-v131.apk','via-traslados-conductor-v131-recovery4151.apk','via-traslados-conductor-v132.apk','via-traslados-conductor-v132-recovery4153.apk'}
+          for p in [*pathlib.Path('old').glob('*.apk'),*pathlib.Path('new').glob('*.apk')]:
+           parts=[]
+           with p.open('rb') as f:
+            while b:=f.read(chunk):
+             n=p.name+'.part'+str(len(parts));(assets/n).write_bytes(b);parts.append(n)
+           manifest[p.name]={'sha':hashlib.file_digest(p.open('rb'),'sha256').hexdigest(),'size':p.stat().st_size,'chunk':chunk,'parts':parts}
+          assert set(manifest)==expected
+          (root/'manifest.json').write_text(json.dumps(manifest))
+          (root/'wrangler.jsonc').write_text(json.dumps({'name':'via-traslados-apk-v129','main':'worker.mjs','compatibility_date':'2026-11-10','workers_dev':True,'assets':{'directory':'./assets','binding':'ASSETS','run_worker_first':True}}))
+          PY
+          cp scripts/v384-download-worker.mjs consolidated/worker.mjs
+      - name: Guard exact active download version and stage without deploying
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,urllib.request,json
+          b='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts'
+          def get(p):
+           with urllib.request.urlopen(urllib.request.Request(b+p,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          d=get('/via-traslados-apk-v129/deployments');d=d['deployments'] if isinstance(d,dict) else d
+          assert d[0]['versions']==[{'version_id':'e6dd5e29-000d-4b65-9b2f-4f85df4116c7','percentage':100}]
+          assert len(get(''))==100
+          PY
+          npx --yes wrangler@4.160.1 versions upload --config consolidated/wrangler.jsonc 2>&1 | tee /tmp/stage.txt
+      - name: Verify exact preview downloads and existing active version
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,urllib.request,json,hashlib,re,time,pathlib
+          b='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts'
+          def get(p):
+           with urllib.request.urlopen(urllib.request.Request(b+p,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          d=get('/via-traslados-apk-v129/versions');d=d['items'] if isinstance(d,dict) else d
+          vid=d[0]['id'];assert vid!='e6dd5e29-000d-4b65-9b2f-4f85df4116c7'
+          assert vid in pathlib.Path('/tmp/stage.txt').read_text()
+          url='https://'+vid[:8]+'-via-traslados-apk-v129.marcelof-gx.workers.dev/'
+          for n,m in json.loads(pathlib.Path('consolidated/manifest.json').read_text()).items():
+           for i in range(8):
+            try:
+             with urllib.request.urlopen(urllib.request.Request(url+n,headers={'User-Agent':'Via-APK-Publication/1.0'}),timeout=180) as r:
+              assert r.status==200 and hashlib.file_digest(r,'sha256').hexdigest()==m['sha']
+             break
+            except Exception:
+             if i==7:raise
+             time.sleep(5)
+           req=urllib.request.Request(url+n,headers={'Range':'bytes=0-1023','User-Agent':'Via-APK-Publication/1.0'})
+           with urllib.request.urlopen(req,timeout=45) as r:
+            assert r.status==206 and len(r.read())==1024
+           print('PREVIEW_APK_VERIFIED',n,m['sha'])
+          d=get('/via-traslados-apk-v129/deployments');d=d['deployments'] if isinstance(d,dict) else d
+          assert d[0]['versions']==[{'version_id':'e6dd5e29-000d-4b65-9b2f-4f85df4116c7','percentage':100}]
+          assert len(get(''))==100
+          pathlib.Path('/tmp/via-preview-id').write_text(vid)
+          print('DOWNLOAD_PREVIEW_VERIFIED',vid,'ACTIVE_UNCHANGED')
+          PY
+      - name: Preflight catalog; activate exact preview and verify all eight immutable files
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,hashlib,time,pathlib
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          path='/workers/scripts/via-traslados-apk-v129'
+          old='e6dd5e29-000d-4b65-9b2f-4f85df4116c7';target=pathlib.Path('/tmp/via-preview-id').read_text().strip()
+          manifest=json.loads(pathlib.Path('consolidated/manifest.json').read_text())
+          url='https://via-traslados-apk-v129.marcelof-gx.workers.dev/'
+          def call(p,data=None):
+           req=urllib.request.Request(base+p,data=json.dumps(data).encode() if data is not None else None,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=45) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          def query(sql,params=[]):
+           r=call('/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',{'sql':sql,'params':params})
+           assert all(x['success'] for x in r);return r[0]['results']
+          def active(p):
+           d=call(p+'/deployments');d=d['deployments'] if isinstance(d,dict) else d
+           v=d[0]['versions'];assert len(v)==1 and v[0]['percentage']==100;return v[0]['version_id']
+          def deploy(v):call(path+'/deployments',{'strategy':'percentage','versions':[{'version_id':v,'percentage':100}]})
+          def verify(n,m):
+           for i in range(6):
+            try:
+             with urllib.request.urlopen(urllib.request.Request(url+n,headers={'User-Agent':'Via-APK-Publication/1.0'}),timeout=180) as r:
+              assert r.status==200 and hashlib.file_digest(r,'sha256').hexdigest()==m['sha']
+             break
+            except Exception:
+             if i==5:raise
+             time.sleep(5)
+           print('VERIFIED_DIRECT_APK',url+n,m['sha'])
+          def catalog():return query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")
+          def preflight():
+           rows=query("SELECT setting_key FROM service_settings WHERE setting_key IN ('driver_app_candidate:4152','driver_app_candidate:4153','driver_app_release:4152','driver_app_release:4153')")
+           assert not rows,'Immutable catalog codes already registered'
+          assert active(path)==old and len(call('/workers/scripts'))==100
+          preflight()
+          api=active('/workers/scripts/via-traslados-api');web=active('/workers/scripts/via-traslados-web-prod');cat=catalog()
+          try:
+           deploy(target)
+           for n,m in manifest.items():verify(n,m)
+           assert active(path)==target and len(call('/workers/scripts'))==100 and catalog()==cat
+           assert active('/workers/scripts/via-traslados-api')==api and active('/workers/scripts/via-traslados-web-prod')==web
+           preflight()
+          except Exception:
+           if active(path)==target:deploy(old);assert active(path)==old
+           raise
+          print('CONSOLIDATED_132_ACTIVE',target,'WORKER_COUNT_UNCHANGED 100','RECOMMENDED_APK_UNCHANGED')
+          # Register immutable candidates only. Never activate recommended version.
+          values=[]
+          for code,version,item,notes in [(4152,'0.1.3.2','v132','Vía Traslados 1.3.2: unificación visual de tráfico y acceso geográfico. Activación exclusiva del fundador.'),(4153,'0.1.3.1-rollback','v132-recovery4153','Recuperación técnica a 1.3.1; solo ante incidencias.')]:
+           n='via-traslados-conductor-'+item+'.apk'
+           epoch=int((pathlib.Path('new')/(item+'.epoch')).read_text())
+           assert 0<epoch<=int(time.time())+300
+           v={'code':code,'version':version,'url':url+n,'sha256':manifest[n]['sha'],'builtAt':epoch,'notes':notes}
+           values.append(('driver_app_candidate:'+str(code),json.dumps(v)))
+          assert catalog()==cat
+          query("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES(?,?,unixepoch(),'system'),(?,?,unixepoch(),'system')",[x for pair in values for x in pair])
+          for key,value in values:
+           rows=query('SELECT setting_value FROM service_settings WHERE setting_key=?',[key]);assert len(rows)==1 and json.loads(rows[0]['setting_value'])==json.loads(value)
+           print('CANDIDATE_AVAILABLE',key)
+          assert catalog()==cat
+          print('ACTIVE_UNCHANGED')
+          PY
