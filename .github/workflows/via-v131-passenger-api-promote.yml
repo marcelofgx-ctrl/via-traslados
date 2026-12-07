@@ -1,0 +1,25 @@
+name: Activate verified event-date API only
+on:
+  push:
+    branches: [via-v131-consolidation-20261207]
+    paths: ['.github/workflows/via-v131-passenger-api-promote.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-geo-backend-production
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require exact successful preview and all regressions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/${{ github.repository }}/actions/runs/47796458279 | jq -e '.conclusion=="success" and .head_sha=="542a8b269f98d589e7925e3211b166363eaaaa83"'
+      - name: Activate verified additive timestamp field only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/v131-promote-passenger-timestamp.py
