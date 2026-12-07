@@ -13,8 +13,8 @@ import org.json.JSONObject;
 /** Measures actual Android views; no server, accounts or real bookings. */
 public final class PremiumLayoutInstrumentation extends Instrumentation {
     private String bioPhase="";
-    private boolean visualOnly,compactViewport,realSample;
-    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));start();}
+    private boolean visualOnly,compactViewport,realSample,graphite;
+    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
@@ -163,7 +163,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 java.lang.reflect.Field f=TrafficOverview.class.getDeclaredField("root");f.setAccessible(true);ViewGroup root=(ViewGroup)f.get(center[0]);
                 require(root.getHeight()>0&&root.getWidth()>0,"traffic overview measured");android.widget.ScrollView viewport=root.findViewWithTag("traffic-dashboard-scroll");require(viewport!=null,"shared traffic scroll fallback");if(visualOnly)require(!viewport.canScrollVertically(1),"traffic overview fits normal viewport; root="+root.getHeight()+", viewport="+viewport.getHeight()+", content="+viewport.getChildAt(0).getHeight());
                 for(int i=0;i<root.getChildCount();i++){View v=root.getChildAt(i);require(v.getBottom()<=root.getHeight()-root.getPaddingBottom(),"traffic overview child fits "+i);}
-                android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"traffic-overview-synthetic.png");
+                android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));if(visualOnly){int pixel=bmp.getPixel(1,1);int red=android.graphics.Color.red(pixel),green=android.graphics.Color.green(pixel),blue=android.graphics.Color.blue(pixel);require(graphite?(Math.max(red,Math.max(green,blue))<45&&Math.abs(red-blue)<12):(Math.min(red,Math.min(green,blue))>235),"approved dashboard palette, graphite="+graphite+", RGB="+red+","+green+","+blue);android.util.Log.i("ViaLayoutQA","APPROVED_PALETTE "+graphite+" "+red+","+green+","+blue);}queueImage(a,bmp,"traffic-overview-synthetic.png");
             });
             flushImages();
         }finally{uiStep("close traffic overview QA",()->{if(main[0]!=null)main[0].dismiss();a.finish();});}
@@ -209,7 +209,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     }
                 }
                 ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");
-                android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-dashboard-synthetic.png");
+                android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));if(visualOnly){int pixel=bmp.getPixel(1,1);int red=android.graphics.Color.red(pixel),green=android.graphics.Color.green(pixel),blue=android.graphics.Color.blue(pixel);require(graphite?(Math.max(red,Math.max(green,blue))<45&&Math.abs(red-blue)<12):(Math.min(red,Math.min(green,blue))>235),"approved dashboard palette, graphite="+graphite+", RGB="+red+","+green+","+blue);android.util.Log.i("ViaLayoutQA","APPROVED_PALETTE "+graphite+" "+red+","+green+","+blue);}queueImage(a,bmp,"geo-dashboard-synthetic.png");
                 require(find(root,"Rusia: respuestas 429 · revisar")==null,"no recommendation to review an already blocked country");
                 View russia=root.findViewWithTag("geo-policy-RU");
                 require(russia!=null&&russia.performClick(),"country policy navigation from the visible Russia row");
