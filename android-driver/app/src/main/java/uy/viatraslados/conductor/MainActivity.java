@@ -3032,13 +3032,13 @@ public final class MainActivity extends Activity {
         final String account=staffUserId;
         TextView countdown=text("",12,MUTED,true);countdown.setGravity(Gravity.CENTER);countdown.setPadding(0,0,0,dp(6));footer.addView(countdown);
         footer.addView(slider,new LinearLayout.LayoutParams(-1,dp(62)));
+        final Boolean[] previousReady={null};
         Runnable tick=new Runnable(){public void run(){
             if(!panel.isShowing()||!account.equals(staffUserId))return;
             long remaining=TripReminderNotice.remaining(trip,System.currentTimeMillis()/1000);
             int lead=TripReminderNotice.travel(MainActivity.this,account)+TripReminderNotice.margin(MainActivity.this,account);
             boolean ready=remaining!=Long.MIN_VALUE&&TripReminderPolicy.ready(remaining,lead);
-            if(!ready)slider.setEnabled(false);else if(!slider.isEnabled())slider.setEnabled(true);
-            slider.setAlpha(ready?1f:.55f);
+            if(previousReady[0]==null||previousReady[0]!=ready){slider.setEnabled(ready);slider.setAlpha(ready?1f:.55f);previousReady[0]=ready;}
             if(remaining==Long.MIN_VALUE)countdown.setText("Horario no disponible");
             else if(remaining<=0)countdown.setText("Horario de recogida alcanzado");
             else {long minutes=(remaining+59)/60;countdown.setText("Recogida en "+(minutes/1440>0?(minutes/1440)+" d ":"")+(minutes%1440/60>0?(minutes%1440/60)+" h ":"")+(minutes%60)+" min · "+(TripReminderPolicy.ready(remaining,lead)?"Salida habilitada":"Recogida aún no habilitada"));}
