@@ -30,21 +30,17 @@ assert len(zones)==1 and zones[0]['name']=='viatraslados.com'
 zone=zones[0]['id'];assert re.fullmatch('[a-f0-9]{32}',zone)
 before_rules=rules(zone)
 previous=active(api);assert previous=='70d04e05-ca15-45b3-b6b2-73fa0bfe5fbc','Unexpected active API; stop'
-web_before=active(web);schedules=w('/schedules');assert latest()==previous,'Latest version differs from active; stop'
+web_before=active(web);schedules=w('/schedules');target='53ca43e1-6d99-4051-b7a5-56cc70ee60d1';assert latest()==target,'Unexpected newer Worker version; stop'
 old=resources(previous); old_bindings=bindings(old);names={x['name'] for x in old_bindings}
 assert not names.intersection({'VIA_GEO_ZONE_ID','VIA_GEO_WAF_TOKEN'})
 assert {'DB','TRAFFIC_DB','TRAFFIC_BUDGET'}.issubset(names)
 source=runpy.run_path('scripts/v371-api-source.py')['active_source']()
 assert all(x in source for x in ['/api/admin/traffic/geo','VIA_GEO_WAF_TOKEN','VIA_GEO_ZONE_ID','/api/health','/api/admin/team'])
 runtime=old['script_runtime']
-metadata={'main_module':'index.mjs','bindings':[{'name':x['name'],'type':'inherit'} for x in old_bindings]+[{'name':'VIA_GEO_ZONE_ID','type':'plain_text','text':zone},{'name':'VIA_GEO_WAF_TOKEN','type':'secret_text','text':geo_token}],'compatibility_date':runtime['compatibility_date'],'compatibility_flags':runtime.get('compatibility_flags') or [],'annotations':{'workers/message':'Enable scoped geographic WAF backend bindings; preserve active code and other resources'}}
-boundary=uuid.uuid4().hex
-def part(name,data,mime,filename=None):
- disp='Content-Disposition: form-data; name="'+name+'"'+('; filename="'+filename+'"' if filename else '')
- return ('--'+boundary+'\r\n'+disp+'\r\nContent-Type: '+mime+'\r\n\r\n').encode()+data+b'\r\n'
-body=part('metadata',json.dumps(metadata).encode(),'application/json')+part('index.mjs',source.encode(),'application/javascript+module','index.mjs')+('--'+boundary+'--\r\n').encode()
-assert active(api)==previous and active(web)==web_before and latest()==previous and w('/schedules')==schedules
-target=w('/versions?bindings_inherit=strict',body=body,method='POST',ctype='multipart/form-data; boundary='+boundary)['id']
+version_info=w('/versions/'+target)
+assert version_info.get('annotations',{}).get('workers/message')=='Enable scoped geographic WAF backend bindings; preserve active code and other resources','Unexpected candidate annotation'
+assert active(api)==previous and active(web)==web_before and latest()==target and w('/schedules')==schedules
+print('GEO_BINDINGS_RESUMING_EXACT_VERSION',target)
 new=resources(target);nb=bindings(new);added={x['name']:x for x in nb if x['name'] not in names}
 assert [x for x in nb if x['name'] in names]==old_bindings,'Existing binding changed'
 assert set(added)=={'VIA_GEO_ZONE_ID','VIA_GEO_WAF_TOKEN'}
