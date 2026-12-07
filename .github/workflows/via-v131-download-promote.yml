@@ -1,0 +1,64 @@
+name: Activate validated shared APK download Worker preserving all old URLs
+on:
+  push:
+    branches: [via-v131-consolidation-20261207]
+    paths: ['.github/workflows/via-v131-download-promote.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-existing-download-stage
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Require exact successful preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/${{ github.repository }}/actions/runs/47794988843 | jq -e '.conclusion=="success" and .head_sha=="4cbd3d101e39c70c24d5deb4f262c3ee35f11869"'
+      - name: Promote existing Worker only, verify and roll back on failure
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,hashlib,time
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          path='/workers/scripts/via-traslados-apk-v129'
+          old='1b05e3cc-68c0-4738-aba4-cd6af270de57';target='f0d3a8e8-9324-40dd-a522-c9cd667c0b99'
+          hashes={'via-traslados-conductor-v129-recovery4147.apk':'3c62db210a2a1022966a4ea5127d407dbc0649203b4585752987c8bf4eaa52df','via-traslados-conductor-v129.apk':'ead475de4be68da0d63d4eff58f2802b877d5e9007e743e2520a94c1f599a9b3','via-traslados-conductor-v130-recovery4149.apk':'d55829512b179c653848653d87ed4983ea18e51b29ca8a9558625ef3a65a5310','via-traslados-conductor-v130.apk':'10c01eeed911224ae3b401a2637d03722bd4b6c60839821e054cf37ab71c5bb8'}
+          def call(p,data=None):
+           req=urllib.request.Request(base+p,data=json.dumps(data).encode() if data is not None else None,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=45) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          def active(p):
+           d=call(p+'/deployments');d=d['deployments'] if isinstance(d,dict) else d
+           v=d[0]['versions'];assert len(v)==1 and v[0]['percentage']==100;return v[0]['version_id']
+          def deploy(v):call(path+'/deployments',{'strategy':'percentage','versions':[{'version_id':v,'percentage':100}]})
+          def verify(n,h):
+           url='https://via-traslados-apk-v129.marcelof-gx.workers.dev/'+n
+           for i in range(6):
+            try:
+             with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Via-APK-Publication/1.0'}),timeout=180) as r:assert r.status==200 and hashlib.file_digest(r,'sha256').hexdigest()==h
+             break
+            except Exception:
+             if i==5:raise
+             time.sleep(5)
+           print('VERIFIED_DIRECT_APK',url,h)
+          def catalog():return call('/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',{'sql':"SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'"})[0]['results']
+          assert active(path)==old and len(call('/workers/scripts'))==100
+          api=active('/workers/scripts/via-traslados-api');web=active('/workers/scripts/via-traslados-web-prod');cat=catalog()
+          for n,h in hashes.items():
+           if 'v129' in n:verify(n,h)
+          try:
+           deploy(target)
+           for n,h in hashes.items():verify(n,h)
+           assert active(path)==target and len(call('/workers/scripts'))==100 and catalog()==cat
+           assert active('/workers/scripts/via-traslados-api')==api and active('/workers/scripts/via-traslados-web-prod')==web
+          except Exception:
+           if active(path)==target:deploy(old);assert active(path)==old
+           raise
+          print('CONSOLIDATION_ACTIVE',target,'WORKER_COUNT_UNCHANGED 100','RECOMMENDED_APK_UNCHANGED')
+          PY
