@@ -48,7 +48,7 @@ final class TrafficOverview {
   root=col();root.setPadding(dp(10),dp(8),dp(10),dp(8));skin.background(root);
   skin.header(root,"Tráfico y seguridad","Centro de control · Vía Traslados",()->dialog.dismiss(),this::load,"Actualizar estadísticas");
   ScrollView scroll=new ScrollView(a);scroll.setTag("traffic-dashboard-scroll");scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-  LinearLayout content=col();scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout content=col();scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout controls=row();controls.setBackground(bg(surface,soft,12,line));controls.setPadding(dp(9),0,dp(7),0);filter=action(LABELS[period]+"  ▾",this::selectPeriod);controls.addView(filter,new LinearLayout.LayoutParams(0,dp(42),1));add(content,controls,42,4);
   metrics=col();add(content,metrics,-2,6);
   infra=panel();add(content,infra,-2,6);
