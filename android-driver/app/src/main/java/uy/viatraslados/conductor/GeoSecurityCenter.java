@@ -46,7 +46,6 @@ final class GeoSecurityCenter {
   root=col();root.setPadding(dp(10),dp(8),dp(10),dp(8));root.setBackground(gradient(dark?0xff10242c:0xfff7fcfa,dark?0xff203a3f:0xffe5f4ef,0));
   LinearLayout brand=row();ImageView logo=new ImageView(a);logo.setImageResource(R.drawable.driver_icon);brand.addView(logo,new LinearLayout.LayoutParams(dp(35),dp(35)));TextView brandText=text("Vía Traslados",18,ink,true);brandText.setPadding(dp(9),0,0,0);brand.addView(brandText,new LinearLayout.LayoutParams(0,-2,1));AlertGlyph refresh=new AlertGlyph(a,"refresh",dark?0xff8adfd1:TEAL);refresh.setPadding(dp(12),dp(12),dp(12),dp(12));refresh.setFocusable(true);refresh.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);refresh.setContentDescription("Actualizar accesos");refresh.setOnClickListener(v->load());brand.addView(refresh,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(brand);
   LinearLayout header=row();
-
   header.setMinimumHeight(dp(52));
   AlertGlyph back=new AlertGlyph(a,"left",dark?0xff9ae6d9:TEAL);
   back.setPadding(dp(11),dp(11),dp(11),dp(11));back.setFocusable(true);
@@ -127,20 +126,78 @@ final class GeoSecurityCenter {
   for(String cc:countries){
    if(!validCountry(cc)||!stats.containsKey(cc))continue;
    if(visible==5)break;
-   if(visible>0)add(rows,separator(),1,0);
-   add(rows,countryRow(cc),-2,0);
+   add(rows,countryRow(cc),-2,visible==0?0:2);
    visible++;
   }
   if(visible==0){
    TextView empty=text(observed==null?"Datos aún no disponibles":"Sin países con actividad identificada",13,muted,false);
    empty.setGravity(Gravity.CENTER);add(rows,empty,52,0);
   }
-  int n=0;for(String cc:countries){JSONObject x=stats.get(cc);if(x==null||n==2||!validCountry(cc)||"block".equals(policy(cc)))continue;boolean high=x.optLong("errors429")>=10;boolean review=x.optLong("errors404")>=15;if(!high&&!review)continue;String p="challenge";TextView tip=text(name(cc)+": "+(high?"respuestas 429":"respuestas 404")+("challenge".equals(policy(cc))?" · ya en revisión":" · revisar")+"  ›",12,chipText(p),true);tip.setPadding(dp(9),dp(6),dp(8),dp(6));tip.setBackground(bg(fill(p),9,0));tip.setOnClickListener(v->detail(cc));add(suggestions,tip,-2,4);n++;}
+  int n=0;
+  for(String cc:countries){
+   JSONObject x=stats.get(cc);
+   if(x==null||n==2||!validCountry(cc)||"block".equals(policy(cc)))continue;
+   boolean high=x.optLong("errors429")>=10, review=x.optLong("errors404")>=15;
+   if(!high&&!review)continue;
+   String description=(high?"respuestas 429":"respuestas 404")
+       +("challenge".equals(policy(cc))?" · ya en revisión":" · revisar");
+   add(suggestions,suggestion(cc,description),-2,4);
+   n++;
+  }
   if(n==0){TextView tip=text(observed==null?"ⓘ  Sin datos para evaluar":"✓  Sin patrones destacados",12,muted,false);tip.setPadding(dp(8),dp(6),dp(8),dp(6));tip.setBackground(bg(surface,9,border));add(suggestions,tip,-2,0);}
  }
- private View separator(){View line=new View(a);line.setBackgroundColor(border);return line;}
- private LinearLayout countryRow(String cc){LinearLayout line=row();line.setMinimumHeight(dp(42));line.setPadding(dp(5),dp(1),dp(4),dp(1));line.addView(flagView(cc),new LinearLayout.LayoutParams(dp(34),dp(25)));LinearLayout names=col();names.setPadding(dp(9),0,dp(3),0);TextView title=text(name(cc),13,ink,true);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);names.addView(title);names.addView(text(!stats.containsKey(cc)?"Sin actividad en período":count(cc)+" accesos",11,muted,false));line.addView(names,new LinearLayout.LayoutParams(0,-2,1));View separator=new View(a);separator.setBackgroundColor(border);LinearLayout.LayoutParams divider=new LinearLayout.LayoutParams(dp(1),dp(23));divider.rightMargin=dp(6);line.addView(separator,divider);
- String p=policy(cc);LinearLayout state=row();state.setGravity(Gravity.CENTER);state.setPadding(dp(7),0,dp(5),0);state.setBackground(outlined(fill(p),surface,18));state.addView(new AlertGlyph(a,"allow".equals(p)?"check":glyph(p),chipText(p)),new LinearLayout.LayoutParams(dp(17),dp(17)));TextView stateLabel=text(label(p),11,chipText(p),true);stateLabel.setPadding(dp(3),0,dp(3),0);stateLabel.setSingleLine(true);state.addView(stateLabel);state.addView(new AlertGlyph(a,"down",chipText(p)),new LinearLayout.LayoutParams(dp(13),dp(13)));state.setTag("geo-policy-"+cc);state.setContentDescription(name(cc)+", "+label(p)+", cambiar política");state.setFocusable(true);state.setOnClickListener(v->{if(ready&&!"UY".equals(cc)&&validCountry(cc))choose(cc);else detail(cc);});line.addView(state,new LinearLayout.LayoutParams(-2,dp(29)));TextView detail=text("Ver ›",12,dark?0xff8adfd1:TEAL,true);detail.setGravity(Gravity.CENTER);detail.setOnClickListener(v->detail(cc));detail.setContentDescription("Ver actividad de "+name(cc));line.addView(detail,new LinearLayout.LayoutParams(dp(45),dp(40)));return line;}
+ private View suggestion(String cc,String description){
+  LinearLayout tip=row();
+  int accent=chipText("challenge");
+  tip.setPadding(dp(9),dp(4),dp(7),dp(4));
+  tip.setBackground(outlined(surface,fill("challenge"),10));
+  tip.addView(new AlertGlyph(a,"info",accent),new LinearLayout.LayoutParams(dp(19),dp(19)));
+  String country=name(cc)+": ";
+  android.text.SpannableString summary=new android.text.SpannableString(country+description);
+  summary.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,country.length(),0);
+  TextView caption=text("",12,ink,false);caption.setText(summary);caption.setPadding(dp(8),0,dp(4),0);
+  tip.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
+  tip.addView(new AlertGlyph(a,"right",accent),new LinearLayout.LayoutParams(dp(15),dp(15)));
+  tip.setOnClickListener(v->detail(cc));tip.setFocusable(true);
+  return tip;
+ }
+ private LinearLayout countryRow(String cc){
+  LinearLayout line=row();
+  line.setMinimumHeight(dp(40));line.setPadding(dp(9),dp(1),dp(5),dp(1));
+  line.setBackground(outlined(surface,dark?0xff1d363b:0xfff6fbf9,12));
+  line.addView(flagView(cc),new LinearLayout.LayoutParams(dp(34),dp(25)));
+  LinearLayout names=col();names.setPadding(dp(12),0,dp(3),0);
+  TextView title=text(name(cc),13,ink,true);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  names.addView(title);names.addView(text(!stats.containsKey(cc)?"Sin actividad en período":count(cc)+" accesos",11,muted,false));
+  line.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+  View separator=new View(a);separator.setBackgroundColor(border);
+  LinearLayout.LayoutParams divider=new LinearLayout.LayoutParams(dp(1),dp(23));
+  divider.rightMargin=dp(9);line.addView(separator,divider);
+  String p=policy(cc);
+  LinearLayout state=row();state.setGravity(Gravity.CENTER);
+  state.setMinimumHeight(dp(24));state.setPadding(dp(8),dp(3),dp(7),dp(3));
+  state.setBackground(bg(fill(p),18,0));
+  state.addView(new AlertGlyph(a,"allow".equals(p)?"check":glyph(p),chipText(p)),new LinearLayout.LayoutParams(dp(16),dp(16)));
+  TextView stateLabel=text(label(p),11,chipText(p),true);stateLabel.setPadding(dp(4),0,dp(4),0);
+  state.addView(stateLabel,new LinearLayout.LayoutParams(-2,-2));
+  state.addView(new AlertGlyph(a,"down",chipText(p)),new LinearLayout.LayoutParams(dp(13),dp(13)));
+  boolean editable=ready&&!"UY".equals(cc)&&validCountry(cc);
+  state.setTag("geo-policy-"+cc);
+  state.setContentDescription(name(cc)+", "+label(p)+(editable?", cambiar política":", ver actividad"));
+  state.setFocusable(true);state.setOnClickListener(v->{if(editable)choose(cc);else detail(cc);});
+  line.addView(state,new LinearLayout.LayoutParams(-2,-2));
+
+  LinearLayout viewAction=row();viewAction.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+  int accent=dark?0xff8adfd1:TEAL;
+  viewAction.addView(text("Ver",12,accent,true));
+  AlertGlyph arrow=new AlertGlyph(a,"right",accent);
+  LinearLayout.LayoutParams arrowSize=new LinearLayout.LayoutParams(dp(14),dp(15));
+  arrowSize.leftMargin=dp(4);viewAction.addView(arrow,arrowSize);
+  viewAction.setOnClickListener(v->detail(cc));viewAction.setFocusable(true);
+  viewAction.setContentDescription("Ver actividad de "+name(cc));
+  line.addView(viewAction,new LinearLayout.LayoutParams(dp(60),dp(40)));
+  return line;
+ }
  private void detail(String cc){JSONObject x=stats.get(cc);String last="—";if(x!=null&&x.optLong("lastSeen")>0)last=java.time.Instant.ofEpochSecond(x.optLong("lastSeen")).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"));new AlertDialog.Builder(a,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert).setTitle(flag(cc)+" "+name(cc)).setMessage("Accesos web observados: "+count(cc)+"\nIPs únicas: "+(x==null||!x.has("uniqueIps")?"—":x.optLong("uniqueIps"))+"\nÚltimo acceso: "+last+" UYT\nEstado: "+label(policy(cc))+"\n\nNo incluye todos los accesos ni intentos detenidos por WAF.").setPositiveButton("Cerrar",null).show();}
  private void showRules(){if(!active())return;Dialog sheet=new Dialog(a,dark?android.R.style.Theme_Material_Dialog:android.R.style.Theme_Material_Light_Dialog);LinearLayout box=col();box.setPadding(dp(16),dp(14),dp(16),dp(14));box.setBackground(bg(surface,22,border));heading(box,"shield","Reglas geográficas");add(box,text(ready?"Política vigente verificada en Cloudflare":"Política no disponible · actualizar para verificar",12,muted,false),-2,8);add(box,text("Alcance: web pública. Uruguay protegido. La revisión activa una comprobación de seguridad; el bloqueo deniega el acceso.",12,muted,false),-2,6);
   ScrollView scroll=new ScrollView(a);LinearLayout list=col();scroll.addView(list);int n=0;
@@ -150,10 +207,15 @@ final class GeoSecurityCenter {
  }
  private void showAll(){if(!active())return;String[] names=new String[countries.size()];for(int i=0;i<names.length;i++){String cc=countries.get(i);names[i]=flag(cc)+" "+name(cc)+" · "+count(cc)+" · "+label(policy(cc));}if(names.length==0)return;new AlertDialog.Builder(a,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Todos los países").setItems(names,(d,i)->{if(ready&&!"UY".equals(countries.get(i))&&!"XX".equals(countries.get(i)))choose(countries.get(i));else detail(countries.get(i));}).setNegativeButton("Cerrar",null).show();}
  private void choose(String cc){if(!active()||busy||!ready||"UY".equals(cc)||!validCountry(cc))return;Dialog sheet=policySheet=new Dialog(a,dark?android.R.style.Theme_Material_Dialog:android.R.style.Theme_Material_Light_Dialog);LinearLayout box=col();box.setPadding(dp(14),dp(8),dp(14),dp(14));box.setBackground(outlined(surface,dark?0xff132932:0xffe9f6f1,23));View handle=new View(a);handle.setBackground(bg(muted,5,0));LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(dp(40),dp(4));hp.gravity=Gravity.CENTER_HORIZONTAL;box.addView(handle,hp);gap(box,7);
-  LinearLayout header=row();View f=flagView(cc);LinearLayout.LayoutParams flagParams=new LinearLayout.LayoutParams(dp(35),dp(27));flagParams.rightMargin=dp(8);header.addView(f,flagParams);LinearLayout titles=col();titles.addView(text(name(cc),20,ink,true));JSONObject x=stats.get(cc);String last="—";if(x!=null&&x.optLong("lastSeen")>0)last=java.time.Instant.ofEpochSecond(x.optLong("lastSeen")).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"));titles.addView(text(count(cc)+" accesos · Último: "+last,12,muted,false));header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));TextView close=text("×",24,muted,true);close.setGravity(Gravity.CENTER);close.setBackground(bg(fill("unknown"),20,0));close.setOnClickListener(v->sheet.dismiss());header.addView(close,new LinearLayout.LayoutParams(dp(30),dp(30)));box.addView(header);gap(box,10);
-  String[] options={"allow","challenge","block"},titlesList={"Permitir acceso","Poner en revisión","Bloquear acceso"},symbols={"✓","ⓘ","⊘"},sub={"El país puede acceder normalmente.","Se aplicará una verificación de seguridad (Cloudflare).","Se denegará el acceso desde este país."};String[] selected={policy(cc)};RadioButton[] checks=new RadioButton[3];
-  for(int i=0;i<3;i++){final int index=i;String p=options[i];LinearLayout choice=row();choice.setPadding(dp(7),dp(6),dp(6),dp(6));choice.setBackground(outlined(surface,fill(p),12));LinearLayout icon=iconTile(glyph(p),chipText(p),fill(p),25);choice.addView(icon,new LinearLayout.LayoutParams(dp(36),dp(36)));LinearLayout desc=col();desc.addView(text(titlesList[i],15,chipText(p),true));desc.addView(text(sub[i],11,muted,false));choice.addView(desc,new LinearLayout.LayoutParams(0,-2,1));RadioButton rb=new RadioButton(a);rb.setButtonTintList(android.content.res.ColorStateList.valueOf(chipText(p)));rb.setChecked(p.equals(selected[0]));rb.setClickable(false);checks[i]=rb;choice.addView(rb,new LinearLayout.LayoutParams(dp(36),dp(40)));choice.setOnClickListener(v->{selected[0]=options[index];for(int k=0;k<3;k++)checks[k].setChecked(k==index);});add(box,choice,-2,4);}
-  TextView apply=button("Aplicar cambio",Color.WHITE,TEAL,()->{if(!active()||busy||selected[0].equals(policy(cc))){sheet.dismiss();return;}sheet.dismiss();change(cc,selected[0]);});apply.setBackground(gradient(0xff16a69c,0xff075267,15));add(box,apply,44,10);sheet.setContentView(box);sheet.show();Window w=sheet.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-2);w.setGravity(Gravity.BOTTOM);}
+  LinearLayout header=row();View f=flagView(cc);LinearLayout.LayoutParams flagParams=new LinearLayout.LayoutParams(dp(35),dp(27));flagParams.rightMargin=dp(8);header.addView(f,flagParams);LinearLayout titles=col();titles.addView(text(name(cc),20,ink,true));JSONObject x=stats.get(cc);String last="—";if(x!=null&&x.optLong("lastSeen")>0)last=java.time.Instant.ofEpochSecond(x.optLong("lastSeen")).atZone(java.time.ZoneId.of("America/Montevideo")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"));titles.addView(text(count(cc)+" accesos · Último: "+last,12,muted,false));header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));TextView close=text("×",24,muted,true);close.setGravity(Gravity.CENTER);close.setBackground(bg(fill("unknown"),20,0));close.setOnClickListener(v->sheet.dismiss());close.setContentDescription("Cerrar opciones de país");close.setFocusable(true);header.addView(close,new LinearLayout.LayoutParams(dp(30),dp(30)));box.addView(header);gap(box,10);
+  String[] options={"allow","challenge","block"},titlesList={"Permitir acceso","Poner en revisión","Bloquear acceso"},sub={"El país puede acceder normalmente.","Se aplicará una verificación de seguridad (Cloudflare).","Se denegará el acceso desde este país."};String[] selected={policy(cc)};RadioButton[] checks=new RadioButton[3];
+  for(int i=0;i<3;i++){final int index=i;String p=options[i];LinearLayout choice=row();choice.setPadding(dp(7),dp(6),dp(6),dp(6));choice.setBackground(outlined(surface,fill(p),12));LinearLayout icon=iconTile(glyph(p),chipText(p),fill(p),25);choice.addView(icon,new LinearLayout.LayoutParams(dp(36),dp(36)));LinearLayout desc=col();desc.addView(text(titlesList[i],15,chipText(p),true));desc.addView(text(sub[i],11,muted,false));choice.addView(desc,new LinearLayout.LayoutParams(0,-2,1));RadioButton rb=new RadioButton(a);rb.setButtonTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{chipText(p),dark?0xff718990:0xffa3b0b2}));rb.setTag("geo-option-"+p);rb.setChecked(p.equals(selected[0]));rb.setClickable(false);checks[i]=rb;choice.addView(rb,new LinearLayout.LayoutParams(dp(36),dp(40)));choice.setOnClickListener(v->{selected[0]=options[index];for(int k=0;k<3;k++)checks[k].setChecked(k==index);});add(box,choice,-2,4);}
+  TextView apply=button("Aplicar cambio",Color.WHITE,TEAL,()->{if(!active()||busy||selected[0].equals(policy(cc))){sheet.dismiss();return;}sheet.dismiss();change(cc,selected[0]);});apply.setBackground(gradient(0xff16a69c,0xff075267,15));add(box,apply,44,10);
+  FrameLayout inset=new FrameLayout(a);inset.setPadding(dp(7),0,dp(7),dp(7));
+  inset.addView(box,new FrameLayout.LayoutParams(-1,-2));
+  sheet.setContentView(inset);sheet.show();Window w=sheet.getWindow();
+  if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-2);w.setGravity(Gravity.BOTTOM);w.setDimAmount(.12f);}
+
  }
  private void change(String cc,String p){if(!active()||busy||!ready)return;try{JSONObject body=new JSONObject().put("country",cc).put("action",p).put("revision",controls.getString("revision")).put("confirm",true);busy=true;note.setText("Aplicando política en Cloudflare…");api.call("PATCH",path(),body,(code,result,error)->{busy=false;if(!active())return;if(code!=200)Toast.makeText(a,"Cambio no confirmado. Consultando estado real.",Toast.LENGTH_LONG).show();load();});}catch(Exception e){note.setText("No se pudo preparar la política.");}}
 }

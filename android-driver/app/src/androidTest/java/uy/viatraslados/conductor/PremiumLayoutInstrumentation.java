@@ -203,14 +203,25 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 }
                 ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-dashboard-synthetic.png");
-                View argentina=root.findViewWithTag("geo-policy-AR");
-                require(argentina!=null&&argentina.performClick(),"country policy navigation from the visible Argentina row");
+                require(find(root,"Rusia: respuestas 429 · revisar")==null,"no recommendation to review an already blocked country");
+                View russia=root.findViewWithTag("geo-policy-RU");
+                require(russia!=null&&russia.performClick(),"country policy navigation from the visible Russia row");
                 java.lang.reflect.Field sf=GeoSecurityCenter.class.getDeclaredField("policySheet");sf.setAccessible(true);sheet[0]=(android.app.Dialog)sf.get(center[0]);require(sheet[0]!=null&&sheet[0].isShowing(),"policy sheet visible");
             });
             uiStep("capture geographic policy sheet",()->{
                 View v=sheet[0].getWindow().getDecorView();require(v.getWidth()>0&&v.getHeight()>0,"sheet measured");
+                require(find(v,"Rusia")!=null,"policy title uses selected country");
+                android.widget.RadioButton blocked=v.findViewWithTag("geo-option-block");
+                android.widget.RadioButton allowed=v.findViewWithTag("geo-option-allow");
+                require(blocked!=null&&blocked.isChecked()&&allowed!=null&&!allowed.isChecked(),"sheet reflects the active blocked policy");
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(v.getWidth(),v.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);v.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-policy-synthetic.png");
-            });flushImages();
+            });
+            if(visualOnly&&!compactViewport){
+                android.graphics.Bitmap composition=getUiAutomation().takeScreenshot();
+                require(composition!=null,"dashboard and overlay screenshot");
+                queueImage(a,composition,"geo-policy-overlay-synthetic.png");
+            }
+            flushImages();
         }finally{uiStep("close geographic QA",()->{if(sheet[0]!=null)sheet[0].dismiss();if(main[0]!=null)main[0].dismiss();a.finish();});}
     }
 
