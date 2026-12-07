@@ -29,7 +29,7 @@ final class TrafficOverview {
  private int period=2,sequence;private boolean busy;
  private Dialog dialog;private LinearLayout root,metrics,infra,countries,security;private TextView filter,status,updated,refresh;
  TrafficOverview(Activity a,Api api,Guard guard,Open geo,Open ips,Open alerts){this.a=a;this.api=api;this.guard=guard;this.geo=geo;this.ips=ips;this.alerts=alerts;
-  Configuration c=a.getResources().getConfiguration();dark=(c.uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;compact=c.screenHeightDp<700||c.fontScale>1.2f;
+  Configuration c=a.getResources().getConfiguration();dark=DashboardSkin.darkSelected(a);compact=c.screenHeightDp<700||c.fontScale>1.2f;
   skin=new DashboardSkin(a);ink=skin.ink;muted=skin.muted;teal=skin.accent;surface=skin.surface;line=skin.edge;soft=skin.soft;}
  private int dp(float v){return Math.round(v*a.getResources().getDisplayMetrics().density);}
  private LinearLayout col(){LinearLayout v=new LinearLayout(a);v.setOrientation(LinearLayout.VERTICAL);return v;}
@@ -46,7 +46,7 @@ final class TrafficOverview {
  private final Runnable tick=new Runnable(){public void run(){if(!active())return;load();handler.postDelayed(this,60000);}};
  void show(){if(!guard.valid())return;dialog=new Dialog(a,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
   root=col();root.setPadding(dp(10),dp(8),dp(10),dp(8));skin.background(root);
-  skin.header(root,"Tráfico y seguridad","Centro de control · Vía Traslados",()->dialog.dismiss(),this::load,"Actualizar estadísticas");
+  skin.header(root,"Tráfico y seguridad","Centro de control · Vía Traslados",()->dialog.dismiss(),this::load,"Actualizar estadísticas",()->{if(!active()||busy)return;DashboardSkin.selectDark(a,!dark);dialog.dismiss();TrafficOverview next=new TrafficOverview(a,api,guard,geo,ips,alerts);next.period=period;next.show();});
   ScrollView scroll=new ScrollView(a);scroll.setTag("traffic-dashboard-scroll");scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
   LinearLayout content=col();scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout controls=row();controls.setBackground(bg(surface,soft,12,line));controls.setPadding(dp(9),0,dp(7),0);filter=action(LABELS[period]+"  ▾",this::selectPeriod);controls.addView(filter,new LinearLayout.LayoutParams(0,dp(42),1));add(content,controls,42,4);
@@ -68,7 +68,7 @@ final class TrafficOverview {
  });}
  private String val(JSONObject o,String k){return o==null||o.isNull(k)||!o.has(k)?"—":java.text.NumberFormat.getIntegerInstance(new Locale("es","UY")).format(o.optLong(k));}
  private JSONObject obj(JSONObject o,String k){return o==null?null:o.optJSONObject(k);}
- private LinearLayout metric(String glyph,String value,String label){LinearLayout p=row();p.setPadding(dp(7),dp(5),dp(7),dp(5));p.setBackground(bg(surface,dark?0xff1f373d:0xfff2faf6,13,line));p.addView(icon(glyph,20),new LinearLayout.LayoutParams(dp(32),dp(32)));LinearLayout words=col();words.setPadding(dp(7),0,0,0);words.addView(text(value,22,ink,true));TextView l=text(label,11,muted,false);l.setMaxLines(2);words.addView(l);p.addView(words,new LinearLayout.LayoutParams(0,-2,1));return p;}
+ private LinearLayout metric(String glyph,String value,String label){LinearLayout p=row();p.setPadding(dp(7),dp(5),dp(7),dp(5));p.setBackground(bg(surface,dark?0xff292b2f:0xfff2faf6,13,line));p.addView(icon(glyph,20),new LinearLayout.LayoutParams(dp(32),dp(32)));LinearLayout words=col();words.setPadding(dp(7),0,0,0);words.addView(text(value,22,ink,true));TextView l=text(label,11,muted,false);l.setMaxLines(2);words.addView(l);p.addView(words,new LinearLayout.LayoutParams(0,-2,1));return p;}
  private void pair(View x,View y){LinearLayout r=row();weight(r,x,1);View gap=new View(a);r.addView(gap,new LinearLayout.LayoutParams(dp(6),1));weight(r,y,1);add(metrics,r,compact?51:57,5);}
  private void render(JSONObject data){metrics.removeAllViews();infra.removeAllViews();countries.removeAllViews();security.removeAllViews();JSONObject c=obj(data,"commercial"),tech=obj(data,"technical"),ip=obj(data,"ip"),loc=obj(data,"countries");JSONArray list=loc==null?null:loc.optJSONArray("items");
   pair(metric("screen",val(c,"visits"),"Visitas estimadas"),metric("people",val(ip,"unique"),"IPs únicas observadas"));pair(metric("globe",list==null?"—":String.valueOf(list.length()),"Países de visitas"),metric("layers",val(c,"pageviews"),"Páginas vistas"));
