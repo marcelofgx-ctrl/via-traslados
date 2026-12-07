@@ -1,0 +1,30 @@
+name: V1.3.0 promote verified timing guard
+on:
+  push:
+    branches: [via-v130-admin-detail-20261206]
+    paths: ['.github/workflows/via-v130-temporal-promote.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-geo-backend-production
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require exact successful preview and corrected regression tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/runs/47736943612 | jq -e '.conclusion=="success" and .head_sha=="88dc9bcfaf9eed89da66d30f74033ed3dbcf96e0"' >/dev/null
+          gh api repos/${{ github.repository }}/actions/runs/47737017765/jobs | jq -e '[.jobs[] | select(.name=="greeting-tests")] | length==1 and all(.[]; .conclusion=="success")' >/dev/null
+      - name: Promote exact preview with guarded rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/v130-promote-api.py
