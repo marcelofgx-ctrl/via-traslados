@@ -198,6 +198,7 @@ export async function customerRoutes(req,env,path,send){
   // Las rutas pertenecen a la reserva; dos subconsultas indexadas evitan N peticiones HTTP
   // y nunca exponen un recorrido de una cuenta ajena.
   const rows=await env.DB.prepare("SELECT id,origin,destination,trip_date AS date,trip_time AS time,passengers,bags,notes,status,price_uyu AS price,created_at,updated_at,"+
+   "CASE WHEN bookings.status='completed' THEN (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at) FROM booking_events e WHERE e.booking_id=bookings.id AND e.new_status='completed' ORDER BY e.id DESC LIMIT 1) ELSE NULL END AS completedAt,"+
    "(SELECT distance_m FROM booking_routes WHERE booking_id=bookings.id AND provider='geoapify') AS route_distance_m,"+
    "(SELECT duration_s FROM booking_routes WHERE booking_id=bookings.id AND provider='geoapify') AS route_duration_s "+
    "FROM bookings WHERE email=? ORDER BY created_at DESC LIMIT 100").bind(session.email).all();
