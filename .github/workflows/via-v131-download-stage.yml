@@ -1,0 +1,111 @@
+name: Consolidate APK downloads on existing Worker (preview only)
+on:
+  push:
+    branches: [via-v131-consolidation-20261207]
+    paths: ['.github/workflows/via-v131-download-stage.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-existing-download-stage
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-v129-and-recovery-signed
+          run-id: 47733261042
+          github-token: ${{ github.token }}
+          path: old
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-v130-and-recovery-signed
+          run-id: 47737625404
+          github-token: ${{ github.token }}
+          path: new
+      - name: Preserve original downloads and verify new signed artifacts
+        run: |
+          set -euo pipefail
+          (cd old && sha256sum -c SHA256SUMS.txt)
+          (cd new && sha256sum -c SHA256SUMS.txt)
+          for apk in old/*.apk new/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > /tmp/signature.txt
+            grep -F '08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994' /tmp/signature.txt
+          done
+          for apk in old/*.apk; do
+            n=$(basename "$apk")
+            curl -fLsS --retry 5 --retry-all-errors --max-time 180 "https://via-traslados-apk-v129.marcelof-gx.workers.dev/$n" -o "/tmp/$n"
+            cmp "$apk" "/tmp/$n"
+          done
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          root=pathlib.Path('consolidated');assets=root/'assets';assets.mkdir(parents=True)
+          manifest={};chunk=16*1024*1024
+          expected={'via-traslados-conductor-v129.apk','via-traslados-conductor-v129-recovery4147.apk','via-traslados-conductor-v130.apk','via-traslados-conductor-v130-recovery4149.apk'}
+          for p in [*pathlib.Path('old').glob('*.apk'),*pathlib.Path('new').glob('*.apk')]:
+           parts=[]
+           with p.open('rb') as f:
+            while b:=f.read(chunk):
+             n=p.name+'.part'+str(len(parts));(assets/n).write_bytes(b);parts.append(n)
+           manifest[p.name]={'sha':hashlib.file_digest(p.open('rb'),'sha256').hexdigest(),'size':p.stat().st_size,'chunk':chunk,'parts':parts}
+          assert set(manifest)==expected
+          (root/'manifest.json').write_text(json.dumps(manifest))
+          (root/'wrangler.jsonc').write_text(json.dumps({'name':'via-traslados-apk-v129','main':'worker.mjs','compatibility_date':'2026-11-10','workers_dev':True,'assets':{'directory':'./assets','binding':'ASSETS','run_worker_first':True}}))
+          PY
+          cp scripts/v384-download-worker.mjs consolidated/worker.mjs
+      - name: Guard exact active download version and stage without deploying
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,urllib.request,json
+          b='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts'
+          def get(p):
+           with urllib.request.urlopen(urllib.request.Request(b+p,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          d=get('/via-traslados-apk-v129/deployments');d=d['deployments'] if isinstance(d,dict) else d
+          assert d[0]['versions']==[{'version_id':'1b05e3cc-68c0-4738-aba4-cd6af270de57','percentage':100}]
+          assert len(get(''))==100
+          PY
+          npx --yes wrangler@4.160.1 versions upload --config consolidated/wrangler.jsonc 2>&1 | tee /tmp/stage.txt
+      - name: Verify exact preview downloads and existing active version
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,urllib.request,json,hashlib,re,time,pathlib
+          b='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts'
+          def get(p):
+           with urllib.request.urlopen(urllib.request.Request(b+p,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          d=get('/via-traslados-apk-v129/versions');d=d['items'] if isinstance(d,dict) else d
+          vid=d[0]['id'];assert vid!='1b05e3cc-68c0-4738-aba4-cd6af270de57'
+          assert vid in pathlib.Path('/tmp/stage.txt').read_text()
+          url='https://'+vid[:8]+'-via-traslados-apk-v129.marcelof-gx.workers.dev/'
+          for n,m in json.loads(pathlib.Path('consolidated/manifest.json').read_text()).items():
+           for i in range(8):
+            try:
+             with urllib.request.urlopen(urllib.request.Request(url+n,headers={'User-Agent':'Via-APK-Publication/1.0'}),timeout=180) as r:
+              assert r.status==200 and hashlib.file_digest(r,'sha256').hexdigest()==m['sha']
+             break
+            except Exception:
+             if i==7:raise
+             time.sleep(5)
+           req=urllib.request.Request(url+n,headers={'Range':'bytes=0-1023','User-Agent':'Via-APK-Publication/1.0'})
+           with urllib.request.urlopen(req,timeout=45) as r:
+            assert r.status==206 and len(r.read())==1024
+           print('PREVIEW_APK_VERIFIED',n,m['sha'])
+          d=get('/via-traslados-apk-v129/deployments');d=d['deployments'] if isinstance(d,dict) else d
+          assert d[0]['versions']==[{'version_id':'1b05e3cc-68c0-4738-aba4-cd6af270de57','percentage':100}]
+          assert len(get(''))==100
+          print('DOWNLOAD_PREVIEW_VERIFIED',vid,'ACTIVE_UNCHANGED')
+          PY
