@@ -9,9 +9,11 @@ on:
       - scripts/via-v131-passenger-web-patch.py
       - tests/passenger-completion-browser.cjs
       - tests/via-v131-visual-emulator.sh
+      - tests/via-v131-compare-captures.py
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: via-v131-visual-qa-${{ github.ref }}
@@ -61,6 +63,16 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash tests/via-v131-visual-emulator.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-v131-visual-qa
+          run-id: 47860008216
+          github-token: ${{ github.token }}
+          path: visual-baseline
+      - name: Compare baseline and candidate in light and dark mode
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/via-pillow" Pillow==11.3.0
+          PYTHONPATH="$RUNNER_TEMP/via-pillow" python3 tests/via-v131-compare-captures.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -13,12 +13,12 @@ import org.json.JSONObject;
 /** Measures actual Android views; no server, accounts or real bookings. */
 public final class PremiumLayoutInstrumentation extends Instrumentation {
     private String bioPhase="";
-    private boolean visualOnly;
-    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));start();}
+    private boolean visualOnly,compactViewport;
+    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));start();}
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkTrafficOverview();}checkGeoDashboard();checkAdminDetail();}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkTrafficOverview();}checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -89,6 +89,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 uiStep("admin detail viewport "+night,()->{
                     View root=dialog[0].getWindow().getDecorView();
                     require(find(root,"Detalle administrativo")!=null,"detail title visible");
+                    if(visualOnly)require(countTagged(root,"compact-trip-event")>=5,"available history space used");
                     require(find(root,"Finalización anterior al horario previsto")!=null,"early diagnostic visible");
                     require(find(root,"3 dic · 07:27")!=null||find(root,"Finalizado")!=null,"recorded completion shown");
                     android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
@@ -99,6 +100,53 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             }
             flushImages();
         }finally{uiStep("close admin detail QA",()->{if(dialog[0]!=null)dialog[0].dismiss();a.getResources().updateConfiguration(original,a.getResources().getDisplayMetrics());a.finish();});}
+    }
+
+    private int countTagged(View node,String tag){
+        int total=tag.equals(node.getTag())?1:0;
+        if(node instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)node;
+            for(int i=0;i<group.getChildCount();i++)total+=countTagged(group.getChildAt(i),tag);
+        }
+        return total;
+    }
+
+    private void checkTripDetail() throws Throwable{
+        MainActivity activity=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        android.app.Dialog[] detail={null};
+        int[] reads={0};
+        JSONObject trip=new JSONObject().put("id","VIA-QA-TRIP").put("status","completed")
+            .put("date","2026-12-03").put("time","10:00").put("origin","Shangrilá")
+            .put("destination","Aeropuerto de Carrasco").put("name","Pasajera de prueba")
+            .put("assignedDriverId","qa-driver").put("assignedDriverName","Conductor de prueba").put("price",850);
+        try{
+            uiStep("open real trip detail",()->{
+                java.lang.reflect.Field account=MainActivity.class.getDeclaredField("staffUserId");
+                java.lang.reflect.Field token=MainActivity.class.getDeclaredField("staffToken");
+                account.setAccessible(true);token.setAccessible(true);
+                account.set(activity,"qa-driver");token.set(activity,"synthetic-only");
+                detail[0]=activity.details(trip,(method,path,payload,reply)->{
+                    require("GET".equals(method)&&"/api/staff/reservation-timeline/VIA-QA-TRIP".equals(path),"assigned driver timeline endpoint");
+                    reads[0]++;
+                    reply.call(200,"{\"events\":[{\"status\":\"completed\",\"createdAt\":\"2026-12-03 13:27:00\"}],\"changes\":[]}", "");
+                });
+            });
+            uiStep("capture real trip detail and open timeline",()->{
+                View root=detail[0].getWindow().getDecorView();
+                require(find(root,"Detalle del traslado")!=null,"real detail title");
+                require(find(root,"Aeropuerto de Carrasco")!=null,"destination visible in detail");
+                android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+                root.draw(new android.graphics.Canvas(image));queueImage(activity,image,"trip-detail-synthetic.png");
+                View timeline=findDescription(root,"Abrir historial del traslado");
+                require(timeline!=null&&timeline.performClick()&&reads[0]==1,"driver opens assigned history");
+            });
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            uiStep("return from trip detail",()->{
+                View back=findDescription(detail[0].getWindow().getDecorView(),"Volver al panel");
+                require(detail[0].isShowing()&&back!=null&&back.performClick()&&!detail[0].isShowing(),"return to panel");
+            });
+            flushImages();
+        }finally{uiStep("close trip detail QA",()->{if(detail[0]!=null)detail[0].dismiss();activity.finish();});}
     }
 
     private void checkTrafficOverview() throws Throwable {
@@ -144,6 +192,9 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 for(int rr=0;rr<metrics.getChildCount();rr++){ViewGroup pair=(ViewGroup)metrics.getChildAt(rr);for(int ccx=0;ccx<pair.getChildCount();ccx++){ViewGroup tile=(ViewGroup)pair.getChildAt(ccx);ViewGroup words=(ViewGroup)tile.getChildAt(1);require(expected[ix].equals(((TextView)words.getChildAt(0)).getText().toString()),"observed-country counts "+ix);ix++;}}
                 require(ix==4,"four geographic indicators");
                 java.lang.reflect.Field nf=GeoSecurityCenter.class.getDeclaredField("note");nf.setAccessible(true);String note=((TextView)nf.get(center[0])).getText().toString();require(note.contains("1 con política sin actividad")&&note.contains("7 accesos sin país identificado"),"configured-only and unknown traffic disclosed");
+                for(String code:cc)require(root.findViewWithTag("geo-policy-"+code)!=null,"observed country visible: "+code);
+                android.widget.ScrollView viewport=root.findViewWithTag("geo-dashboard-scroll");
+                require(viewport.canScrollVertically(1)==compactViewport,"scroll reserved for compact viewport");
                 ViewGroup vg=(ViewGroup)root;View last=vg.getChildAt(vg.getChildCount()-1);require(last.getBottom()<=root.getHeight(),"geographic dashboard fits viewport");
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"geo-dashboard-synthetic.png");
                 View argentina=root.findViewWithTag("geo-policy-AR");

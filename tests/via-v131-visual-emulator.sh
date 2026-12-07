@@ -5,8 +5,8 @@ runner="$package.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation"
 mkdir -p visual-qa
 adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell wm size 1080x2400
-adb shell wm density 440
+adb shell wm size 1440x3088
+adb shell wm density 560
 # Instrumentation uses synthetic responses. Disable device networking as a second boundary.
 adb shell svc wifi disable
 adb shell svc data disable
@@ -19,8 +19,20 @@ for night in no yes; do
     printf '::error::Android visual QA (%s): %s\n' "$night" "${diagnostic:-instrumentation did not report completion}"
     exit 1
   fi
-  for image in geo-dashboard geo-policy admin-detail-light admin-detail-dark; do
+  for image in geo-dashboard geo-policy admin-detail-light admin-detail-dark trip-detail; do
     adb exec-out run-as "$package" cat "files/$image-synthetic.png" > "visual-qa/$image-$night.png"
     test -s "visual-qa/$image-$night.png"
   done
 done
+adb shell wm size 720x1280
+adb shell wm density 360
+adb shell settings put system font_scale 1.35
+adb shell am force-stop "$package"
+adb shell am instrument -w -e visual_only true -e compact_viewport true "$runner" | tee visual-qa/test-compact.txt
+if ! grep -F PREMIUM_LAYOUT_OK visual-qa/test-compact.txt; then
+  diagnostic=$(grep -m1 -E 'LAYOUT FAILED|INSTRUMENTATION_FAILED|Error:' visual-qa/test-compact.txt || true)
+  printf '::error::Android compact viewport: %s\n' "${diagnostic:-instrumentation did not report completion}"
+  exit 1
+fi
+adb exec-out run-as "$package" cat files/geo-dashboard-synthetic.png > visual-qa/geo-dashboard-compact.png
+test -s visual-qa/geo-dashboard-compact.png
