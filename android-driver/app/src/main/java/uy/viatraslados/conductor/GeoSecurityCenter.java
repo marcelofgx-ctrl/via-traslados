@@ -47,7 +47,7 @@ final class GeoSecurityCenter {
   skin.header(root,"Acceso geográfico","Control por país y revisión de accesos",()->dialog.dismiss(),this::load,"Actualizar accesos");
   ScrollView scroll=new ScrollView(a);scroll.setTag("geo-dashboard-scroll");
   scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-  LinearLayout content=col();scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout content=col();scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   metrics=col();add(content,metrics,-2,6);
   LinearLayout section=panel();heading(section,"chart","Actividad reciente por país");gap(section,5);rows=col();section.addView(rows);add(content,section,-2,7);
   LinearLayout tips=panel();heading(tips,"spark","Sugerencias automáticas");suggestions=col();add(tips,suggestions,-2,5);add(content,tips,-2,7);
