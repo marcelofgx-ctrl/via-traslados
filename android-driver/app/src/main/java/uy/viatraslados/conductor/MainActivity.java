@@ -2688,7 +2688,12 @@ public final class MainActivity extends Activity {
             while((n=in.read(buf))!=-1)bytes.write(buf,0,n);
             byte[] encoded=android.util.Base64.decode(bytes.toByteArray(),android.util.Base64.DEFAULT);
             android.graphics.Bitmap image=android.graphics.BitmapFactory.decodeByteArray(encoded,0,encoded.length);
-            if(image!=null)vehicle.setImageBitmap(image);
+            if(image!=null){
+                android.graphics.Bitmap blended=android.graphics.Bitmap.createBitmap(image.getWidth(),image.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas canvas=new android.graphics.Canvas(blended);android.graphics.Paint brush=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.FILTER_BITMAP_FLAG);
+                canvas.drawBitmap(image,0,0,brush);brush.setShader(new android.graphics.LinearGradient(0,0,image.getWidth()*.12f,0,0x00ffffff,0xffffffff,android.graphics.Shader.TileMode.CLAMP));brush.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+                canvas.drawRect(0,0,image.getWidth(),image.getHeight(),brush);vehicle.setImageBitmap(blended);
+            }
         }catch(java.io.IOException|IllegalArgumentException ignored){}
         vehicle.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         hero.addView(vehicle,new android.widget.FrameLayout.LayoutParams(dp(112),dp(78),Gravity.END|Gravity.BOTTOM));
@@ -2716,6 +2721,17 @@ public final class MainActivity extends Activity {
     private void tripSection(LinearLayout card,String icon,String label){
         LinearLayout line=row();line.addView(dashboardIcon(icon,false,28),new LinearLayout.LayoutParams(dp(28),dp(28)));
         TextView title=text(label,14,0xff101d2a,true);title.setIncludeFontPadding(false);title.setPadding(dp(7),0,0,0);line.addView(title,new LinearLayout.LayoutParams(0,-2,1));card.addView(line);
+    }
+    private void approvedRoutePoint(LinearLayout parent,String marker,String label,String address,boolean origin){
+        LinearLayout line=row();line.setGravity(Gravity.TOP);
+        TextView pin=text(marker,13,origin?Color.WHITE:0xff087f77,true);pin.setIncludeFontPadding(false);pin.setGravity(Gravity.CENTER);
+        pin.setBackground(dashboardGradient(origin?0xff13b779:0xffddfaef,origin?0xff007b63:0xffbaf2e0,22,0));
+        android.widget.FrameLayout point=new android.widget.FrameLayout(this);
+        if(origin){View connector=new View(this);connector.setBackgroundColor(0xff20ba91);android.widget.FrameLayout.LayoutParams p=new android.widget.FrameLayout.LayoutParams(dp(2),-1,Gravity.CENTER_HORIZONTAL);p.topMargin=dp(29);point.addView(connector,p);}
+        point.addView(pin,new android.widget.FrameLayout.LayoutParams(dp(29),dp(29),Gravity.TOP|Gravity.CENTER_HORIZONTAL));line.addView(point,new LinearLayout.LayoutParams(dp(29),-1));
+        LinearLayout words=column();words.setPadding(dp(10),0,0,0);compactLine(words,label,11,0xff53616e,true,2);
+        TextView addressText=text(prettyAddress(address),14,0xff101d2a,true);addressText.setIncludeFontPadding(false);addressText.setLineSpacing(dp(1),1f);words.addView(addressText);
+        line.addView(words,new LinearLayout.LayoutParams(0,-2,1));parent.addView(line);
     }
     private void tripContact(LinearLayout card,String icon,String value){
         LinearLayout line=row();line.addView(new AlertGlyph(this,icon,TEAL_DARK),new LinearLayout.LayoutParams(dp(15),dp(15)));
@@ -2805,9 +2821,9 @@ public final class MainActivity extends Activity {
         LinearLayout itinerary=card();
         tripSurface(itinerary,0xfff4fbf9,10);
         tripSection(itinerary,"spark","TU RECORRIDO");spacer(itinerary,5);
-        routePoint(itinerary,"A","ORIGEN",item.optString("origin"),true,false);
+        approvedRoutePoint(itinerary,"A","ORIGEN",item.optString("origin"),true);
         spacer(itinerary,4);
-        routePoint(itinerary,"B","DESTINO",item.optString("destination"),false,false);
+        approvedRoutePoint(itinerary,"B","DESTINO",item.optString("destination"),false);
         spacer(itinerary,5);
         View routeSeparator=new View(this);
         routeSeparator.setBackgroundColor(outline);
@@ -2916,7 +2932,7 @@ public final class MainActivity extends Activity {
         call.setGravity(Gravity.CENTER);call.setMinHeight(0);call.setIncludeFontPadding(false);
         call.setPadding(dp(10),0,dp(10),0);
         call.setEnabled(!phone.isEmpty());
-        customerHeader.addView(call,new LinearLayout.LayoutParams(-2,dp(32)));
+        LinearLayout callChip=row();callChip.setBackground(ripple(0xffd8f8df,0,14));callChip.setPadding(dp(8),0,dp(2),0);callChip.setOnClickListener(v->{if(call.isEnabled())call.performClick();});callChip.setEnabled(call.isEnabled());callChip.addView(new AlertGlyph(this,"phone",0xff087342),new LinearLayout.LayoutParams(dp(18),dp(18)));call.setBackgroundColor(Color.TRANSPARENT);callChip.addView(call,new LinearLayout.LayoutParams(-2,dp(32)));customerHeader.addView(callChip,new LinearLayout.LayoutParams(-2,dp(32)));
         people.addView(customerHeader);
         compactLine(people,item.optString("name","Sin nombre"),15,ink,true,3);
         if(!phone.isEmpty())tripContact(people,"phone",phone);
