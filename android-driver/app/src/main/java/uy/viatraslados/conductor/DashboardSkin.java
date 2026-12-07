@@ -21,6 +21,7 @@ final class DashboardSkin {
  LinearLayout row(){LinearLayout l=new LinearLayout(a);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
  TextView text(String s,int size,int color,boolean bold){TextView v=new TextView(a);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setIncludeFontPadding(false);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
  GradientDrawable gradient(int first,int last,int radius,boolean border){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{first,last});d.setCornerRadius(dp(radius));if(border)d.setStroke(1,edge);return d;}
+ void applyWindow(Window w){if(w==null)return;w.setStatusBarColor(top);w.setNavigationBarColor(bottom);int flags=w.getDecorView().getSystemUiVisibility();int light=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;w.getDecorView().setSystemUiVisibility(dark?flags&~light:flags|light);}
  void background(View v){v.setBackground(gradient(top,bottom,0,false));}
  void panel(View v){v.setBackground(gradient(surface,dark?0xff292b2f:0xfff5fbf8,14,true));v.setElevation(0);}
  View buttonGlyph(String glyph,String description,Runnable click){FrameLayout hit=new FrameLayout(a);AlertGlyph g=new AlertGlyph(a,glyph,accent);hit.addView(g,new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));hit.setContentDescription(description);hit.setFocusable(true);hit.setOnClickListener(v->click.run());return hit;}
