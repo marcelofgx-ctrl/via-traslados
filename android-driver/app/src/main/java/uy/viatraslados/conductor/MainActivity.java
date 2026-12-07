@@ -2898,7 +2898,7 @@ public final class MainActivity extends Activity {
             staffUserId.equals(item.optString("assignedDriverId",""));
         if(assignedToViewer&&staffToken!=null&&!staffUserId.isEmpty()){
             final String timelineAccount=staffUserId;
-            OperationalCenter.timeline(this,body,id,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&timelineAccount.equals(staffUserId)&&staffToken!=null);
+            OperationalCenter.timeline(this,body,item,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&timelineAccount.equals(staffUserId)&&staffToken!=null);
         }
         final boolean cancellable=("admin".equals(staffRole)||assignedToViewer)&&(
             "requested".equals(state)||"quoted".equals(state)||
