@@ -75,24 +75,14 @@ final class GeoSecurityCenter {
  private int chipText(String p){if(!dark)return tint(p);return "block".equals(p)?0xffffa8b1:"challenge".equals(p)?0xff9ad3ff:"allow".equals(p)?0xff9ae9b7:muted;}
  private String flag(String cc){if("XX".equals(cc)||!cc.matches("[A-Z]{2}"))return "◎";return new String(Character.toChars(0x1F1E6+cc.charAt(0)-'A'))+new String(Character.toChars(0x1F1E6+cc.charAt(1)-'A'));}
  private View flagView(String country){
-  int resource;
-  switch(country){
-   case "UY":resource=R.drawable.geo_flag_uy;break;
-   case "AR":resource=R.drawable.geo_flag_ar;break;
-   case "BR":resource=R.drawable.geo_flag_br;break;
-   case "RU":resource=R.drawable.geo_flag_ru;break;
-   case "SG":resource=R.drawable.geo_flag_sg;break;
-   case "NL":resource=R.drawable.geo_flag_nl;break;
-   case "BE":resource=R.drawable.geo_flag_be;break;
-   case "US":resource=R.drawable.geo_flag_us;break;
-   default:
-    TextView fallback=text(flag(country),22,ink,false);fallback.setGravity(Gravity.CENTER);
-    fallback.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    return fallback;
-  }
-  ImageView image=new ImageView(a);image.setImageResource(resource);image.setScaleType(ImageView.ScaleType.FIT_XY);image.setBackground(bg(Color.TRANSPARENT,5,0));image.setClipToOutline(true);
-  image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-  return image;
+  ImageView image=new ImageView(a);image.setScaleType(ImageView.ScaleType.FIT_XY);
+  image.setOutlineProvider(new android.view.ViewOutlineProvider(){@Override public void getOutline(View v,android.graphics.Outline out){out.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(5));}});
+  image.setClipToOutline(true);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  if(validCountry(country))try(java.io.InputStream in=a.getAssets().open("geo_flags/"+country.toLowerCase(Locale.ROOT)+".png")){
+   android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeStream(in);
+   if(bitmap!=null){image.setImageBitmap(bitmap);image.setTag("geo-flat-flag-"+country);return image;}
+  }catch(java.io.IOException ignored){}
+  FrameLayout tile=new FrameLayout(a);tile.setBackground(bg(skin.soft,5,0));tile.addView(new AlertGlyph(a,"globe",skin.accent),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);return tile;
  }
  private String name(String cc){return "XX".equals(cc)?"Desconocido":new Locale("",cc).getDisplayCountry(new Locale("es","UY"));}
  private String count(String cc){JSONObject x=stats.get(cc);return x==null?(observed==null?"—":"0"):String.valueOf(x.optLong("requests"));}
@@ -169,7 +159,7 @@ final class GeoSecurityCenter {
   state.setContentDescription(name(cc)+", "+label(p)+(editable?", cambiar política":", ver actividad"));
   state.setFocusable(true);state.setOnClickListener(v->{if(editable)choose(cc);else detail(cc);});
   LinearLayout actions=row();
-  actions.addView(state,new LinearLayout.LayoutParams(alignColumns?dp(101):-2,-2));
+  actions.addView(state,new LinearLayout.LayoutParams(alignColumns?dp(108):-2,-2));
   LinearLayout viewAction=row();viewAction.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
   int accent=dark?0xff8adfd1:TEAL;
   viewAction.addView(text("Ver",12,accent,true));
