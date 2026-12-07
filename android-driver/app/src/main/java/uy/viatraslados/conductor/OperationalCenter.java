@@ -334,8 +334,22 @@ final class OperationalCenter {
     LinearLayout content=ui.column();
     if(code!=200){ui.line(content,"Historial no disponible. Volvé a abrirlo para reintentar.",12,MUTED,false,0);ui.premiumSheet("Historial del traslado",content);return;}
     try{JSONObject data=new JSONObject(response);JSONArray events=data.getJSONArray("events"),changes=data.getJSONArray("changes");
-     ui.compactPair(content,ui.miniField("Programado",shortSchedule(trip),true),ui.miniField("Último evento",events.length()==0?"—":compactEventDate(events.getJSONObject(0).optString("createdAt")),true));
-     for(int i=0;i<events.length();i++){JSONObject e=events.getJSONObject(i);if("completed".equals(e.optString("status"))){java.time.Instant at=eventInstant(e.optString("createdAt"));long scheduled=ReservationClock.scheduled(trip);if(at!=null&&scheduled!=Long.MIN_VALUE&&at.getEpochSecond()<scheduled){ui.space(content,6);ui.line(content,"Observación: finalización anterior al horario previsto.",12,0xff966d25,true,5);}break;}}
+     boolean finished="completed".equals(trip.optString("status"));
+     JSONObject completion=null;
+     for(int i=0;i<events.length();i++){
+      JSONObject event=events.optJSONObject(i);
+      if(event!=null&&"completed".equals(event.optString("status"))){completion=event;break;}
+     }
+     JSONObject displayed=finished?completion:events.optJSONObject(0);
+     String registered=displayed==null?"Fecha no disponible":compactEventDate(displayed.optString("createdAt"));
+     ui.compactPair(content,ui.miniField("Programado",shortSchedule(trip),true),
+       ui.miniField(finished?"Finalizado":"Último evento",registered,true,finished));
+     if(completion!=null){
+      java.time.Instant at=eventInstant(completion.optString("createdAt"));long scheduled=ReservationClock.scheduled(trip);
+      if(at!=null&&scheduled!=Long.MIN_VALUE&&at.getEpochSecond()<scheduled){
+       ui.space(content,6);ui.line(content,"Observación: finalización anterior al horario previsto.",12,0xff966d25,true,5);
+      }
+     }
      ui.space(content,7);ui.renderEvents(content,events,"status");
      if(changes.length()>0){ui.space(content,8);ui.line(content,"CAMBIOS DE HORARIO",11,PETROL,true,7);
       for(int i=0;i<changes.length();i++){JSONObject e=changes.getJSONObject(i);ui.line(content,e.optString("oldDate")+" · "+e.optString("oldTime")+" → "+e.optString("newDate")+" · "+e.optString("newTime"),12,INK,true,3);ui.line(content,eventTime(e.optString("createdAt")),11,MUTED,false,7);}}
