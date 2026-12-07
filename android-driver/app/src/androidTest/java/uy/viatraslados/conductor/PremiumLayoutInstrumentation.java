@@ -17,7 +17,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     @Override public void onStart(){
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkGeoDashboard();checkTrafficOverview();}catch(Throwable t){error[0]=t;}
+        try{checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();checkGeoDashboard();checkTrafficOverview();checkAdminDetail();}catch(Throwable t){error[0]=t;}
         if(error[0]==null)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -60,6 +60,34 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         try{for(int i=0;i<pendingImages.size();i++)try(java.io.OutputStream out=new java.io.FileOutputStream(pendingFiles.get(i))){
             require(pendingImages.get(i).compress(android.graphics.Bitmap.CompressFormat.PNG,100,out),"PNG compression");
         }}finally{for(android.graphics.Bitmap image:pendingImages)image.recycle();pendingImages.clear();pendingFiles.clear();}
+    }
+
+    private void checkAdminDetail() throws Throwable {
+        MainActivity a=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        final android.app.Dialog[] dialog={null};final android.widget.LinearLayout[] root={null},body={null};
+        JSONObject r=new JSONObject().put("id","QA-ADMIN-DETAIL").put("status","completed").put("name","Pasajero de prueba").put("driverName","Conductor de prueba").put("date","2026-12-29").put("time","10:00").put("origin","Shangrilá, Canelones").put("destination","Aeropuerto de Carrasco").put("priceUyu",850);
+        JSONObject allowed=new JSONObject().put("statuses",new org.json.JSONArray()).put("archive",true);
+        org.json.JSONArray events=new org.json.JSONArray();for(String st:new String[]{"completed","in_progress","arrived","en_route","confirmed","accepted","quoted","requested"})events.put(new JSONObject().put("newStatus",st).put("createdAt","2026-12-03 10:27:00"));
+        try{
+            for(boolean night:new boolean[]{false,true}){
+                uiStep("admin detail "+night,()->{
+                    java.lang.reflect.Constructor<OperationalCenter> c=OperationalCenter.class.getDeclaredConstructor(android.app.Activity.class,boolean.class);c.setAccessible(true);OperationalCenter ui=c.newInstance(a,night);
+                    dialog[0]=new android.app.Dialog(a,night?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+                    root[0]=new android.widget.LinearLayout(a);root[0].setOrientation(1);root[0].setPadding(10,10,10,10);root[0].setBackgroundColor(night?0xff14282e:0xffeef6f4);
+                    TextView heading=new TextView(a);heading.setText("Detalle administrativo");heading.setTextSize(19);heading.setTextColor(night?0xffecf7f5:0xff243d49);root[0].addView(heading,new android.widget.LinearLayout.LayoutParams(-1,54));
+                    body[0]=new android.widget.LinearLayout(a);body[0].setOrientation(1);root[0].addView(body[0],new android.widget.LinearLayout.LayoutParams(-1,0,1));android.widget.LinearLayout footer=new android.widget.LinearLayout(a);root[0].addView(footer,new android.widget.LinearLayout.LayoutParams(-1,-2));
+                    dialog[0].setContentView(root[0]);dialog[0].show();dialog[0].getWindow().setLayout(-1,-1);
+                    java.lang.reflect.Method method=OperationalCenter.class.getDeclaredMethod("renderCompactRecord",android.widget.LinearLayout.class,android.widget.LinearLayout.class,android.app.Dialog.class,JSONObject.class,JSONObject.class,org.json.JSONArray.class,org.json.JSONArray.class,String.class,OperationalCenter.Api.class,OperationalCenter.Guard.class,Runnable.class);method.setAccessible(true);
+                    method.invoke(ui,body[0],footer,dialog[0],r,allowed,events,new org.json.JSONArray(),"/qa",(OperationalCenter.Api)(m,p,payload,reply)->{throw new AssertionError("layout test must not use API");},(OperationalCenter.Guard)()->true,(Runnable)()->{});
+                });
+                uiStep("admin detail viewport "+night,()->{
+                    require(body[0].getHeight()>0,"admin measured");for(int i=0;i<body[0].getChildCount();i++){View child=body[0].getChildAt(i);require(!(child instanceof android.widget.ScrollView),"no main scroll");require(child.getBottom()<=body[0].getHeight(),"admin child fits "+i);}
+                    android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(root[0].getWidth(),root[0].getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root[0].draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,night?"admin-detail-dark-synthetic.png":"admin-detail-light-synthetic.png");
+                    dialog[0].dismiss();
+                });
+            }
+            flushImages();
+        }finally{uiStep("close admin detail QA",()->{if(dialog[0]!=null)dialog[0].dismiss();a.finish();});}
     }
 
     private void checkTrafficOverview() throws Throwable {
