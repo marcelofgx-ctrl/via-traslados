@@ -1,4 +1,4 @@
-name: Via 1.3.3 production signing and installation validation
+name: Via 1.3.4 production signing and installation validation
 on:
   push:
     branches: [via-production-release]
@@ -22,13 +22,13 @@ jobs:
           set -euo pipefail
           test "${{ github.ref }}" = refs/heads/via-production-release
           for attempt in $(seq 1 100); do
-            result=$(gh api repos/${{ github.repository }}/actions/runs/47906634914)
-            echo "$result" | jq -e '.head_sha=="fb5e9dd68368ac9a767aef72be200b3d3c9ab911" and .head_branch=="via-v133-approved-palette-20261207"' >/dev/null
+            result=$(gh api repos/${{ github.repository }}/actions/runs/47964985079)
+            echo "$result" | jq -e '.head_sha=="e046578ceb347b2f59c69589f5597485d2f106a6" and .head_branch=="via-v134-trip-detail-approved-20261207"' >/dev/null
             if test "$(echo "$result" | jq -r .status)" = completed; then
               echo "$result" | jq -e '.conclusion=="success"' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/47906634914/jobs | jq -e '[.jobs[]] | length==7 and all(.[]; .conclusion=="success")' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/47905945265 | jq -e '.conclusion=="success" and .head_sha=="94ebde3f257bc4781986ac439774d3cf4efb38fa"' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/47905945265/jobs | jq -e '[.jobs[]] | length==2 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47964985079/jobs | jq -e '[.jobs[]] | length==7 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47964985209 | jq -e '.conclusion=="success" and .head_sha=="e046578ceb347b2f59c69589f5597485d2f106a6"' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/47964985209/jobs | jq -e '[.jobs[]] | length==2 and all(.[]; .conclusion=="success")' >/dev/null
               echo EXACT_CANDIDATE_VERIFIED
               exit 0
             fi
@@ -46,15 +46,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: via-unsigned-v133
+          name: via-unsigned-v134
           path: unsigned
-          run-id: 47906634914
+          run-id: 47964985079
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: via-unsigned-v133-recovery4155
+          name: via-unsigned-v134-recovery4157
           path: unsigned
-          run-id: 47906634914
+          run-id: 47964985079
           github-token: ${{ github.token }}
       - name: Sign only the two verified packages using protected production certificate
         shell: bash
@@ -82,10 +82,10 @@ jobs:
           grep -Fi "$old" "$secure/lineage-check"
           grep -Fi "$new" "$secure/lineage-check"
           mkdir -p signed
-          for item in v133 v133-recovery4155; do
+          for item in v134 v134-recovery4157; do
             case "$item" in
-              v133) code=4154; version=0.1.3.3 ;;
-              v133-recovery4155) code=4155; version=0.1.3.2-rollback ;;
+              v134) code=4156; version=0.1.3.4 ;;
+              v134-recovery4157) code=4157; version=0.1.3.3-rollback ;;
             esac
             input="unsigned/$item.apk"
             output="signed/via-traslados-conductor-$item.apk"
@@ -107,10 +107,10 @@ jobs:
           (cd signed && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: via-v133-and-recovery-signed
+          name: via-v134-and-recovery-signed
           path: |
-            signed/via-traslados-conductor-v133.apk
-            signed/via-traslados-conductor-v133-recovery4155.apk
+            signed/via-traslados-conductor-v134.apk
+            signed/via-traslados-conductor-v134-recovery4157.apk
             signed/SHA256SUMS.txt
             signed/*.epoch
           if-no-files-found: error
@@ -126,12 +126,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: via-v133-and-recovery-signed
+          name: via-v134-and-recovery-signed
           path: signed
       - name: Verify signed APKs and fetch currently installed production APK
         run: |
           (cd signed && sha256sum -c SHA256SUMS.txt)
-          curl -fL --retry 3 'https://via-traslados-apk-v129.marcelof-gx.workers.dev/via-traslados-conductor-v132.apk' -o old.apk
+          curl -fL --retry 3 'https://via-traslados-apk-v129.marcelof-gx.workers.dev/via-traslados-conductor-v133.apk' -o old.apk
+          echo '1bc9ae052d2a0cf6e694afef99df0c1852cd39b35f58cceccfcc395c03cc9195  old.apk' | sha256sum -c -
       - name: Prepare real upgrade and recovery check
         run: |
           cat > /tmp/via-upgrade.sh <<'SH'
@@ -139,9 +140,11 @@ jobs:
           set -euo pipefail
           pkg=uy.viatraslados.conductor.production
           activity="$pkg/uy.viatraslados.conductor.MainActivity"
+          adb shell svc wifi disable
+          adb shell svc data disable
           adb install --no-streaming old.apk
           adb shell dumpsys package "$pkg" > /tmp/old-package.txt
-          grep -F 'versionCode=4152' /tmp/old-package.txt
+          grep -F 'versionCode=4154' /tmp/old-package.txt
           original=$(grep -m1 'firstInstallTime=' /tmp/old-package.txt | sed 's/^[[:space:]]*//')
           test -n "$original"
           # Android may return from am start before the replacement process is visible.
@@ -165,14 +168,14 @@ jobs:
             return 1
           }
           adb logcat -c
-          adb install -r --no-streaming signed/via-traslados-conductor-v133.apk || { adb logcat -d -t 3000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|permission' | tail -150; exit 1; }
+          adb install -r --no-streaming signed/via-traslados-conductor-v134.apk || { adb logcat -d -t 3000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|permission' | tail -150; exit 1; }
           adb shell dumpsys package "$pkg" > /tmp/new-package.txt
-          grep -F 'versionCode=4154' /tmp/new-package.txt
+          grep -F 'versionCode=4156' /tmp/new-package.txt
           grep -F "$original" /tmp/new-package.txt
           verify_start
-          adb install -r --no-streaming signed/via-traslados-conductor-v133-recovery4155.apk
+          adb install -r --no-streaming signed/via-traslados-conductor-v134-recovery4157.apk
           adb shell dumpsys package "$pkg" > /tmp/recovery-package.txt
-          grep -F 'versionCode=4155' /tmp/recovery-package.txt
+          grep -F 'versionCode=4157' /tmp/recovery-package.txt
           grep -F "$original" /tmp/recovery-package.txt
           verify_start
           echo UPGRADE_AND_RECOVERY_OK
