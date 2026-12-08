@@ -14,8 +14,10 @@ import org.json.JSONObject;
 public final class PremiumLayoutInstrumentation extends Instrumentation {
     private String bioPhase="";
     private boolean visualOnly,compactViewport,realSample,graphite;
-    @Override public void onCreate(Bundle args){super.onCreate(args);bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
+    private boolean alertSignalOnly;
+    @Override public void onCreate(Bundle args){super.onCreate(args);alertSignalOnly=args!=null&&"true".equals(args.getString("alert_signal"));bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
     @Override public void onStart(){
+        if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
         try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
@@ -41,6 +43,54 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
         else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+    }
+
+    /** Fresh emulator package, synthetic local tests only. Never touches a booking or account. */
+    private void checkAlertSignal(){
+        Bundle result=new Bundle();final Throwable[] failed={null};
+        runOnMainSync(()->{
+            Context c=getTargetContext();
+            try{
+                android.app.NotificationManager nm=c.getSystemService(android.app.NotificationManager.class);
+                AlertSignal.ensureChannel(c);
+                android.app.NotificationChannel ch=nm.getNotificationChannel(AlertSignal.CHANNEL);
+                require(ch!=null&&ch.getImportance()==android.app.NotificationManager.IMPORTANCE_HIGH,"operational channel importance");
+                require(ch.getSound()!=null&&ch.shouldVibrate(),"fresh channel configured for sound and vibration");
+                android.media.MediaPlayer test=android.media.MediaPlayer.create(c,R.raw.via_alert);
+                require(test!=null&&test.getDuration()>1000,"embedded sound decodes and has duration");
+                test.release();
+                String key="qa-local-alert-event";
+                c.getSharedPreferences("via_alert_signal_v2",0).edit().remove(key).commit();
+                c.getSharedPreferences("via_alert_posted_v1",0).edit().putBoolean(key,true).commit();
+                require(!AlertSignal.wasSounded(c,key),"posting is not playback evidence");
+                AlertSignal.markSounded(c,key);require(AlertSignal.wasSounded(c,key),"playback evidence persisted separately");
+                c.getSharedPreferences("via_alert_signal_v2",0).edit().remove(key).commit();
+                c.getSharedPreferences("via_alert_posted_v1",0).edit().remove(key).commit();
+                String state=AlertSignal.diagnostic(c);
+                require(state.contains("Sonido:")&&state.contains("Vibración:"),"independent diagnostic");
+                android.util.Log.i("ViaAlertQA",state.replace('\n',' '));
+                AlertSignal.Result sound=AlertSignal.play(c,true,false);
+                require(sound.sound&&!sound.vibration,"isolated audio start "+sound.summary());
+                AlertSignal.stop(c);
+                AlertSignal.Result vibration=AlertSignal.play(c,false,true);
+                require(!vibration.sound,"vibration test never plays sound");
+                android.os.Vibrator motor;
+                if(android.os.Build.VERSION.SDK_INT>=31){
+                    android.os.VibratorManager vm=c.getSystemService(android.os.VibratorManager.class);
+                    motor=vm==null?null:vm.getDefaultVibrator();
+                }else motor=c.getSystemService(android.os.Vibrator.class);
+                if(motor!=null&&motor.hasVibrator())require(vibration.vibration,"vibration command "+vibration.summary());
+                else require(vibration.vibrationDetail.contains("motor no disponible"),"report missing emulator vibrator");
+                AlertSignal.stop(c);
+                AlertSignal.Result both=AlertSignal.play(c,true,true);
+                require(both.sound,"combined audio start "+both.summary());
+                if(motor!=null&&motor.hasVibrator())require(both.vibration,"combined motor command");
+                AlertSignal.stop(c);
+                android.util.Log.i("ViaAlertQA","ALERT_SIGNAL_OK audio started, vibrator "+(motor!=null&&motor.hasVibrator()?"command sent":"not exposed by emulator")+", posted vs sounded independent");
+            }catch(Throwable t){failed[0]=t;}finally{AlertSignal.stop(c);}
+        });
+        if(failed[0]!=null){result.putString("stream","\nALERT_SIGNAL_FAILED: "+failed[0]+"\n");finish(0,result);}
+        else{result.putString("stream","\nALERT_SIGNAL_OK: packaged audio start, separate outputs, combined output, channel and independent delivery tracking. Physical audibility not measured.\n");finish(-1,result);}
     }
 
     interface UiCheck{void run()throws Throwable;}
