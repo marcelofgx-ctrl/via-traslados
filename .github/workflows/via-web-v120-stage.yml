@@ -88,3 +88,5 @@ jobs:
 # Rerun complete candidate validation after narrow header grid correction.
 
 # Rerun after exact synthetic telemetry isolation and screenshot-based typography correction.
+
+# Verify GPS anchor positioning after eliminating geometric transition; all acceptance gates retained.
