@@ -29,7 +29,7 @@ for(const engine of [chromium,webkit]){
    await p.goto('https://qa.test/',{waitUntil:'domcontentloaded'});
    await p.locator('.via120-identity').waitFor({state:'visible'});
    assert.match(await p.locator('.via120-identity').textContent(),/Uruguay/);
-   assert.equal(await p.locator('#via-visible-web-version').textContent(),'V1.2.0');
+   assert.equal(await p.locator('#via-visible-web-version').textContent(),process.env.VIA_WEB_VERSION||'V1.2.0');
    assert.equal(await p.evaluate(()=>devicePixelRatio),3);
    const photo=await p.evaluate(async hd=>{
     const shell=document.querySelector('.premium-shell');
