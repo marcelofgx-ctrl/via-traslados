@@ -43,6 +43,11 @@ jobs:
           INV=$(find "$GITHUB_WORKSPACE/known-production-inventory" -name release-inventory.json -type f)
           cd /tmp/via-hd-tools
           python "$GITHUB_WORKSPACE/scripts/via-web-v121-hd-qa.py" "$INV" /tmp/via-hd-baseline /tmp/via-hd-candidate "$GITHUB_WORKSPACE/hd-evidence/inventory.json"
+      - name: Capture before and after on native 3x density screens
+        run: |
+          node tests/via-web-v121-hd.mjs /tmp/via-hd-baseline hd-evidence/before
+          node tests/via-web-v121-hd.mjs /tmp/via-hd-candidate hd-evidence/after hd
+          cp /tmp/via-hd-candidate/via-home-pocitos-hd-v121.webp hd-evidence/
       - name: Confirm existing functionality against isolated enhanced candidate
         run: |
           ASSETS=/tmp/via-hd-candidate
@@ -50,16 +55,12 @@ jobs:
           for test in via-pwa-cold-resume-browser.mjs via-premium-date-v31414.mjs via-home-time-v31413.mjs via-mine-v31418.mjs; do
             node "/tmp/via-v31418-web-source/tests/$test" "$ASSETS"
           done
+          node tests/via-location-v31421.mjs /tmp/via-hd-baseline V1.2.0
           node tests/via-location-v31421.mjs "$ASSETS" V1.2.0
           node tests/via-notice-v31423.mjs "$ASSETS"
           node tests/via-schedule-v100.mjs "$ASSETS"
           node tests/via-tracking-actions-v31420.mjs "$ASSETS"
           node tests/via-web-v120-home.mjs "$ASSETS" /tmp/via-hd-regression-captures
-      - name: Capture before and after on native 3x density screens
-        run: |
-          node tests/via-web-v121-hd.mjs /tmp/via-hd-baseline hd-evidence/before
-          node tests/via-web-v121-hd.mjs /tmp/via-hd-candidate hd-evidence/after hd
-          cp /tmp/via-hd-candidate/via-home-pocitos-hd-v121.webp hd-evidence/
       - name: Preserve nonsecret visual QA evidence
         if: always()
         uses: actions/upload-artifact@v4
