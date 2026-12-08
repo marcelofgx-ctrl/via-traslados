@@ -67,3 +67,5 @@ jobs:
           name: via-web-v121-premium-hd-evidence
           path: hd-evidence/
           if-no-files-found: warn
+
+# Revalidate immutable production HTML against live content before HD comparison.
