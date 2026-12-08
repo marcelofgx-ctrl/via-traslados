@@ -71,7 +71,7 @@ public final class RequestMonitorService extends Service {
         boolean contentChanged=selected==null||!selected.toString().equals(next.toString());
         selected=next;selectedKey=key;
         if(overlay==null){if(fresh)presentBatch(a,rows.size());else showOverlay(a,rows.size());}
-        else {updateOverlay(rows.size());if(contentChanged||changed){populateDetails();if(stage>0)setStage(stage);}if(changed&&fresh)startExternalRepeat();}
+        else {updateOverlay(rows.size());if(contentChanged||changed){populateDetails();if(stage>0)setStage(stage);}if(fresh&&(changed||!signalActive))startExternalRepeat();}
     }
     private static final String REVIEW="uy.viatraslados.REVIEW_REQUESTS";
     static boolean reviewIntent(Intent i){return i!=null&&REVIEW.equals(i.getAction());}
@@ -264,7 +264,7 @@ public final class RequestMonitorService extends Service {
                 if(!AlertHours.allowsNow(this,a)){quietRequests(a);return;}
                 nm.notify(batchTag(a),ALERT_ID,note);
                 android.content.SharedPreferences.Editor edit=posted.edit();
-                for(String id:batch.unannounced){String key=RequestAlertQueue.key(a,id);edit.putBoolean(key,true);AlertSignal.markSounded(this,key);}
+                for(String id:batch.unannounced){String key=RequestAlertQueue.key(a,id);edit.putBoolean(key,true);/* Android delivery is not evidence of actual audible playback. */}
                 edit.apply();
             }
             ui.post(()->refreshOverlayData(a,false,requestRows,!batch.unannounced.isEmpty()));
