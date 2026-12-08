@@ -1,0 +1,96 @@
+name: Via web 1.2.1 publish reviewed premium HD with rollback
+on:
+  push:
+    branches: [via-web-v121-premium-definition-qa-20261208]
+    paths: ['.github/workflows/via-web-v121-publish.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-web-v121-premium-hd-evidence
+          run-id: 48103231804
+          github-token: ${{ github.token }}
+          path: reviewed-hd
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-web-v120-visual-and-inventory
+          run-id: 48090306492
+          github-token: ${{ github.token }}
+          path: known-production-inventory
+      - name: Verify approved QA execution and prepare tooling
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,pathlib,hashlib
+          req=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/48103231804',headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+          with urllib.request.urlopen(req,timeout=20) as r: run=json.load(r)
+          assert run['head_sha']=='9e1831b8f60f08b85a2b74600b2e6608225e3443' and run['conclusion']=='success'
+          assert len(list(pathlib.Path('reviewed-hd').rglob('*.png')))==32
+          assert hashlib.sha256(pathlib.Path('reviewed-hd/via-home-pocitos-hd-v121.webp').read_bytes()).hexdigest()=='a46dbf39b05f1564497f137f49de69eb092908ee811bd3aa607540d66b79d41b'
+          PY
+          npm install --no-save --no-audit --no-fund playwright@1.56.1
+          python -m pip install --disable-pip-version-check Pillow==11.3.0
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory /tmp/via-hd-tools
+          git config --global --add safe.directory /tmp/via-v31418-web-source
+          git worktree add --detach /tmp/via-hd-tools 00611bbde4333203e1b2809863099293c572ce83
+          git worktree add --detach /tmp/via-v31418-web-source c2617715a6c10be69994d933968327019a7e4e96
+          ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/via-v31418-web-source/node_modules
+      - name: Prepare exact reviewed HD assets with new PWA cache
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          mkdir -p /tmp/via-hd-release
+          INV=$(find "$GITHUB_WORKSPACE/known-production-inventory" -name release-inventory.json -type f)
+          cd /tmp/via-hd-tools
+          python "$GITHUB_WORKSPACE/scripts/via-web-v121-hd-qa.py" "$INV" /tmp/via-hd-release/baseline /tmp/via-hd-release/assets /tmp/via-hd-release/qa.json
+          python "$GITHUB_WORKSPACE/scripts/via-web-v121-publish.py" prepare /tmp/via-hd-release/baseline /tmp/via-hd-release/assets "$GITHUB_WORKSPACE/reviewed-hd/inventory.json"
+      - name: Confirm final version, location hint and complete booking regressions
+        run: |
+          ASSETS=/tmp/via-hd-release/assets
+          node --check "$ASSETS/via-home-v121.js"
+          node --check "$ASSETS/sw.js"
+          for test in via-pwa-cold-resume-browser.mjs via-premium-date-v31414.mjs via-home-time-v31413.mjs via-mine-v31418.mjs; do
+            node "/tmp/via-v31418-web-source/tests/$test" "$ASSETS"
+          done
+          node tests/via-location-v31421.mjs "$ASSETS" V1.2.1
+          node tests/via-notice-v31423.mjs "$ASSETS"
+          node tests/via-schedule-v100.mjs "$ASSETS"
+          node tests/via-tracking-actions-v31420.mjs "$ASSETS"
+          VIA_WEB_VERSION=V1.2.1 node tests/via-web-v121-hd.mjs "$ASSETS" /tmp/via-hd-release/final-captures hd
+      - name: Upload inactive candidate and verify exact bytes before production switch
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          cd /tmp/via-hd-tools
+          npx --yes wrangler@4.160.1 versions upload --config /tmp/via-hd-release/wrangler.jsonc --keep-vars > "$RUNNER_TEMP/via-hd-upload.log" 2>&1 || { echo 'Inactive HD upload failed'; exit 1; }
+          python "$GITHUB_WORKSPACE/scripts/via-web-v121-publish.py" activate /tmp/via-hd-release/baseline /tmp/via-hd-release/assets "$GITHUB_WORKSPACE/reviewed-hd/inventory.json"
+      - name: Store production verification and rollback inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: via-web-v121-release-evidence
+          path: /tmp/via-hd-release/release.json
+          if-no-files-found: warn
+      - name: Remove temporary upload log
+        if: always()
+        run: rm -f "$RUNNER_TEMP/via-hd-upload.log"
