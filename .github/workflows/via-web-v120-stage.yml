@@ -96,3 +96,5 @@ jobs:
 # Verify GPS anchor positioning after eliminating geometric transition; all acceptance gates retained.
 
 # Re-stage after manual review of 32 screenshots: actual text paint and photograph crop.
+
+# Verify explicit subtitle text paint; all functional, screenshot and rollback controls remain mandatory.
