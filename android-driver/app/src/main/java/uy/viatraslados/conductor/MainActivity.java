@@ -2678,9 +2678,9 @@ public final class MainActivity extends Activity {
     private Dialog approvedTripDetailPage(String id,String state,LinearLayout[] sections){
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
         LinearLayout page=column();page.setTag("approved-trip-detail");
-        page.setBackground(dashboardGradient(0xfffbfdfd,0xffedf8f5,0,0));
+        page.setBackground(dashboardGradient(0xfffbfdfd,0xffedf8f5,0,0));page.setClipChildren(false);page.setClipToPadding(false);
         android.widget.FrameLayout hero=new android.widget.FrameLayout(this);
-        hero.setBackground(dashboardGradient(0xfffbfdfd,0xffd7f5eb,0,0));
+        hero.setBackground(dashboardBackdrop(0xfffbfdfd,0xffdff8ef,0,0));
         android.widget.ImageView vehicle=new android.widget.ImageView(this);
         vehicle.setTag("approved-trip-vehicle");vehicle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         try(java.io.InputStream in=getAssets().open("trip_hero.webp.b64")){
@@ -2696,8 +2696,8 @@ public final class MainActivity extends Activity {
             }
         }catch(java.io.IOException|IllegalArgumentException ignored){}
         vehicle.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        hero.addView(vehicle,new android.widget.FrameLayout.LayoutParams(dp(112),dp(78),Gravity.END|Gravity.BOTTOM));
-        LinearLayout titles=column();titles.setPadding(dp(12),dp(6),dp(7),dp(5));
+        hero.addView(vehicle,new android.widget.FrameLayout.LayoutParams(dp(120),dp(88),Gravity.END|Gravity.BOTTOM));
+        LinearLayout titles=column();titles.setPadding(dp(16),dp(8),dp(5),dp(8));
         LinearLayout brand=row();android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);
         brand.addView(logo,new LinearLayout.LayoutParams(dp(32),dp(32)));
         TextView brandText=text("Vía Traslados",17,0xff101d2a,true);brandText.setIncludeFontPadding(false);brandText.setPadding(dp(8),0,0,0);brand.addView(brandText);titles.addView(brand);
@@ -2707,16 +2707,19 @@ public final class MainActivity extends Activity {
         LinearLayout sub=row();TextView code=text(id,11,0xff53616e,false);code.setIncludeFontPadding(false);sub.addView(code,new LinearLayout.LayoutParams(0,-2,1));
         TextView flag=text(state,11,0xff087342,true);flag.setIncludeFontPadding(false);flag.setGravity(Gravity.CENTER);flag.setPadding(dp(8),dp(4),dp(8),dp(4));flag.setBackground(bg(0xffd9f8e4,18,0));sub.addView(flag);heading.addView(sub);
         titleRow.addView(heading,new LinearLayout.LayoutParams(0,-2,1));titles.addView(titleRow);
-        android.widget.FrameLayout.LayoutParams hp=new android.widget.FrameLayout.LayoutParams(-1,-2);hp.rightMargin=dp(106);hero.addView(titles,hp);page.addView(hero,new LinearLayout.LayoutParams(-1,-2));
+        android.widget.FrameLayout.LayoutParams hp=new android.widget.FrameLayout.LayoutParams(-1,-2);hp.rightMargin=dp(112);hero.addView(titles,hp);page.addView(hero,new LinearLayout.LayoutParams(-1,-2));
         ScrollView scroll=new ScrollView(this);scroll.setTag("approved-trip-scroll");scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        LinearLayout body=column();body.setPadding(dp(11),dp(5),dp(11),dp(3));scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout footer=column();footer.setPadding(dp(12),dp(4),dp(12),dp(8));footer.setBackgroundColor(0xfff3faf7);page.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout body=column();body.setPadding(dp(13),dp(7),dp(13),dp(5));body.setClipChildren(false);body.setClipToPadding(false);scroll.setClipToPadding(false);scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout footer=column();footer.setPadding(dp(13),dp(5),dp(13),dp(9));footer.setClipChildren(false);footer.setClipToPadding(false);footer.setBackgroundColor(0xfff3faf7);page.addView(footer,new LinearLayout.LayoutParams(-1,-2));
         sections[0]=body;sections[1]=footer;dialog.setContentView(page);dialog.show();
         Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-1);w.setStatusBarColor(0xfffbfdfd);w.setNavigationBarColor(0xfff3faf7);w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
         return dialog;
     }
     private void tripSurface(LinearLayout card,int end,int pad){
-        card.setBackground(dashboardBackdrop(Color.WHITE,end,14,0xffd3e8e4));card.setPadding(dp(pad),dp(pad),dp(pad),dp(pad));card.setElevation(dp(1.5f));card.setClipToOutline(true);
+        card.setBackground(dashboardBackdrop(Color.WHITE,end,14,0xffd3e8e4));card.setPadding(dp(pad),dp(pad),dp(pad),dp(pad));tripShadow(card,4);card.setClipToOutline(true);
+    }
+    private void tripShadow(View view,int depth){
+        view.setElevation(dp(depth));view.setOutlineAmbientShadowColor(0xff77a99e);view.setOutlineSpotShadowColor(0xff559c8d);
     }
     private void tripSection(LinearLayout card,String icon,String label){
         LinearLayout line=row();line.addView(dashboardIcon(icon,false,28),new LinearLayout.LayoutParams(dp(28),dp(28)));
@@ -2738,7 +2741,23 @@ public final class MainActivity extends Activity {
         TextView label=text(value,12,0xff53616e,false);label.setIncludeFontPadding(false);label.setPadding(dp(5),0,0,0);line.addView(label,new LinearLayout.LayoutParams(0,-2,1));card.addView(line);
     }
     private void tripActionStyle(View button){
-        button.setBackground(dashboardBackdrop(0xff25c7a9,0xff006472,23,0xffe4f8f2));button.setElevation(dp(2));button.setPadding(dp(8),0,dp(8),0);
+        button.setBackground(new android.graphics.drawable.Drawable(){
+            final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(android.graphics.Canvas c){
+                android.graphics.RectF r=new android.graphics.RectF(getBounds());float w=r.width(),h=r.height(),x=r.left,y=r.top,rad=h/2f;
+                if(w<=0||h<=0)return;
+                android.graphics.Path clip=new android.graphics.Path();clip.addRoundRect(r,rad,rad,android.graphics.Path.Direction.CW);
+                c.save();c.clipPath(clip);
+                p.setShader(new android.graphics.LinearGradient(x,y,x+w,y+h,new int[]{0xff20c7a0,0xff008e79,0xff005c62},null,android.graphics.Shader.TileMode.CLAMP));c.drawRect(r,p);p.setShader(null);
+                android.graphics.Path wave=new android.graphics.Path();wave.moveTo(x,y+h*.8f);wave.cubicTo(x+w*.13f,y+h*.12f,x+w*.28f,y+h*.18f,x+w*.43f,y);wave.lineTo(x,y);wave.close();p.setColor(0x48ffffff);c.drawPath(wave,p);
+                wave.reset();wave.moveTo(x+w*.58f,y+h);wave.cubicTo(x+w*.83f,y+h*.75f,x+w*.90f,y+h*.22f,x+w,y);wave.lineTo(x+w,y+h);wave.close();p.setColor(0x2200d9bb);c.drawPath(wave,p);c.restore();
+            }
+            @Override public void setAlpha(int a){}
+            @Override public void setColorFilter(android.graphics.ColorFilter f){}
+            @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+            @Override public void getOutline(android.graphics.Outline o){o.setRoundRect(getBounds(),getBounds().height()/2f);}
+        });tripShadow(button,7);button.setPadding(dp(8),0,dp(8),0);
+        if(button instanceof TextView)((TextView)button).setTextSize(16);
     }
 
     private void premiumFact(LinearLayout parent,String label,String value) {
@@ -2784,7 +2803,7 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout metricFact(String kind,String label,String value,int tint,int color,boolean dark){
-        LinearLayout line=row();dashboardSurface(line,dark?0xff18323c:Color.WHITE,tint,7);
+        LinearLayout line=row();tripSurface(line,tint,8);
         line.addView(dashboardIcon(kind,dark,29),new LinearLayout.LayoutParams(dp(29),dp(29)));
         LinearLayout words=column();LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,-2,1);w.leftMargin=dp(6);
         compactLine(words,label,10,dark?0xffb3c8cf:MUTED,true,3);compactLine(words,value,14,color,true,0);line.addView(words,w);return line;
@@ -2805,7 +2824,7 @@ public final class MainActivity extends Activity {
         final boolean overdueOffer=BuildConfig.VIA_PRODUCTION&&ReservationClock.openOffer(state)&&ReservationClock.review(item,System.currentTimeMillis()/1000);
         if(ReservationClock.review(item,System.currentTimeMillis()/1000)){LinearLayout warning=card();dashboardSurface(warning,surface,dark?0xff49382d:0xffffefda,8);compactLine(warning,agendaStatus(item,System.currentTimeMillis()/1000),15,dark?0xffffd28b:0xff965d20,true,3);compactLine(warning,overdueOffer?"Oferta fuera de plazo. Consultá a administración.":"Revisá el resultado real del servicio antes de cerrarlo.",12,ink,false,0);appendCard(body,warning,7);}
 
-        LinearLayout facts=row();
+        LinearLayout facts=row();facts.setClipChildren(false);facts.setClipToPadding(false);
         LinearLayout date=metricFact("calendar","FECHA Y HORA",compactDate(item.optString("date"))+" · "+item.optString("time"),0xffe3f8eb,ink,dark);
         facts.addView(date,new LinearLayout.LayoutParams(0,-2,1));
         JSONObject route=routeResults.get(id);
@@ -2819,10 +2838,10 @@ public final class MainActivity extends Activity {
         spacer(body,7);
 
         LinearLayout itinerary=card();
-        tripSurface(itinerary,0xfff4fbf9,10);
-        tripSection(itinerary,"spark","TU RECORRIDO");spacer(itinerary,5);
+        tripSurface(itinerary,0xfff0faf7,11);
+        tripSection(itinerary,"spark","TU RECORRIDO");spacer(itinerary,7);
         approvedRoutePoint(itinerary,"A","ORIGEN",item.optString("origin"),true);
-        spacer(itinerary,4);
+        spacer(itinerary,6);
         approvedRoutePoint(itinerary,"B","DESTINO",item.optString("destination"),false);
         spacer(itinerary,5);
         View routeSeparator=new View(this);
@@ -2832,10 +2851,10 @@ public final class MainActivity extends Activity {
         int passengerCount=item.optInt("passengers",1),luggageCount=item.optInt("bags",0);
         String paxText=passengerCount+" "+(passengerCount==1?"pasajero":"pasajeros");
         String luggageText=luggageCount+" "+(luggageCount==1?"valija":"valijas");
-        LinearLayout serviceData=row();tripSurface(serviceData,0xffedf9f4,5);
+        LinearLayout serviceData=row();tripSurface(serviceData,0xffedf9f4,6);serviceData.setElevation(0);
         serviceData.addView(new AlertGlyph(this,"person",accent),new LinearLayout.LayoutParams(dp(19),dp(19)));
         TextView pax=text("  "+paxText,12,ink,true);
-        serviceData.addView(pax,new LinearLayout.LayoutParams(0,-2,1));
+        serviceData.addView(pax,new LinearLayout.LayoutParams(0,-2,1));View serviceDivider=new View(this);serviceDivider.setBackgroundColor(0xffc8dfd8);LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(dp(1),dp(18));dividerParams.rightMargin=dp(9);serviceData.addView(serviceDivider,dividerParams);
         serviceData.addView(new AlertGlyph(this,"bag",accent),new LinearLayout.LayoutParams(dp(19),dp(19)));
         TextView baggage=text("  "+luggageText,12,ink,true);
         serviceData.addView(baggage);
@@ -2846,7 +2865,7 @@ public final class MainActivity extends Activity {
         LinearLayout fare=row();
         fare.setGravity(Gravity.CENTER_VERTICAL);
         fare.setPadding(dp(8),dp(6),dp(8),dp(6));
-        fare.setBackground(dashboardBackdrop(0xffecfbf7,item.optInt("price",0)>0?0xffe2f6e9:0xffffecec,12,0xffe1eae6));
+        fare.setBackground(dashboardBackdrop(0xffecfbf7,item.optInt("price",0)>0?0xffe2f6e9:0xffffe6ea,12,0xffe1eae6));
         fare.addView(dashboardIcon("wallet",true,29),new LinearLayout.LayoutParams(dp(29),dp(29)));
         LinearLayout fareInfo=column();fareInfo.setPadding(dp(7),0,0,0);
         String fareTitle="PRESUPUESTO";
@@ -2907,16 +2926,16 @@ public final class MainActivity extends Activity {
         }
         if(!BuildConfig.VIA_PREVIEW){
             TextView maps=actionText("↗  Abrir ruta en Google Maps",accent,v->openMaps(item));
-            maps.setTextSize(12);
+            maps.setTextSize(13);
             maps.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
             maps.setPadding(0,0,0,0);maps.setMinHeight(0);maps.setIncludeFontPadding(false);
-            itinerary.addView(maps,new LinearLayout.LayoutParams(-1,dp(33)));
+            LinearLayout mapsRow=row();mapsRow.addView(maps,new LinearLayout.LayoutParams(0,dp(35),1));TextView mapsArrow=text("›",22,accent,true);mapsArrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);mapsArrow.setOnClickListener(v->openMaps(item));mapsRow.addView(mapsArrow);itinerary.addView(mapsRow);
         }
         appendCard(body,itinerary,7);
 
         // Pasajero y asignación comparten una sola tarjeta de operaciones.
         LinearLayout people=card();
-        tripSurface(people,0xffdff7ee,9);
+        tripSurface(people,0xffdff7ee,10);
         LinearLayout customerHeader=row();
         customerHeader.addView(dashboardIcon("person",false,28),new LinearLayout.LayoutParams(dp(28),dp(28)));
         TextView customerTag=text("  PASAJERO",12,0xff354151,true);customerTag.setIncludeFontPadding(false);
@@ -2932,14 +2951,14 @@ public final class MainActivity extends Activity {
         call.setGravity(Gravity.CENTER);call.setMinHeight(0);call.setIncludeFontPadding(false);
         call.setPadding(dp(10),0,dp(10),0);
         call.setEnabled(!phone.isEmpty());
-        LinearLayout callChip=row();callChip.setBackground(ripple(0xffd8f8df,0,14));callChip.setPadding(dp(8),0,dp(2),0);callChip.setOnClickListener(v->{if(call.isEnabled())call.performClick();});callChip.setEnabled(call.isEnabled());callChip.addView(new AlertGlyph(this,"phone",0xff087342),new LinearLayout.LayoutParams(dp(18),dp(18)));call.setBackgroundColor(Color.TRANSPARENT);callChip.addView(call,new LinearLayout.LayoutParams(-2,dp(32)));customerHeader.addView(callChip,new LinearLayout.LayoutParams(-2,dp(32)));
+        LinearLayout callChip=row();callChip.setBackground(ripple(0xffd8f8df,0,14));callChip.setPadding(dp(8),0,dp(2),0);tripShadow(callChip,2);callChip.setOnClickListener(v->{if(call.isEnabled())call.performClick();});callChip.setEnabled(call.isEnabled());callChip.addView(new AlertGlyph(this,"phone",0xff087342),new LinearLayout.LayoutParams(dp(18),dp(18)));call.setBackgroundColor(Color.TRANSPARENT);callChip.addView(call,new LinearLayout.LayoutParams(-2,dp(32)));customerHeader.addView(callChip,new LinearLayout.LayoutParams(-2,dp(32)));
         people.addView(customerHeader);
         compactLine(people,item.optString("name","Sin nombre"),15,ink,true,3);
         if(!phone.isEmpty())tripContact(people,"phone",phone);
         String email=item.optString("email","");
         if(!email.isEmpty())tripContact(people,"mail",email);
         appendCard(body,people,7);
-        LinearLayout driverCard=card();tripSurface(driverCard,0xfffaf0e4,8);
+        LinearLayout driverCard=card();tripSurface(driverCard,0xfffff1e4,9);
         tripSection(driverCard,"car","CONDUCTOR ASIGNADO");
         final boolean assignable=!overdueOffer&&"admin".equals(staffRole)&&(
             "requested".equals(state)||"quoted".equals(state)||
@@ -2986,7 +3005,7 @@ public final class MainActivity extends Activity {
             (BuildConfig.VIA_ONLINE_QA&&"quoted".equals(state))){
             LinearLayout operations=column();
             operations.setPadding(dp(9),0,dp(9),0);
-            operations.setBackground(dashboardBackdrop(Color.WHITE,0xffd9f6ef,14,0xffc8e6df));
+            operations.setBackground(dashboardBackdrop(Color.WHITE,0xffd9f6ef,14,0xffc8e6df));tripShadow(operations,4);
             LinearLayout actions=column();
             actions.setVisibility(View.GONE);
             TextView expand=actionText("GESTIONAR SOLICITUD     ▾",accent,null);
@@ -3075,11 +3094,11 @@ public final class MainActivity extends Activity {
         if(canQuote){
             Button quoteButton=button("Cotizar y tomar viaje   →",true,v->{
                 panel.dismiss();quote(item);
-            });tripActionStyle(quoteButton);footer.addView(quoteButton,new LinearLayout.LayoutParams(-1,dp(46)));
+            });tripActionStyle(quoteButton);footer.addView(quoteButton,new LinearLayout.LayoutParams(-1,dp(48)));
         }else if(assignable&&!hasDriver){
-            footer.addView(button("Asignar conductor   →",true,v->{
+            Button assignButton=button("Asignar conductor   →",true,v->{
                 panel.dismiss();driverAssignmentDialog(item);
-            }),new LinearLayout.LayoutParams(-1,dp(46)));
+            });tripActionStyle(assignButton);footer.addView(assignButton,new LinearLayout.LayoutParams(-1,dp(48)));
         }else if(!next.isEmpty()){
             final String finalState=next,finalTitle=nextTitle;
             if("en_route".equals(finalState)||"arrived".equals(finalState)||"in_progress".equals(finalState)||"completed".equals(finalState)){
@@ -3097,9 +3116,9 @@ public final class MainActivity extends Activity {
                 }));
                 pickupWatch.submit=slider;
                 if("en_route".equals(finalState))pickupPreparation(panel,footer,item,slider);else footer.addView(slider,new LinearLayout.LayoutParams(-1,dp(62)));
-            }else footer.addView(button(finalTitle+"   →",true,v->{
+            }else{Button confirmButton=button(finalTitle+"   →",true,v->{
                 panel.dismiss();confirmStatus(item,finalState,finalTitle);
-            }),new LinearLayout.LayoutParams(-1,dp(46)));
+            });tripActionStyle(confirmButton);footer.addView(confirmButton,new LinearLayout.LayoutParams(-1,dp(48)));}
         }else{
             // En una oferta enviada no hay una acción inmediata: el regreso
             // siempre está disponible desde la flecha del encabezado.
