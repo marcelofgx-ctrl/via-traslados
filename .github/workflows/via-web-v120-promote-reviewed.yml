@@ -1,0 +1,63 @@
+name: Via web 1.2.0 promote reviewed exact candidate and rollback on failure
+on:
+  push:
+    branches: [via-web-v120-qa2-production-20261208]
+    paths: ['releases/via-web-v120-approved.json']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  activate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Verify exact successful staging execution and reviewed release marker
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, pathlib
+          a=json.loads(pathlib.Path('releases/via-web-v120-approved.json').read_text())
+          assert a['visual_reviewed'] is True
+          assert a['stage_run_id']==48076705178
+          assert a['stage_commit']=='6432ff1d31e5883ddf111c6c78bb475bbeab9d3c'
+          req=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+str(a['stage_run_id']),headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+          with urllib.request.urlopen(req,timeout=20) as r: d=json.load(r)
+          assert d['status']=='completed' and d['conclusion']=='success' and d['head_sha']==a['stage_commit']
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('run='+str(a['stage_run_id'])+'\n')
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-web-v120-verified-candidate
+          run-id: ${{ steps.gate.outputs.run }}
+          github-token: ${{ github.token }}
+          path: reviewed-candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-web-v120-visual-and-inventory
+          run-id: ${{ steps.gate.outputs.run }}
+          github-token: ${{ github.token }}
+          path: reviewed-evidence
+      - name: Validate exact reviewed candidate and activate web only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-v120-promote-tools 00611bbde4333203e1b2809863099293c572ce83
+          CANDIDATE=$(find "$GITHUB_WORKSPACE/reviewed-candidate" -name candidate.json -type f)
+          INVENTORY=$(find "$GITHUB_WORKSPACE/reviewed-evidence" -name release-inventory.json -type f)
+          export CANDIDATE
+          python3 - <<'PY'
+          import json, os
+          a=json.load(open('releases/via-web-v120-approved.json'))
+          c=json.load(open(os.environ['CANDIDATE']))
+          assert all(a[k]==c[k] for k in ('candidate','rollback','api'))
+          PY
+          cd /tmp/via-v120-promote-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-web-v120-promote.py" "$CANDIDATE" "$INVENTORY"
