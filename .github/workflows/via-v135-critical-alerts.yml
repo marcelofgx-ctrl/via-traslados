@@ -1,0 +1,128 @@
+name: Via 1.3.5 critical alert signal candidate and recovery QA
+on:
+  push:
+    branches: [via-v135-critical-alerts-20261208]
+    paths: ['.github/workflows/via-v135-critical-alerts.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  alert-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28,32,35,36]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Build isolated QA app and instrumentation
+        run: |
+          set -euo pipefail
+          gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --offline || gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio
+          script: |
+            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if test "${{ matrix.api }}" -ge 33; then adb shell pm grant uy.viatraslados.conductor.autoprecalcqa android.permission.POST_NOTIFICATIONS; fi
+            adb shell cmd notification set_dnd all || true
+            adb shell media volume --stream 5 --set 5 || true
+            adb shell am instrument -w -e alert_signal true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-alert-tests.txt
+            if ! grep -F 'ALERT_SIGNAL_OK' /tmp/via-alert-tests.txt; then adb logcat -d -s ViaAlertQA:I AndroidRuntime:E | tail -150; exit 1; fi
+            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-regression.txt
+            if ! grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-regression.txt; then adb logcat -d -s ViaLayoutQA:I AndroidRuntime:E | tail -150; exit 1; fi
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: v135
+            code: '4158'
+            version: '0.1.3.5'
+            source: candidate
+          - name: v135-recovery4159
+            code: '4159'
+            version: '0.1.3.4-rollback'
+            source: e046578ceb347b2f59c69589f5597485d2f106a6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.source == 'candidate' && github.sha || matrix.source }}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Prepare identical production packaging with new version codes
+        env:
+          BUILD_CODE: ${{ matrix.code }}
+          BUILD_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          activity=Path('android-driver/app/src/main/java/uy/viatraslados/conductor/MainActivity.java')
+          java=activity.read_text()
+          assert 'if(staffToken==null){loginScreen();return;}' in java
+          p=Path('android-driver/app/build.gradle')
+          s=p.read_text()
+          assert s.count('minSdk 26')==1
+          s=s.replace('minSdk 26','minSdk 28')
+          assert s.count('viaProductionRelease ? 3880')==1 and s.count("viaProductionRelease ? '0.38.8'")==1
+          s=s.replace('viaProductionRelease ? 3880','viaProductionRelease ? '+os.environ['BUILD_CODE']).replace("viaProductionRelease ? '0.38.8'","viaProductionRelease ? '"+os.environ['BUILD_VERSION']+"'")
+          p.write_text(s)
+          m=Path('android-driver/app/src/main/AndroidManifest.xml')
+          t=m.read_text()
+          marker='<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+          assert t.count(marker)==1
+          t=t.replace(marker,marker[:-1]+' xmlns:tools="http://schemas.android.com/tools">\n  <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />\n  <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />')
+          m.write_text(t)
+          PY
+          if grep -R -nE 'registerReceiver[[:space:]]*\(|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' android-driver/app/src/main/java; then exit 1; fi
+      - name: Build and verify unsigned production package
+        env:
+          BUILD_NAME: ${{ matrix.name }}
+          BUILD_CODE: ${{ matrix.code }}
+          BUILD_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          epoch=$(date +%s)
+          build_release() { gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true -PviaBuildEpoch="$epoch" --no-daemon "$@"; }
+          if ! build_release --offline; then
+            for attempt in 1 2 3; do
+              if build_release; then break; fi
+              test "$attempt" -lt 3 || exit 1
+              sleep 15
+            done
+          fi
+          mkdir -p unsigned
+          cp android-driver/app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/$BUILD_NAME.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "unsigned/$BUILD_NAME.apk" > /tmp/via-badging.txt
+          grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$BUILD_CODE' versionName='$BUILD_VERSION'" /tmp/via-badging.txt
+          grep -F "sdkVersion:'28'" /tmp/via-badging.txt
+          grep -F "targetSdkVersion:'35'" /tmp/via-badging.txt
+          (cd unsigned && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: via-unsigned-${{ matrix.name }}
+          path: unsigned/
+          if-no-files-found: error
