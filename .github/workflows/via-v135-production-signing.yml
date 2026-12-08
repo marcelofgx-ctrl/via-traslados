@@ -1,0 +1,191 @@
+name: Via 1.3.5 critical alert production signing and installation validation
+on:
+  push:
+    branches: [via-production-release]
+    paths: ['.github/workflows/via-v135-production-signing.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-production-signing
+  cancel-in-progress: false
+jobs:
+  candidate-verified:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Require exact successful candidate, all six jobs and branch source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "${{ github.ref }}" = refs/heads/via-production-release
+          for attempt in $(seq 1 100); do
+            result=$(gh api repos/${{ github.repository }}/actions/runs/48153733394)
+            echo "$result" | jq -e '.head_sha=="bcca85a2dcaaef2cd536a8ba5d5e61f8304f4ce4" and .head_branch=="via-v135-critical-alerts-20261208"' >/dev/null
+            if test "$(echo "$result" | jq -r .status)" = completed; then
+              echo "$result" | jq -e '.conclusion=="success"' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48153733394/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
+              echo EXACT_CANDIDATE_VERIFIED
+              exit 0
+            fi
+            sleep 25
+          done
+          exit 1
+  sign:
+    needs: candidate-verified
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production-signing
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-unsigned-v135
+          path: unsigned/v135
+          run-id: 48153733394
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-unsigned-v135-recovery4159
+          path: unsigned/v135-recovery4159
+          run-id: 48153733394
+          github-token: ${{ github.token }}
+      - name: Sign only the two verified packages using protected production certificate
+        shell: bash
+        env:
+          VIA_SIGNING_KEYSTORE_B64: ${{ secrets.VIA_SIGNING_KEYSTORE_B64 }}
+          VIA_SIGNING_LINEAGE_B64: ${{ secrets.VIA_SIGNING_LINEAGE_B64 }}
+          VIA_SIGNING_PASSWORD: ${{ secrets.VIA_SIGNING_PASSWORD }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          test -n "$VIA_SIGNING_KEYSTORE_B64"
+          test -n "$VIA_SIGNING_LINEAGE_B64"
+          test -n "$VIA_SIGNING_PASSWORD"
+          secure="$(mktemp -d)"
+          trap 'rm -rf "$secure"' EXIT
+          printf '%s' "$VIA_SIGNING_KEYSTORE_B64" | base64 -d > "$secure/key.p12"
+          printf '%s' "$VIA_SIGNING_LINEAGE_B64" | base64 -d > "$secure/lineage"
+          unset VIA_SIGNING_KEYSTORE_B64 VIA_SIGNING_LINEAGE_B64
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          old=bfe8351c4304725482551fafa1eef7257a1e6565bd316c59b0ee51c1b24c485d
+          new=08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994
+          "$signer" lineage --in "$secure/lineage" --print-certs > "$secure/lineage-check"
+          grep -Fi "$old" "$secure/lineage-check"
+          grep -Fi "$new" "$secure/lineage-check"
+          mkdir -p signed
+          for item in v135 v135-recovery4159; do
+            case "$item" in
+              v135) code=4158; version=0.1.3.5 ;;
+              v135-recovery4159) code=4159; version=0.1.3.4-rollback ;;
+            esac
+            (cd "unsigned/$item" && sha256sum -c SHA256SUMS.txt)
+            input="unsigned/$item/$item.apk"
+            output="signed/via-traslados-conductor-$item.apk"
+            "$aapt" dump badging "$input" > "$secure/badging"
+            grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$code' versionName='$version'" "$secure/badging"
+            grep -F "sdkVersion:'28'" "$secure/badging"
+            "$aapt" dump permissions "$input" > "$secure/permissions"
+            if grep -F DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION "$secure/permissions"; then exit 1; fi
+            "$signer" sign --ks "$secure/key.p12" --ks-key-alias via-prod-v2 --ks-pass env:VIA_SIGNING_PASSWORD --key-pass env:VIA_SIGNING_PASSWORD --lineage "$secure/lineage" --min-sdk-version 28 --rotation-min-sdk-version 28 --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false --debuggable-apk-permitted false --out "$output" "$input"
+            "$signer" verify --verbose --print-certs "$output" > "$secure/verify"
+            grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' "$secure/verify"
+            grep -Fi "$new" "$secure/verify"
+            "$signer" lineage --in "$output" --print-certs > "$secure/embedded"
+            grep -Fi "$old" "$secure/embedded"
+            grep -Fi "$new" "$secure/embedded"
+          done
+          unset VIA_SIGNING_PASSWORD
+          (cd signed && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: via-v135-and-recovery-signed
+          path: |
+            signed/via-traslados-conductor-v135.apk
+            signed/via-traslados-conductor-v135-recovery4159.apk
+            signed/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+  validate:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 32, 35, 36]
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: via-v135-and-recovery-signed
+          path: signed
+      - name: Verify signed APKs and fetch currently installed production APK
+        run: |
+          (cd signed && sha256sum -c SHA256SUMS.txt)
+          curl -fL --retry 3 'https://via-traslados-apk-v129.marcelof-gx.workers.dev/via-traslados-conductor-v134.apk' -o old.apk
+          echo '1347b2af828d0a33deb98b5c3278984592c3d19ece9305a4ef0f69639a0d6d9f  old.apk' | sha256sum -c -
+      - name: Prepare real upgrade and recovery check
+        run: |
+          cat > /tmp/via-upgrade.sh <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          pkg=uy.viatraslados.conductor.production
+          activity="$pkg/uy.viatraslados.conductor.MainActivity"
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install --no-streaming old.apk
+          adb shell dumpsys package "$pkg" > /tmp/old-package.txt
+          grep -F 'versionCode=4156' /tmp/old-package.txt
+          original=$(grep -m1 'firstInstallTime=' /tmp/old-package.txt | sed 's/^[[:space:]]*//')
+          test -n "$original"
+          # Android may return from am start before the replacement process is visible.
+          verify_start() {
+            adb shell am force-stop "$pkg"
+            adb logcat -c
+            adb shell am start -W -n "$activity" | tee /tmp/start-result.txt
+            grep -F 'Status: ok' /tmp/start-result.txt
+            for attempt in $(seq 1 30); do
+              if adb shell pidof "$pkg" >/dev/null; then
+                sleep 3
+                if adb shell pidof "$pkg" && ! adb logcat -d -b crash | grep -F "Process: $pkg,"; then
+                  return 0
+                fi
+                break
+              fi
+              sleep 1
+            done
+            adb logcat -d -b crash
+            adb shell dumpsys activity activities | tail -80
+            return 1
+          }
+          adb logcat -c
+          adb install -r --no-streaming signed/via-traslados-conductor-v135.apk || { adb logcat -d -t 3000 | grep -iE 'PackageManager|PackageInstaller|INSTALL_FAILED|signature|permission' | tail -150; exit 1; }
+          adb shell dumpsys package "$pkg" > /tmp/new-package.txt
+          grep -F 'versionCode=4158' /tmp/new-package.txt
+          grep -F "$original" /tmp/new-package.txt
+          verify_start
+          adb install -r --no-streaming signed/via-traslados-conductor-v135-recovery4159.apk
+          adb shell dumpsys package "$pkg" > /tmp/recovery-package.txt
+          grep -F 'versionCode=4159' /tmp/recovery-package.txt
+          grep -F "$original" /tmp/recovery-package.txt
+          verify_start
+          echo UPGRADE_AND_RECOVERY_OK
+          SH
+          chmod 700 /tmp/via-upgrade.sh
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prove direct update, app startup and recovery without uninstalling
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 15
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash /tmp/via-upgrade.sh
