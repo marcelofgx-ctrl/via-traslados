@@ -1,0 +1,69 @@
+name: Via web 1.2.1 native-resolution premium photo QA only
+on:
+  push:
+    branches: [via-web-v121-premium-definition-qa-20261208]
+    paths: ['.github/workflows/via-web-v121-hd-qa.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  hd:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-web-v120-visual-and-inventory
+          run-id: 48090306492
+          github-token: ${{ github.token }}
+          path: known-production-inventory
+      - name: Install pinned QA tools and recover existing regression suite
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.56.1
+          python -m pip install --disable-pip-version-check Pillow==11.3.0
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory /tmp/via-hd-tools
+          git config --global --add safe.directory /tmp/via-v31418-web-source
+          git worktree add --detach /tmp/via-hd-tools 00611bbde4333203e1b2809863099293c572ce83
+          git worktree add --detach /tmp/via-v31418-web-source c2617715a6c10be69994d933968327019a7e4e96
+          ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/via-v31418-web-source/node_modules
+      - name: Verify exact public baseline and generate native-resolution candidate locally
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          mkdir -p hd-evidence
+          INV=$(find "$GITHUB_WORKSPACE/known-production-inventory" -name release-inventory.json -type f)
+          cd /tmp/via-hd-tools
+          python "$GITHUB_WORKSPACE/scripts/via-web-v121-hd-qa.py" "$INV" /tmp/via-hd-baseline /tmp/via-hd-candidate "$GITHUB_WORKSPACE/hd-evidence/inventory.json"
+      - name: Confirm existing functionality against isolated enhanced candidate
+        run: |
+          ASSETS=/tmp/via-hd-candidate
+          node --check "$ASSETS/via-home-v120.js"
+          for test in via-pwa-cold-resume-browser.mjs via-premium-date-v31414.mjs via-home-time-v31413.mjs via-mine-v31418.mjs; do
+            node "/tmp/via-v31418-web-source/tests/$test" "$ASSETS"
+          done
+          node tests/via-location-v31421.mjs "$ASSETS" V1.2.0
+          node tests/via-notice-v31423.mjs "$ASSETS"
+          node tests/via-schedule-v100.mjs "$ASSETS"
+          node tests/via-tracking-actions-v31420.mjs "$ASSETS"
+          node tests/via-web-v120-home.mjs "$ASSETS" /tmp/via-hd-regression-captures
+      - name: Capture before and after on native 3x density screens
+        run: |
+          node tests/via-web-v121-hd.mjs /tmp/via-hd-baseline hd-evidence/before
+          node tests/via-web-v121-hd.mjs /tmp/via-hd-candidate hd-evidence/after hd
+          cp /tmp/via-hd-candidate/via-home-pocitos-hd-v121.webp hd-evidence/
+      - name: Preserve nonsecret visual QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: via-web-v121-premium-hd-evidence
+          path: hd-evidence/
+          if-no-files-found: warn
