@@ -84,3 +84,5 @@ jobs:
       - name: Remove temporary upload log
         if: always()
         run: rm -f "$RUNNER_TEMP/via-v120-upload.log"
+
+# Rerun complete candidate validation after narrow header grid correction.
