@@ -9,7 +9,7 @@ import android.os.*;
 /** Local alert output; respect Android preferences, report each output independently. */
 final class AlertSignal {
     static final String CHANNEL="via_new_requests_premium_v2";
-    private static final String SIGNALS="via_alert_signal_v2",POSTED="via_alert_posted_v1";
+    private static final String SIGNALS="via_alert_signal_v2";
     private static final long[] PULSE={0,1200,200,1200,200,1200,200,1400};
     static final long REPEAT_MS=6200;
     private static Ringtone tone;
@@ -23,7 +23,7 @@ final class AlertSignal {
         String summary(){return "Sonido: "+soundDetail+"\nVibración: "+vibrationDetail;}
     }
     private static Uri sound(Context c){return Uri.parse("android.resource://"+c.getPackageName()+"/raw/via_alert");}
-    private static AudioAttributes attrs(){return new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();}
+    private static AudioAttributes attrs(){return new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();}
     static void ensureChannel(Context c){
         NotificationManager nm=c.getSystemService(NotificationManager.class);if(nm==null)return;
         if(nm.getNotificationChannel(CHANNEL)!=null)return;
