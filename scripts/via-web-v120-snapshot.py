@@ -3,7 +3,10 @@ m=runpy.run_path('scripts/via-resilience-api-build.py');P=m['P'];R=m['M'];WEB=m[
 out=pathlib.Path('v120-web');assets=out/'assets';state=out/'state.json';root=pathlib.Path(os.environ['GITHUB_WORKSPACE']);W=json.loads(state.read_text())['web'] if state.exists() else v(WEB)
 def guard(s):assert v(WEB)==W and v(API)==s['api'],'Concurrent production change'
 def prepare():
- s={'api':v(API),'web':W};guard(s);assert W=='803bc9c7-9e3e-4932-b430-6c52e606f9d0' and P['latest_uploaded_version'](WEB)=='803bc9c7-9e3e-4932-b430-6c52e606f9d0','Unexpected uploaded candidate'
+ s={'api':v(API),'web':W};guard(s);assert W=='803bc9c7-9e3e-4932-b430-6c52e606f9d0' , 'Unexpected active version'
+ latest=P['latest_uploaded_version'](WEB)
+ assert latest in (W,'96644387-c4b9-4ee2-9740-c2cd73b49ebb'),'Unexpected uploaded candidate'
+ assert m['contract'](WEB,latest)==m['contract'](WEB,W),'Inactive candidate binding mismatch'
  assert m['meta'](WEB,W)['id']==W,'Rollback version unavailable'
  print('ROLLBACK_WEB_CONFIRMED',W,'API_UNCHANGED',s['api'],flush=True)
  assets.mkdir(parents=True,exist_ok=True)
