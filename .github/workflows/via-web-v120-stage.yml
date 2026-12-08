@@ -90,3 +90,5 @@ jobs:
 # Rerun after exact synthetic telemetry isolation and screenshot-based typography correction.
 
 # Verify GPS anchor positioning after eliminating geometric transition; all acceptance gates retained.
+
+# Re-stage after manual review of 32 screenshots: actual text paint and photograph crop.
