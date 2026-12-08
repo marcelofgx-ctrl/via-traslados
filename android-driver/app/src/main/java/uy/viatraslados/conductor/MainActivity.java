@@ -5895,7 +5895,7 @@ public final class MainActivity extends Activity {
             addLine(queue,"Avisos aún no atendidos: "+pending,14,TEAL_DARK,true,5);
             addLine(queue,"Estos datos no modifican solicitudes ni vuelven a marcar avisos como nuevos.",11,MUTED,false,0);
             appendCard(body,queue,8);
-            versionAction(body,"Ajustes de notificaciones","Consultar permiso y canal del sistema",()->{try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(RuntimeException e){message("Abrí los ajustes de notificaciones de Android.");}});
+            versionAction(body,"Ajustes de sonido y vibración","Abrir el canal exacto de nuevas solicitudes",()->{try{AlertSignal.ensureChannel(this);startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,AlertSignal.CHANNEL));}catch(RuntimeException e){message("Abrí los ajustes de notificaciones de Android.");}});
         };
         footer.addView(resultLine,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout buttons=row();
