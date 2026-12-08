@@ -5857,6 +5857,9 @@ public final class MainActivity extends Activity {
         final String account=staffUserId;
         LinearLayout[] panels=new LinearLayout[2];Dialog d=premiumPage("","Diagnóstico de alertas","Comprobaciones de este teléfono","",panels);
         LinearLayout body=panels[0],footer=panels[1];
+        final String[] lastCheck={"Sin comprobaciones manuales en esta pantalla."};
+        final TextView resultLine=text(lastCheck[0],13,INK,true);
+        resultLine.setPadding(dp(6),dp(5),dp(6),dp(5));
         Runnable render=()->{
             if(!d.isShowing()||!account.equals(staffUserId)||staffToken==null)return;
             body.removeAllViews();
@@ -5872,6 +5875,7 @@ public final class MainActivity extends Activity {
             addLine(local,"Canal de avisos: "+(ch==null?"Aún no creado":ch.getImportance()==android.app.NotificationManager.IMPORTANCE_NONE?"Bloqueado":"Habilitado"),13,MUTED,false,5);
             addLine(local,"Emergente externo: "+(overlayAllowed()?"Autorizado":"No autorizado"),13,MUTED,false,5);
             addLine(local,"Monitoreo: "+monitorStatusText(),13,MUTED,false,5);
+            addLine(local,AlertSignal.diagnostic(this),13,INK,true,5);
             appendCard(body,local,8);
             int requested=0,eligible=0,muted=0,seen=0,pending=0,invalidDate=0;
             if(bookings!=null)for(int i=0;i<bookings.length();i++){
@@ -5893,11 +5897,36 @@ public final class MainActivity extends Activity {
             appendCard(body,queue,8);
             versionAction(body,"Ajustes de notificaciones","Consultar permiso y canal del sistema",()->{try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(RuntimeException e){message("Abrí los ajustes de notificaciones de Android.");}});
         };
+        footer.addView(resultLine,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout buttons=row();
-        buttons.addView(button("Comprobar",false,v->{fetchBookings(false);render.run();handler.postDelayed(render,1500);}),new LinearLayout.LayoutParams(0,dp(46),1));
+        buttons.addView(button("Comprobar",false,v->{
+            resultLine.setText("Comprobación iniciada · consultando solicitudes…");
+            long started=android.os.SystemClock.elapsedRealtime();
+            fetchBookings(false);render.run();
+            Runnable observe=new Runnable(){public void run(){
+                if(!d.isShowing()||!account.equals(staffUserId))return;
+                render.run();
+                if(loading&&android.os.SystemClock.elapsedRealtime()-started<25000){handler.postDelayed(this,500);return;}
+                if("ok".equals(bookingSyncState)&&bookingSyncAt>=started)resultLine.setText("Sincronización correcta · "+(bookings==null?0:bookings.length())+" registros recibidos.");
+                else resultLine.setText("Resultado de sincronización: "+bookingSyncState+" · "+(bookingSyncAt>=started?"actualizado":"sin respuesta nueva"));
+            }};
+            handler.postDelayed(observe,500);
+        }),new LinearLayout.LayoutParams(0,dp(46),1));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);p.leftMargin=dp(6);
-        buttons.addView(button("Probar sonido",false,v->{if(!AlertSignal.replayExternal(this))message(AlertSignal.diagnostic(this));handler.postDelayed(()->{if(newRequestDialog==null&&acceptanceDialog==null)AlertSignal.stop(this);},AlertSignal.REPEAT_MS);}),p);
-        footer.addView(buttons);render.run();
+        java.util.function.BiConsumer<Boolean,Boolean> testSignal=(sound,vibration)->{
+            if(newRequestDialog!=null||acceptanceDialog!=null||tripReminderDialog!=null){resultLine.setText("Hay una alerta operativa activa; atendela antes de probar.");return;}
+            resultLine.setText("Ejecutando prueba local…");
+            AlertSignal.Result result=AlertSignal.play(this,sound,vibration);
+            resultLine.setText(result.summary());
+            handler.postDelayed(()->{if(newRequestDialog==null&&acceptanceDialog==null&&tripReminderDialog==null)AlertSignal.stop(this);},AlertSignal.REPEAT_MS);
+        };
+        buttons.addView(button("Probar aviso",true,v->testSignal.accept(true,true)),p);
+        footer.addView(buttons);
+        LinearLayout separate=row();
+        separate.addView(button("Solo sonido",false,v->testSignal.accept(true,false)),new LinearLayout.LayoutParams(0,dp(46),1));
+        LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,dp(46),1);vp.leftMargin=dp(6);
+        separate.addView(button("Solo vibración",false,v->testSignal.accept(false,true)),vp);
+        footer.addView(separate);render.run();
     }
 
     private void openAlertHours(){
