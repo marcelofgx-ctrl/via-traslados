@@ -2748,7 +2748,7 @@ public final class MainActivity extends Activity {
                 if(w<=0||h<=0)return;
                 android.graphics.Path clip=new android.graphics.Path();clip.addRoundRect(r,rad,rad,android.graphics.Path.Direction.CW);
                 c.save();c.clipPath(clip);
-                p.setShader(new android.graphics.LinearGradient(x,y,x+w,y+h,new int[]{0xff20c7a0,0xff008e79,0xff005c62},null,android.graphics.Shader.TileMode.CLAMP));c.drawRect(r,p);p.setShader(null);
+                p.setColor(Color.WHITE);p.setShader(new android.graphics.LinearGradient(x,y,x+w,y+h,new int[]{0xff20c7a0,0xff008e79,0xff005c62},null,android.graphics.Shader.TileMode.CLAMP));c.drawRect(r,p);p.setShader(null);
                 android.graphics.Path wave=new android.graphics.Path();wave.moveTo(x,y+h*.8f);wave.cubicTo(x+w*.13f,y+h*.12f,x+w*.28f,y+h*.18f,x+w*.43f,y);wave.lineTo(x,y);wave.close();p.setColor(0x48ffffff);c.drawPath(wave,p);
                 wave.reset();wave.moveTo(x+w*.58f,y+h);wave.cubicTo(x+w*.83f,y+h*.75f,x+w*.90f,y+h*.22f,x+w,y);wave.lineTo(x+w,y+h);wave.close();p.setColor(0x2200d9bb);c.drawPath(wave,p);c.restore();
             }
