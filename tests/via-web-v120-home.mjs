@@ -10,13 +10,16 @@ for(const engine of [chromium,webkit]){
  try{
   for(const [width,height] of [[320,700],[393,700],[393,844],[430,844]])for(const colorScheme of ['light','dark']){
    const ctx=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,colorScheme,locale:'es-UY',timezoneId:'America/Montevideo',serviceWorkers:'block'});
-   let geoCalls=0,postCalls=0;
+   let geoCalls=0;const unexpectedWrites=[];let syntheticBeacons=0;
    await ctx.exposeFunction('viaTestGeo',()=>{geoCalls++});
    await ctx.addInitScript(()=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(){window.viaTestGeo()},watchPosition(){window.viaTestGeo()}}}));
    await ctx.route('**/*',async r=>{
     const u=new URL(r.request().url());
     if(u.origin!=='https://qa.test')return r.abort();
-    if(r.request().method()!=='GET'){postCalls++;return r.fulfill({status:403,body:'QA synthetic only'})}
+    if(r.request().method()!=='GET'){
+     if(r.request().method()==='POST'&&u.pathname==='/api/via-traffic-view'){syntheticBeacons++;return r.fulfill({status:204,body:''});}
+     unexpectedWrites.push(r.request().method()+' '+u.pathname);return r.fulfill({status:403,body:'QA synthetic only'});
+    }
     let n=decodeURIComponent(u.pathname).replace(/^\/+/,'')||'index.html';
     const p=path.resolve(root,n);
     if(!p.startsWith(root+path.sep)||!fs.existsSync(p)||!fs.statSync(p).isFile())return r.fulfill({status:404,body:''});
@@ -29,6 +32,8 @@ for(const engine of [chromium,webkit]){
    assert.equal(await p.locator('#via-visible-web-version').textContent(),'V1.2.0');
    assert.match(await p.locator('.via120-coverage').textContent(),/Montevideo · Punta del Este · Colonia · Maldonado/);
    assert.equal(await p.locator('.via120-categories').textContent(),'Aeropuertos · Puertos · Hoteles');
+   assert.equal(await p.locator('.via120-title-lead').evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
+   assert.equal(await p.locator('.via120-title-motion').evaluate(e=>getComputedStyle(e).color),'rgb(144, 242, 218)');
    for(const id of ['home-origin','home-destination','location-shortcut','home-date','home-time','home-passengers','start-booking']){
     const el=p.locator('#'+id);assert.equal(await el.count(),1,id);
     const b=await el.boundingBox();assert(b&&b.x>=-1&&b.x+b.width<=width+1,id+' overflow '+JSON.stringify(b));
@@ -48,7 +53,8 @@ for(const engine of [chromium,webkit]){
    await p.screenshot({path:path.join(out,engine.name()+'-'+width+'x'+height+'-'+colorScheme+'-EN.png'),fullPage:true,animations:'disabled'});
    await p.getByRole('button',{name:'Español',exact:true}).click();
    assert.equal(await p.locator('.via120-title-motion').textContent(),'traslado');
-   assert.equal(postCalls,0);
+   assert.deepEqual(unexpectedWrites,[],'Unexpected operational write: '+JSON.stringify(unexpectedWrites));
+   console.log('V120_SYNTHETIC_TELEMETRY',syntheticBeacons);
    const form=await p.locator('#start-booking').boundingBox(),nav=await p.locator('.reference-tabs').boundingBox();
    console.log('V120_HOME_LAYOUT',JSON.stringify({engine:engine.name(),width,height,colorScheme,form,nav,documentHeight:await p.evaluate(()=>document.documentElement.scrollHeight)}));
    if(width>=393&&height>=700)assert(form.y+form.height<=height+2&&nav.y+nav.height<=height+2,'normal mobile viewport must fit home controls');
