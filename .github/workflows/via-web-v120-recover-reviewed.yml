@@ -1,0 +1,66 @@
+name: Via web 1.2.0 recover exact visually reviewed candidate and promote
+on:
+  push:
+    branches: [via-web-v120-qa2-production-20261208]
+    paths: ['.github/workflows/via-web-v120-recover-reviewed.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-web-v120-visual-and-inventory
+          run-id: 48090306492
+          github-token: ${{ github.token }}
+          path: reviewed-evidence
+      - name: Verify exact reviewed staging evidence and successful test steps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,pathlib,hashlib
+          base='https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']
+          def get(path):
+           req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+           with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)
+          run=get('/actions/runs/48090306492')
+          assert run['head_sha']=='88e7f12649653e79954225e559d43c04650c92ef'
+          jobs=get('/actions/runs/48090306492/jobs')['jobs']
+          job=next(j for j in jobs if j['id']==147561814521)
+          passed={s['name'] for s in job['steps'] if s['conclusion']=='success'}
+          assert {'Verify current version and recover complete previous asset inventory','Apply additive home patch to exact recovered production files','Preserve existing location tooltip and all previous browser regression contracts','Visual and interaction QA in isolated mobile Chromium and WebKit','Upload visual evidence and nonsecret asset inventory'}<=passed
+          files=list(pathlib.Path('reviewed-evidence').rglob('release-inventory.json'));assert len(files)==1
+          inv=json.loads(files[0].read_text())
+          assert inv['after']['via-home-v120.js']=='f39aaa24246e39c564d7dd2558e8f8df3dea8343522f8bf96372bac313a25a01'
+          assert inv['after']['via-home-v120.css']=='ddc6f5f27f474a840319654e326a847fc4a10b382222178479cf0303f9e03b18'
+          assert inv['after']['via-home-pocitos-v120.jpg']=='4ed5cacf2c5e8c55aaeb815f52578ea6680ba2bae8f9f9ba621c6db58a269772'
+          assert len(list(pathlib.Path('reviewed-evidence').rglob('*.png')))==32
+          print('VISUALLY_REVIEWED_QA_EVIDENCE_VERIFIED')
+          PY
+      - name: Recover exact candidate, verify all files and activate only if matched
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          git worktree add --detach /tmp/via-v120-recover-tools 00611bbde4333203e1b2809863099293c572ce83
+          INVENTORY=$(find "$GITHUB_WORKSPACE/reviewed-evidence" -name release-inventory.json -type f)
+          CANDIDATE="$GITHUB_WORKSPACE/recovered-candidate.json"
+          cd /tmp/via-v120-recover-tools
+          python3 "$GITHUB_WORKSPACE/scripts/via-web-v120-recover-verified.py" "$INVENTORY" "$CANDIDATE"
+          python3 "$GITHUB_WORKSPACE/scripts/via-web-v120-promote.py" "$CANDIDATE" "$INVENTORY"
+      - name: Preserve exact candidate and rollback evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: via-web-v120-recovered-candidate
+          path: recovered-candidate.json
+          if-no-files-found: warn
