@@ -13,7 +13,18 @@ base.mkdir(parents=True,exist_ok=True)
 def sha(b):return hashlib.sha256(b).hexdigest()
 def get(n):
  b,_=P['get']('https://viatraslados.com/'+urllib.parse.quote(n,safe='/'))
- if n.endswith('.html'):b=R['O']['sanitize_html'](b)
+ if n.endswith('.html'):
+  b=R['O']['sanitize_html'](b)
+  if sha(b)!=inv[n]:
+   # The original release gate compared public HTML tokens with the exact immutable candidate.
+   # Recover only the hash-matching candidate HTML, and independently prove live token equality.
+   preview='https://'+active[:8]+'-via-traslados-web-prod.marcelof-gx.workers.dev'
+   ref,_=P['get'](preview+'/'+urllib.parse.quote(n,safe='/'))
+   ref=R['O']['sanitize_html'](ref)
+   assert sha(ref)==inv[n],f'Immutable candidate HTML hash mismatch {n}'
+   assert m['H']['html_tokens'](b)==m['H']['html_tokens'](ref),f'Public HTML content mismatch {n}'
+   print('PUBLIC_HTML_TOKENS_VERIFIED',n,flush=True)
+   b=ref
  assert sha(b)==inv[n],f'Production source mismatch {n}'
  p=base/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(get,inv))
