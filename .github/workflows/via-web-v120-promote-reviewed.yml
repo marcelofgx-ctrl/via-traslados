@@ -26,8 +26,8 @@ jobs:
           a=json.loads(pathlib.Path('releases/via-web-v120-approved.json').read_text())
           assert a['visual_reviewed'] is True
           assert a['candidate'] != '96644387-c4b9-4ee2-9740-c2cd73b49ebb', 'Superseded by visual review; never activate'
-          assert a['stage_run_id']==48089006857
-          assert a['stage_commit']=='c0a31e8f690823732b6efa2bab265d923684b012'
+          assert a['stage_run_id']==48090306492
+          assert a['stage_commit']=='88e7f12649653e79954225e559d43c04650c92ef'
           req=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+str(a['stage_run_id']),headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
           with urllib.request.urlopen(req,timeout=20) as r: d=json.load(r)
           assert d['status']=='completed' and d['conclusion']=='success' and d['head_sha']==a['stage_commit']
