@@ -21,6 +21,27 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
+      - name: Use previously validated Google-hosted Maven Central mirror
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/settings.gradle')
+          s=p.read_text()
+          old='''        maven {
+                      url = uri("https://repo1.maven.org/maven2")
+                      content {
+                          includeModule("org.jetbrains.kotlinx", "kotlinx-coroutines-android")
+                          includeModule("com.google.guava", "listenablefuture")
+                      }
+                  }'''
+          # Preserve all dependency versions; use the validated full Central mirror.
+          import re
+          pattern=r'        maven \{\s*url = uri\("https://repo1\.maven\.org/maven2"\)\s*content \{[^}]+\}\s*\}'
+          s,n=re.subn(pattern,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',s)
+          assert n==1
+          s=s.replace('repositories { google(); mavenCentral(); gradlePluginPortal() }','repositories { google(); maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() }')
+          p.write_text(s)
+          PY
       - name: Build isolated QA app and instrumentation
         run: |
           set -euo pipefail
@@ -71,6 +92,27 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
+      - name: Use previously validated Google-hosted Maven Central mirror
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/settings.gradle')
+          s=p.read_text()
+          old='''        maven {
+                      url = uri("https://repo1.maven.org/maven2")
+                      content {
+                          includeModule("org.jetbrains.kotlinx", "kotlinx-coroutines-android")
+                          includeModule("com.google.guava", "listenablefuture")
+                      }
+                  }'''
+          # Preserve all dependency versions; use the validated full Central mirror.
+          import re
+          pattern=r'        maven \{\s*url = uri\("https://repo1\.maven\.org/maven2"\)\s*content \{[^}]+\}\s*\}'
+          s,n=re.subn(pattern,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',s)
+          assert n==1
+          s=s.replace('repositories { google(); mavenCentral(); gradlePluginPortal() }','repositories { google(); maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() }')
+          p.write_text(s)
+          PY
       - name: Prepare identical production packaging with new version codes
         env:
           BUILD_CODE: ${{ matrix.code }}
@@ -115,6 +157,7 @@ jobs:
             done
           fi
           mkdir -p unsigned
+          printf '%s\n' "$epoch" > "unsigned/$BUILD_NAME.epoch"
           cp android-driver/app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/$BUILD_NAME.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "unsigned/$BUILD_NAME.apk" > /tmp/via-badging.txt
           grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$BUILD_CODE' versionName='$BUILD_VERSION'" /tmp/via-badging.txt
