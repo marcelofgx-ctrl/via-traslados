@@ -29,6 +29,9 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.56.1
           npx playwright install chromium webkit
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory /tmp/via-v31420-tools
+          git config --global --add safe.directory /tmp/via-v31418-web-source
           git worktree add --detach /tmp/via-v31420-tools 00611bbde4333203e1b2809863099293c572ce83
           git worktree add --detach /tmp/via-v31418-web-source c2617715a6c10be69994d933968327019a7e4e96
           ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/via-v31418-web-source/node_modules
