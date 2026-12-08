@@ -86,3 +86,5 @@ jobs:
         run: rm -f "$RUNNER_TEMP/via-v120-upload.log"
 
 # Rerun complete candidate validation after narrow header grid correction.
+
+# Rerun after exact synthetic telemetry isolation and screenshot-based typography correction.
