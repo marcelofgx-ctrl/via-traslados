@@ -12,7 +12,8 @@ concurrency:
 jobs:
   stage:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
@@ -27,7 +28,7 @@ jobs:
       - name: Install existing test tooling
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.56.1
-          npx playwright install --with-deps chromium webkit
+          npx playwright install chromium webkit
           git worktree add --detach /tmp/via-v31420-tools 00611bbde4333203e1b2809863099293c572ce83
           git worktree add --detach /tmp/via-v31418-web-source c2617715a6c10be69994d933968327019a7e4e96
           ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/via-v31418-web-source/node_modules
