@@ -34,6 +34,12 @@ for(const engine of [chromium,webkit]){
    assert.equal(await p.locator('.via120-categories').textContent(),'Aeropuertos · Puertos · Hoteles');
    assert.equal(await p.locator('.via120-title-lead').evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
    assert.equal(await p.locator('.via120-title-motion').evaluate(e=>getComputedStyle(e).color),'rgb(144, 242, 218)');
+   for(const [selector,expected] of [['.via120-title-lead','rgb(255, 255, 255)'],['.via120-title-motion','rgb(144, 242, 218)'],['.home-intro p','rgb(255, 255, 255)']]){
+    const style=await p.locator(selector).evaluate(e=>({fill:getComputedStyle(e).webkitTextFillColor,opacity:getComputedStyle(e).opacity}));
+    assert.equal(style.fill,expected,'actual text paint '+selector);
+    assert.equal(style.opacity,'1');
+   }
+
    for(const id of ['home-origin','home-destination','location-shortcut','home-date','home-time','home-passengers','start-booking']){
     const el=p.locator('#'+id);assert.equal(await el.count(),1,id);
     const b=await el.boundingBox();assert(b&&b.x>=-1&&b.x+b.width<=width+1,id+' overflow '+JSON.stringify(b));
