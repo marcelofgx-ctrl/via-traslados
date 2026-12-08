@@ -22,8 +22,14 @@ try {
   const hr=await h.boundingBox(),br=await p.locator('#location-shortcut').boundingBox();
   assert(hr&&br&&hr.x>=0&&hr.x+hr.width<=width&&Math.abs(hr.x+hr.width/2-(br.x+br.width/2))<40,'hint must point to GPS and fit viewport');
   async function assertPointer(){
-   const a=await p.locator('#via-home-location-hint-v31411 .via-hint-pointer').boundingBox(),g=await p.locator('#location-shortcut').boundingBox();
-   assert(a&&g&&Math.abs((a.x+a.width/2)-(g.x+g.width/2))<=2,'pointer must target exact compass center');
+   // Measure both elements in the same browser task, not in separate animation frames.
+   const geometry=await p.evaluate(()=>{
+    const a=document.querySelector('#via-home-location-hint-v31411 .via-hint-pointer'),g=document.querySelector('#location-shortcut');
+    if(!a||!g)return null;
+    const ar=a.getBoundingClientRect(),gr=g.getBoundingClientRect();
+    return {arrow:ar.x+ar.width/2,gps:gr.x+gr.width/2,transform:getComputedStyle(g).transform,transition:getComputedStyle(g).transitionProperty};
+   });
+   assert(geometry&&Math.abs(geometry.arrow-geometry.gps)<=2,'pointer must target exact compass center '+JSON.stringify({width,geometry}));
   }
   await assertPointer();assert.equal(await h.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(65, 127, 169)');
   // Simulate late mobile layout changes: shift compass left without resize or scroll.
