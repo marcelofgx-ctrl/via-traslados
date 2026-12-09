@@ -14,9 +14,10 @@ import org.json.JSONObject;
 public final class PremiumLayoutInstrumentation extends Instrumentation {
     private String bioPhase="";
     private boolean visualOnly,compactViewport,realSample,graphite;
-    private boolean alertSignalOnly;
-    @Override public void onCreate(Bundle args){super.onCreate(args);alertSignalOnly=args!=null&&"true".equals(args.getString("alert_signal"));bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
+    private boolean alertSignalOnly,refinedTripOnly;
+    @Override public void onCreate(Bundle args){super.onCreate(args);refinedTripOnly=args!=null&&"true".equals(args.getString("refined_trip"));alertSignalOnly=args!=null&&"true".equals(args.getString("alert_signal"));bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
     @Override public void onStart(){
+        if(refinedTripOnly){checkRefinedTrip();return;}
         if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
@@ -43,6 +44,53 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
         else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+    }
+
+    private void checkRefinedTrip(){
+        Bundle result=new Bundle();
+        MainActivity activity=null;final android.app.Dialog[] dialog={null};final int[] writes={0};
+        try{
+            activity=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            final MainActivity a=activity;
+            JSONObject item=new JSONObject().put("id","VIA-QA-REFINED-001").put("status","cancelled").put("date","2030-01-20").put("time","10:00").put("origin","Cerca de CALLE DE PRUEBA 1234, Barrio de ensayo, Canelones").put("destination","Centro de negocios Torre 4 · Avenida de ejemplo 1266, Montevideo").put("name","Pasajera de prueba").put("phone","000000000").put("email","pasajera@example.invalid").put("passengers",1).put("bags",1).put("route",new JSONObject().put("distanceKm",16).put("durationMinutes",33));
+            uiStep("open cancelled synthetic founder detail",()->{
+                setField(a,"staffRole","admin");setField(a,"staffUserId","qa-founder");setField(a,"staffToken","synthetic-only");setField(a,"canManageRoles",true);
+                dialog[0]=a.details(item,(method,path,payload,reply)->{
+                    require(path.equals("/api/admin/reservation-center/VIA-QA-REFINED-001"),"isolated founder endpoint");
+                    if("GET".equals(method))reply.call(200,"{\"reservation\":{\"id\":\"VIA-QA-REFINED-001\",\"status\":\"cancelled\",\"updatedAt\":\"2030-01-01 00:00:00\",\"eventRevision\":1,\"auditRevision\":1},\"allowed\":{\"softDelete\":true}}","");
+                    else{require("PATCH".equals(method)&&"soft-delete".equals(payload.optString("action")),"distinct nonphysical action");writes[0]++;reply.call(409,"","Conflict");}
+                });
+            });
+            uiStep("refined real Android visual and controls",()->{
+                View root=dialog[0].getWindow().getDecorView();
+                TextView origin=root.findViewWithTag("trip-route-address-A"),dest=root.findViewWithTag("trip-route-address-B"),label=root.findViewWithTag("trip-route-label-A");
+                require(origin!=null&&dest!=null&&!origin.getTypeface().isBold()&&!dest.getTypeface().isBold(),"regular address typography");
+                require(label!=null&&label.getCurrentTextColor()==0xff075b50,"high-contrast route label");
+                TextView status=(TextView)find(root,"Cancelada");require(status!=null&&status.getCurrentTextColor()==0xffa12b42,"cancelled semantic red");
+                require(root.findViewWithTag("trip-fare-amount")!=null&&find(root,"Sin precio")!=null,"price emphasis retained");
+                View action=root.findViewWithTag("trip-logical-removal");require(action!=null,"founder permitted action");
+                View yes=root.findViewWithTag("trip-hide-yes"),no=root.findViewWithTag("trip-hide-no");
+                require(!yes.isShown()&&writes[0]==0,"no accidental deletion");
+                View open=findDescription(root,"Confirmar baja lógica");require(open!=null&&open.performClick()&&yes.isShown(),"inline confirmation");
+                require(no.performClick()&&!yes.isShown()&&writes[0]==0,"No cancels confirmation without request");
+                require(open.performClick()&&yes.performClick()&&writes[0]==1&&dialog[0].isShowing(),"server conflict never hides reservation");
+                require(no.performClick()&&open.performClick(),"restore inline confirmation for screenshot");
+                android.widget.ScrollView viewport=root.findViewWithTag("approved-trip-scroll");
+                Configuration cfg=a.getResources().getConfiguration();
+                String metrics=cfg.screenWidthDp+"x"+cfg.screenHeightDp+" dp, font="+cfg.fontScale+", content="+viewport.getChildAt(0).getHeight()+", available="+viewport.getHeight();
+                if(cfg.screenWidthDp>=360&&cfg.screenHeightDp>=760&&cfg.fontScale<=1.01f)require(!viewport.canScrollVertically(1),"normal viewport without scroll: "+metrics);
+                android.util.Log.i("ViaLayoutQA","REFINED_TRIP_GEOMETRY "+metrics);
+                View page=root.findViewWithTag("approved-trip-detail");android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(page.getWidth(),page.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);page.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"trip-refined-cancelled.png");
+            });
+            flushImages();
+            uiStep("ordinary admin cannot access removal",()->{
+                dialog[0].dismiss();setField(a,"canManageRoles",false);
+                dialog[0]=a.details(item,(method,path,payload,reply)->{throw new AssertionError("nonfounder must not request privileged endpoint");});
+                require(dialog[0].getWindow().getDecorView().findViewWithTag("trip-logical-removal")==null,"nonfounder hidden");
+            });
+            result.putString("stream","\nREFINED_TRIP_OK: native typography, semantic status, price, inline permission and conflict checks.\n");finish(-1,result);
+        }catch(Throwable t){result.putString("stream","\nREFINED_TRIP_FAILED: "+t+"\n");finish(0,result);}
+        finally{final MainActivity cleanup=activity;if(cleanup!=null)runOnMainSync(()->{if(dialog[0]!=null)dialog[0].dismiss();cleanup.finish();});}
     }
 
     /** Fresh emulator package, synthetic local tests only. Never touches a booking or account. */
