@@ -78,6 +78,7 @@ async function viaSaveRouteRules(env,p,actor) {
   return {status:200,...record};
 }
 async function guideForBooking(env, actor, id) {''')
+replace('admin_route_rule_capability','''return send({ currency: "UYU", config: await pricingSettings222222222222222222(env), advisory: true });''','''return send({ currency: "UYU", config: await pricingSettings222222222222222222(env), advisory: true, routeRulesVersion:1 });''')
 replace('special_rule_guide','''  const guide = priceGuide2(Number(route.distance_m) / 1e3, Number(route.duration_s) / 60, params);''','''  let guide = priceGuide2(Number(route.distance_m) / 1e3, Number(route.duration_s) / 60, params);
   let special=null;
   const rules=await viaLoadRouteRules(env);
