@@ -21,6 +21,15 @@ def patch_line(n,old,new):
 patch_line(697,'WHERE id=? AND " + auth.sql','WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key=\'reservation_soft_delete:\'||bookings.id) AND " + auth.sql')
 patch_line(701,'WHERE id=? AND " + auth.sql','WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key=\'reservation_soft_delete:\'||bookings.id) AND " + auth.sql')
 patch_line(732,'WHERE id=? AND " + auth.sql','WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key=\'reservation_soft_delete:\'||bookings.id) AND " + auth.sql')
+# Prevent pending mail and trip notices from claiming or reading a hidden trip.
+patch_line(1384,"m.due_at<=unixepoch()","m.due_at<=unixepoch() AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||m.booking_id)")
+patch_line(1392,"WHERE b.id=?","WHERE b.id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||b.id)")
+patch_line(1402,"if (isSend) submitted = true;","if (isSend) { const hidden=await db.prepare(\"SELECT 1 AS hidden FROM service_settings WHERE setting_key=?\").bind(\"reservation_soft_delete:\"+event.booking_id).first(); if(hidden)throw Error(\"VIA_HIDDEN_MAIL\"); submitted = true; }")
+patch_line(18776,"WHERE b.status='confirmed'","WHERE b.status='confirmed' AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||b.id)")
+patch_line(18781,"AND (? IS NULL OR booking_id=?)","AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||via_trip_notice_outbox.booking_id) AND (? IS NULL OR booking_id=?)")
+patch_line(18787,"WHERE b.id=?","WHERE b.id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||b.id)")
+patch_line(18789,"if (valid2) outcome","if (valid2 && !await db.prepare(\"SELECT 1 AS hidden FROM service_settings WHERE setting_key=?\").bind(\"reservation_soft_delete:\"+claim.booking_id).first()) outcome")
+
 lines=s.splitlines(keepends=True)
 prefix=''.join(lines[:121000]);tail=''.join(lines[121000:]);counts={}
 def replace(label,old,new):
