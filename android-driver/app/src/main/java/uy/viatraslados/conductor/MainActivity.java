@@ -147,7 +147,7 @@ public final class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(LIGHT);
         setContentView(root);
-        if(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)appUpdates=new AppUpdateFlow(this,(method,path,payload,done)->api(method,path,payload,done::call),this::updateBusy);
+        if(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)appUpdates=new AppUpdateFlow(this,(method,path,payload,done)->api(method,path,payload,done::call),this::updateBusy,()->staffToken);
         if(BuildConfig.VIA_DRIVER_PROFILE_QA||BuildConfig.VIA_PRODUCTION)driverProfile=new DriverProfileFlow(this,(method,path,payload,done)->api(method,path,payload,done::call));
         // La variante productiva nunca puede iniciar una sesión QA pública.
         if(BuildConfig.VIA_PRODUCTION && (BuildConfig.VIA_ONLINE_QA || BuildConfig.VIA_PREVIEW))
