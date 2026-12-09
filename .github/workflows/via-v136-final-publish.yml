@@ -81,8 +81,15 @@ jobs:
           done
           for apk in old/*.apk; do
             n=$(basename "$apk")
-            curl -fLsS --retry 5 --retry-all-errors --max-time 180 "https://via-traslados-apk-v129.marcelof-gx.workers.dev/$n" -o "/tmp/$n"
-            cmp "$apk" "/tmp/$n"
+            for attempt in 1 2 3 4 5; do
+              rm -f "/tmp/$n"
+              if curl -fLsS --retry 3 --retry-all-errors --max-time 180 -H 'Cache-Control: no-cache' "https://via-traslados-apk-v129.marcelof-gx.workers.dev/$n" -o "/tmp/$n" && cmp "$apk" "/tmp/$n"; then
+                echo "EXISTING_DOWNLOAD_REVERIFIED $n"
+                break
+              fi
+              test "$attempt" -lt 5 || exit 1
+              sleep 3
+            done
           done
           python3 - <<'PY'
           import hashlib,json,pathlib
