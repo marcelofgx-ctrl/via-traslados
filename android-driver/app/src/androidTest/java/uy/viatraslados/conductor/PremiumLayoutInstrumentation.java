@@ -55,7 +55,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             final MainActivity a=activity;
             JSONObject item=new JSONObject().put("id","VIA-QA-QUOTE-001").put("status","requested").put("canQuote",true).put("serviceType","airport").put("origin","Cerca de CALLE DE PRUEBA 1234, Barrio de ensayo, Canelones").put("destination","Aeropuerto de prueba, Canelones").put("route",new JSONObject().put("distanceKm",2.9).put("durationMinutes",13));
             JSONObject config=new JSONObject().put("baseUyu",0).put("perKmUyu",50).put("perMinuteUyu",0).put("minTargetUyu",850).put("minFloorUyu",650).put("lowFactorBps",7500).put("highFactorBps",15500).put("returnFactorBps",5000).put("tollUyu",150).put("parkingUyu",0).put("waitPerMinuteUyu",0).put("referralUyu",500);
-            JSONObject response=new JSONObject().put("canQuote",true).put("pricingVersion",137).put("pricing",config).put("commissionBps",0).put("guide",new JSONObject().put("minimum",650).put("suggested",850).put("maximum",1320).put("base",0).put("distance",145).put("time",0).put("minimumApplied",true));
+            JSONObject response=new JSONObject().put("canQuote",true).put("pricingVersion",137).put("extrasTraceVersion",1).put("pricing",config).put("commissionBps",0).put("guide",new JSONObject().put("minimum",650).put("suggested",850).put("maximum",1320).put("base",0).put("distance",145).put("time",0).put("minimumApplied",true));
             uiStep("open isolated quote and manually clear amount before asynchronous response",()->{
                 setField(a,"staffRole","admin");setField(a,"staffUserId","qa-founder");
                 dialog[0]=a.quote(item,(method,path,payload,reply)->{
@@ -70,6 +70,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 View recommended=find(dialog[0].getWindow().getDecorView(),"Oferta recomendada");
                 require(recommended!=null&&((View)recommended.getParent()).performClick(),"recommended tariff selectable");
                 require("850".equals(amount.getText().toString()),"recommended amount applied");
+                require(find(dialog[0].getWindow().getDecorView(),"Peajes").isEnabled(),"nonzero configured toll enabled");
+                require(!find(dialog[0].getWindow().getDecorView(),"Estacionamiento").isEnabled()&&!find(dialog[0].getWindow().getDecorView(),"Espera").isEnabled(),"zero extras disabled");
                 amount.clearFocus();
             });
             waitForIdleSync();
@@ -80,6 +82,9 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 require(page!=null&&viewport!=null,"dedicated native page");
                 View submit=find(root,"Enviar propuesta y tomar viaje  →");
                 require(submit!=null&&submit.isShown()&&submit.getWidth()>0,"fixed submit action visible");
+                View amount=root.findViewWithTag("quote-edit-amount");android.graphics.Rect ar=new android.graphics.Rect();
+                require(amount.getGlobalVisibleRect(ar)&&ar.height()>=amount.getHeight()-2,"editable amount fully visible even on compact viewport");
+                View net=find(root,"Neto estimado");android.graphics.Rect nr=new android.graphics.Rect();require(net!=null&&net.getGlobalVisibleRect(nr)&&nr.height()>=net.getHeight()-2,"net result fully visible");
                 require(find(root,"Aeropuerto")!=null&&find(root,"Regreso contratado")!=null&&find(root,"Importe al pasajero")!=null,"quote sections");
                 Configuration cfg=a.getResources().getConfiguration();
                 String metrics=cfg.screenWidthDp+"x"+cfg.screenHeightDp+" dp, font="+cfg.fontScale+", content="+viewport.getChildAt(0).getHeight()+", available="+viewport.getHeight();
@@ -127,6 +132,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             uiStep("measure and capture settled inline confirmation",()->{
                 View root=dialog[0].getWindow().getDecorView();
                 View yes=root.findViewWithTag("trip-hide-yes"),no=root.findViewWithTag("trip-hide-no");
+                View back=root.findViewWithTag("trip-back-footer");require(back!=null&&back.isShown()&&back.getWidth()>0,"fixed back action restored");
                 require(yes.isShown()&&no.isShown()&&yes.getWidth()>0&&no.getWidth()>0,"confirmation controls actually laid out");
                 android.widget.ScrollView viewport=root.findViewWithTag("approved-trip-scroll");
                 Configuration cfg=a.getResources().getConfiguration();
