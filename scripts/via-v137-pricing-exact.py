@@ -23,6 +23,8 @@ replace('bounds','''    perKmUyu: [1, 500],
     lowFactorBps: [5e3, 1e4],
     highFactorBps: [1e4, 3e4],
     returnFactorBps: [0, 1e4], tollUyu: [0, 1e4], parkingUyu: [0, 1e4], waitPerMinuteUyu: [0, 100], referralUyu: [0, 15e3]''')
+replace('invalid_saved_rates','''  return validRateSettings22222222222222222(config) ? config : { ...DEFAULT_GUIDE2222222222222222222222 };''','''  if(!validRateSettings22222222222222222(config))throw Error("INVALID_STORED_PRICING");
+  return config;''')
 replace('save_compat','async function savePricingSettings222222222222222222(env, config, actor) {\n','''async function savePricingSettings222222222222222222(env, config, actor) {
   const previous = await pricingSettings222222222222222222(env);
   const required = ["baseUyu","perKmUyu","perMinuteUyu","minTargetUyu","minFloorUyu","lowFactorBps","highFactorBps"];
