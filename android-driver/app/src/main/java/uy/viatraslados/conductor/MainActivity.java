@@ -3565,6 +3565,8 @@ public final class MainActivity extends Activity {
                     info.setText("Todavía no está calculada la ruta. Ingresá una tarifa manual.");
                     return;
                 }
+                JSONObject special=guide.optJSONObject("specialRule");
+                if(special!=null){String k=special.optString("kind");kindChip.setText(k.equals("airport")?"Aeropuerto":k.equals("interdepartmental")?"Interdepartamental":"Tarifa especial");}
                 int[] values={guide.optInt("minimum"),guide.optInt("suggested"),
                     guide.optInt("maximum")};
                 String[] labels={"Referencia","Oferta recomendada","Tope sugerido"};
@@ -3599,6 +3601,7 @@ public final class MainActivity extends Activity {
                     if(tariffConfig[0]!=null)returnInfo.setText("Regreso: "+tariffConfig[0].optInt("returnFactorBps",5000)/100+" % de la ida. Sin segundo trayecto confirmado.");
                     java.util.Locale locale=new java.util.Locale("es","UY");
                     breakdown.setText(String.format(locale,"Base por traslado   $ %,.0f\nKilometraje   $ %,.2f\nTiempo estimado   $ %,.2f%s\nTotal orientativo   $ %,d",guide.optDouble("base"),guide.optDouble("distance"),guide.optDouble("time"),guide.optBoolean("minimumApplied")?"\nMínimo aplicado":"",values[1]));
+                    if(special!=null)breakdown.setText("Regla especial · "+special.optString("label")+"\nTotal orientativo   $ "+String.format(locale,"%,d",values[1]));
                     info.setText(extraTrace[0]?"":"Extras no habilitados hasta disponer de registro seguro.");info.setVisibility(extraTrace[0]?View.GONE:View.VISIBLE);
                 }else{breakdown.setText("El servidor todavía no informa el desglose. Usá los importes orientativos.");info.setText("No incluye peajes, esperas ni regreso vacío.");}
             }catch(Exception e){info.setText("No se pudo interpretar la guía. Cotizá manualmente.");}
@@ -5206,6 +5209,9 @@ public final class MainActivity extends Activity {
             public void onTextChanged(CharSequence x,int a,int b,int c){if(loaded[0])update.run();}
             public void afterTextChanged(android.text.Editable x){}
         });
+        LinearLayout rulesCard=column();
+        Button routeRules=button("Tarifas especiales por recorrido  ›",false,v->openRoutePricingRules());
+        rulesCard.addView(routeRules,new LinearLayout.LayoutParams(-1,dp(48)));rulesCard.setVisibility(View.GONE);appendCard(body,rulesCard,6);
         TextView problem=text("",11,0xffa12b42,false);footer.addView(problem);
         Button save=button("Guardar parámetros de tarifa",true,null);save.setEnabled(false);
         Button proposal=button("Usar propuesta de Álvaro",false,v->{
@@ -5218,7 +5224,9 @@ public final class MainActivity extends Activity {
             if(!panel.isShowing())return;
             if(status!=200){problem.setText("No se pudieron cargar las tarifas.");return;}
             try{
-                JSONObject p=new JSONObject(data).getJSONObject("config");
+                JSONObject response=new JSONObject(data);
+                JSONObject p=response.getJSONObject("config");
+                rulesCard.setVisibility(response.optInt("routeRulesVersion")==1?View.VISIBLE:View.GONE);
                 extended[0]=p.has("returnFactorBps")&&p.has("tollUyu")&&p.has("parkingUyu")&&p.has("waitPerMinuteUyu")&&p.has("referralUyu");
                 int count=extended[0]?keys.length:7;
                 for(int i=0;i<count;i++){
@@ -5246,6 +5254,113 @@ public final class MainActivity extends Activity {
                 });
             }catch(Exception e){problem.setText("Ingresá valores numéricos válidos.");}
         });
+    }
+
+    // Geographic rules are separate from the general tariff parameters. No draft writes until explicit save.
+    private void openRoutePricingRules(){
+        if(!canManageRoles||staffToken==null)return;
+        final String account=staffUserId;
+        LinearLayout[] sections=new LinearLayout[2];
+        Dialog panel=premiumPage("","Tarifas especiales","Reglas por zonas verificadas · UYU","",sections);
+        LinearLayout body=sections[0],footer=sections[1];
+        addLine(body,"La regla se aplica únicamente si las coordenadas registradas de ambos extremos coinciden con una sola zona configurada. En caso de duda se conserva la tarifa general.",12,MUTED,false,8);
+        LinearLayout list=column();body.addView(list,new LinearLayout.LayoutParams(-1,-2));
+        TextView note=text("Cargando reglas…",12,MUTED,false);footer.addView(note);
+        Button add=button("Agregar regla",false,null);add.setEnabled(false);footer.addView(add,new LinearLayout.LayoutParams(-1,dp(44)));
+        Button save=button("Guardar reglas especiales",true,null);save.setEnabled(false);footer.addView(save,new LinearLayout.LayoutParams(-1,dp(46)));
+        final java.util.ArrayList<JSONObject> drafts=new java.util.ArrayList<>();
+        final String[] revision={null};
+        final boolean[] saving={false};
+        Runnable[] render={null};
+        render[0]=()->{
+            list.removeAllViews();
+            if(drafts.isEmpty())addLine(list,"Sin reglas especiales. Se aplica la tarifa general.",12,MUTED,false,5);
+            for(int i=0;i<drafts.size();i++){
+                final int index=i;JSONObject rule=drafts.get(i);
+                LinearLayout card=column();tripSurface(card,0xfff0faf7,8);
+                compactLine(card,rule.optString("label")+"  ·  $ "+rule.optInt("fareUyu"),15,INK,true,3);
+                compactLine(card,(rule.optBoolean("enabled")?"Activa":"Desactivada")+" · "+(rule.optBoolean("bidirectional")?"Ambos sentidos":"Solo ida"),11,MUTED,false,4);
+                LinearLayout controls=row();
+                Button edit=button("Editar",false,v->editRoutePricingRule(rule,draft->{drafts.set(index,draft);render[0].run();note.setText("Cambios sin guardar.");}));
+                Button remove=button("Quitar",false,v->{drafts.remove(index);render[0].run();note.setText("Cambios sin guardar.");});
+                controls.addView(edit,new LinearLayout.LayoutParams(0,dp(42),1));controls.addView(remove,new LinearLayout.LayoutParams(0,dp(42),1));card.addView(controls);appendCard(list,card,6);
+            }
+            add.setEnabled(revision[0]!=null&&!saving[0]&&drafts.size()<20);
+        };
+        add.setOnClickListener(v->{if(revision[0]==null||saving[0]||drafts.size()>=20)return;editRoutePricingRule(null,draft->{drafts.add(draft);render[0].run();note.setText("Cambios sin guardar.");});});
+        save.setOnClickListener(v->{
+            if(revision[0]==null||saving[0]||!canManageRoles||!account.equals(staffUserId))return;
+            new AlertDialog.Builder(this).setTitle("Guardar reglas geográficas").setMessage("Las reglas quedarán activas según su estado para las próximas cotizaciones. No se modificarán importes ya acordados.").setNegativeButton("Volver",null).setPositiveButton("Guardar",(d,w)->{
+                if(!panel.isShowing()||!canManageRoles||!account.equals(staffUserId)||saving[0])return;
+                try{
+                    JSONArray values=new JSONArray();for(JSONObject draft:drafts)values.put(draft);
+                    JSONObject payload=new JSONObject().put("revision",revision[0]).put("rules",values);
+                    saving[0]=true;save.setEnabled(false);add.setEnabled(false);
+                    api("PATCH","/api/admin/pricing/route-rules",payload,(status,response,error)->{
+                        if(!panel.isShowing()||!account.equals(staffUserId))return;
+                        saving[0]=false;
+                        if(status==200){panel.dismiss();message("Reglas especiales guardadas.");}
+                        else if(status==409){revision[0]=null;note.setText("Las reglas cambiaron. Cerrá y volvé a abrir para revisar.");}
+                        else{save.setEnabled(true);add.setEnabled(drafts.size()<20);note.setText(error.isEmpty()?"No se pudieron guardar las reglas.":error);}
+                    });
+                }catch(Exception e){saving[0]=false;save.setEnabled(true);add.setEnabled(drafts.size()<20);note.setText("No se pudo preparar el guardado.");}
+            }).show();
+        });
+        api("GET","/api/admin/pricing/route-rules",null,(status,response,error)->{
+            if(!panel.isShowing()||!account.equals(staffUserId))return;
+            try{
+                if(status!=200)throw new IllegalArgumentException();
+                JSONObject data=new JSONObject(response);JSONArray rules=data.getJSONArray("rules");String rev=data.getString("revision");
+                if(rules.length()>20)throw new IllegalArgumentException();
+                for(int i=0;i<rules.length();i++)drafts.add(rules.getJSONObject(i));
+                revision[0]=rev;render[0].run();save.setEnabled(true);note.setText("Los cambios requieren guardado explícito.");
+            }catch(Exception e){revision[0]=null;note.setText("No se pudieron verificar las reglas. Guardado deshabilitado.");}
+        });
+    }
+    private void editRoutePricingRule(JSONObject existing,java.util.function.Consumer<JSONObject> apply){
+        if(!canManageRoles||staffToken==null)return;
+        final String account=staffUserId;
+        LinearLayout form=formContainer();
+        EditText label=formInput(form,"Nombre de la regla",InputType.TYPE_CLASS_TEXT);
+        EditText fare=formInput(form,"Tarifa especial en UYU",InputType.TYPE_CLASS_NUMBER);
+        final int signed=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED;
+        EditText olat=formInput(form,"Latitud de origen",signed),olon=formInput(form,"Longitud de origen",signed);
+        EditText orad=formInput(form,"Radio de origen (metros)",InputType.TYPE_CLASS_NUMBER);
+        EditText dlat=formInput(form,"Latitud de destino",signed),dlon=formInput(form,"Longitud de destino",signed);
+        EditText drad=formInput(form,"Radio de destino (metros)",InputType.TYPE_CLASS_NUMBER);
+        android.widget.Spinner type=new android.widget.Spinner(this);
+        String[] codes={"airport","interdepartmental","other"};
+        String[] names={"Aeropuerto","Interdepartamental","Otro"};
+        android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names);type.setAdapter(adapter);form.addView(type);
+        android.widget.CheckBox active=new android.widget.CheckBox(this);active.setText("Regla activa");active.setChecked(existing!=null&&existing.optBoolean("enabled"));form.addView(active);
+        android.widget.CheckBox reverse=new android.widget.CheckBox(this);reverse.setText("También en sentido inverso");form.addView(reverse);
+        if(existing!=null){
+            label.setText(existing.optString("label"));fare.setText(String.valueOf(existing.optInt("fareUyu")));
+            JSONObject o=existing.optJSONObject("origin"),d=existing.optJSONObject("destination");
+            if(o!=null){olat.setText(o.optString("lat"));olon.setText(o.optString("lon"));orad.setText(o.optString("radiusM"));}
+            if(d!=null){dlat.setText(d.optString("lat"));dlon.setText(d.optString("lon"));drad.setText(d.optString("radiusM"));}
+            for(int i=0;i<codes.length;i++)if(codes[i].equals(existing.optString("kind")))type.setSelection(i);
+            reverse.setChecked(existing.optBoolean("bidirectional"));
+        }
+        addLine(form,"Ingresá coordenadas de zonas comprobadas. No se aplican coincidencias por nombre de calle. Radio permitido: 25 a 50.000 m.",11,MUTED,false,5);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        AlertDialog editor=new AlertDialog.Builder(this).setTitle(existing==null?"Nueva regla":"Editar regla").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar",null).create();
+        editor.show();editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(!canManageRoles||!account.equals(staffUserId)){editor.dismiss();return;}
+            try{
+                String name=label.getText().toString().trim();int amount=Integer.parseInt(fare.getText().toString());
+                if(name.isEmpty()||name.length()>80||amount<1||amount>10000000)throw new IllegalArgumentException();
+                JSONObject o=routePricingRegion(olat,olon,orad),d=routePricingRegion(dlat,dlon,drad);
+                JSONObject draft=new JSONObject().put("id",existing==null?java.util.UUID.randomUUID().toString():existing.getString("id")).put("label",name).put("fareUyu",amount).put("origin",o).put("destination",d).put("enabled",active.isChecked()).put("bidirectional",reverse.isChecked()).put("kind",codes[type.getSelectedItemPosition()]);
+                apply.accept(draft);editor.dismiss();
+            }catch(Exception e){message("Verificá nombre, tarifa y coordenadas de ambas zonas.");}
+        });
+    }
+    private JSONObject routePricingRegion(EditText latitude,EditText longitude,EditText radius)throws Exception{
+        double lat=Double.parseDouble(latitude.getText().toString().replace(',','.')),lon=Double.parseDouble(longitude.getText().toString().replace(',','.'));
+        int metres=Integer.parseInt(radius.getText().toString());
+        if(!Double.isFinite(lat)||!Double.isFinite(lon)||lat<-36||lat>-30||lon<-59||lon>-52||metres<25||metres>50000)throw new IllegalArgumentException();
+        return new JSONObject().put("lat",lat).put("lon",lon).put("radiusM",metres);
     }
 
     private void confirmTeamRole(String id,String name,String role) {
