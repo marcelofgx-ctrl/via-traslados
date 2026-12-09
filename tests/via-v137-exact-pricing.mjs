@@ -35,5 +35,12 @@ assert.equal(guide.pricingVersion,137);assert.equal(guide.pricing.tollUyu,150);a
 assert.equal((await mod.guideForBooking(env,actor,'QA-HIDDEN')).status,404);
 assert.equal((await mod.quoteBooking(env,actor,'QA-HIDDEN',500)).status,403);
 assert.equal((await mod.guideForBooking(env,actor,'QA-CLOSED')).canQuote,false);
+// A still-requested synthetic reservation must be rejected solely by the hide marker.
+db.exec("INSERT INTO bookings VALUES('QA-STALE','requested',NULL); INSERT INTO booking_routes VALUES('QA-STALE',2900,780);");
+assert.equal((await mod.guideForBooking(env,actor,'QA-STALE')).canQuote,true);
+db.prepare('INSERT INTO service_settings VALUES(?,?,?,?)').run('reservation_soft_delete:QA-STALE','1','qa',0);
+assert.equal((await mod.guideForBooking(env,actor,'QA-STALE')).status,404);
+assert.equal((await mod.quoteBooking(env,actor,'QA-STALE',850)).status,403);
+assert.equal(db.prepare("SELECT status FROM bookings WHERE id='QA-STALE'").get().status,'requested');
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM booking_quotes').get().n,0);
 console.log('EXACT_PRICING_QA_OK legacy defaults, legacy clients preserve extras, parameter bounds, active guide, hidden reservation rejection');
