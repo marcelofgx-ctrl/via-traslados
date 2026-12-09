@@ -5033,59 +5033,81 @@ public final class MainActivity extends Activity {
     private void openPricingSettings(){
         if(!canManageRoles||staffToken==null)return;
         LinearLayout[] sections=new LinearLayout[2];
-        Dialog panel=premiumPage("ADMINISTRACIÓN","Guía de tarifas",
-            "Parámetros orientativos · pesos uruguayos","Configurar",sections);
+        Dialog panel=premiumPage("","Guía de tarifas","Configuración y reglas comerciales · UYU","",sections);
         LinearLayout body=sections[0],footer=sections[1];
-        addLine(body,"Ajustá los valores que alimentan el rango mínimo, sugerido y máximo. "+
-            "No incluye peajes, esperas, estacionamiento ni retornos vacíos.",
-            13,MUTED,false,13);
-        final String[] keys={"baseUyu","perKmUyu","perMinuteUyu",
-            "minTargetUyu","minFloorUyu","lowFactorBps","highFactorBps"};
-        final String[] titles={"Base por traslado (UYU)","Por kilómetro (UYU)",
-            "Por minuto (UYU)","Precio mínimo sugerido (UYU)",
-            "Piso absoluto del rango (UYU)","Banda baja (%)","Banda alta (%)"};
-        final int[] defaults={300,25,4,850,650,75,155};
-        EditText[] fields=new EditText[keys.length];
+        final String[] keys={"baseUyu","perKmUyu","perMinuteUyu","minTargetUyu","minFloorUyu","lowFactorBps","highFactorBps","returnFactorBps","tollUyu","parkingUyu","waitPerMinuteUyu","referralUyu"};
+        final String[] titles={"Base por traslado","Por kilómetro","Por minuto estimado","Mínimo sugerido","Piso del rango","Descuento orientativo (%)","Ajuste superior (%)","Regreso contratado (%)","Por peaje","Estacionamiento","Por minuto de espera","Comisión por derivación"};
+        final int[] proposed={0,50,0,850,650,25,55,50,0,0,0,500};
+        final EditText[] fields=new EditText[keys.length];
+        final boolean[] extended={false},loaded={false};
+        addLine(body,"Los valores opcionales en cero no suman al precio.",11,0xff45625c,false,5);
+        LinearLayout base=column();tripSurface(base,0xfff0faf7,7);
+        LinearLayout commercial=column();tripSurface(commercial,0xfff7f9fa,7);
+        LinearLayout optional=column();tripSurface(optional,0xfff0faf7,7);
+        tripSection(base,"wallet","PARÁMETROS DE CÁLCULO");
+        tripSection(commercial,"spark","RANGO Y REGRESO");
+        tripSection(optional,"wallet","ADICIONALES · UYU");
         for(int i=0;i<keys.length;i++){
-            addLine(body,titles[i],11,TEAL_DARK,true,5);
-            EditText field=new EditText(this);
-            field.setInputType(InputType.TYPE_CLASS_NUMBER);
-            field.setSingleLine(true);field.setTextSize(15);
-            field.setText(String.valueOf(defaults[i]));
-            field.setBackground(bg(Color.WHITE,12,BORDER));
-            field.setPadding(dp(12),dp(8),dp(12),dp(8));
-            body.addView(field,new LinearLayout.LayoutParams(-1,dp(45)));
-            spacer(body,10);
-            fields[i]=field;
+            LinearLayout group=i<5?base:i<8?commercial:optional;
+            LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label=text(titles[i],12,0xff253b35,false);
+            line.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+            EditText field=new EditText(this);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setTextSize(15);field.setTextColor(0xff18232d);field.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+            field.setPadding(dp(8),0,dp(8),0);field.setBackground(bg(Color.WHITE,9,0xffbfdcd3));field.setContentDescription(titles[i]);field.setEnabled(false);
+            line.addView(field,new LinearLayout.LayoutParams(dp(83),dp(36)));group.addView(line);spacer(group,3);fields[i]=field;
         }
+        appendCard(body,base,6);appendCard(body,commercial,6);appendCard(body,optional,6);
+        TextView preview=text("Cargando parámetros…",12,0xff285a4a,true);
+        preview.setPadding(dp(8),dp(6),dp(8),dp(6));preview.setBackground(bg(0xffe6f5ee,10,0));body.addView(preview);
+        Runnable update=()->{
+            try{
+                int b=Integer.parseInt(fields[0].getText().toString()),k=Integer.parseInt(fields[1].getText().toString()),t=Integer.parseInt(fields[2].getText().toString()),min=Integer.parseInt(fields[3].getText().toString());
+                long total=Math.round(Math.max(min,b+133d*k+120d*t)/10d)*10;
+                preview.setText("Ejemplo · 133 km / 120 min: $ "+String.format(new java.util.Locale("es","UY"),"%,d",total));
+            }catch(Exception e){preview.setText("Completá los parámetros para simular.");}
+        };
+        for(EditText field:fields)field.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence x,int a,int b,int c){}
+            public void onTextChanged(CharSequence x,int a,int b,int c){if(loaded[0])update.run();}
+            public void afterTextChanged(android.text.Editable x){}
+        });
+        TextView problem=text("",11,0xffa12b42,false);footer.addView(problem);
+        Button save=button("Guardar parámetros de tarifa",true,null);save.setEnabled(false);
+        Button proposal=button("Usar propuesta de Álvaro",false,v->{
+            if(!loaded[0]||!extended[0])return;
+            for(int i=0;i<fields.length;i++)fields[i].setText(String.valueOf(proposed[i]));
+            problem.setText("Vista previa: no se guardó ningún cambio.");update.run();
+        });proposal.setVisibility(View.GONE);footer.addView(proposal,new LinearLayout.LayoutParams(-1,dp(40)));
+        footer.addView(save,new LinearLayout.LayoutParams(-1,dp(46)));
         api("GET","/api/admin/pricing",null,(status,data,error)->{
             if(!panel.isShowing())return;
-            if(status!=200){message(error.isEmpty()?"Sin acceso a configuración de tarifas":error);return;}
+            if(status!=200){problem.setText("No se pudieron cargar las tarifas.");return;}
             try{
-                JSONObject params=new JSONObject(data).getJSONObject("config");
-                for(int i=0;i<keys.length;i++){
-                    int n=params.optInt(keys[i],i>=5?defaults[i]*100:defaults[i]);
-                    fields[i].setText(String.valueOf(i>=5?n/100:n));
+                JSONObject p=new JSONObject(data).getJSONObject("config");
+                extended[0]=p.has("returnFactorBps")&&p.has("tollUyu")&&p.has("parkingUyu")&&p.has("waitPerMinuteUyu")&&p.has("referralUyu");
+                int count=extended[0]?keys.length:7;
+                for(int i=0;i<count;i++){
+                    int n=p.getInt(keys[i]);if(i==5)n=100-n/100;else if(i==6)n=n/100-100;else if(i==7)n=n/100;
+                    fields[i].setText(String.valueOf(n));fields[i].setEnabled(true);
                 }
-            }catch(Exception ignored){}
+                if(!extended[0]){optional.setVisibility(View.GONE);((View)fields[7].getParent()).setVisibility(View.GONE);}
+                proposal.setVisibility(extended[0]?View.VISIBLE:View.GONE);
+                loaded[0]=true;save.setEnabled(true);update.run();
+            }catch(Exception e){problem.setText("Configuración no verificable. No se habilitó el guardado.");}
         });
-        TextView problem=text("",12,ORANGE,false);
-        footer.addView(problem);
-        Button save=button("Guardar parámetros de tarifa",true,null);
-        footer.addView(save,new LinearLayout.LayoutParams(-1,dp(46)));
         save.setOnClickListener(v->{
+            if(!loaded[0])return;
             try{
-                JSONObject config=new JSONObject();
-                for(int i=0;i<keys.length;i++){
+                JSONObject config=new JSONObject();int count=extended[0]?keys.length:7;
+                for(int i=0;i<count;i++){
                     int n=Integer.parseInt(fields[i].getText().toString().trim());
-                    config.put(keys[i],i>=5?n*100:n);
+                    if(i==5)n=(100-n)*100;else if(i==6)n=(100+n)*100;else if(i==7)n=n*100;
+                    config.put(keys[i],n);
                 }
                 save.setEnabled(false);
                 api("PATCH","/api/admin/pricing",config,(status,data,error)->{
-                    if(status==200){
-                        panel.dismiss();message("Parámetros de precios actualizados.");
-                    }else{save.setEnabled(true);problem.setText(error.isEmpty()?
-                        "Revisá los valores.":error);}
+                    if(status==200){panel.dismiss();message("Parámetros de precios actualizados.");}
+                    else{save.setEnabled(true);problem.setText(error.isEmpty()?"Revisá los valores.":error);}
                 });
             }catch(Exception e){problem.setText("Ingresá valores numéricos válidos.");}
         });
