@@ -251,7 +251,57 @@ replace('trace_result_index','''      insert=results[0];
     }else insert=await statement.run();''','''      insert=results[1];
     }else insert=await statement.run();''')
 replace('trace_insert_required','''    if (!insert.success || !confirmed || confirmed.driver_id !== actor.id''','''    if (!insert.success || !(insert.meta?.changes>0) || !confirmed || confirmed.driver_id !== actor.id''')
-assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+7
+replace('referral_and_detail_functions','''function viaReturnCandidateSQL() {''','''async function viaReferralCandidate(env,actor,id,config) {
+  if(!actor||actor.id==="master"||!Number.isSafeInteger(config.referralUyu)||config.referralUyu<=0)return null;
+  const row=await env.DB.prepare("SELECT released_by FROM booking_dispatch_releases WHERE booking_id=? AND released_by<>? AND released_by<>'master'").bind(id,actor.id).first();
+  if(!row||!row.released_by)return null;
+  return {amountUyu:config.referralUyu,source:"dispatch_release",releasedBy:row.released_by,status:"informative_unsettled"};
+}
+async function viaCommercialDetail(env,actor,id) {
+  const row=await env.DB.prepare("SELECT b.id,b.status,a.driver_id,s.setting_value FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN service_settings s ON s.setting_key='booking_quote_breakdown:'||b.id WHERE b.id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||b.id)").bind(id).first();
+  if(!row||(actor.role!=="admin"&&row.driver_id!==actor.id))return {status:404,error:"Traslado no disponible"};
+  let breakdown=null;
+  if(row.setting_value){
+    const raw=JSON.parse(row.setting_value);
+    if(raw&&raw.version===1)breakdown={tollCount:raw.tollCount,parking:raw.parking,waitMinutes:raw.waitMinutes,tollUyu:raw.tollUyu,parkingUyu:raw.parkingUyu,waitUyu:raw.waitUyu,extraTotalUyu:raw.extraTotalUyu,outboundUyu:raw.outboundUyu,totalUyu:raw.totalUyu,referral:raw.referral?{amountUyu:raw.referral.amountUyu,status:raw.referral.status}:null};
+  }
+  const pair=await env.DB.prepare("SELECT setting_key,setting_value FROM service_settings WHERE setting_key IN (?,?)").bind("booking_return_used:"+id,"booking_return_leg:"+id).first();
+  let returnTrip=null;
+  if(pair?.setting_value){
+    const counterpart=await env.DB.prepare("SELECT b.id,b.status,b.trip_date AS date,b.trip_time AS time,b.price_uyu AS price,a.driver_id FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id WHERE b.id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||b.id)").bind(pair.setting_value).first();
+    if(counterpart&&(actor.role==="admin"||counterpart.driver_id===actor.id))returnTrip={kind:pair.setting_key.startsWith("booking_return_used:")?"return":"outbound",id:counterpart.id,status:counterpart.status,date:counterpart.date,time:counterpart.time,price:counterpart.price};
+  }
+  return {status:200,breakdown,returnTrip};
+}
+function viaReturnCandidateSQL() {''')
+replace('referral_quote_arg','''async function quoteBooking(env, actor, bookingId, amount, extras=null, returnLink=null) {''','''async function quoteBooking(env, actor, bookingId, amount, extras=null, returnLink=null, referralAcknowledged=false) {''')
+replace('referral_quote_validation','''  let linked=null;
+  if(returnLink!==null){''','''  let referral=null;
+  if(referralAcknowledged!==false){
+    if(referralAcknowledged!==true||!breakdown)return {status:400,error:"Derivación inválida"};
+    referral=await viaReferralCandidate(env,actor,bookingId,await pricingSettings222222222222222222(env));
+    if(!referral)return {status:409,error:"La derivación no está disponible"};
+    breakdown={...breakdown,referral};
+  }
+  let linked=null;
+  if(returnLink!==null){''')
+replace('referral_atomic_guard','''    const traceKey="booking_quote_breakdown:"+bookingId;''','''    const referralGuard=referral?" AND EXISTS(SELECT 1 FROM booking_dispatch_releases WHERE booking_id=? AND released_by=?) AND COALESCE((SELECT CAST(setting_value AS INTEGER) FROM service_settings WHERE setting_key='via_pricing_referral'),0)=?":"";
+    const referralArgs=referral?[bookingId,referral.releasedBy,referral.amountUyu]:[];
+    const traceKey="booking_quote_breakdown:"+bookingId;''')
+replace('referral_atomic_trace','''"+returnGuard)
+        .bind(traceKey,trace,actor.id,bookingId,"reservation_soft_delete:"+bookingId,...returnArgs);''','''"+returnGuard+referralGuard)
+        .bind(traceKey,trace,actor.id,bookingId,"reservation_soft_delete:"+bookingId,...returnArgs,...referralArgs);''')
+replace('referral_guide','''returnLinkVersion:1, returnCandidate:visibility.mayQuote&&route.status==="requested"?await viaReturnCandidate(env,actor,id,params):null, pricing:params,''','''returnLinkVersion:1, returnCandidate:visibility.mayQuote&&route.status==="requested"?await viaReturnCandidate(env,actor,id,params):null, referralCandidate:visibility.mayQuote&&route.status==="requested"?((await viaReferralCandidate(env,actor,id,params))?.amountUyu??null):null, pricing:params,''')
+replace('referral_request','''body22?.returnLink===undefined?null:body22.returnLink);''','''body22?.returnLink===undefined?null:body22.returnLink,body22?.referralAcknowledged===undefined?false:body22.referralAcknowledged);''')
+replace('commercial_detail_route',r'''    const guideMatch = path.match(/^\/api\/operator\/requests\/([A-Z0-9-]+)\/price-guide$/);''',r'''    const commercialDetailMatch=path.match(/^\/api\/operator\/requests\/([A-Z0-9-]+)\/quote-breakdown$/);
+    if(commercialDetailMatch&&req.method==="GET"){
+      const actor=await authorized(req,env);
+      if(!actor)return err2("Acceso no autorizado",401);
+      const result=await viaCommercialDetail(env,actor,commercialDetailMatch[1]);
+      return result.error?err2(result.error,result.status):send(result);
+    }
+    const guideMatch = path.match(/^\/api\/operator\/requests\/([A-Z0-9-]+)\/price-guide$/);''')
+assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+9
 out.write_text(prefix+tail)
 # Extract exact patched functions for isolated SQL tests; exclude bundler metadata.
 def fn(name):
@@ -262,7 +312,7 @@ def var(name):
  m=re.search(r'^var '+re.escape(name)+r' = [\s\S]*?^\}\)?;',tail,re.M)
  assert m,name
  return m.group()
-names=['validRateSettings22222222222222222','pricingSettings222222222222222222','savePricingSettings222222222222222222','priceGuide2','quoteBreakdown2','visibilityFor','validatedQuoteExtras','quoteBooking','releaseBooking','viaValidRouteRules','viaMatchRouteRule','viaLoadRouteRules','viaSaveRouteRules','viaReturnCandidateSQL','viaReturnCandidate','guideForBooking']
+names=['validRateSettings22222222222222222','pricingSettings222222222222222222','savePricingSettings222222222222222222','priceGuide2','quoteBreakdown2','visibilityFor','validatedQuoteExtras','quoteBooking','releaseBooking','viaValidRouteRules','viaMatchRouteRule','viaLoadRouteRules','viaSaveRouteRules','viaReferralCandidate','viaCommercialDetail','viaReturnCandidateSQL','viaReturnCandidate','guideForBooking']
 guard=re.search(r'^function guardQuoteDB\([^\n]*\) \{[\s\S]*?^\}',prefix,re.M).group()
 module='const round10=v=>Math.round(v/10)*10;\n'+var('DEFAULT_GUIDE2222222222222222222222')+'\n'+var('RATE_KEYS22222222222222222')+'\n'+'\n'.join(fn(n) for n in names)
 module+='\nasync function driverPolicy(env,actor){return {canQuoteAll:true,canRelease:true,commissionBps:actor.role==="admin"?0:2500};}\n'
