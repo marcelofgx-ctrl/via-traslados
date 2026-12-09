@@ -3345,6 +3345,12 @@ public final class MainActivity extends Activity {
             }catch(Exception e){w.sending=false;if(w.submit!=null)w.submit.setEnabled(true);message("No se pudo verificar la solicitud. No se envió ningún cambio.");}
         });
     }
+    private void styleQuoteBand(LinearLayout band,boolean selected){
+        band.setSelected(selected);
+        band.setBackground(dashboardBackdrop(selected?0xff0f9a83:0xfffffefa,selected?0xff087069:0xfff7efde,12,selected?0xff53c4b3:0xffe5dfd2));
+        for(int n=0;n<band.getChildCount();n++)if(band.getChildAt(n) instanceof TextView)((TextView)band.getChildAt(n)).setTextColor(selected?Color.WHITE:INK);
+    }
+
     private Dialog approvedQuotePage(String id,LinearLayout[] sections){
         final boolean compact=tripCompact();
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
@@ -3367,11 +3373,11 @@ public final class MainActivity extends Activity {
         LinearLayout words=column();words.setPadding(dp(8),0,0,0);compactLine(words,"Cotizar traslado",compact?18:21,INK,true,1);compactLine(words,id,11,MUTED,false,0);
         title.addView(words,new LinearLayout.LayoutParams(0,-2,1));hero.addView(title);page.addView(hero);
         ScrollView scroll=new ScrollView(this);scroll.setTag("approved-quote-scroll");scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        LinearLayout body=column();body.setPadding(dp(compact?8:10),dp(5),dp(compact?8:10),dp(3));body.setClipChildren(false);body.setClipToPadding(false);
+        LinearLayout body=column();body.setFocusableInTouchMode(true);body.setPadding(dp(compact?8:10),dp(5),dp(compact?8:10),dp(3));body.setClipChildren(false);body.setClipToPadding(false);
         scroll.setClipToPadding(false);scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout footer=column();footer.setPadding(dp(10),dp(5),dp(10),dp(8));footer.setBackgroundColor(0xfff3faf7);page.addView(footer);
         sections[0]=body;sections[1]=footer;dialog.setContentView(page);dialog.show();
-        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-1);w.setStatusBarColor(0xfff8fcfd);w.setNavigationBarColor(0xfff3faf7);w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
+        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-1);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);w.setStatusBarColor(0xfff8fcfd);w.setNavigationBarColor(0xfff3faf7);w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
         return dialog;
     }
 
@@ -3482,6 +3488,7 @@ public final class MainActivity extends Activity {
                 if(tariffConfig[0]==null||watch.sending)return;
                 String key=index==0?"tollUyu":index==1?"parkingUyu":"waitPerMinuteUyu";
                 int unit=tariffConfig[0].optInt(key,0);
+                if(unit<=0)return;
                 LinearLayout form=column();form.setPadding(dp(18),dp(8),dp(18),dp(5));
                 addLine(form,"Referencia configurada: $ "+unit+(index==0?" por peaje":index==2?" por minuto":" por estacionamiento"),12,0xff43554e,false,6);
                 EditText units=new EditText(this);units.setInputType(InputType.TYPE_CLASS_NUMBER);units.setSingleLine(true);
@@ -3505,7 +3512,6 @@ public final class MainActivity extends Activity {
             });
         }
         final int[] feeBps={-1};
-        final boolean[] guideReady={false};
         final boolean[] amountEdited={false};
         price.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -3513,7 +3519,7 @@ public final class MainActivity extends Activity {
                 amountEdited[0]=true;
                 try{
                     long value=Long.parseLong(s.toString());
-                    for(int i=0;i<bands.getChildCount();i++){View band=bands.getChildAt(i);boolean selected=band.getTag() instanceof Integer&&((Integer)band.getTag()).longValue()+extrasTotal.getAsInt()==value;band.setSelected(selected);band.setBackground(dashboardBackdrop(selected?0xffe0f4ed:Color.WHITE,selected?0xffc7e8dc:0xfff5ebd7,12,selected?0xff359783:0xffe5dfd2));}
+                    for(int i=0;i<bands.getChildCount();i++){View band=bands.getChildAt(i);boolean selected=band.getTag() instanceof Integer&&((Integer)band.getTag()).longValue()+extrasTotal.getAsInt()==value;styleQuoteBand((LinearLayout)band,selected);}
                     grossText.setText("$ "+String.format(new java.util.Locale("es","UY"),"%,d",value));
                     if(feeBps[0]<0){feeText.setText("—");financials.setText("—");return;}
                     double fee=Math.round(value*feeBps[0]/100.0)/100.0;
@@ -3544,8 +3550,8 @@ public final class MainActivity extends Activity {
                 JSONObject example=payload.optJSONObject("exampleAtSuggested");
                 if(example!=null)feeBps[0]=example.optInt("commissionBps",-1);else feeBps[0]=payload.optInt("commissionBps",-1);
                 if(feeBps[0]<0||feeBps[0]>5000)feeBps[0]=-1;
-                if(price.getText().length()>0)price.setText(price.getText().toString());
                 if(guide==null){
+                    if(price.getText().length()>0)price.setText(price.getText().toString());
                     info.setText("Todavía no está calculada la ruta. Ingresá una tarifa manual.");
                     return;
                 }
@@ -3556,7 +3562,7 @@ public final class MainActivity extends Activity {
                     final int value=values[i];
                     LinearLayout box=column();
                     box.setPadding(dp(4),dp(6),dp(4),dp(6));
-                    box.setBackground(dashboardBackdrop(i==1?0xffe0f4ed:Color.WHITE,i==1?0xffc7e8dc:0xfff5ebd7,12,i==1?0xff359783:0xffe5dfd2));
+
                     TextView title=text(labels[i],9,MUTED,true);
                     title.setGravity(Gravity.CENTER);
                     box.addView(title);
@@ -3566,6 +3572,7 @@ public final class MainActivity extends Activity {
                         compact?16:20,i==1?TEAL_DARK:INK,true);
                     sum.setGravity(Gravity.CENTER);
                     box.addView(sum);
+                    styleQuoteBand(box,false);
                     box.setTag(value);box.setFocusable(true);
                     box.setContentDescription(labels[i]+": "+value+" pesos. Usar esta tarifa.");
                     box.setOnClickListener(v->price.setText(String.valueOf(value+extrasTotal.getAsInt())));
@@ -3574,10 +3581,10 @@ public final class MainActivity extends Activity {
                     bands.addView(box,p);
                 }
                 if(!amountEdited[0]&&price.getText().length()==0&&values[1]>0)price.setText(String.valueOf(values[1]));else if(price.getText().length()>0)price.setText(price.getText().toString());
-                guideReady[0]=true;
                 if(payload.optInt("pricingVersion")==137&&guide.has("base")){
                     tariffConfig[0]=payload.optJSONObject("pricing");
-                    for(Button extra:extraButtons)extra.setEnabled(tariffConfig[0]!=null);
+                    String[] extraKeys={"tollUyu","parkingUyu","waitPerMinuteUyu"};
+                    for(int i=0;i<extraButtons.length;i++)extraButtons[i].setEnabled(tariffConfig[0]!=null&&tariffConfig[0].optInt(extraKeys[i],0)>0);
                     if(tariffConfig[0]!=null)returnInfo.setText("Regreso: "+tariffConfig[0].optInt("returnFactorBps",5000)/100+" % de la ida. Sin segundo trayecto confirmado.");
                     java.util.Locale locale=new java.util.Locale("es","UY");
                     breakdown.setText(String.format(locale,"Base por traslado   $ %,.0f\nKilometraje   $ %,.2f\nTiempo estimado   $ %,.2f%s\nTotal orientativo   $ %,d",guide.optDouble("base"),guide.optDouble("distance"),guide.optDouble("time"),guide.optBoolean("minimumApplied")?"\nMínimo aplicado":"",values[1]));
