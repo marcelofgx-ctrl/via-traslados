@@ -53,6 +53,14 @@ jobs:
             print('ROUTE_ANCHOR',i+1)
             for n in range(max(0,i-2),min(len(lines),i+6)):
              print(f'{n+1}: {lines[n][:500]}')
+          for n in range(126715,min(len(lines),126780)):
+           print(f'FINAL_VERSION {n+1}: {lines[n][:750]}')
+          for n,l in enumerate(lines):
+           if re.match(r'^export \{',l):
+            print('EXPORT',n+1,lines[n:n+5])
+           if re.match(r'^(async )?function identity\d*\(',l):
+            print('IDENTITY_ANCHOR',n+1)
+            for j in range(n,min(n+28,len(lines))):print(f'IDENTITY {j+1}: {lines[j][:500]}')
           PY
       - name: Clean source
         if: always()
