@@ -49,13 +49,18 @@ jobs:
           source=Path('/tmp/via-soft-delete/baseline.mjs').read_text()
           lines=source.splitlines()
           # Restrict to latest code layer, and only specific commercial functions.
-          names=['pricingSettings','savePricingSettings','validRateSettings','priceGuide','guideForBooking','quoteBooking','visibilityFor','RATE_KEYS','DEFAULT_GUIDE']
+          names=['pricingSettings','savePricingSettings','validRateSettings','priceGuide','guideForBooking','quoteBooking','visibilityFor','releaseBooking','RATE_KEYS','DEFAULT_GUIDE']
           for name in names:
            matches=[i for i,l in enumerate(lines) if i>119000 and (re.search(r'function\s+'+name+r'\d*\s*\(',l) or re.search(r'\b(?:const|var)\s+'+name+r'\d*\s*=',l))]
            print('PRICING_ANCHOR',name,[i+1 for i in matches])
            for i in matches[-2:]:
             for j in range(max(0,i-1),min(len(lines),i+65)):
              print(str(j+1),lines[j])
+          # Locate exact latest route handlers and quote calls; no requests or booking data.
+          for i,line in enumerate(lines):
+           if i>119000 and (re.search(r'await\s+(?:quoteBooking|releaseBooking|guideForBooking)\(',line) or 'via_pricing_' in line and 'price-guide' in line):
+            print('V137_CALL_SITE',i+1)
+            for j in range(max(0,i-10),min(len(lines),i+17)):print(str(j+1),lines[j])
           print('SOFT_DELETE_MARKERS',source.count('reservation_soft_delete:'))
           print('ACTIVE_PRICING_AUDIT_OK')
           PY
