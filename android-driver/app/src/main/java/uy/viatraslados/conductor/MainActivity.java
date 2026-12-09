@@ -3452,9 +3452,11 @@ public final class MainActivity extends Activity {
         }
         final int[] feeBps={-1};
         final boolean[] guideReady={false};
+        final boolean[] amountEdited={false};
         price.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){
+                amountEdited[0]=true;
                 try{
                     long value=Long.parseLong(s.toString());
                     for(int i=0;i<bands.getChildCount();i++){View band=bands.getChildAt(i);boolean selected=band.getTag() instanceof Integer&&((Integer)band.getTag()).longValue()+extrasTotal.getAsInt()==value;band.setSelected(selected);band.setBackground(dashboardBackdrop(selected?0xffe0f4ed:Color.WHITE,selected?0xffc7e8dc:0xfff5ebd7,12,selected?0xff359783:0xffe5dfd2));}
@@ -3517,7 +3519,7 @@ public final class MainActivity extends Activity {
                     if(i>0)p.leftMargin=dp(7);
                     bands.addView(box,p);
                 }
-                if(price.getText().length()==0&&values[1]>0)price.setText(String.valueOf(values[1]));else if(price.getText().length()>0)price.setText(price.getText().toString());
+                if(!amountEdited[0]&&price.getText().length()==0&&values[1]>0)price.setText(String.valueOf(values[1]));else if(price.getText().length()>0)price.setText(price.getText().toString());
                 guideReady[0]=true;
                 if(payload.optInt("pricingVersion")==137&&guide.has("base")){
                     tariffConfig[0]=payload.optJSONObject("pricing");
