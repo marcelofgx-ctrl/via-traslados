@@ -3377,6 +3377,20 @@ public final class MainActivity extends Activity {
         spacer(body,5);
         LinearLayout calc=column();tripSurface(calc,0xfff6fbf8,7);tripSection(calc,"wallet","CÓMO SE CALCULÓ");
         TextView breakdown=text("Detalle disponible cuando se calcula la ruta.",11,0xff43554e,false);calc.addView(breakdown);appendCard(body,calc,5);
+        final JSONObject[] tariffConfig={null};
+        final int[] extraAmounts={0,0,0};
+        final String[] extraNames={"Peajes","Estacionamiento","Espera"};
+        final Button[] extraButtons=new Button[3];
+        LinearLayout extraCard=column();tripSurface(extraCard,0xfff6fbf8,6);tripSection(extraCard,"wallet","EXTRAS · OPCIONALES");
+        LinearLayout extraRow=row();
+        for(int i=0;i<3;i++){
+            Button extra=button(extraNames[i],false,null);extra.setTextSize(10);extra.setPadding(dp(3),0,dp(3),0);extra.setEnabled(false);
+            extra.setContentDescription("Configurar "+extraNames[i].toLowerCase(java.util.Locale.ROOT));
+            LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(0,dp(40),1);if(i>0)ep.leftMargin=dp(4);extraRow.addView(extra,ep);extraButtons[i]=extra;
+        }
+        extraCard.addView(extraRow);appendCard(body,extraCard,5);
+        TextView returnInfo=text("Regreso contratado · sin segundo trayecto confirmado",10,0xff52635e,false);
+        returnInfo.setPadding(dp(4),dp(2),dp(4),dp(3));body.addView(returnInfo);
         LinearLayout amountBox=row();amountBox.setGravity(Gravity.CENTER_VERTICAL);
         amountBox.setPadding(dp(9),dp(7),dp(9),dp(7));amountBox.setBackground(dashboardBackdrop(0xffe1f7ee,0xffbfead9,14,0xff79b9a5));
         LinearLayout amountLabel=column();amountLabel.setPadding(0,0,dp(8),0);
@@ -3395,10 +3409,10 @@ public final class MainActivity extends Activity {
         pencil.setContentDescription("Editar importe");inputFrame.addView(pencil,new LinearLayout.LayoutParams(dp(36),dp(44)));
         amountBox.addView(inputFrame,new LinearLayout.LayoutParams(0,-2,1.45f));
         appendCard(body,amountBox,5);
-        LinearLayout result=column();tripSurface(result,0xffe4f6eb,7);tripSection(result,"wallet","TU RESULTADO");
+        LinearLayout resultCard=column();tripSurface(resultCard,0xffe4f6eb,7);tripSection(resultCard,"wallet","TU RESULTADO");
         LinearLayout totals=row();TextView grossText=text("—",14,0xff18312b,true),feeText=text("—",14,0xff18312b,true),financials=text("—",18,0xff12643d,true);
         String[] resultLabels={"Cobrás al pasajero","Comisión","Neto estimado"};TextView[] resultValues={grossText,feeText,financials};
-        for(int i=0;i<3;i++){LinearLayout cell=column();cell.setGravity(Gravity.CENTER);TextView label=text(resultLabels[i],10,0xff43554e,false);label.setGravity(Gravity.CENTER);cell.addView(label);resultValues[i].setGravity(Gravity.CENTER);cell.addView(resultValues[i]);totals.addView(cell,new LinearLayout.LayoutParams(0,-2,1));}result.addView(totals);appendCard(body,result,5);
+        for(int i=0;i<3;i++){LinearLayout cell=column();cell.setGravity(Gravity.CENTER);TextView label=text(resultLabels[i],10,0xff43554e,false);label.setGravity(Gravity.CENTER);cell.addView(label);resultValues[i].setGravity(Gravity.CENTER);cell.addView(resultValues[i]);totals.addView(cell,new LinearLayout.LayoutParams(0,-2,1));}resultCard.addView(totals);appendCard(body,resultCard,5);
         addLine(body,"Al enviar la propuesta, el viaje se asignará a tu cuenta. "+
             "El pasajero deberá aceptarla y luego se confirmará el servicio.",
             12,MUTED,false,0);
@@ -3406,6 +3420,36 @@ public final class MainActivity extends Activity {
         Button submit=button("Enviar propuesta y tomar viaje  →",true,null);submit.setBackground(dashboardGradient(0xff149783,0xff075954,14,0));
         footer.addView(submit,new LinearLayout.LayoutParams(-1,dp(46)));
         watch.submit=submit;watch.info=info;
+        final java.util.function.IntSupplier extrasTotal=()->extraAmounts[0]+extraAmounts[1]+extraAmounts[2];
+        final java.util.function.LongSupplier currentPrice=()->{try{return Long.parseLong(price.getText().toString());}catch(Exception e){return 0;}};
+        for(int i=0;i<3;i++){
+            final int index=i;
+            extraButtons[i].setOnClickListener(v->{
+                if(tariffConfig[0]==null||watch.sending)return;
+                String key=index==0?"tollUyu":index==1?"parkingUyu":"waitPerMinuteUyu";
+                int unit=tariffConfig[0].optInt(key,0);
+                LinearLayout form=column();form.setPadding(dp(18),dp(8),dp(18),dp(5));
+                addLine(form,"Referencia configurada: $ "+unit+(index==0?" por peaje":index==2?" por minuto":" por estacionamiento"),12,0xff43554e,false,6);
+                EditText units=new EditText(this);units.setInputType(InputType.TYPE_CLASS_NUMBER);units.setSingleLine(true);
+                units.setHint(index==0?"Cantidad de peajes":index==2?"Minutos de espera":"Importe UYU");units.setText(index==1?String.valueOf(extraAmounts[index]>0?extraAmounts[index]:unit):"0");form.addView(units);
+                if(index!=1)addLine(form,"La cantidad se multiplica por la referencia. Si la tarifa es cero, no suma.",11,0xff52635e,false,4);
+                AlertDialog edit=new AlertDialog.Builder(this).setTitle(extraNames[index]).setView(form).setNegativeButton("Cancelar",null).setNeutralButton("Quitar",null).setPositiveButton("Aplicar",null).create();
+                java.util.function.IntConsumer apply=amount->{
+                    long total=currentPrice.getAsLong()-extraAmounts[index]+amount;
+                    if(total<0||total>10000000){message("Importe fuera de rango.");return;}
+                    extraAmounts[index]=amount;
+                    extraButtons[index].setText(extraNames[index]+(amount>0?" $"+amount:""));
+                    extraButtons[index].setSelected(amount>0);
+                    price.setText(String.valueOf(total));edit.dismiss();
+                };
+                edit.show();edit.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(b->apply.accept(0));
+                edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
+                    try{int count=Integer.parseInt(units.getText().toString());int limit=index==0?50:index==1?10000:1440;if(count<0||count>limit)throw new IllegalArgumentException();
+                        apply.accept(index==1?count:Math.multiplyExact(count,unit));
+                    }catch(Exception e){units.setError("Ingresá un valor válido.");}
+                });
+            });
+        }
         final int[] feeBps={-1};
         final boolean[] guideReady={false};
         price.addTextChangedListener(new android.text.TextWatcher(){
@@ -3413,7 +3457,7 @@ public final class MainActivity extends Activity {
             public void onTextChanged(CharSequence s,int start,int before,int count){
                 try{
                     long value=Long.parseLong(s.toString());
-                    for(int i=0;i<bands.getChildCount();i++){View band=bands.getChildAt(i);boolean selected=band.getTag() instanceof Integer&&((Integer)band.getTag()).longValue()==value;band.setSelected(selected);band.setBackground(dashboardBackdrop(selected?0xffe0f4ed:Color.WHITE,selected?0xffc7e8dc:0xfff5ebd7,12,selected?0xff359783:0xffe5dfd2));}
+                    for(int i=0;i<bands.getChildCount();i++){View band=bands.getChildAt(i);boolean selected=band.getTag() instanceof Integer&&((Integer)band.getTag()).longValue()+extrasTotal.getAsInt()==value;band.setSelected(selected);band.setBackground(dashboardBackdrop(selected?0xffe0f4ed:Color.WHITE,selected?0xffc7e8dc:0xfff5ebd7,12,selected?0xff359783:0xffe5dfd2));}
                     grossText.setText("$ "+String.format(new java.util.Locale("es","UY"),"%,d",value));
                     if(feeBps[0]<0){feeText.setText("—");financials.setText("—");return;}
                     double fee=Math.round(value*feeBps[0]/100.0)/100.0;
@@ -3428,6 +3472,7 @@ public final class MainActivity extends Activity {
             if(!panel.isShowing()||watch.sending)return;
             bands.removeAllViews();
             if(status!=200){
+                if(status==404||status==403){submit.setEnabled(false);info.setText("Esta solicitud ya no está disponible para cotizar.");if(BuildConfig.VIA_PRODUCTION)fetchBookings(false);return;}
                 info.setText("No hay guía disponible. Podés cotizar manualmente.");
                 return;
             }
@@ -3465,7 +3510,7 @@ public final class MainActivity extends Activity {
                     box.addView(sum);
                     box.setTag(value);box.setFocusable(true);
                     box.setContentDescription(labels[i]+": "+value+" pesos. Usar esta tarifa.");
-                    box.setOnClickListener(v->price.setText(String.valueOf(value)));
+                    box.setOnClickListener(v->price.setText(String.valueOf(value+extrasTotal.getAsInt())));
                     LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(56),1);
                     if(i>0)p.leftMargin=dp(7);
                     bands.addView(box,p);
@@ -3473,6 +3518,9 @@ public final class MainActivity extends Activity {
                 if(price.getText().length()==0)price.setText(String.valueOf(values[1]));else price.setText(price.getText().toString());
                 guideReady[0]=true;
                 if(payload.optInt("pricingVersion")==137&&guide.has("base")){
+                    tariffConfig[0]=payload.optJSONObject("pricing");
+                    for(Button extra:extraButtons)extra.setEnabled(tariffConfig[0]!=null);
+                    if(tariffConfig[0]!=null)returnInfo.setText("Regreso contratado · "+tariffConfig[0].optInt("returnFactorBps",5000)/100+" % · requiere segundo trayecto confirmado");
                     java.util.Locale locale=new java.util.Locale("es","UY");
                     breakdown.setText(String.format(locale,"Base $ %,.0f  ·  Km $ %,.2f\nTiempo estimado $ %,.2f%s\nTotal orientativo $ %,d",guide.optDouble("base"),guide.optDouble("distance"),guide.optDouble("time"),guide.optBoolean("minimumApplied")?" · mínimo aplicado":"",values[1]));
                     info.setText("Extras y regreso requieren confirmación del servicio.");
@@ -3483,12 +3531,12 @@ public final class MainActivity extends Activity {
             final int value;
             try{
                 value=Integer.parseInt(price.getText().toString().trim());
-                if(value<1||value>10000000)throw new IllegalArgumentException();
+                if(value<1||value>10000000||value<extrasTotal.getAsInt())throw new IllegalArgumentException();
             }catch(Exception e){message("Ingresá una tarifa válida en pesos uruguayos.");return;}
             AlertDialog confirm=new AlertDialog.Builder(this)
                 .setTitle("Confirmar propuesta")
                 .setMessage("Ofertar $ "+String.format(new java.util.Locale("es","UY"),"%,d",value)+
-                    " UYU y adjudicarte este viaje. El pasajero todavía deberá aceptar tu propuesta.")
+                    " UYU"+(extrasTotal.getAsInt()>0?" (incluye $ "+extrasTotal.getAsInt()+" de extras)":"")+" y adjudicarte este viaje. El pasajero todavía deberá aceptar tu propuesta.")
                 .setNegativeButton("Volver",null)
                 .setPositiveButton("Enviar y tomar",null).create();
             watch.confirmation=confirm;
