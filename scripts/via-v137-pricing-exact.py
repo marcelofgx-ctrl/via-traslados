@@ -3,6 +3,14 @@ import sys,pathlib,hashlib,re,json
 src=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2])
 s=src.read_text()
 assert hashlib.sha256(s.encode()).hexdigest()=='7f81794998bbf4814627238b5091c4f6def2b66bb63feb0022496dbd82466b7a'
+# Preserve the production outer schedule-revision guard. It originally accepts
+# exactly three quote bindings; the hidden-marker guard adds a fourth.
+old_guard='''        if (args.length !== 3) throw Error("VIA_QUOTE_BIND_CONTRACT");
+        return target.prepare(patched).bind(args[0], args[1], revision, args[2]);'''
+new_guard='''        if (args.length !== 3 && args.length !== 4) throw Error("VIA_QUOTE_BIND_CONTRACT");
+        return target.prepare(patched).bind(args[0], args[1], revision, ...args.slice(2));'''
+assert s.count(old_guard)==1
+s=s.replace(old_guard,new_guard)
 lines=s.splitlines(keepends=True)
 prefix=''.join(lines[:121000]);tail=''.join(lines[121000:]);counts={}
 def replace(label,old,new):
@@ -182,9 +190,10 @@ def var(name):
  assert m,name
  return m.group()
 names=['validRateSettings22222222222222222','pricingSettings222222222222222222','savePricingSettings222222222222222222','priceGuide2','quoteBreakdown2','visibilityFor','validatedQuoteExtras','quoteBooking','releaseBooking','viaValidRouteRules','viaMatchRouteRule','viaLoadRouteRules','viaSaveRouteRules','guideForBooking']
+guard=re.search(r'^function guardQuoteDB\([^\n]*\) \{[\s\S]*?^\}',prefix,re.M).group()
 module='const round10=v=>Math.round(v/10)*10;\n'+var('DEFAULT_GUIDE2222222222222222222222')+'\n'+var('RATE_KEYS22222222222222222')+'\n'+'\n'.join(fn(n) for n in names)
 module+='\nasync function driverPolicy(env,actor){return {canQuoteAll:true,canRelease:true,commissionBps:actor.role==="admin"?0:2500};}\n'
 module+='\nfunction mayRelease2(actor,policy){return actor?.role===\"admin\"||policy.can_release===1;}\n'
-module+='\nexport {'+','.join(names)+'};\n'
+module+='\n'+guard+'\nexport {'+','.join(names+['guardQuoteDB'])+'};\n'
 (out.parent/'pricing-under-test.mjs').write_text(module)
 print('EXACT_PRICING_PATCH',json.dumps(counts,sort_keys=True),hashlib.sha256(out.read_bytes()).hexdigest())
