@@ -1938,7 +1938,16 @@ public final class MainActivity extends Activity {
             header.addView(badge,badgeParams);
         }
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
-        bookingSyncLabel=text("",10,MUTED,false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setPadding(dp(8),dp(2),dp(8),dp(2));root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));renderBookingSync();
+        bookingSyncLabel=text("",10,MUTED,false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setPadding(dp(8),dp(2),dp(8),dp(2));
+        if(appUpdates!=null&&staffToken!=null&&!staffUserId.isEmpty()){
+            LinearLayout syncRow=row();syncRow.setGravity(Gravity.CENTER_VERTICAL);syncRow.setPadding(dp(10),0,dp(10),0);
+            syncRow.addView(bookingSyncLabel,new LinearLayout.LayoutParams(0,-2,1));
+            TextView updatePill=text("",10,0xff523700,true);updatePill.setTag("update-release-pill");updatePill.setGravity(Gravity.CENTER);updatePill.setSingleLine(true);
+            updatePill.setPadding(dp(11),dp(5),dp(11),dp(5));updatePill.setBackground(bg(0xffffe3a3,18,0xffd7a349));updatePill.setMinHeight(dp(30));
+            updatePill.setVisibility(View.GONE);updatePill.setFocusable(true);syncRow.addView(updatePill,new LinearLayout.LayoutParams(-2,-2));
+            root.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));appUpdates.bindIndicator(updatePill);
+        }else{root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));if(appUpdates!=null)appUpdates.bindIndicator(null);}
+        renderBookingSync();
         monitorStatusLabel=null;externalPermissionLabel=null;
         if(!"ajustes".equals(tab)&&!"historial".equals(tab))addRequestAvailability();
         if(driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty())driverProfile.setAccount(staffUserId);
