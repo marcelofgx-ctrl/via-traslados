@@ -3353,7 +3353,7 @@ public final class MainActivity extends Activity {
         }
         String id=item.optString("id","");
         LinearLayout[] views=new LinearLayout[2];
-        Dialog panel=premiumPage("PRESUPUESTO ORIENTATIVO","Cotizar traslado",
+        Dialog panel=premiumPage("","Cotizar traslado",
             id,"Nueva solicitud",views);
         TripWatch watch=watchTrip(panel,item,true);
         LinearLayout body=views[0],footer=views[1];
@@ -3365,17 +3365,18 @@ public final class MainActivity extends Activity {
         if(measured==null)measured=item.optJSONObject("route");
         addLine(route,measured==null?"Ruta pendiente de cálculo":
             routeMetrics(measured)+" · sin tráfico en vivo",12,MUTED,false,0);
-        appendCard(body,route,11);
-        addLine(body,"TARIFA DE REFERENCIA",10,TEAL_DARK,true,10);
-        addLine(body,"Son valores orientativos. Elegí uno o escribí tu oferta en pesos uruguayos.",
-            12,MUTED,false,10);
+        appendCard(body,route,5);
+        addLine(body,"Tarifa de referencia",14,0xff18232d,true,3);
+        addLine(body,"Valores orientativos en pesos uruguayos",11,0xff52635e,false,4);
         LinearLayout bands=row();
         body.addView(bands);
         TextView info=text("Consultando tarifa orientativa…",12,MUTED,false);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);
-        ip.topMargin=dp(10);
+        ip.topMargin=dp(4);
         body.addView(info,ip);
-        spacer(body,13);
+        spacer(body,5);
+        LinearLayout calc=column();tripSurface(calc,0xfff6fbf8,7);tripSection(calc,"wallet","CÓMO SE CALCULÓ");
+        TextView breakdown=text("Detalle disponible cuando se calcula la ruta.",11,0xff43554e,false);calc.addView(breakdown);appendCard(body,calc,5);
         LinearLayout amountBox=row();amountBox.setGravity(Gravity.CENTER_VERTICAL);
         amountBox.setPadding(dp(9),dp(7),dp(9),dp(7));amountBox.setBackground(dashboardBackdrop(0xffe1f7ee,0xffbfead9,14,0xff79b9a5));
         LinearLayout amountLabel=column();amountLabel.setPadding(0,0,dp(8),0);
@@ -3393,9 +3394,11 @@ public final class MainActivity extends Activity {
         TextView pencil=actionText("✎",0xff08705a,v->{price.requestFocus();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(price,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);});
         pencil.setContentDescription("Editar importe");inputFrame.addView(pencil,new LinearLayout.LayoutParams(dp(36),dp(44)));
         amountBox.addView(inputFrame,new LinearLayout.LayoutParams(0,-2,1.45f));
-        appendCard(body,amountBox,10);
-        TextView financials=text("",13,0xffad443d,true);financials.setPadding(dp(10),dp(9),dp(10),dp(9));financials.setBackground(dashboardBackdrop(0xfffffaf9,0xfff8e0da,12,0xffeed7d1));
-        body.addView(financials);spacer(body,6);
+        appendCard(body,amountBox,5);
+        LinearLayout result=column();tripSurface(result,0xffe4f6eb,7);tripSection(result,"wallet","TU RESULTADO");
+        LinearLayout totals=row();TextView grossText=text("—",14,0xff18312b,true),feeText=text("—",14,0xff18312b,true),financials=text("—",18,0xff12643d,true);
+        String[] resultLabels={"Cobrás al pasajero","Comisión","Neto estimado"};TextView[] resultValues={grossText,feeText,financials};
+        for(int i=0;i<3;i++){LinearLayout cell=column();cell.setGravity(Gravity.CENTER);TextView label=text(resultLabels[i],10,0xff43554e,false);label.setGravity(Gravity.CENTER);cell.addView(label);resultValues[i].setGravity(Gravity.CENTER);cell.addView(resultValues[i]);totals.addView(cell,new LinearLayout.LayoutParams(0,-2,1));}result.addView(totals);appendCard(body,result,5);
         addLine(body,"Al enviar la propuesta, el viaje se asignará a tu cuenta. "+
             "El pasajero deberá aceptarla y luego se confirmará el servicio.",
             12,MUTED,false,0);
@@ -3403,7 +3406,7 @@ public final class MainActivity extends Activity {
         Button submit=button("Enviar propuesta y tomar viaje  →",true,null);submit.setBackground(dashboardGradient(0xff149783,0xff075954,14,0));
         footer.addView(submit,new LinearLayout.LayoutParams(-1,dp(46)));
         watch.submit=submit;watch.info=info;
-        final int[] feeBps={0};
+        final int[] feeBps={-1};
         final boolean[] guideReady={false};
         price.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -3411,12 +3414,12 @@ public final class MainActivity extends Activity {
                 try{
                     long value=Long.parseLong(s.toString());
                     for(int i=0;i<bands.getChildCount();i++){View band=bands.getChildAt(i);boolean selected=band.getTag() instanceof Integer&&((Integer)band.getTag()).longValue()==value;band.setSelected(selected);band.setBackground(dashboardBackdrop(selected?0xffe0f4ed:Color.WHITE,selected?0xffc7e8dc:0xfff5ebd7,12,selected?0xff359783:0xffe5dfd2));}
-                    double fee=value*feeBps[0]/10000.0;
-                    financials.setText("Importe neto estimado para vos: $ "+
-                        String.format(new java.util.Locale("es","UY"),"%,.2f",value-fee)+
-                        " UYU · comisión $ "+
-                        String.format(new java.util.Locale("es","UY"),"%,.2f",fee));
-                }catch(Exception ignored){financials.setText("Ingresá un importe en UYU.");}
+                    grossText.setText("$ "+String.format(new java.util.Locale("es","UY"),"%,d",value));
+                    if(feeBps[0]<0){feeText.setText("—");financials.setText("—");return;}
+                    double fee=Math.round(value*feeBps[0]/100.0)/100.0;
+                    feeText.setText("$ "+String.format(new java.util.Locale("es","UY"),"%,.2f",fee));
+                    financials.setText("$ "+String.format(new java.util.Locale("es","UY"),"%,.2f",value-fee));
+                }catch(Exception ignored){grossText.setText("—");feeText.setText("—");financials.setText("—");}
             }
             public void afterTextChanged(android.text.Editable s){}
         });
@@ -3445,7 +3448,7 @@ public final class MainActivity extends Activity {
                 }
                 int[] values={guide.optInt("minimum"),guide.optInt("suggested"),
                     guide.optInt("maximum")};
-                String[] labels={"MÍNIMO","SUGERIDO","MÁXIMO"};
+                String[] labels={"Referencia","Recomendada","Tope sugerido"};
                 for(int i=0;i<3;i++){
                     final int value=values[i];
                     LinearLayout box=column();
@@ -3463,13 +3466,17 @@ public final class MainActivity extends Activity {
                     box.setTag(value);box.setFocusable(true);
                     box.setContentDescription(labels[i]+": "+value+" pesos. Usar esta tarifa.");
                     box.setOnClickListener(v->price.setText(String.valueOf(value)));
-                    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(62),1);
+                    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(56),1);
                     if(i>0)p.leftMargin=dp(7);
                     bands.addView(box,p);
                 }
-                price.setText(String.valueOf(values[1]));
+                if(price.getText().length()==0)price.setText(String.valueOf(values[1]));else price.setText(price.getText().toString());
                 guideReady[0]=true;
-                info.setText("Guía Vía Traslados · no incluye peajes, esperas ni regreso vacío.");
+                if(payload.optInt("pricingVersion")==137&&guide.has("base")){
+                    java.util.Locale locale=new java.util.Locale("es","UY");
+                    breakdown.setText(String.format(locale,"Base $ %,.0f  ·  Km $ %,.2f\nTiempo estimado $ %,.2f%s\nTotal orientativo $ %,d",guide.optDouble("base"),guide.optDouble("distance"),guide.optDouble("time"),guide.optBoolean("minimumApplied")?" · mínimo aplicado":"",values[1]));
+                    info.setText("Extras y regreso requieren confirmación del servicio.");
+                }else{breakdown.setText("El servidor todavía no informa el desglose. Usá los importes orientativos.");info.setText("No incluye peajes, esperas ni regreso vacío.");}
             }catch(Exception e){info.setText("No se pudo interpretar la guía. Cotizá manualmente.");}
         });
         submit.setOnClickListener(v->{
