@@ -12,7 +12,9 @@ CREATE TABLE driver_assignments(booking_id TEXT,driver_id TEXT);
 CREATE TABLE booking_dispatch_releases(booking_id TEXT PRIMARY KEY,released_by TEXT);
 CREATE TABLE staff_users(id TEXT,role TEXT,status TEXT);
 CREATE TABLE driver_commercial_profiles(staff_id TEXT,mode TEXT,commission_bps INT);
-CREATE TABLE booking_quotes(booking_id TEXT PRIMARY KEY,driver_id TEXT,price_uyu INT,commission_bps INT);
+CREATE TABLE booking_quotes(booking_id TEXT PRIMARY KEY,driver_id TEXT,price_uyu INT,commission_bps INT,expected_schedule_revision INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE booking_schedule_changes(id INTEGER PRIMARY KEY,booking_id TEXT);
+CREATE TRIGGER qa_quote_revision BEFORE INSERT ON booking_quotes WHEN NEW.expected_schedule_revision<>COALESCE((SELECT MAX(id) FROM booking_schedule_changes WHERE booking_id=NEW.booking_id),0) BEGIN SELECT RAISE(ABORT,'VIA_QUOTE_SCHEDULE_CHANGED'); END;
 CREATE TRIGGER qa_quote_commit AFTER INSERT ON booking_quotes BEGIN
  INSERT INTO driver_assignments VALUES(NEW.booking_id,NEW.driver_id);
  UPDATE bookings SET status='quoted',price_uyu=NEW.price_uyu WHERE id=NEW.booking_id;
@@ -35,6 +37,17 @@ function statement(sql,args=[]){return {bind:(...a)=>statement(sql,a),first:asyn
 }}}
 const env={DB:{prepare:statement,batch:async ss=>{db.exec('BEGIN');try{const results=[];for(const st of ss)results.push(await st.run());db.exec('COMMIT');return results}catch(e){db.exec('ROLLBACK');throw e}}}};
 const actor={id:'qa',role:'admin',status:'approved'};
+const guardedSql=[];
+const captureDB={prepare(sql){return {bind(...args){guardedSql.push({sql,args});return {run(){return {success:true}}};}}}};
+const wrapped=mod.guardQuoteDB(captureDB,37);
+const originalInsert="INSERT INTO booking_quotes(booking_id,driver_id,price_uyu,commission_bps) SELECT ?,u.id,?,CASE WHEN u.role='admin' THEN 0 ELSE 2500 END FROM staff_users u WHERE u.id=? AND u.status='approved'";
+wrapped.prepare(originalInsert).bind('QA-REV',850,'qa').run();
+wrapped.prepare(originalInsert+" AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)").bind('QA-REV',850,'qa','reservation_soft_delete:QA-REV').run();
+assert(guardedSql.every(x=>x.sql.includes("commission_bps,expected_schedule_revision")&&x.sql.includes("END,? FROM staff_users u")));
+assert.deepEqual(guardedSql[0].args,['QA-REV',850,37,'qa']);
+assert.deepEqual(guardedSql[1].args,['QA-REV',850,37,'qa','reservation_soft_delete:QA-REV']);
+assert.throws(()=>wrapped.prepare(originalInsert).bind('QA-REV',850),/VIA_QUOTE_BIND_CONTRACT/);
+
 const original=await load(env);assert.equal(original.perKmUyu,25);assert.equal(original.baseUyu,300);
 assert.equal(original.tollUyu,0);assert.equal(original.returnFactorBps,5000);
 const proposal={...original,baseUyu:0,perKmUyu:50,perMinuteUyu:0,tollUyu:150,parkingUyu:100,waitPerMinuteUyu:5,referralUyu:500};
@@ -102,6 +115,16 @@ const ambiguous=await mod.viaSaveRouteRules(env,{revision:ruleSaved.revision,rul
 assert.equal(ambiguous.status,200);
 assert.equal((await mod.guideForBooking(env,actor,'QA-OPEN')).guide.suggested,6650);
 assert.equal((await mod.viaSaveRouteRules(env,{revision:ambiguous.revision,rules:[]},actor)).status,200);
+// Exercise the production proxy with the real quote function and SQL revision trigger.
+db.exec("INSERT INTO bookings VALUES('QA-PROXY','requested',NULL); INSERT INTO booking_schedule_changes VALUES(37,'QA-PROXY')");
+const guardedEnv={DB:mod.guardQuoteDB(env.DB,37)};
+assert.equal((await mod.quoteBooking(guardedEnv,actor,'QA-PROXY',1300,extras)).status,200);
+assert.equal(db.prepare("SELECT expected_schedule_revision FROM booking_quotes WHERE booking_id='QA-PROXY'").get().expected_schedule_revision,37);
+assert(db.prepare("SELECT setting_value FROM service_settings WHERE setting_key='booking_quote_breakdown:QA-PROXY'").get());
+db.exec("INSERT INTO bookings VALUES('QA-PROXY-STALE','requested',NULL); INSERT INTO booking_schedule_changes VALUES(38,'QA-PROXY-STALE')");
+await assert.rejects(mod.quoteBooking(guardedEnv,actor,'QA-PROXY-STALE',1300,extras),/VIA_QUOTE_SCHEDULE_CHANGED/);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_quotes WHERE booking_id='QA-PROXY-STALE'").get().n,0);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM service_settings WHERE setting_key='booking_quote_breakdown:QA-PROXY-STALE'").get().n,0);
 // A corrupt value must not silently turn into a default or be overwritten by an old client.
 db.prepare("UPDATE service_settings SET setting_value='invalid' WHERE setting_key='via_pricing_km'").run();
 await assert.rejects(load(env),/INVALID_STORED_PRICING/);
