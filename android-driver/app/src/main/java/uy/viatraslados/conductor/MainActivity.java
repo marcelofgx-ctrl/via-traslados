@@ -3195,14 +3195,14 @@ public final class MainActivity extends Activity {
                 confirm.addView(no,new LinearLayout.LayoutParams(dp(48),dp(44)));LinearLayout.LayoutParams yp=new LinearLayout.LayoutParams(dp(48),dp(44));yp.leftMargin=dp(5);confirm.addView(yes,yp);
                 TextView open=actionText("›",0xffa12b42,v->{});open.setContentDescription("Confirmar baja lógica");open.setGravity(Gravity.CENTER);action.addView(open,new LinearLayout.LayoutParams(dp(44),dp(44)));action.addView(confirm);
                 confirm.setVisibility(View.GONE);
-                Runnable prompt=()->{open.setVisibility(View.GONE);confirm.setVisibility(View.VISIBLE);note.setText("¿Ocultar esta reserva?");};
+                Runnable prompt=()->{open.setVisibility(View.GONE);confirm.setVisibility(View.VISIBLE);note.setText("¿Es una reserva de prueba?");};
                 open.setOnClickListener(v->prompt.run());words.setOnClickListener(v->prompt.run());eyeOff.setOnClickListener(v->prompt.run());
                 no.setOnClickListener(v->{confirm.setVisibility(View.GONE);open.setVisibility(View.VISIBLE);note.setText("Ocultar de la operativa");});
                 yes.setOnClickListener(v->{
                     if(!panel.isShowing()||!canManageRoles||!account.equals(staffUserId)||staffToken==null)return;
                     yes.setEnabled(false);no.setEnabled(false);note.setText("Verificando baja…");
                     try{
-                        JSONObject payload=new JSONObject().put("action","soft-delete").put("reason","Baja lógica confirmada por el fundador").put("expectedStatus",state).put("updatedAt",record.getString("updatedAt")).put("eventRevision",record.getLong("eventRevision")).put("auditRevision",record.getLong("auditRevision"));
+                        JSONObject payload=new JSONObject().put("action","soft-delete").put("testReservation",true).put("reason","Reserva de prueba: baja lógica confirmada por el fundador").put("expectedStatus",state).put("updatedAt",record.getString("updatedAt")).put("eventRevision",record.getLong("eventRevision")).put("auditRevision",record.getLong("auditRevision"));
                         gateway.call("PATCH",endpoint,payload,(status,response,failure)->{
                             if(!panel.isShowing()||!account.equals(staffUserId))return;
                             boolean hidden=false;try{hidden=status==200&&new JSONObject(response).optBoolean("softDeleted",false);}catch(Exception ignored){}
