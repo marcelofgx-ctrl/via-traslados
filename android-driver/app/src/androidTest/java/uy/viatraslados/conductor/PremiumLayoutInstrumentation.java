@@ -503,6 +503,12 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             require(!AppUpdateFlow.validRelease(null,installed),"no active release");
             require(!AppUpdateFlow.validRelease(new JSONObject(release.toString()).put("sha256","bad"),installed),"bad digest");
             require(!AppUpdateFlow.validRelease(new JSONObject(release.toString()).put("url","https://evil.invalid/a.apk"),installed),"bad host");
+            TextView pill=new TextView(a);flow.bindIndicator(pill);
+            require(pill.getVisibility()==View.GONE,"no pill without authorization");
+            require(AppUpdateFlow.pulseDue(true,target,target,5000,5001),"pulse on opening");
+            require(!AppUpdateFlow.pulseDue(false,target,target,5000,3604999),"no early hourly pulse");
+            require(AppUpdateFlow.pulseDue(false,target,target,5000,3605000),"hourly pulse");
+            require(AppUpdateFlow.pulseDue(false,target,target+1,5000,5001),"new promoted version pulses");
             flow.resume();require(requests.isEmpty(),"unauthenticated UI must not check");
             flow.account("synthetic-A");require(requests.size()==1,"first authenticated check");
             flow.check(true);require(requests.size()==1,"manual request coalesces");
@@ -512,7 +518,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             require(reports.size()==before,"old account callback must be ignored");
             busy[0]=true;requests.get(1).call(200,response,"");
             require(getField(flow,"dialog")==null,"no update screen during trip");
-            busy[0]=false;flow.check(true);require(requests.size()==3,"manual check after trip");
+            require(pill.getVisibility()==View.VISIBLE&&pill.getText().toString().contains("1.2.0"),"authorized release visible during trip without interruption");
+            busy[0]=false;require(pill.performClick(),"update pill action");require(requests.size()==3,"manual check after trip");
             requests.get(2).call(200,response,"");
             android.app.AlertDialog offer=(android.app.AlertDialog)getField(flow,"dialog");
             require(offer!=null&&offer.isShowing(),"authorized release shows offer");
