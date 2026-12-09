@@ -41,6 +41,65 @@ replace('guide_fields','''    basis: "orientative",
     minimum:''','''    basis: "orientative",
     base,distance,time,raw,minimumApplied:raw<config.minTargetUyu,
     minimum:''')
+replace('route_rule_functions','''async function guideForBooking(env, actor, id) {''','''function viaValidRouteRules(rules) {
+  if(!Array.isArray(rules)||rules.length>20)return false;
+  const ids=new Set();
+  const region=r=>r&&typeof r==="object"&&Object.keys(r).length===3&&Number.isFinite(r.lat)&&r.lat>=-36&&r.lat<=-30&&Number.isFinite(r.lon)&&r.lon>=-59&&r.lon<=-52&&Number.isSafeInteger(r.radiusM)&&r.radiusM>=25&&r.radiusM<=50000;
+  for(const r of rules){
+    if(!r||Object.keys(r).length!==8||typeof r.id!=="string"||!/^[-a-zA-Z0-9_]{1,40}$/.test(r.id)||ids.has(r.id)||typeof r.label!=="string"||r.label.trim().length<1||r.label.length>80||/[\\r\\n]/.test(r.label)||typeof r.enabled!=="boolean"||typeof r.bidirectional!=="boolean"||!region(r.origin)||!region(r.destination)||!Number.isSafeInteger(r.fareUyu)||r.fareUyu<1||r.fareUyu>10000000||!["airport","interdepartmental","other"].includes(r.kind))return false;
+    ids.add(r.id);
+  }
+  return true;
+}
+function viaMatchRouteRule(rules,loc) {
+  if(!loc||!viaValidRouteRules(rules))return null;
+  const origin={lat:loc.origin_lat,lon:loc.origin_lng},destination={lat:loc.destination_lat,lon:loc.destination_lng};
+  const valid=p=>Number.isFinite(p.lat)&&p.lat>=-36&&p.lat<=-30&&Number.isFinite(p.lon)&&p.lon>=-59&&p.lon<=-52;
+  if(!valid(origin)||!valid(destination))return null;
+  const inside=(p,r)=>{const rad=Math.PI/180,dlat=(r.lat-p.lat)*rad,dlon=(r.lon-p.lon)*rad;const h=Math.sin(dlat/2)**2+Math.cos(p.lat*rad)*Math.cos(r.lat*rad)*Math.sin(dlon/2)**2;return 12742000*Math.asin(Math.sqrt(Math.min(1,h)))<=r.radiusM;};
+  const matches=rules.filter(r=>r.enabled&&((inside(origin,r.origin)&&inside(destination,r.destination))||(r.bidirectional&&inside(origin,r.destination)&&inside(destination,r.origin))));
+  return matches.length===1?matches[0]:null;
+}
+async function viaLoadRouteRules(env) {
+  const row=await env.DB.prepare("SELECT setting_value FROM service_settings WHERE setting_key=?").bind("via_pricing_route_rules_v137").first();
+  if(!row)return {rules:[],revision:""};
+  const record=JSON.parse(row.setting_value);
+  if(!record||typeof record.revision!=="string"||!viaValidRouteRules(record.rules))throw Error("INVALID_ROUTE_RULES");
+  return record;
+}
+async function viaSaveRouteRules(env,p,actor) {
+  if(!p||Object.keys(p).length!==2||typeof p.revision!=="string"||p.revision.length>80||!viaValidRouteRules(p.rules))return {status:400,error:"Reglas geográficas inválidas"};
+  const previous=await viaLoadRouteRules(env);
+  if(previous.revision!==p.revision)return {status:409,error:"Las reglas cambiaron. Volvé a cargarlas."};
+  const record={rules:p.rules,revision:crypto.randomUUID()};
+  const key="via_pricing_route_rules_v137";
+  const row=previous.revision===""?await env.DB.prepare("INSERT OR IGNORE INTO service_settings(setting_key,setting_value,updated_by,updated_at) VALUES(?,?,?,unixepoch())").bind(key,JSON.stringify(record),actor.id).run():await env.DB.prepare("UPDATE service_settings SET setting_value=?,updated_by=?,updated_at=unixepoch() WHERE setting_key=? AND json_extract(setting_value,'$.revision')=?").bind(JSON.stringify(record),actor.id,key,previous.revision).run();
+  if(!row.success||row.meta?.changes!==1)return {status:409,error:"Las reglas cambiaron. Volvé a cargarlas."};
+  return {status:200,...record};
+}
+async function guideForBooking(env, actor, id) {''')
+replace('special_rule_guide','''  const guide = priceGuide2(Number(route.distance_m) / 1e3, Number(route.duration_s) / 60, params);''','''  let guide = priceGuide2(Number(route.distance_m) / 1e3, Number(route.duration_s) / 60, params);
+  let special=null;
+  const rules=await viaLoadRouteRules(env);
+  if(guide&&rules.rules.length){
+    const loc=await env.DB.prepare("SELECT origin_lat,origin_lng,destination_lat,destination_lng FROM booking_locations WHERE booking_id=?").bind(id).first();
+    special=viaMatchRouteRule(rules.rules,loc);
+    if(special){
+      const suggested=special.fareUyu;
+      guide={...guide,raw:suggested,suggested,minimum:Math.min(suggested,round10(Math.max(params.minFloorUyu,suggested*params.lowFactorBps/1e4))),maximum:Math.max(suggested,round10(suggested*params.highFactorBps/1e4)),minimumApplied:false,specialRule:{id:special.id,label:special.label,kind:special.kind}};
+    }
+  }''')
+replace('admin_route_rules','''  if (path === "/api/admin/pricing" && req.method === "GET") {''','''  if(path==="/api/admin/pricing/route-rules"&&(req.method==="GET"||req.method==="PATCH")){
+    if(!await founderAuthorized())return err2("Solo el administrador fundador puede editar las reglas",403);
+    if(req.method==="GET")return send(await viaLoadRouteRules(env));
+    let p;
+    try{p=await bodyLimit22222222222222222(req);}catch{return err2("Datos incorrectos",400);}
+    const result=await viaSaveRouteRules(env,p,actor);
+    if(result.error)return err2(result.error,result.status);
+    await audit32222222222222222(env,actor,"pricing-route-rules","via-pricing","Reglas geográficas actualizadas");
+    return send(result);
+  }
+  if (path === "/api/admin/pricing" && req.method === "GET") {''')
 replace('guide_payload','''    guide,
     canQuote: visibility.mayQuote,
     canRelease: visibility.mayRelease,
@@ -121,7 +180,7 @@ def var(name):
  m=re.search(r'^var '+re.escape(name)+r' = [\s\S]*?^\}\)?;',tail,re.M)
  assert m,name
  return m.group()
-names=['validRateSettings22222222222222222','pricingSettings222222222222222222','savePricingSettings222222222222222222','priceGuide2','quoteBreakdown2','visibilityFor','validatedQuoteExtras','quoteBooking','releaseBooking','guideForBooking']
+names=['validRateSettings22222222222222222','pricingSettings222222222222222222','savePricingSettings222222222222222222','priceGuide2','quoteBreakdown2','visibilityFor','validatedQuoteExtras','quoteBooking','releaseBooking','viaValidRouteRules','viaMatchRouteRule','viaLoadRouteRules','viaSaveRouteRules','guideForBooking']
 module='const round10=v=>Math.round(v/10)*10;\n'+var('DEFAULT_GUIDE2222222222222222222222')+'\n'+var('RATE_KEYS22222222222222222')+'\n'+'\n'.join(fn(n) for n in names)
 module+='\nasync function driverPolicy(env,actor){return {canQuoteAll:true,canRelease:true,commissionBps:actor.role==="admin"?0:2500};}\n'
 module+='\nfunction mayRelease2(actor,policy){return actor?.role===\"admin\"||policy.can_release===1;}\n'
