@@ -79,6 +79,18 @@ jobs:
            print('V137_OPERATOR_ANCHORS',pat,[i+1 for i in hits[-5:]])
            for i in hits[-2:]:
             for j in range(max(0,i-5),min(len(lines),i+55)):print(str(j+1),lines[j])
+          # Audit final effective layer plus outer wrappers. Print static SQL only, no user records.
+          print('V137_SOFT_DELETE_COVERAGE_BEGIN')
+          for i,line in enumerate(lines):
+           if 'reservation_soft_delete:' in line:
+            print('V137_HIDE_GUARD',i+1,line[:700])
+          for i,line in enumerate(lines):
+           if i>119000 and re.search(r'\b(?:FROM|JOIN|UPDATE|INTO)\s+(?:bookings|booking_events|driver_assignments|booking_quotes|booking_commission_ledger|trip_status_mail|via_trip_notice_outbox)\b',line,re.I):
+            print('V137_ACTIVE_SQL',i+1,line[:1300])
+          for i,line in enumerate(lines[:1800]):
+           if re.search(r'\b(?:FROM|JOIN|UPDATE|INTO)\s+(?:bookings|booking_events|driver_assignments|booking_quotes|booking_commission_ledger|trip_status_mail|via_trip_notice_outbox)\b',line,re.I):
+            print('V137_OUTER_SQL',i+1,line[:900])
+          print('V137_SOFT_DELETE_COVERAGE_END')
           print('SOFT_DELETE_MARKERS',source.count('reservation_soft_delete:'))
           print('ACTIVE_PRICING_AUDIT_OK')
           PY
