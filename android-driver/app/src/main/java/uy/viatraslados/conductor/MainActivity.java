@@ -3486,7 +3486,9 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 JSONObject example=payload.optJSONObject("exampleAtSuggested");
-                if(example!=null)feeBps[0]=example.optInt("commissionBps",0);
+                if(example!=null)feeBps[0]=example.optInt("commissionBps",-1);else feeBps[0]=payload.optInt("commissionBps",-1);
+                if(feeBps[0]<0||feeBps[0]>5000)feeBps[0]=-1;
+                if(price.getText().length()>0)price.setText(price.getText().toString());
                 if(guide==null){
                     info.setText("Todavía no está calculada la ruta. Ingresá una tarifa manual.");
                     return;
@@ -3515,7 +3517,7 @@ public final class MainActivity extends Activity {
                     if(i>0)p.leftMargin=dp(7);
                     bands.addView(box,p);
                 }
-                if(price.getText().length()==0)price.setText(String.valueOf(values[1]));else price.setText(price.getText().toString());
+                if(price.getText().length()==0&&values[1]>0)price.setText(String.valueOf(values[1]));else if(price.getText().length()>0)price.setText(price.getText().toString());
                 guideReady[0]=true;
                 if(payload.optInt("pricingVersion")==137&&guide.has("base")){
                     tariffConfig[0]=payload.optJSONObject("pricing");
