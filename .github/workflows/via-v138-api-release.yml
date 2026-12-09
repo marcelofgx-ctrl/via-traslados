@@ -17,11 +17,11 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 170); do
-            result=$(gh api repos/${{ github.repository }}/actions/runs/48430584530)
-            echo "$result" | jq -e '.head_sha=="77b697c90ed12488274123d0daf6f138d8c7e7f1" and .head_branch=="via-v138-private-updates-20261209"' >/dev/null
+            result=$(gh api repos/${{ github.repository }}/actions/runs/48431911910)
+            echo "$result" | jq -e '.head_sha=="c50f8746cb8752c89a9b18460c06f795bc920917" and .head_branch=="via-v138-private-updates-20261209"' >/dev/null
             if test "$(echo "$result" | jq -r .status)" = completed; then
               echo "$result" | jq -e '.conclusion=="success"' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/48430584530/jobs | jq -e '[.jobs[]] | length==2 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48431911910/jobs | jq -e '[.jobs[]] | length==1 and all(.[]; .conclusion=="success")' >/dev/null
               exit 0
             fi
             sleep 20
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: via-v138-origin-evidence
-          run-id: 48430584530
+          run-id: 48431911910
           github-token: ${{ github.token }}
           path: origin-evidence
       - uses: actions/setup-node@v4
