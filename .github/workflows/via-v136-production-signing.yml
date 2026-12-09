@@ -21,11 +21,11 @@ jobs:
           set -euo pipefail
           test "${{ github.ref }}" = refs/heads/via-production-release
           for attempt in $(seq 1 100); do
-            result=$(gh api repos/${{ github.repository }}/actions/runs/48198596219)
-            echo "$result" | jq -e '.head_sha=="1d6d6355e6f52d0cd4171afbd610ce0af94fcee8" and .head_branch=="via-v136-refined-trip-detail-20261208"' >/dev/null
+            result=$(gh api repos/${{ github.repository }}/actions/runs/48208324004)
+            echo "$result" | jq -e '.head_sha=="97173ab5e85d3d71f7bd8efe2819b62f31c7594d" and .head_branch=="via-v136-refined-trip-detail-20261208"' >/dev/null
             if test "$(echo "$result" | jq -r .status)" = completed; then
               echo "$result" | jq -e '.conclusion=="success"' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/48198596219/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48208324004/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
               echo EXACT_CANDIDATE_VERIFIED
               exit 0
             fi
@@ -45,13 +45,13 @@ jobs:
         with:
           name: via-unsigned-v136
           path: unsigned/v136
-          run-id: 48198596219
+          run-id: 48208324004
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: via-unsigned-v136-recovery4161
           path: unsigned/v136-recovery4161
-          run-id: 48198596219
+          run-id: 48208324004
           github-token: ${{ github.token }}
       - name: Sign only the two verified packages using protected production certificate
         shell: bash
