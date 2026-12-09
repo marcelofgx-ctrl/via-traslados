@@ -1,0 +1,59 @@
+name: Via 1.3.8 read-only live API integration audit
+on:
+  push:
+    branches: [via-v138-private-updates-20261209]
+    paths: ['.github/workflows/via-v138-production-route-audit.yml']
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Retrieve exact immutable source without production writes
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach /tmp/via-api-audit 00611bbde4333203e1b2809863099293c572ce83
+          mkdir -p /tmp/via-soft-delete
+          cd /tmp/via-api-audit
+          python - <<'PY'
+          import runpy,hashlib,os,urllib.request,email,pathlib
+          from email import policy
+          m=runpy.run_path('scripts/via-resilience-api-build.py')
+          api=m['API'];web=m['WEB'];version=m['M']['version'];p=m['P']
+          assert version(api)=='7bbaca39-1eed-4322-8a65-c9f1cf230d45' and version(web)=='5cea6598-356e-4515-9991-dcd2e88d11e6'
+          assert p['latest_uploaded_version'](api)==version(api)
+          u='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api
+          req=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+          with urllib.request.urlopen(req,timeout=25) as res:
+           mime=res.headers.get('Content-Type','');raw=res.read()
+          msg=email.message_from_bytes(('Content-Type: '+mime+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=policy.default)
+          matches=[part.get_payload(decode=True) for part in msg.iter_parts() if (part.get_filename() or part.get_param('name',header='content-disposition'))=='index.mjs']
+          assert len(matches)==1
+          source=matches[0].decode('utf-8')
+          assert hashlib.sha256(source.encode()).hexdigest()=='97624ec5047a7ba05b2961d90c1fd15d8e02f2f0e932d912d9f2fa17a0812234'
+          pathlib.Path('/tmp/via-soft-delete/baseline.mjs').write_text(source)
+          PY
+      - name: Inspect only version route and session authorization anchors
+        run: |
+          python - <<'PY'
+          import pathlib,re
+          s=pathlib.Path('/tmp/via-soft-delete/baseline.mjs').read_text()
+          lines=s.splitlines()
+          for i,l in enumerate(lines):
+           if re.search(r'function (versionRoutes\d*|authorized\d*)\(|/api/app/version|versionRoutes\d*\(req',l):
+            if len(l)>1000:continue
+            print('ROUTE_ANCHOR',i+1)
+            for n in range(max(0,i-2),min(len(lines),i+6)):
+             print(f'{n+1}: {lines[n][:500]}')
+          PY
+      - name: Clean source
+        if: always()
+        run: rm -rf /tmp/via-soft-delete
