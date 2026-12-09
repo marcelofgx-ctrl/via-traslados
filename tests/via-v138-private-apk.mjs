@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {privateRelease,offerMetadata,privateDownloadRoutes} from '../backend/private-apk-v138.js';
+import {privateRelease,offerMetadata,privateDownloadRoutes,withPrivateApk} from '../backend/private-apk-v138.js';
 const key='driver_app_active', id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', user={id,role:'driver',status:'approved'}, other={...user,id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'};
 const session='session-test-synthetic-0001', hash='a'.repeat(64), now=2000000000;
 const release={code:4166,version:'0.1.3.9',url:'https://via-traslados-apk-v129.marcelof-gx.workers.dev/via-traslados-conductor-v139.apk',sha256:hash};
@@ -56,3 +56,33 @@ assert.equal((await call(download,user,{token:second.token})).status,200);
 stored.set(key,'null');assert.equal((await call(download,user,{token:second.token})).status,409);
 stored.set(key,JSON.stringify({...release,code:4168}));assert.equal((await call(download,user,{token:second.token})).status,403);
 console.log('PRIVATE_APK_QA_OK session binding, expiry, revocation, active version, no plaintext, no redirects, HEAD and Range');
+
+const sessionHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(session))),b=>b.toString(16).padStart(2,'0')).join('');
+const realClock=Math.floor(Date.now()/1000);
+const origPrepare=env.DB.prepare;
+let revoked=false;
+env.DB.prepare=function(sql){
+ if(sql.includes('FROM staff_sessions s JOIN staff_users')){
+  assert.match(sql,/s.revoked_at IS NULL AND s.expires_at>unixepoch\(\) AND u.status='approved'/);
+  return {bind(h){return {async first(){return !revoked&&h===sessionHash?user:null;}}}};
+ }
+ return origPrepare.call(this,sql);
+};
+stored.set(key,JSON.stringify(release,null,2));
+const base={async fetch(req){return new Response(JSON.stringify(new URL(req.url).pathname==='/api/app/version'?{release}:{legacy:true}),{headers:{'Content-Type':'application/json'}});}};
+const wrapped=withPrivateApk(base);
+function through(path,options={}){return wrapped.fetch(new Request('https://api.example'+path,options),env,{});}
+assert.equal((await through('/api/health')).status,200);
+assert.equal((await through('/api/app/version')).status,401);
+const authenticated={Authorization:'Bearer '+session};
+let metadata=await (await through('/api/app/version',{headers:authenticated})).json();
+assert.equal(metadata.release.privateDownload,true);
+const t3=await (await through(tokenPath,{method:'POST',headers:authenticated,body:JSON.stringify(release)})).json();
+assert.ok(t3.expiresAt>=realClock+899);
+assert.equal((await through(download,{headers:{...authenticated,'X-Via-Download-Token':t3.token}})).status,200);
+revoked=true;
+assert.equal((await through(download,{headers:{...authenticated,'X-Via-Download-Token':t3.token}})).status,401);
+assert.equal((await through('/api/app/version',{headers:authenticated})).status,401);
+revoked=false;
+assert.equal((await through(download,{headers:{...authenticated,Origin:'https://some-site.invalid','X-Via-Download-Token':t3.token}})).status,403);
+console.log('PRIVATE_APK_WRAPPER_QA_OK live session validation, legacy passthrough, raw catalog compare, blocked cross-origin');
