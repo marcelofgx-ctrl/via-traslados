@@ -22,6 +22,10 @@ patch_line(697,'WHERE id=? AND " + auth.sql','WHERE id=? AND NOT EXISTS(SELECT 1
 patch_line(701,'WHERE id=? AND " + auth.sql','WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key=\'reservation_soft_delete:\'||bookings.id) AND " + auth.sql')
 patch_line(732,'WHERE id=? AND " + auth.sql','WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key=\'reservation_soft_delete:\'||bookings.id) AND " + auth.sql')
 # Prevent pending mail and trip notices from claiming or reading a hidden trip.
+patch_line(1381,"  await db.prepare(","  await db.prepare(\"UPDATE trip_status_mail SET state='skipped' WHERE state='pending' AND EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||trip_status_mail.booking_id)\").run(); await db.prepare(")
+patch_line(1410,"} catch {","} catch (error) {")
+patch_line(1411,"state = submitted ?","state = error?.message === \"VIA_HIDDEN_MAIL\" ? \"skipped\" : submitted ?")
+patch_line(18778,"  await db.prepare(","  await db.prepare(\"UPDATE via_trip_notice_outbox SET state='skipped',error_code='HIDDEN' WHERE state='pending' AND EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||via_trip_notice_outbox.booking_id)\").run(); await db.prepare(")
 patch_line(1384,"m.due_at<=unixepoch()","m.due_at<=unixepoch() AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||m.booking_id)")
 patch_line(1392,"WHERE b.id=?","WHERE b.id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||b.id)")
 patch_line(1402,"if (isSend) submitted = true;","if (isSend) { const hidden=await db.prepare(\"SELECT 1 AS hidden FROM service_settings WHERE setting_key=?\").bind(\"reservation_soft_delete:\"+event.booking_id).first(); if(hidden)throw Error(\"VIA_HIDDEN_MAIL\"); submitted = true; }")
@@ -341,6 +345,7 @@ guard=re.search(r'^function guardQuoteDB\([^\n]*\) \{[\s\S]*?^\}',prefix,re.M).g
 module='const round10=v=>Math.round(v/10)*10;\n'+var('DEFAULT_GUIDE2222222222222222222222')+'\n'+var('RATE_KEYS22222222222222222')+'\n'+'\n'.join(fn(n) for n in names)
 module+='\nasync function driverPolicy(env,actor){return {canQuoteAll:true,canRelease:true,commissionBps:actor.role==="admin"?0:2500};}\n'
 module+='\nfunction mayRelease2(actor,policy){return actor?.role===\"admin\"||policy.can_release===1;}\n'
-module+='\n'+guard+'\nexport {'+','.join(names+['guardQuoteDB'])+'};\n'
+mail=re.search(r'^async function drainBookingMail\([^\n]*\) \{[\s\S]*?^\}',prefix,re.M).group()
+module+='\n'+guard+'\n'+mail+'\nexport {'+','.join(names+['guardQuoteDB','drainBookingMail'])+'};\n'
 (out.parent/'pricing-under-test.mjs').write_text(module)
 print('EXACT_PRICING_PATCH',json.dumps(counts,sort_keys=True),hashlib.sha256(out.read_bytes()).hexdigest())
