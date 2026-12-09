@@ -1,4 +1,4 @@
-import {priceGuide,DEFAULT_GUIDE,commissionBps,mayQuoteAll,mayRelease,hasQuoteAccess,quoteBreakdown} from './dispatch-business.js';
+import {DEFAULT_GUIDE,commissionBps,mayQuoteAll,mayRelease,hasQuoteAccess,quoteBreakdown} from './dispatch-business.js';
 
 import {validPricing,guideForRoute} from './pricing-v137.js';
 
@@ -94,8 +94,8 @@ export async function quoteBooking(env,actor,bookingId,amount){
     "SELECT ?,u.id,?,CASE WHEN u.role='admin' OR p.mode='partner' THEN 0 "+
     "ELSE COALESCE(p.commission_bps,2500) END FROM staff_users u "+
     "LEFT JOIN driver_commercial_profiles p ON p.staff_id=u.id "+
-    "WHERE u.id=? AND u.status='approved'"
-  ).bind(bookingId,amount,actor.id).run();
+    "WHERE u.id=? AND u.status='approved' AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)"
+  ).bind(bookingId,amount,actor.id,'reservation_soft_delete:'+bookingId).run();
   // D1 informa cambios de INSERT + triggers de forma distinta entre versiones.
   // Comprobar el resultado efectivo, no asumir meta.changes===1.
   const confirmed=await env.DB.prepare(
@@ -152,5 +152,6 @@ export async function guideForBooking(env,actor,id){
  return {status:200,guide,pricingVersion:137,pricing:params,
   canQuote:visibility.mayQuote,
   canRelease:visibility.mayRelease,
-  exampleAtSuggested:guide?quoteBreakdown(guide.suggested,policy.commissionBps):null};
+  commissionBps:policy.commissionBps,
+  exampleAtSuggested:guide&&guide.suggested>0?quoteBreakdown(guide.suggested,policy.commissionBps):null};
 }
