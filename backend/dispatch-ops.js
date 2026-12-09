@@ -1,34 +1,36 @@
 import {priceGuide,DEFAULT_GUIDE,commissionBps,mayQuoteAll,mayRelease,hasQuoteAccess,quoteBreakdown} from './dispatch-business.js';
 
+import {validPricing,guideForRoute} from './pricing-v137.js';
+
+// Preserve existing stored prices until an authorized administrator saves new parameters.
+const LEGACY_WITH_EXTRAS={...DEFAULT_GUIDE,returnFactorBps:5000,tollUyu:0,parkingUyu:0,waitPerMinuteUyu:0,referralUyu:0};
 const RATE_KEYS={
  baseUyu:'via_pricing_base',perKmUyu:'via_pricing_km',
  perMinuteUyu:'via_pricing_minute',minTargetUyu:'via_pricing_minimum',
  minFloorUyu:'via_pricing_floor',lowFactorBps:'via_pricing_low_bps',
- highFactorBps:'via_pricing_high_bps'
+ highFactorBps:'via_pricing_high_bps',returnFactorBps:'via_pricing_return_bps',tollUyu:'via_pricing_toll',parkingUyu:'via_pricing_parking',waitPerMinuteUyu:'via_pricing_wait_min',referralUyu:'via_pricing_referral'
 };
 export function validRateSettings(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
- const bounds={
-  baseUyu:[0,5000],perKmUyu:[1,500],perMinuteUyu:[0,100],
-  minTargetUyu:[100,15000],minFloorUyu:[100,15000],
-  lowFactorBps:[5000,10000],highFactorBps:[10000,30000]
- };
- return Object.entries(bounds).every(([key,[min,max]])=>
-   Number.isInteger(raw[key])&&raw[key]>=min&&raw[key]<=max
- )&&raw.minFloorUyu<=raw.minTargetUyu;
+ return validPricing(raw);
 }
 export async function pricingSettings(env){
  const rows=await env.DB.prepare(
    "SELECT setting_key,setting_value FROM service_settings WHERE setting_key LIKE 'via_pricing_%'"
  ).all();
- const config={...DEFAULT_GUIDE};
+ const config={...LEGACY_WITH_EXTRAS};
  for(const item of rows.results||[]){
    const match=Object.entries(RATE_KEYS).find(([,value])=>value===item.setting_key);
    if(match)config[match[0]]=Number(item.setting_value);
  }
- return validRateSettings(config)?config:{...DEFAULT_GUIDE};
+ return validRateSettings(config)?config:{...LEGACY_WITH_EXTRAS};
 }
 export async function savePricingSettings(env,config,actor){
+ // Older APKs submit seven keys: merge only absent optional fields, never reset extras.
+ const previous=await pricingSettings(env);
+ const baseKeys=['baseUyu','perKmUyu','perMinuteUyu','minTargetUyu','minFloorUyu','lowFactorBps','highFactorBps'];
+ if(!config||!baseKeys.every(k=>Object.hasOwn(config,k))||Object.keys(config).some(k=>!Object.hasOwn(RATE_KEYS,k)))return {status:400,error:'Parámetros de tarifa inválidos'};
+ config={...previous,...config};
  if(!validRateSettings(config))return {status:400,error:'Parámetros de tarifa fuera de rango'};
  const statements=Object.entries(RATE_KEYS).map(([key,settingKey])=>
    env.DB.prepare(
@@ -56,6 +58,8 @@ export async function driverPolicy(env,actor){
  };
 }
 export async function visibilityFor(env,actor,bookingId,policy){
+ const hidden=await env.DB.prepare("SELECT 1 AS hidden FROM service_settings WHERE setting_key=?").bind('reservation_soft_delete:'+bookingId).first();
+ if(hidden)return {visible:false,mayQuote:false,mayRelease:false};
  if(actor?.role==='admin')return {visible:true,mayQuote:actor.id!=='master',mayRelease:policy.canRelease};
  const row=await env.DB.prepare(
    "SELECT b.status,a.driver_id,r.booking_id AS released "+
@@ -144,8 +148,8 @@ export async function guideForBooking(env,actor,id){
  ).bind(id).first();
  if(!route)return {status:404,error:'Solicitud no encontrada'};
  const params=await pricingSettings(env);
- const guide=priceGuide(Number(route.distance_m)/1000,Number(route.duration_s)/60,params);
- return {status:200,guide,
+ const guide=guideForRoute(params,{distanceKm:Number(route.distance_m)/1000,durationMinutes:Number(route.duration_s)/60});
+ return {status:200,guide,pricingVersion:137,pricing:params,
   canQuote:visibility.mayQuote,
   canRelease:visibility.mayRelease,
   exampleAtSuggested:guide?quoteBreakdown(guide.suggested,policy.commissionBps):null};
