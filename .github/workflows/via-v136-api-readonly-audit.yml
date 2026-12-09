@@ -60,6 +60,15 @@ jobs:
              print('SQL_SCOPE',i,line[hit.start():hit.end()+100].split('`')[0].split('"')[0].replace('\t',' '))
           for anchor in ['function permissions(', 'function reservationRecord(', "p.action==='archive'", 'reservation_archive:', 'reservation_soft_delete:', 'booking_commission_ledger', '/api/customer/bookings', '/api/admin/reservation-center', '/api/operator/requests']:
            print('ANCHOR',anchor,source.count(anchor))
+          assert hashlib.sha256(source.encode()).hexdigest()=='fa2e333beae4f751a1ccd7597cfc64333ff7a7d744017387ce5bde841f36bad2'
+          lines=source.splitlines()
+          # Only the active implementation regions identified by the first audit.
+          for a,b in [(124430,124446),(125187,125215),(125347,125387),(125401,125447),(126944,127075)]:
+           print('ACTIVE_REGION',a,b)
+           for i in range(a-1,min(b,len(lines))): print(str(i+1),lines[i])
+          for i,line in enumerate(lines):
+           if i>121000 and ('export {' in line or 'as default' in line or 'function founderAuthorized' in line):
+            print('ACTIVE_EXPORT_OR_AUTH',i+1,line[:200])
           assert version(api)==active and version(web)==w
           print('READ_ONLY_API_AUDIT_OK')
           PY
