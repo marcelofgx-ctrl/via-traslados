@@ -33,7 +33,7 @@ jobs:
   stage:
     needs: signed-verified
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,18 +82,30 @@ jobs:
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > /tmp/signature.txt
             grep -F '08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994' /tmp/signature.txt
           done
-          for apk in old/*.apk; do
-            n=$(basename "$apk")
-            for attempt in 1 2 3 4 5; do
-              rm -f "/tmp/$n"
-              if curl -fLsS --retry 3 --retry-all-errors --max-time 180 -H 'Cache-Control: no-cache' "https://via-traslados-apk-v129.marcelof-gx.workers.dev/$n" -o "/tmp/$n" && cmp "$apk" "/tmp/$n"; then
-                echo "EXISTING_DOWNLOAD_REVERIFIED $n"
-                break
-              fi
-              test "$attempt" -lt 5 || exit 1
-              sleep 3
-            done
-          done
+          # Independently re-read every byte through the public Range contract.
+          # Initial complete downloads above must still pass SHA-256 and signature checks.
+          python3 - <<'PY'
+          import pathlib,urllib.request,time,uuid,hashlib
+          root='https://via-traslados-apk-v129.marcelof-gx.workers.dev/'
+          for apk in sorted(pathlib.Path('old').glob('*.apk')):
+           size=apk.stat().st_size;digest=hashlib.sha256()
+           with apk.open('rb') as local:
+            for start in range(0,size,16*1024*1024):
+             expected=local.read(min(16*1024*1024,size-start));end=start+len(expected)-1
+             for attempt in range(10):
+              try:
+               req=urllib.request.Request(root+apk.name+'?qa='+uuid.uuid4().hex,headers={'Range':f'bytes={start}-{end}','Accept-Encoding':'identity','User-Agent':'Via-APK-Integrity/1.0'})
+               with urllib.request.urlopen(req,timeout=90) as res:
+                assert res.status==206 and res.headers.get('Content-Range')==f'bytes {start}-{end}/{size}'
+                data=res.read()
+               assert data==expected,'Remote range differs from verified local APK'
+               digest.update(data);break
+              except Exception:
+               if attempt==9:raise
+               time.sleep(min(20,2+attempt*2))
+           with apk.open('rb') as local:assert digest.hexdigest()==hashlib.file_digest(local,'sha256').hexdigest()
+           print('EXISTING_DOWNLOAD_REVERIFIED',apk.name,digest.hexdigest())
+          PY
           python3 - <<'PY'
           import hashlib,json,pathlib
           root=pathlib.Path('consolidated');assets=root/'assets';assets.mkdir(parents=True)
@@ -145,7 +157,7 @@ jobs:
           for n,m in json.loads(pathlib.Path('consolidated/manifest.json').read_text()).items():
            for i in range(8):
             try:
-             with urllib.request.urlopen(urllib.request.Request(url+n,headers={'User-Agent':'Via-APK-Publication/1.0'}),timeout=180) as r:
+             with urllib.request.urlopen(urllib.request.Request(url+n+'?qa='+str(time.time_ns()),headers={'User-Agent':'Via-APK-Publication/1.0','Accept-Encoding':'identity'}),timeout=180) as r:
               assert r.status==200 and hashlib.file_digest(r,'sha256').hexdigest()==m['sha']
              break
             except Exception:
@@ -217,14 +229,14 @@ jobs:
            rows=query("SELECT MAX(CAST(json_extract(setting_value,'$.code') AS INTEGER)) AS max_code FROM service_settings WHERE setting_key LIKE 'driver_app_candidate:%' OR setting_key LIKE 'driver_app_release:%' OR setting_key='driver_app_active'")
            assert int(rows[0]['max_code'])<4162
           def verify_download(n,m):
-           for i in range(6):
+           for i in range(12):
             try:
-             with urllib.request.urlopen(urllib.request.Request(url+n,headers={'User-Agent':'Via-APK-Publication/1.0'}),timeout=180) as r:
+             with urllib.request.urlopen(urllib.request.Request(url+n+'?qa='+str(time.time_ns()),headers={'User-Agent':'Via-APK-Publication/1.0','Accept-Encoding':'identity'}),timeout=180) as r:
               assert r.status==200 and hashlib.file_digest(r,'sha256').hexdigest()==m['sha']
              break
             except Exception:
-             if i==5:raise
-             time.sleep(5)
+             if i==11:raise
+             time.sleep(min(20,5+i*2))
            print('VERIFIED_DIRECT_APK',url+n,m['sha'])
           def probes(host):
            result={}
