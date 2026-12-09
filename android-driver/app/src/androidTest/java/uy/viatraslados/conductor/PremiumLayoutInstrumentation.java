@@ -74,15 +74,19 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 require(!find(dialog[0].getWindow().getDecorView(),"Estacionamiento").isEnabled()&&!find(dialog[0].getWindow().getDecorView(),"Espera").isEnabled(),"zero extras disabled");
                 android.widget.Switch returnSwitch=dialog[0].getWindow().getDecorView().findViewWithTag("quote-return-switch");
                 require(returnSwitch!=null&&returnSwitch.getVisibility()==View.GONE,"return hidden without an accepted outbound");
-                response.put("returnLinkVersion",1).put("returnCandidate",new JSONObject().put("outboundId","QA-OUT").put("outboundRevision",0).put("date","2026-12-20").put("time","10:00").put("fareUyu",500).put("outboundTotalUyu",1300));
+                android.widget.CheckBox referral=dialog[0].getWindow().getDecorView().findViewWithTag("quote-referral");
+                require(referral!=null&&referral.getVisibility()==View.GONE,"no derivation without actual dispatch release");
+                response.put("referralCandidate",500).put("returnLinkVersion",1).put("returnCandidate",new JSONObject().put("outboundId","QA-OUT").put("outboundRevision",0).put("date","2026-12-20").put("time","10:00").put("fareUyu",500).put("outboundTotalUyu",1300));
                 pending[0].call(200,response.toString(),"");
+                require(referral.getVisibility()==View.VISIBLE&&referral.performClick()&&referral.isChecked(),"independent derivation selectable");
+                require("850".equals(amount.getText().toString()),"derivation does not change passenger fare");
                 require(returnSwitch.getVisibility()==View.VISIBLE&&returnSwitch.performClick(),"eligible return selectable");
                 require(returnSwitch.isChecked()&&"500".equals(amount.getText().toString()),"return price applied only after explicit selection");
                 android.widget.TextView both=dialog[0].getWindow().getDecorView().findViewWithTag("quote-return-total");
                 require(both.isShown()&&both.getText().toString().contains("1.800"),"combined amount shown without adding it to return price");
                 amount.setText("700");require(!returnSwitch.isChecked()&&both.getVisibility()==View.GONE,"manual edit clears return discount");
                 require(returnSwitch.performClick()&&returnSwitch.performClick()&&"700".equals(amount.getText().toString()),"deselect restores previous manual price");
-                response.remove("returnCandidate");
+                response.remove("returnCandidate");response.remove("referralCandidate");
                 dialog[0].dismiss();
                 dialog[0]=a.quote(item,(method,path,payload,reply)->reply.call(200,response.toString(),""));
                 amount=dialog[0].getWindow().getDecorView().findViewWithTag("quote-edit-amount");
@@ -103,7 +107,10 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 Configuration cfg=a.getResources().getConfiguration();
                 String metrics=cfg.screenWidthDp+"x"+cfg.screenHeightDp+" dp, font="+cfg.fontScale+", content="+viewport.getChildAt(0).getHeight()+", available="+viewport.getHeight();
                 android.util.Log.i("ViaLayoutQA","QUOTE_GEOMETRY "+metrics);
-                if(cfg.screenWidthDp>=400&&cfg.screenHeightDp>=780&&cfg.fontScale<=1.01f)require(!viewport.canScrollVertically(1),"normal quote without scroll: "+metrics);
+                if(cfg.screenWidthDp>=320&&cfg.screenHeightDp>=580&&cfg.fontScale<=1.01f){
+                    require(!viewport.canScrollVertically(1),"standard or compact quote without scroll: "+metrics);
+                    for(String label:new String[]{"Peajes","Estacionamiento","Espera"}){View extra=find(root,label);android.graphics.Rect rect=new android.graphics.Rect();require(extra!=null&&extra.getGlobalVisibleRect(rect)&&rect.height()>=extra.getHeight()-2,"extra fully visible: "+label);}
+                }
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(page.getWidth(),page.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);page.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"quote-v137.png");
             });
             flushImages();
