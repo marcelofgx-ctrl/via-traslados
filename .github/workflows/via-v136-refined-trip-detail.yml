@@ -68,22 +68,35 @@ jobs:
             if ! grep -F 'ALERT_SIGNAL_OK' /tmp/via-alert-tests.txt; then adb logcat -d -s ViaAlertQA:I AndroidRuntime:E | tail -150; exit 1; fi
             adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-regression.txt
             if ! grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-regression.txt; then adb logcat -d -s ViaLayoutQA:I AndroidRuntime:E | tail -150; exit 1; fi
+            mkdir -p refined-evidence
             adb shell wm density 360
-            adb shell wm size 720x1600
+            adb shell wm size 900x1845
             adb shell settings put system font_scale 1.0
             adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined.txt
             grep -F 'REFINED_TRIP_OK' /tmp/via-refined.txt
-            adb shell wm size 576x1152
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/normal.png
+            test -s refined-evidence/normal.png
+            adb shell wm size 720x1440
             adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined-compact.txt
             grep -F 'REFINED_TRIP_OK' /tmp/via-refined-compact.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/compact.png
+            test -s refined-evidence/compact.png
             adb shell wm size 972x2160
             adb shell settings put system font_scale 1.3
             adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined-largefont.txt
             grep -F 'REFINED_TRIP_OK' /tmp/via-refined-largefont.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/largefont.png
+            test -s refined-evidence/largefont.png
             adb shell wm size reset
             adb shell wm density reset
             adb shell settings put system font_scale 1.0
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: refined-trip-android-${{ matrix.api }}
+          path: refined-evidence/
+          if-no-files-found: warn
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
