@@ -150,6 +150,19 @@ assert.equal(JSON.parse(db.prepare("SELECT setting_value FROM service_settings W
 assert.equal(db.prepare("SELECT setting_value FROM service_settings WHERE setting_key='booking_return_used:QA-OUT'").get().setting_value,'QA-BACK');
 assert.equal((await mod.quoteBooking(env,actor,'QA-BACK-2',500,noExtras,link)).status,409);
 assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_quotes WHERE booking_id='QA-BACK-2'").get().n,0);
+// Another request commits the same-price ordinary quote before the linked batch starts.
+// The losing request must not attach commercial metadata to the already committed quote.
+db.exec("INSERT INTO bookings VALUES('QA-OUT-RACE','requested',NULL,'race@example.invalid','2026-12-22','10:00'),('QA-BACK-RACE','requested',NULL,'race@example.invalid','2026-12-22','14:00')");
+db.exec("INSERT INTO booking_quotes(booking_id,driver_id,price_uyu,commission_bps) VALUES('QA-OUT-RACE','qa',1000,0); UPDATE bookings SET status='accepted' WHERE id='QA-OUT-RACE'");
+db.exec("INSERT INTO booking_routes VALUES('QA-OUT-RACE',16000,1800),('QA-BACK-RACE',16000,1800)");
+db.exec("INSERT INTO booking_locations VALUES('QA-OUT-RACE',-34.5,-55.5,-34.6,-55.6),('QA-BACK-RACE',-34.6,-55.6,-34.5,-55.5)");
+const raceEnv={DB:{...env.DB,batch:async ss=>{
+ db.exec("INSERT INTO booking_quotes(booking_id,driver_id,price_uyu,commission_bps) VALUES('QA-BACK-RACE','qa',500,0)");
+ return env.DB.batch(ss);
+}}};
+assert.equal((await mod.quoteBooking(raceEnv,actor,'QA-BACK-RACE',500,noExtras,{outboundId:'QA-OUT-RACE',outboundRevision:0})).status,409);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM service_settings WHERE setting_key IN ('booking_quote_breakdown:QA-BACK-RACE','booking_return_used:QA-OUT-RACE','booking_return_leg:QA-BACK-RACE')").get().n,0);
+assert.equal(db.prepare("SELECT price_uyu FROM booking_quotes WHERE booking_id='QA-BACK-RACE'").get().price_uyu,500);
 // A corrupt value must not silently turn into a default or be overwritten by an old client.
 db.prepare("UPDATE service_settings SET setting_value='invalid' WHERE setting_key='via_pricing_km'").run();
 await assert.rejects(load(env),/INVALID_STORED_PRICING/);
