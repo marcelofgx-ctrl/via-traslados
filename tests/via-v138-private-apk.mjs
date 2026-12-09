@@ -4,7 +4,31 @@ const key='driver_app_active', id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', user={
 const session='session-test-synthetic-0001', hash='a'.repeat(64), now=2000000000;
 const release={code:4166,version:'0.1.3.9',url:'https://via-traslados-apk-v129.marcelof-gx.workers.dev/via-traslados-conductor-v139.apk',sha256:hash};
 let stored=new Map([[key,JSON.stringify(release)]]), originCalls=0;
-const env={DB:{prepare(sql){return {bind(...args){return {async first(){return stored.has(args[0])?{setting_value:stored.get(args[0])}:null},async run(){assert.match(sql,/WHERE EXISTS/);if(stored.get(args[3])!==args[4])return {meta:{changes:0}};stored.set(args[0],args[1]);return {meta:{changes:1}}}}}}},VIA_PRIVATE_APKS:{async fetch(req){originCalls++;assert.equal(req.url,release.url);assert.equal(req.headers.get('Authorization'),null);assert.equal(req.headers.get('X-Via-Download-Token'),null);const ranged=req.headers.has('Range');return new Response(req.method==='HEAD'?null:'data',{status:ranged?206:200,headers:{'X-APK-SHA256':hash,'Content-Length':'4',...(ranged?{'Content-Range':'bytes 0-3/4'}:{})}})}}};
+const env={
+ DB:{
+  prepare(sql){
+   return {
+    bind(...args){
+     return {
+      async first(){return stored.has(args[0])?{setting_value:stored.get(args[0])}:null;},
+      async run(){
+       assert.match(sql,/WHERE EXISTS/);
+       if(stored.get(args[3])!==args[4])return {meta:{changes:0}};
+       stored.set(args[0],args[1]);return {meta:{changes:1}};
+      }
+     };
+    }
+   };
+  }
+ },
+ VIA_PRIVATE_APKS:{
+  async fetch(req){
+   originCalls++;assert.equal(req.url,release.url);assert.equal(req.headers.get('Authorization'),null);assert.equal(req.headers.get('X-Via-Download-Token'),null);
+   const ranged=req.headers.has('Range');
+   return new Response(req.method==='HEAD'?null:'data',{status:ranged?206:200,headers:{'X-APK-SHA256':hash,'Content-Length':'4',...(ranged?{'Content-Range':'bytes 0-3/4'}:{})}});
+  }
+ }
+};
 const tokenPath='/api/app/version/download-token',download='/api/app/version/download';
 function call(path,actor=user,{method='GET',token,bearer=session,body,at=now,range}={}){
  const headers={};if(bearer)headers.Authorization='Bearer '+bearer;if(token)headers['X-Via-Download-Token']=token;if(range)headers.Range=range;
