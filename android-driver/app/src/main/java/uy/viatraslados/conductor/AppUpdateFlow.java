@@ -26,6 +26,7 @@ final class AppUpdateFlow {
  private final ExecutorService io=Executors.newSingleThreadExecutor();
  private final android.content.SharedPreferences prefs;
  private boolean checking,downloading,visible,closed;private Dialog dialog;
+ private TextView updatePill; private long lastPulse=-1; private int pulseCode; private boolean pulseOnResume=true;
  private JSONObject active,ready; private File verified;private String account="";
  private long lastReport, checkGeneration, installGeneration;
  private volatile long accountGeneration;
@@ -37,15 +38,38 @@ final class AppUpdateFlow {
  private int installed(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionCode;}catch(Exception e){return Integer.MAX_VALUE;}}
  static String displayVersion(String version){if("0.39.11".equals(version)||"0.39.12".equals(version))return "1.0.0";return version.startsWith("0.")?version.substring(2):version;}
  private String installedName(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}catch(Exception e){return "";}}
- void resume(){visible=true;check(false);schedule();int attempted=prefs.getInt("install_attempt",0);if(attempted>0&&installed()>=attempted){prefs.edit().remove("install_attempt").apply();new AlertDialog.Builder(a).setTitle("¡Estás al día!").setMessage("Vía Traslados "+displayVersion(installedName())+" se actualizó correctamente.").setPositiveButton("Continuar",null).show();io.execute(()->{File dir=new File(a.getCacheDir(),"updates");File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();});}}
- void pause(){visible=false;ui.removeCallbacks(tick);invalidateCheck();}
+ void resume(){if(!visible)pulseOnResume=true;visible=true;check(false);schedule();int attempted=prefs.getInt("install_attempt",0);if(attempted>0&&installed()>=attempted){prefs.edit().remove("install_attempt").apply();new AlertDialog.Builder(a).setTitle("¡Estás al día!").setMessage("Vía Traslados "+displayVersion(installedName())+" se actualizó correctamente.").setPositiveButton("Continuar",null).show();io.execute(()->{File dir=new File(a.getCacheDir(),"updates");File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();});}}
+ void pause(){visible=false;ui.removeCallbacks(tick);invalidateCheck();stopPulse();}
  void close(){closed=true;pause();io.shutdownNow();if(dialog!=null)dialog.dismiss();}
  private void invalidateCheck(){checkGeneration++;checking=false;manualPending=false;if(checkTimeout!=null)ui.removeCallbacks(checkTimeout);checkTimeout=null;}
  private boolean sameAccount(long generation){return !closed&&!account.isEmpty()&&generation==accountGeneration;}
  void account(String id){String next=id==null?"":id;if(!next.equals(account)){
-  accountGeneration++;invalidateCheck();account=next;lastReport=0;active=null;ready=null;verified=null;installing=false;installGeneration++;
+  accountGeneration++;invalidateCheck();account=next;lastReport=0;active=null;lastPulse=-1;pulseCode=0;pulseOnResume=true;renderIndicator(false);ready=null;verified=null;installing=false;installGeneration++;
   if(dialog!=null){dialog.dismiss();dialog=null;}if(visible&&!account.isEmpty())check(false);
  }report();}
+ void bindIndicator(TextView pill){
+  if(updatePill!=pill){stopPulse();updatePill=pill;}
+  if(pill!=null){pill.setOnClickListener(v->check(true));renderIndicator(false);}
+ }
+ private void stopPulse(){if(updatePill!=null){updatePill.animate().cancel();updatePill.clearAnimation();updatePill.setAlpha(1f);}}
+ static boolean pulseDue(boolean resumed,int oldCode,int code,long last,long now){return resumed||oldCode!=code||last<0||now-last>=3600000L;}
+ private void renderIndicator(boolean confirmed){
+  if(updatePill==null)return;
+  if(account.isEmpty()||!valid(active)){stopPulse();updatePill.setVisibility(View.GONE);return;}
+  int code=active.optInt("code");
+  updatePill.setText("↓ Nueva versión "+displayVersion(active.optString("version")));
+  updatePill.setContentDescription("Nueva versión disponible "+displayVersion(active.optString("version"))+". Actualizar Vía Traslados");
+  updatePill.setVisibility(View.VISIBLE);
+  long now=SystemClock.elapsedRealtime();
+  if(confirmed&&visible&&pulseDue(pulseOnResume,pulseCode,code,lastPulse,now)){
+   pulseOnResume=false;pulseCode=code;lastPulse=now;
+   stopPulse();
+   if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+    android.view.animation.AlphaAnimation pulse=new android.view.animation.AlphaAnimation(1f,.45f);
+    pulse.setDuration(420);pulse.setRepeatMode(android.view.animation.Animation.REVERSE);pulse.setRepeatCount(5);updatePill.startAnimation(pulse);
+   }
+  }
+ }
  private void stage(JSONObject release,String stage,String detail){
   if(account.isEmpty()||release==null)return;
   try{api.call("POST","/api/app/version/report",new JSONObject().put("code",installed()).put("version",installedName()).put("target",release.optInt("code")).put("stage",stage).put("detail",detail),(c,b,e)->{});}catch(Exception ignored){}
@@ -68,11 +92,11 @@ final class AppUpdateFlow {
   api.call("GET","/api/app/version",null,(code,body,error)->{
    if(request!=checkGeneration||!sameAccount(generation))return;
    boolean requested=manual||manualPending;invalidateCheck();if(!visible)return;
-   if(code!=200){if(requested)notice("No se pudo comprobar","Intentá nuevamente cuando tengas conexión.");return;}
-   try{JSONObject r=new JSONObject(body).optJSONObject("release");active=valid(r)?r:null;if(active==null){UpdateCheckJob.cancelNotice(a);ready=null;verified=null;if(requested)notice("Estás al día","No hay una actualización autorizada para tu versión.");return;}
+   if(code!=200){if(code==401||code==403){active=null;renderIndicator(false);UpdateCheckJob.cancelNotice(a);}if(requested)notice("No se pudo comprobar","Intentá nuevamente cuando tengas conexión.");return;}
+   try{JSONObject r=new JSONObject(body).optJSONObject("release");active=valid(r)?r:null;renderIndicator(true);if(active==null){UpdateCheckJob.cancelNotice(a);ready=null;verified=null;if(requested)notice("Estás al día","No hay una actualización autorizada para tu versión.");return;}
     stage(r,"detected","");if(downloading||installing||busy.busy()||(dialog!=null&&dialog.isShowing())){if(requested&&busy.busy())notice("Traslado en curso","Podrás actualizar cuando termines el traslado.");return;}
     int v=r.optInt("code");long next=prefs.getLong(preferenceKey(account,"remind",v),0);
-    if(requested||System.currentTimeMillis()>=next){if(ready!=null&&verified!=null&&verified.isFile()&&ready.optInt("code")==v&&ready.optString("sha256").equalsIgnoreCase(r.optString("sha256")))guide();else offer(r);}
+    if(requested||(updatePill==null&&System.currentTimeMillis()>=next)){if(ready!=null&&verified!=null&&verified.isFile()&&ready.optInt("code")==v&&ready.optString("sha256").equalsIgnoreCase(r.optString("sha256")))guide();else offer(r);}
    }catch(Exception e){if(requested)notice("No se pudo comprobar","Respuesta de versión inválida.");}
   });
  }
