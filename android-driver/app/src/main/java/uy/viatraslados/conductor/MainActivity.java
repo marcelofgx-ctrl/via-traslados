@@ -3008,6 +3008,7 @@ public final class MainActivity extends Activity {
         else assignmentNote=hasDriver?"Conductor asignado al traslado":"Pendiente de adjudicación";
         compactLine(driverCard,assignmentNote,12,muted,false,0);
         appendCard(body,driverCard,6);
+        addLogicalRemoval(panel,body,item,timelineApi);
 
         String notes=item.optString("notes","");
         if(!notes.isEmpty()&&!"null".equals(notes)&&
@@ -3160,6 +3161,57 @@ public final class MainActivity extends Activity {
             footer.setVisibility(View.GONE);
         }
         return panel;
+    }
+
+    // The existing archive is NOT a permanent operational hide. Require a distinct backend capability.
+    private void addLogicalRemoval(Dialog panel,LinearLayout body,JSONObject item,OperationalCenter.Api gateway){
+        final String account=staffUserId,id=item.optString("id"),state=item.optString("status");
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null||account.isEmpty()||id.isEmpty()||!("cancelled".equals(state)||"completed".equals(state)))return;
+        final String endpoint="/api/admin/reservation-center/"+Uri.encode(id);
+        gateway.call("GET",endpoint,null,(code,data,error)->{
+            if(!panel.isShowing()||!canManageRoles||!account.equals(staffUserId)||staffToken==null||code!=200)return;
+            try{
+                JSONObject result=new JSONObject(data),record=result.getJSONObject("reservation"),allowed=result.getJSONObject("allowed");
+                if(!id.equals(record.getString("id"))||!state.equals(record.getString("status"))||!allowed.optBoolean("softDelete",false))return;
+                LinearLayout action=row();action.setTag("trip-logical-removal");
+                action.setPadding(dp(8),dp(6),dp(8),dp(6));action.setBackground(dashboardBackdrop(0xfffffbfc,0xffffeef1,14,0xffe9c7ce));tripShadow(action,2);
+                // Draw a proper vector eye-off rather than rely on an emoji or font glyph.
+                View eyeOff=new View(this){
+                    final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    @Override protected void onDraw(android.graphics.Canvas c){
+                        super.onDraw(c);float w=getWidth(),h=getHeight();paint.setColor(0xffa12b42);paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dp(1.8f));paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                        android.graphics.Path p=new android.graphics.Path();p.moveTo(w*.13f,h*.5f);p.quadTo(w*.5f,h*.08f,w*.87f,h*.5f);p.quadTo(w*.5f,h*.92f,w*.13f,h*.5f);c.drawPath(p,paint);c.drawCircle(w*.5f,h*.5f,w*.13f,paint);c.drawLine(w*.15f,h*.14f,w*.85f,h*.86f,paint);
+                    }
+                };
+                eyeOff.setBackground(bg(0xfff8dfe5,16,0));eyeOff.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);action.addView(eyeOff,new LinearLayout.LayoutParams(dp(32),dp(32)));
+                LinearLayout words=column();words.setPadding(dp(8),0,dp(4),0);
+                TextView title=text("Dar de baja",14,0xffa12b42,true);title.setIncludeFontPadding(false);words.addView(title);
+                TextView note=text("Ocultar de la operativa",11,0xff683c48,false);note.setIncludeFontPadding(false);words.addView(note);action.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+                LinearLayout confirm=row();Button no=button("No",false,v->{}),yes=button("Sí",true,v->{});
+                no.setTextSize(12);yes.setTextSize(12);no.setPadding(0,0,0,0);yes.setPadding(0,0,0,0);yes.setBackground(ripple(0xffa12b42,0,12));yes.setTextColor(Color.WHITE);
+                no.setTag("trip-hide-no");yes.setTag("trip-hide-yes");no.setContentDescription("No dar de baja");yes.setContentDescription("Sí, dar de baja la reserva");
+                confirm.addView(no,new LinearLayout.LayoutParams(dp(48),dp(44)));LinearLayout.LayoutParams yp=new LinearLayout.LayoutParams(dp(48),dp(44));yp.leftMargin=dp(5);confirm.addView(yes,yp);
+                TextView open=actionText("›",0xffa12b42,v->{});open.setContentDescription("Confirmar baja lógica");open.setGravity(Gravity.CENTER);action.addView(open,new LinearLayout.LayoutParams(dp(44),dp(44)));action.addView(confirm);
+                confirm.setVisibility(View.GONE);
+                Runnable prompt=()->{open.setVisibility(View.GONE);confirm.setVisibility(View.VISIBLE);note.setText("¿Ocultar esta reserva?");};
+                open.setOnClickListener(v->prompt.run());words.setOnClickListener(v->prompt.run());eyeOff.setOnClickListener(v->prompt.run());
+                no.setOnClickListener(v->{confirm.setVisibility(View.GONE);open.setVisibility(View.VISIBLE);note.setText("Ocultar de la operativa");});
+                yes.setOnClickListener(v->{
+                    if(!panel.isShowing()||!canManageRoles||!account.equals(staffUserId)||staffToken==null)return;
+                    yes.setEnabled(false);no.setEnabled(false);note.setText("Verificando baja…");
+                    try{
+                        JSONObject payload=new JSONObject().put("action","soft-delete").put("reason","Baja lógica confirmada por el fundador").put("expectedStatus",state).put("updatedAt",record.getString("updatedAt")).put("eventRevision",record.getLong("eventRevision")).put("auditRevision",record.getLong("auditRevision"));
+                        gateway.call("PATCH",endpoint,payload,(status,response,failure)->{
+                            if(!panel.isShowing()||!account.equals(staffUserId))return;
+                            boolean hidden=false;try{hidden=status==200&&new JSONObject(response).optBoolean("softDeleted",false);}catch(Exception ignored){}
+                            if(hidden){panel.dismiss();message("Reserva dada de baja.");fetchBookings(true);}
+                            else{yes.setEnabled(true);no.setEnabled(true);note.setText("No se aplicó la baja. Actualizá y reintentá.");}
+                        });
+                    }catch(Exception e){yes.setEnabled(true);no.setEnabled(true);note.setText("No se pudo validar la reserva.");}
+                });
+                appendCard(body,action,5);
+            }catch(Exception ignored){/* fail closed on older or incompatible backend */}
+        });
     }
 
     // Preparation is automatic; only a deliberate slide starts collection.
