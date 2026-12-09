@@ -68,3 +68,5 @@ jobs:
       - name: Clean source
         if: always()
         run: rm -rf /tmp/via-soft-delete /tmp/via-soft-upload.log
+
+# Revalidate active production traffic bindings before inactive upload.
