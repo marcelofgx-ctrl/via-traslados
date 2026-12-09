@@ -1,0 +1,60 @@
+import pathlib,sys,runpy,json,hashlib,urllib.request,urllib.error,time
+m=runpy.run_path('scripts/via-resilience-api-build.py')
+P=m['P'];R=m['M'];api=m['API'];web=m['WEB'];version=R['version']
+old='1ebe32d6-c59a-4400-8722-23a72b6f8e14';w='5cea6598-356e-4515-9991-dcd2e88d11e6'
+out=pathlib.Path(sys.argv[2])
+def guard():assert version(api)==old and version(web)==w,'Concurrent production change'
+def prepare():
+ guard()
+ assert P['latest_uploaded_version'](api)==old
+ assert hashlib.sha256((out/'index.mjs').read_bytes()).hexdigest()=='7f81794998bbf4814627238b5091c4f6def2b66bb63feb0022496dbd82466b7a'
+ b=m['contract'](api,old);runtime=m['meta'](api,old)['resources']['script_runtime']
+ cfg={'name':api,'main':'index.mjs','compatibility_date':runtime['compatibility_date'],'compatibility_flags':runtime.get('compatibility_flags') or [],'workers_dev':True,'keep_vars':True,'no_bundle':True}
+ vars={};d1=[]
+ for name,val in b.items():
+  typ=val.get('type')
+  if typ=='secret_text':continue
+  if typ=='plain_text':vars[name]=val['text'];continue
+  if typ=='d1':
+   assert name=='DB' and (val.get('id') or val.get('database_id'))=='dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'
+   d1.append({'binding':name,'database_name':'via-traslados-db','database_id':'dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'});continue
+  raise AssertionError('Unsupported binding type; no upload: '+name+' '+str(typ))
+ assert len(d1)==1
+ cfg['d1_databases']=d1
+ if vars:cfg['vars']=vars
+ (out/'wrangler.jsonc').write_text(json.dumps(cfg))
+ print('STAGE_BINDING_TYPES',sorted((k,v['type']) for k,v in b.items()))
+ guard()
+def request(base,path,method='GET',payload=None):
+ data=json.dumps(payload).encode() if payload is not None else None
+ req=urllib.request.Request(base+path,data=data,method=method,headers={'Content-Type':'application/json','Origin':'https://viatraslados.com','User-Agent':'Via-Release-QA/1.0'})
+ try:
+  with urllib.request.urlopen(req,timeout=30) as r:return r.status,r.read(),dict(r.headers)
+ except urllib.error.HTTPError as e:return e.code,e.read(),dict(e.headers)
+def probes(base):
+ # Only unauthenticated, read-only requests, synthetic nonexistent ID. Never create production data.
+ result={}
+ for path in ['/api/health','/api/operator/requests','/api/customer/bookings','/api/admin/reservation-center','/api/admin/reservation-center/VIA-QA-NONEXISTENT','/api/staff/reservation-timeline/VIA-QA-NONEXISTENT','/api/requests/VIA-QA-NONEXISTENT']:
+  status,body,headers=request(base,path)
+  assert status<500 and (status==200 if path=='/api/health' else status in (401,403,404)),(path,status)
+  result[path]=status
+ return result
+def verify():
+ guard()
+ new=P['latest_uploaded_version'](api);assert new!=old
+ assert m['contract'](api,new)==m['contract'](api,old),'Binding contract mismatch'
+ for k in ('compatibility_date','compatibility_flags'):
+  assert m['meta'](api,new)['resources']['script_runtime'].get(k)==m['meta'](api,old)['resources']['script_runtime'].get(k)
+ live='https://via-traslados-api.marcelof-gx.workers.dev';preview='https://'+new[:8]+'-via-traslados-api.marcelof-gx.workers.dev'
+ expected=probes(live)
+ for i in range(8):
+  try:
+   assert probes(preview)==expected
+   break
+  except Exception:
+   if i==7:raise
+   time.sleep(8)
+ guard()
+ state={'active':old,'candidate':new,'web':w,'source_sha256':'7f81794998bbf4814627238b5091c4f6def2b66bb63feb0022496dbd82466b7a','probes':expected}
+ (out/'candidate.json').write_text(json.dumps(state,indent=2));print('SOFT_DELETE_INACTIVE_CANDIDATE_VERIFIED',new,'API_ACTIVE_UNCHANGED',old)
+{'prepare':prepare,'verify':verify}[sys.argv[1]]()
