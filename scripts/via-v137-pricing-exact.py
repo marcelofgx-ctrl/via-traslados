@@ -11,6 +11,16 @@ new_guard='''        if (args.length !== 3 && args.length !== 4 && !(args.length
         return target.prepare(patched).bind(args[0], args[1], revision, ...args.slice(2));'''
 assert s.count(old_guard)==1
 s=s.replace(old_guard,new_guard)
+# Protect the schedule wrapper's independent reads and write.
+def patch_line(n,old,new):
+ global s
+ src_lines=s.splitlines(keepends=True)
+ assert src_lines[n-1].count(old)==1,(n,old)
+ src_lines[n-1]=src_lines[n-1].replace(old,new)
+ s=''.join(src_lines)
+patch_line(697,'WHERE id=? AND " + auth.sql','WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key=\'reservation_soft_delete:\'||bookings.id) AND " + auth.sql')
+patch_line(701,'WHERE id=? AND " + auth.sql','WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key=\'reservation_soft_delete:\'||bookings.id) AND " + auth.sql')
+patch_line(732,'WHERE id=? AND " + auth.sql','WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key=\'reservation_soft_delete:\'||bookings.id) AND " + auth.sql')
 lines=s.splitlines(keepends=True)
 prefix=''.join(lines[:121000]);tail=''.join(lines[121000:]);counts={}
 def replace(label,old,new):
@@ -301,7 +311,12 @@ replace('commercial_detail_route',r'''    const guideMatch = path.match(/^\/api\
       return result.error?err2(result.error,result.status):send(result);
     }
     const guideMatch = path.match(/^\/api\/operator\/requests\/([A-Z0-9-]+)\/price-guide$/);''')
-assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+9
+replace('hidden_transition','''WHERE id=? AND status=?${viaOperationalForward(from,to,actor)?' AND ('+viaWindowFor(to)+')':''} RETURNING id,status''','''WHERE id=? AND status=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||bookings.id)${viaOperationalForward(from,to,actor)?' AND ('+viaWindowFor(to)+')':''} RETURNING id,status''')
+replace('hidden_admin_atomic','''AND price_uyu IS ? AND trip_date=? AND trip_time=?";''','''AND price_uyu IS ? AND trip_date=? AND trip_time=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||bookings.id)";''')
+replace('hidden_assignment_insert','''AND EXISTS(SELECT 1 FROM bookings WHERE id=? AND status IN ('requested','quoted','accepted','confirmed')) AND EXISTS(SELECT 1 FROM staff_users''','''AND EXISTS(SELECT 1 FROM bookings WHERE id=? AND status IN ('requested','quoted','accepted','confirmed') AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||bookings.id)) AND EXISTS(SELECT 1 FROM staff_users''')
+replace('hidden_assignment_remove','''DELETE FROM driver_assignments WHERE booking_id=? AND driver_id=?").bind(assign2[1], previous).run();''','''DELETE FROM driver_assignments WHERE booking_id=? AND driver_id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||driver_assignments.booking_id)").bind(assign2[1], previous).run();''')
+replace('hidden_route_lookup','''SELECT id,origin,destination FROM bookings WHERE id=?").bind(id).first();''','''SELECT id,origin,destination FROM bookings WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings h WHERE h.setting_key='reservation_soft_delete:'||bookings.id)").bind(id).first();''')
+assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+14
 out.write_text(prefix+tail)
 # Extract exact patched functions for isolated SQL tests; exclude bundler metadata.
 def fn(name):
