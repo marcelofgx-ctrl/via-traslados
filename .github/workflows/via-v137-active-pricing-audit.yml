@@ -67,6 +67,12 @@ jobs:
            print('V137_INTEGRATION_ANCHORS',pat,[i+1 for i in hits[-3:]])
            for i in hits[-1:]:
             for j in range(max(0,i-5),min(len(lines),i+85)):print(str(j+1),lines[j])
+          # Identify latest schedule revision, quote wrapper and booking location validation.
+          for pat in [r'expected_schedule_revision',r'VIA_QUOTE_SCHEDULE_CHANGED',r'body22\?\.scheduleRevision',r'function locationPoint',r'INSERT INTO booking_locations',r'async function transition',r'function viaOperationalForward']:
+           hits=[i for i,l in enumerate(lines) if re.search(pat,l)]
+           print('V137_RETURN_ANCHORS',pat,[i+1 for i in hits[-4:]])
+           for i in hits[-2:]:
+            for j in range(max(0,i-6),min(len(lines),i+15)):print(str(j+1),lines[j])
           print('SOFT_DELETE_MARKERS',source.count('reservation_soft_delete:'))
           print('ACTIVE_PRICING_AUDIT_OK')
           PY
