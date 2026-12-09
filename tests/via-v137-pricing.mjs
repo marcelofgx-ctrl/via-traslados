@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const src=await readFile(new URL('../backend/pricing-v137.js',import.meta.url),'utf8');
-const {proposedPricing:p,validPricing,guideForRoute,previewQuote}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const {proposedPricing:p,validPricing,guideForRoute,previewQuote,matchVerifiedRoute,validRouteRules}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 assert(validPricing(p));
 assert.equal(guideForRoute(p,{distanceKm:133,durationMinutes:120}).suggested,6650);
 assert.equal(guideForRoute(p,{distanceKm:140,durationMinutes:120},6500).suggested,6500);
+const special=guideForRoute(p,{distanceKm:3,durationMinutes:12},800);
+assert.equal(special.suggested,800);assert.equal(special.minimum,650);assert.equal(special.minimumApplied,false);
+const rules=[{id:'QA-POINTS',enabled:true,bidirectional:false,origin:{lat:-34.5,lon:-55.5,radiusM:100},destination:{lat:-34.6,lon:-55.6,radiusM:100},fareUyu:800}];
+const qaOrigin={lat:-34.5,lon:-55.5,verified:true},qaDest={lat:-34.6,lon:-55.6,verified:true};
+assert(validRouteRules(rules));
+assert.deepEqual(matchVerifiedRoute(rules,qaOrigin,qaDest),{id:'QA-POINTS',fareUyu:800});
+assert.equal(matchVerifiedRoute(rules,qaDest,qaOrigin),null);
+assert.equal(matchVerifiedRoute(rules,{...qaOrigin,verified:false},qaDest),null);
+assert.equal(matchVerifiedRoute([...rules,{...rules[0],id:'QA-OVERLAP'}],qaOrigin,qaDest),null);
+assert(!validRouteRules([...rules,rules[0]]));
+
 const airport=guideForRoute(p,{distanceKm:2.9,durationMinutes:13});
 assert.equal(airport.suggested,850);assert.equal(airport.minimum,650);assert.equal(airport.maximum,1320);assert(airport.minimumApplied);
 assert.equal(guideForRoute(p,{distanceKm:0,durationMinutes:13}),null);
