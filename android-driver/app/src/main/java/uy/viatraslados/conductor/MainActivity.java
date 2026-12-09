@@ -2876,7 +2876,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout itinerary=card();
         tripSurface(itinerary,0xfff0faf7,9);
-        tripSection(itinerary,"spark","TU RECORRIDO");spacer(itinerary,tripGap(5));
+        tripSection(itinerary,"route","TU RECORRIDO");spacer(itinerary,tripGap(5));
         approvedRoutePoint(itinerary,"A","ORIGEN",item.optString("origin"),true);
         spacer(itinerary,tripGap(6));
         approvedRoutePoint(itinerary,"B","DESTINO",item.optString("destination"),false);
@@ -2898,7 +2898,7 @@ public final class MainActivity extends Activity {
         itinerary.addView(serviceData);
         // La tarjeta mantiene la misma estructura tanto antes como después de cotizar.
         // El precio es un dato central; nunca queda escondido dentro de textos corridos.
-        spacer(itinerary,tripGap(6));
+        appendCard(body,itinerary,tripGap(5));
         LinearLayout fare=row();
         fare.setGravity(Gravity.CENTER_VERTICAL);
         fare.setPadding(dp(8),dp(tripCompact()?3:6),dp(8),dp(tripCompact()?3:6));
@@ -2939,8 +2939,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams priceParams=new LinearLayout.LayoutParams(-2,-2);
         priceParams.leftMargin=dp(10);
         fare.addView(fareAmount,priceParams);
-        itinerary.addView(fare,new LinearLayout.LayoutParams(-1,-2));
-        if(!BuildConfig.VIA_PREVIEW)spacer(itinerary,tripGap(4));
+        appendCard(body,fare,tripGap(4));
         if(measured!=null&&!BuildConfig.VIA_PREVIEW){
             TextView credit=text("",9,muted,false);
             if(BuildConfig.VIA_ONLINE_QA){
@@ -2959,25 +2958,26 @@ public final class MainActivity extends Activity {
                 credit.setText(license);
                 credit.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
             }
-            itinerary.addView(credit);
+            body.addView(credit);
         }
         if(!BuildConfig.VIA_PREVIEW){
             TextView maps=actionText("↗  Abrir ruta en Google Maps",accent,v->openMaps(item));
             maps.setTextSize(13);
             maps.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
             maps.setPadding(0,0,0,0);maps.setMinHeight(0);maps.setIncludeFontPadding(false);
-            LinearLayout mapsRow=row();mapsRow.setPadding(dp(7),0,dp(7),0);mapsRow.setBackground(bg(0xffe2f5ef,11,0));mapsRow.addView(maps,new LinearLayout.LayoutParams(0,dp(40),1));TextView mapsArrow=text("›",22,accent,true);mapsArrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);mapsArrow.setOnClickListener(v->openMaps(item));mapsRow.addView(mapsArrow);itinerary.addView(mapsRow);
+            LinearLayout mapsRow=row();mapsRow.setPadding(dp(7),0,dp(7),0);mapsRow.setBackground(bg(0xffe2f5ef,11,0));mapsRow.addView(maps,new LinearLayout.LayoutParams(0,dp(40),1));TextView mapsArrow=text("›",22,accent,true);mapsArrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);mapsArrow.setOnClickListener(v->openMaps(item));mapsRow.addView(mapsArrow);appendCard(body,mapsRow,tripGap(5));
         }
-        appendCard(body,itinerary,tripGap(7));
+ 
 
         // Pasajero y asignación comparten una sola tarjeta de operaciones.
         LinearLayout people=card();
         tripSurface(people,0xffe5f8f1,8);
         LinearLayout customerHeader=row();
         int personSize=tripCompact()?21:28;customerHeader.addView(dashboardIcon("person",false,personSize),new LinearLayout.LayoutParams(dp(personSize),dp(personSize)));
-        TextView customerTag=text("  PASAJERO",12,0xff354151,true);customerTag.setIncludeFontPadding(false);
-        customerTag.setGravity(Gravity.CENTER_VERTICAL);
-        customerHeader.addView(customerTag,new LinearLayout.LayoutParams(0,dp(30),1));
+        LinearLayout customerWords=column();customerWords.setPadding(dp(6),0,dp(3),0);
+        compactLine(customerWords,"PASAJERO",tripCompact()?10:11,0xff354151,true,1);
+        compactLine(customerWords,item.optString("name","Sin nombre"),tripCompact()?13:15,ink,true,0);
+        customerHeader.addView(customerWords,new LinearLayout.LayoutParams(0,-2,1));
         String phone=item.optString("phone","");
         TextView call=actionText("Llamar",accent,v->{
             if(BuildConfig.VIA_PREVIEW||BuildConfig.VIA_ONLINE_QA){message("QA: números sintéticos, sin llamadas.");return;}
@@ -2990,25 +2990,33 @@ public final class MainActivity extends Activity {
         call.setEnabled(!phone.isEmpty());
         LinearLayout callChip=row();callChip.setBackground(ripple(0xffd8f8df,0,14));callChip.setPadding(dp(8),0,dp(2),0);tripShadow(callChip,2);callChip.setOnClickListener(v->{if(call.isEnabled())call.performClick();});callChip.setEnabled(call.isEnabled());callChip.addView(new AlertGlyph(this,"phone",0xff087342),new LinearLayout.LayoutParams(dp(18),dp(18)));call.setBackgroundColor(Color.TRANSPARENT);callChip.addView(call,new LinearLayout.LayoutParams(-2,dp(32)));customerHeader.addView(callChip,new LinearLayout.LayoutParams(-2,dp(32)));
         people.addView(customerHeader);
-        compactLine(people,item.optString("name","Sin nombre"),tripCompact()?13:15,ink,true,tripCompact()?1:3);
-        if(!phone.isEmpty())tripContact(people,"phone",phone);
         String email=item.optString("email","");
-        if(!email.isEmpty())tripContact(people,"mail",email);
+        LinearLayout contacts=row();contacts.setGravity(Gravity.CENTER_VERTICAL);
+        if(!phone.isEmpty()){
+            LinearLayout phoneCell=column();tripContact(phoneCell,"phone",phone);contacts.addView(phoneCell,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        if(!email.isEmpty()){
+            LinearLayout mailCell=column();tripContact(mailCell,"mail",email);contacts.addView(mailCell,new LinearLayout.LayoutParams(0,-2,1.8f));
+        }
+        if(contacts.getChildCount()>0)people.addView(contacts);
         appendCard(body,people,tripGap(7));
         LinearLayout driverCard=card();tripSurface(driverCard,0xfffff3e7,8);
-        tripSection(driverCard,"car","CONDUCTOR ASIGNADO");
+        LinearLayout driverRow=row();
+        int carSize=tripCompact()?21:28;driverRow.addView(dashboardIcon("car",false,carSize),new LinearLayout.LayoutParams(dp(carSize),dp(carSize)));
+        LinearLayout driverWords=column();driverWords.setPadding(dp(7),0,0,0);compactLine(driverWords,"CONDUCTOR ASIGNADO",tripCompact()?10:11,0xff354151,true,1);
+        driverRow.addView(driverWords,new LinearLayout.LayoutParams(0,-2,1));driverCard.addView(driverRow);
         final boolean assignable=!overdueOffer&&"admin".equals(staffRole)&&(
             "requested".equals(state)||"quoted".equals(state)||
             "accepted".equals(state)||"confirmed".equals(state));
         String assigned=item.optString("assignedDriverName","");
         if("null".equals(assigned))assigned="";
         final boolean hasDriver=!assigned.isEmpty();
-        compactLine(driverCard,hasDriver?assigned:"Sin asignar",tripCompact()?13:15,ink,true,1);
+        compactLine(driverWords,hasDriver?assigned:"Sin asignar",tripCompact()?13:15,ink,true,1);
         String assignmentNote;
         if("completed".equals(state))assignmentNote=hasDriver?"Conductor registrado en el servicio finalizado":"Sin conductor registrado · revisar";
         else if("cancelled".equals(state))assignmentNote=hasDriver?"Conductor registrado antes de la cancelación":"Sin conductor asignado";
         else assignmentNote=hasDriver?"Conductor asignado al traslado":"Pendiente de adjudicación";
-        compactLine(driverCard,assignmentNote,tripCompact()?11:12,muted,false,0);
+        compactLine(driverWords,assignmentNote,tripCompact()?11:12,muted,false,0);
         appendCard(body,driverCard,tripGap(6));
         addLogicalRemoval(panel,body,item,timelineApi);
 
@@ -3158,9 +3166,9 @@ public final class MainActivity extends Activity {
                 panel.dismiss();confirmStatus(item,finalState,finalTitle);
             });tripActionStyle(confirmButton);footer.addView(confirmButton,new LinearLayout.LayoutParams(-1,dp(48)));}
         }else{
-            // En una oferta enviada no hay una acción inmediata: el regreso
-            // siempre está disponible desde la flecha del encabezado.
-            footer.setVisibility(View.GONE);
+            Button back=button("‹   Volver",true,v->panel.dismiss());back.setTag("trip-back-footer");
+            back.setPadding(0,0,0,0);back.setMinHeight(0);tripActionStyle(back);
+            footer.addView(back,new LinearLayout.LayoutParams(-1,dp(tripCompact()?38:44)));
         }
         return panel;
     }
@@ -3356,11 +3364,11 @@ public final class MainActivity extends Activity {
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
         LinearLayout page=column();page.setTag("approved-quote-page");
         page.setBackground(dashboardGradient(0xfffcfefe,0xffeff8f6,0,0));
-        LinearLayout hero=column();hero.setPadding(dp(10),dp(4),dp(10),dp(5));
+        LinearLayout hero=column();hero.setPadding(dp(10),dp(compact?2:4),dp(10),dp(compact?3:5));
         hero.setBackground(dashboardBackdrop(0xfffcfefe,0xffdff2f3,0,0));
         LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back=actionText("‹",TEAL_DARK,v->dialog.dismiss());back.setContentDescription("Volver al panel");back.setTextSize(26);
-        brand.addView(back,new LinearLayout.LayoutParams(dp(32),dp(34)));
+        TextView back=actionText("‹",TEAL_DARK,v->dialog.dismiss());back.setContentDescription("Volver al panel");back.setTextSize(26);back.setPadding(0,0,0,0);back.setMinHeight(0);back.setIncludeFontPadding(false);
+        brand.addView(back,new LinearLayout.LayoutParams(dp(32),dp(compact?28:34)));
         LinearLayout identity=row();identity.setGravity(Gravity.CENTER);
         android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);
         identity.addView(logo,new LinearLayout.LayoutParams(dp(24),dp(24)));
@@ -3421,16 +3429,16 @@ public final class MainActivity extends Activity {
         String kindLabel=normalized.equals("airport")||normalized.equals("aeropuerto")?"Aeropuerto":normalized.equals("interdepartmental")||normalized.equals("interdepartamental")?"Interdepartamental":"Sin clasificar";
         TextView kindChip=text(kindLabel,11,0xff075b50,true);kindChip.setPadding(dp(8),dp(5),dp(8),dp(5));kindChip.setBackground(bg(0xffdcf5eb,14,0));LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(-2,-2);kp.leftMargin=dp(8);kindRow.addView(kindChip,kp);appendCard(body,kindRow,tripGap(5));
         LinearLayout guideCard=column();tripSurface(guideCard,0xfff7fcfa,7);
-        tripSection(guideCard,"wallet","Tarifa de referencia");
+        tripSection(guideCard,"layers","Tarifa de referencia");
         compactLine(guideCard,"Valores orientativos en pesos uruguayos",10,0xff52635e,false,5);
         LinearLayout bands=row();guideCard.addView(bands);
         appendCard(body,guideCard,tripGap(5));
-        TextView info=text("Consultando tarifa orientativa…",12,MUTED,false);
+        TextView info=text("Consultando tarifa orientativa…",compact?10:11,MUTED,false);info.setIncludeFontPadding(false);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);
         ip.topMargin=dp(4);
         body.addView(info,ip);
         spacer(body,5);
-        LinearLayout calc=column();tripSurface(calc,0xfff6fbf8,7);tripSection(calc,"wallet","Cómo se calculó");
+        LinearLayout calc=column();tripSurface(calc,0xfff6fbf8,7);tripSection(calc,"calculator","Cómo se calculó");
         LinearLayout calculation=row();calculation.setGravity(Gravity.TOP);
         TextView breakdown=text("Detalle disponible cuando se calcula la ruta.",compact?10:11,0xff43554e,false);
         breakdown.setIncludeFontPadding(false);calculation.addView(breakdown,new LinearLayout.LayoutParams(0,-2,1.4f));
@@ -3446,16 +3454,16 @@ public final class MainActivity extends Activity {
         final boolean[] extraTrace={false};
         final String[] extraNames={"Peajes","Estacionamiento","Espera"};
         final Button[] extraButtons=new Button[3];
-        LinearLayout extraCard=column();tripSurface(extraCard,0xfff6fbf8,6);tripSection(extraCard,"wallet","EXTRAS · OPCIONALES");
+        LinearLayout extraCard=column();tripSurface(extraCard,0xfff6fbf8,6);tripSection(extraCard,"check","Extras · opcionales");
         LinearLayout extraRow=row();
         for(int i=0;i<3;i++){
-            Button extra=button(extraNames[i],false,null);extra.setTextSize(10);extra.setPadding(dp(3),0,dp(3),0);extra.setEnabled(false);
+            Button extra=button(extraNames[i],false,null);extra.setTextSize(compact?10:11);extra.setPadding(dp(3),0,dp(3),0);extra.setMinHeight(0);extra.setEnabled(false);
             extra.setContentDescription("Configurar "+extraNames[i].toLowerCase(java.util.Locale.ROOT));
-            LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(0,dp(40),1);if(i>0)ep.leftMargin=dp(4);extraRow.addView(extra,ep);extraButtons[i]=extra;
+            LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(0,dp(compact?32:40),1);if(i>0)ep.leftMargin=dp(4);extraRow.addView(extra,ep);extraButtons[i]=extra;
         }
         extraCard.addView(extraRow);appendCard(body,extraCard,5);
          LinearLayout amountBox=row();amountBox.setGravity(Gravity.CENTER_VERTICAL);
-        amountBox.setPadding(dp(9),dp(7),dp(9),dp(7));amountBox.setBackground(dashboardBackdrop(0xff119b83,0xff08675e,14,0xff0b8b75));
+        amountBox.setPadding(dp(9),dp(compact?3:7),dp(9),dp(compact?3:7));amountBox.setBackground(dashboardBackdrop(0xff119b83,0xff08675e,14,0xff0b8b75));
         LinearLayout amountLabel=column();amountLabel.setPadding(0,0,dp(8),0);
         compactLine(amountLabel,"Importe al pasajero",compact?11:13,Color.WHITE,true,2);
         compactLine(amountLabel,"(UYU)",11,Color.WHITE,false,0);
@@ -3467,15 +3475,15 @@ public final class MainActivity extends Activity {
         price.setSingleLine(true);price.setTextSize(compact?25:30);price.setTypeface(Typeface.DEFAULT,Typeface.BOLD);price.setHint("0");price.setTextColor(0xff152631);
         price.setContentDescription("Importe final al pasajero en pesos uruguayos");price.setTag("quote-edit-amount");
         price.setBackgroundColor(Color.TRANSPARENT);price.setPadding(dp(4),0,dp(4),0);
-        inputFrame.addView(price,new LinearLayout.LayoutParams(0,dp(48),1));
+        inputFrame.addView(price,new LinearLayout.LayoutParams(0,dp(compact?39:48),1));
         TextView pencil=actionText("✎",0xff08705a,v->{price.requestFocus();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(price,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);});
-        pencil.setContentDescription("Editar importe");inputFrame.addView(pencil,new LinearLayout.LayoutParams(dp(36),dp(44)));
+        pencil.setContentDescription("Editar importe");inputFrame.addView(pencil,new LinearLayout.LayoutParams(dp(36),dp(compact?39:44)));
         amountBox.addView(inputFrame,new LinearLayout.LayoutParams(0,-2,1.45f));
-        appendCard(body,amountBox,5);
-        LinearLayout resultCard=column();tripSurface(resultCard,0xffe4f6eb,7);tripSection(resultCard,"wallet","TU RESULTADO");
+        appendCard(footer,amountBox,tripGap(5));
+        LinearLayout resultCard=column();tripSurface(resultCard,0xffe4f6eb,7);tripSection(resultCard,"chart","Tu resultado");
         LinearLayout totals=row();TextView grossText=text("—",14,0xff18312b,true),feeText=text("—",14,0xff18312b,true),financials=text("—",18,0xff12643d,true);
         String[] resultLabels={"Cobrás al pasajero","Comisión","Neto estimado"};TextView[] resultValues={grossText,feeText,financials};
-        for(int i=0;i<3;i++){LinearLayout cell=column();cell.setGravity(Gravity.CENTER);TextView label=text(resultLabels[i],10,0xff43554e,false);label.setGravity(Gravity.CENTER);cell.addView(label);resultValues[i].setGravity(Gravity.CENTER);cell.addView(resultValues[i]);totals.addView(cell,new LinearLayout.LayoutParams(0,-2,1));}resultCard.addView(totals);appendCard(body,resultCard,5);
+        for(int i=0;i<3;i++){LinearLayout cell=column();cell.setGravity(Gravity.CENTER);TextView label=text(resultLabels[i],10,0xff43554e,false);label.setGravity(Gravity.CENTER);cell.addView(label);resultValues[i].setGravity(Gravity.CENTER);cell.addView(resultValues[i]);totals.addView(cell,new LinearLayout.LayoutParams(0,-2,1));}resultCard.addView(totals);appendCard(footer,resultCard,tripGap(5));
         // The submission confirmation retains the assignment and acceptance explanation.
 
         Button submit=button("Enviar propuesta y tomar viaje  →",true,null);submit.setBackground(dashboardGradient(0xff149783,0xff075954,14,0));
@@ -3591,7 +3599,7 @@ public final class MainActivity extends Activity {
                     if(tariffConfig[0]!=null)returnInfo.setText("Regreso: "+tariffConfig[0].optInt("returnFactorBps",5000)/100+" % de la ida. Sin segundo trayecto confirmado.");
                     java.util.Locale locale=new java.util.Locale("es","UY");
                     breakdown.setText(String.format(locale,"Base por traslado   $ %,.0f\nKilometraje   $ %,.2f\nTiempo estimado   $ %,.2f%s\nTotal orientativo   $ %,d",guide.optDouble("base"),guide.optDouble("distance"),guide.optDouble("time"),guide.optBoolean("minimumApplied")?"\nMínimo aplicado":"",values[1]));
-                    info.setText(extraTrace[0]?"Extras sujetos a la tarifa vigente. Regreso no incluido sin reserva confirmada.":"Extras no habilitados hasta disponer de registro seguro.");
+                    info.setText(extraTrace[0]?"":"Extras no habilitados hasta disponer de registro seguro.");info.setVisibility(extraTrace[0]?View.GONE:View.VISIBLE);
                 }else{breakdown.setText("El servidor todavía no informa el desglose. Usá los importes orientativos.");info.setText("No incluye peajes, esperas ni regreso vacío.");}
             }catch(Exception e){info.setText("No se pudo interpretar la guía. Cotizá manualmente.");}
         });
