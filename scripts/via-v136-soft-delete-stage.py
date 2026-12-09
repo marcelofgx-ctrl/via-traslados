@@ -68,4 +68,42 @@ def verify():
  guard()
  state={'active':old,'candidate':new,'web':w,'source_sha256':'7f81794998bbf4814627238b5091c4f6def2b66bb63feb0022496dbd82466b7a','probes':expected}
  (out/'candidate.json').write_text(json.dumps(state,indent=2));print('SOFT_DELETE_INACTIVE_CANDIDATE_VERIFIED',new,'API_ACTIVE_UNCHANGED',old)
-{'prepare':prepare,'verify':verify}[sys.argv[1]]()
+def promote():
+ state=json.loads((out/'candidate.json').read_text())
+ new='67b086cb-707d-4c3d-b5aa-2d60b623ffb6'
+ assert state['active']==old and state['candidate']==new and state['web']==w
+ assert state['source_sha256']=='7f81794998bbf4814627238b5091c4f6def2b66bb63feb0022496dbd82466b7a'
+ guard()
+ assert P['latest_uploaded_version'](api)==new
+ assert m['contract'](api,new)==m['contract'](api,old)
+ for k in ('compatibility_date','compatibility_flags'):
+  assert m['meta'](api,new)['resources']['script_runtime'].get(k)==m['meta'](api,old)['resources']['script_runtime'].get(k)
+ live='https://via-traslados-api.marcelof-gx.workers.dev'
+ preview='https://'+new[:8]+'-via-traslados-api.marcelof-gx.workers.dev'
+ expected=state['probes']
+ assert probes(live)==expected and probes(preview)==expected
+ def switch(target,current):
+  assert version(api)==current and version(web)==w
+  R['cf'](api,'/deployments',{'strategy':'percentage','versions':[{'version_id':target,'percentage':100}]})
+  for i in range(8):
+   if version(api)==target and version(web)==w:return
+   time.sleep(5)
+  raise AssertionError('Deployment version verification failed')
+ guard()
+ try:
+  switch(new,old)
+  for i in range(8):
+   try:
+    assert probes(live)==expected and version(api)==new and version(web)==w
+    break
+   except Exception:
+    if i==7:raise
+    time.sleep(8)
+  print('SOFT_DELETE_API_PRODUCTION_VERIFIED',new,'ROLLBACK',old,'WEB_UNCHANGED',w)
+ except Exception:
+  if version(api)==new:
+   switch(old,new)
+   assert probes(live)==expected
+   print('SOFT_DELETE_API_ROLLBACK_VERIFIED',old)
+  raise
+{'prepare':prepare,'verify':verify,'promote':promote}[sys.argv[1]]()
