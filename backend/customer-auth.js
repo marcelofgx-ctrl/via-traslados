@@ -201,7 +201,7 @@ export async function customerRoutes(req,env,path,send){
    "CASE WHEN bookings.status='completed' THEN (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at) FROM booking_events e WHERE e.booking_id=bookings.id AND e.new_status='completed' ORDER BY e.id DESC LIMIT 1) ELSE NULL END AS completedAt,"+
    "(SELECT distance_m FROM booking_routes WHERE booking_id=bookings.id AND provider='geoapify') AS route_distance_m,"+
    "(SELECT duration_s FROM booking_routes WHERE booking_id=bookings.id AND provider='geoapify') AS route_duration_s "+
-   "FROM bookings WHERE email=? ORDER BY created_at DESC LIMIT 100").bind(session.email).all();
+   "FROM bookings WHERE email=? AND NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key='reservation_soft_delete:'||bookings.id) ORDER BY created_at DESC LIMIT 100").bind(session.email).all();
   return reply((rows.results||[]).map(row=>{
    const {route_distance_m,route_duration_s,...booking}=row;
    return {...booking,route:Number(route_distance_m)>0&&Number(route_duration_s)>0?
