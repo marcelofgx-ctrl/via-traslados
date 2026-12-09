@@ -1,3 +1,4 @@
+import {privateRelease,offerMetadata,privateDownloadRoutes} from './private-apk-v138.js';
 // V38: founder-controlled lifecycle and release distribution; existing D1 settings table.
 const prefix='driver_app_release:';
 const active='driver_app_active';
@@ -67,8 +68,11 @@ async function saveUpdateEvent(env,actor,p,at){
 }
 async function readBody(req){const raw=await req.text();if(raw.length>5000)throw Error('Datos demasiado extensos');return JSON.parse(raw)}
 export async function versionRoutes(req,env,path,send,err,actor=null,founder=false){
+ if(path==='/api/app/version/download-token'||path==='/api/app/version/download')return privateDownloadRoutes(req,env,path,actor);
  if(path==='/api/app/version'&&req.method==='GET'){
-   const v=parsed(await select(env,active));return send({release:v&&validRelease(v)?v:null});
+   const v=parsed(await select(env,active));
+   if(privateRelease(v)&&(!actor||actor.master||actor.status!=='approved'))return err('No autorizado',401);
+   return send({release:v&&validRelease(v)?offerMetadata(v):null});
  }
  if(path==='/api/app/version/report'&&req.method==='POST'){
    if(!actor||actor.master||!safeId.test(actor.id))return err('No autorizado',401);
