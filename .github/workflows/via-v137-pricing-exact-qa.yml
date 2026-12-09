@@ -2,7 +2,7 @@ name: Via 1.3.7 exact active pricing isolated QA
 on:
   push:
     branches: [via-v137-pricing-quote-qa-20261209]
-    paths: ['.github/workflows/via-v137-pricing-exact-qa.yml']
+    paths: ['.github/workflows/via-v137-pricing-exact-qa.yml', 'scripts/via-v137-pricing-exact.py', 'tests/via-v137-exact-pricing.mjs']
 permissions:
   contents: read
 jobs:
