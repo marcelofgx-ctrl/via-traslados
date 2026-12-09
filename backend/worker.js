@@ -75,13 +75,13 @@ const getBooking=async(req,env,id)=>{
  // Si hay una cuenta autenticada, únicamente puede consultar sus propias reservas.
  // Un token antiguo en un teléfono compartido no prevalece sobre otra identidad.
  if(account){
-  return env.DB.prepare(`SELECT ${FIELDS},${routeSelect('bookings')},CASE WHEN bookings.status='completed' THEN (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at) FROM booking_events e WHERE e.booking_id=bookings.id AND e.new_status='completed' ORDER BY e.id DESC LIMIT 1) ELSE NULL END AS completed_at FROM bookings WHERE id=? AND email=?`)
+  return env.DB.prepare(`SELECT ${FIELDS},${routeSelect('bookings')},CASE WHEN bookings.status='completed' THEN (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at) FROM booking_events e WHERE e.booking_id=bookings.id AND e.new_status='completed' ORDER BY e.id DESC LIMIT 1) ELSE NULL END AS completed_at FROM bookings WHERE id=? AND email=? AND NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key='reservation_soft_delete:'||bookings.id)`)
    .bind(id,account.email).first();
  }
  // Compatibilidad con reservas anteriores al sistema de cuentas: enlace con token.
  const token=req.headers.get('X-Booking-Token')||'';
  if(!token||token.length>200)return null;
- const row=await env.DB.prepare(`SELECT ${FIELDS},${routeSelect('bookings')},CASE WHEN bookings.status='completed' THEN (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at) FROM booking_events e WHERE e.booking_id=bookings.id AND e.new_status='completed' ORDER BY e.id DESC LIMIT 1) ELSE NULL END AS completed_at,access_token_hash FROM bookings WHERE id=?`).bind(id).first();
+ const row=await env.DB.prepare(`SELECT ${FIELDS},${routeSelect('bookings')},CASE WHEN bookings.status='completed' THEN (SELECT strftime('%Y-%m-%dT%H:%M:%SZ',e.created_at) FROM booking_events e WHERE e.booking_id=bookings.id AND e.new_status='completed' ORDER BY e.id DESC LIMIT 1) ELSE NULL END AS completed_at,access_token_hash FROM bookings WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key='reservation_soft_delete:'||bookings.id)`).bind(id).first();
  return row&&equal(await hash(token),row.access_token_hash)?row:null;
 };
 // The SQL guard is evaluated in the same UPDATE as the state transition.
@@ -159,7 +159,7 @@ export default {async fetch(req,env,ctx){
    const actor=await authorized(req,env);if(!actor)return err('Acceso no autorizado',401);
    const policy=await driverPolicy(env,actor);
    if(actor.role==='admin'){
-     const rows=await env.DB.prepare(`SELECT ${OP_FIELDS},${routeSelect('bookings')},(SELECT driver_id FROM driver_assignments WHERE booking_id=bookings.id) AS assigned_driver_id,(SELECT u.display_name FROM driver_assignments a JOIN staff_users u ON a.driver_id=u.id WHERE a.booking_id=bookings.id) AS assigned_driver_name,(SELECT booking_id FROM booking_dispatch_releases r WHERE r.booking_id=bookings.id) AS released FROM bookings ORDER BY trip_date DESC,trip_time DESC LIMIT 200`).all();
+     const rows=await env.DB.prepare(`SELECT ${OP_FIELDS},${routeSelect('bookings')},(SELECT driver_id FROM driver_assignments WHERE booking_id=bookings.id) AS assigned_driver_id,(SELECT u.display_name FROM driver_assignments a JOIN staff_users u ON a.driver_id=u.id WHERE a.booking_id=bookings.id) AS assigned_driver_name,(SELECT booking_id FROM booking_dispatch_releases r WHERE r.booking_id=bookings.id) AS released FROM bookings WHERE NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key='reservation_soft_delete:'||bookings.id) ORDER BY trip_date DESC,trip_time DESC LIMIT 200`).all();
      scheduleMissingRoutes(env,ctx,rows.results);
      return send(rows.results.map(r=>({...operatorRow(r),
        canQuote:actor.id!=='master'&&r.status==='requested'&&!r.assigned_driver_id,
@@ -174,8 +174,8 @@ export default {async fetch(req,env,ctx){
       LEFT JOIN driver_assignments a ON a.booking_id=b.id
       LEFT JOIN staff_users u ON u.id=a.driver_id
       LEFT JOIN booking_dispatch_releases r ON r.booking_id=b.id
-      WHERE a.driver_id=? OR (b.status='requested' AND a.driver_id IS NULL
-        AND (?=1 OR ?=1 OR r.booking_id IS NOT NULL))
+      WHERE NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key='reservation_soft_delete:'||b.id) AND (a.driver_id=? OR (b.status='requested' AND a.driver_id IS NULL
+        AND (?=1 OR ?=1 OR r.booking_id IS NOT NULL)))
       ORDER BY b.trip_date DESC,b.trip_time DESC LIMIT 200`
    ).bind(actor.id,policy.canQuoteAll?1:0,policy.canRelease?1:0).all();
    scheduleMissingRoutes(env,ctx,rows.results);
@@ -214,7 +214,7 @@ export default {async fetch(req,env,ctx){
      const assignment=await env.DB.prepare('SELECT driver_id FROM driver_assignments WHERE booking_id=?').bind(id).first();
      if(assignment?.driver_id!==actor.id)return err('Este viaje no te fue asignado',403);
    }
-   const row=await env.DB.prepare(`SELECT ${OP_FIELDS} FROM bookings WHERE id=?`).bind(id).first();
+   const row=await env.DB.prepare(`SELECT ${OP_FIELDS} FROM bookings WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key='reservation_soft_delete:'||bookings.id)`).bind(id).first();
    if(!row)return err('Solicitud no encontrada',404);
    const to=body?.status;
    if(to==='quoted'){
@@ -226,7 +226,7 @@ export default {async fetch(req,env,ctx){
        (SELECT driver_id FROM driver_assignments WHERE booking_id=bookings.id) AS assigned_driver_id,
        (SELECT u.display_name FROM driver_assignments a JOIN staff_users u ON a.driver_id=u.id
         WHERE a.booking_id=bookings.id) AS assigned_driver_name
-       FROM bookings WHERE id=?`
+       FROM bookings WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key='reservation_soft_delete:'||bookings.id)`
      ).bind(id).first();
      return send({...operatorRow(updated),selfAssigned:true,
        quoteFinancials:{grossUyu:outcome.grossUyu,
@@ -235,7 +235,7 @@ export default {async fetch(req,env,ctx){
    if(!validTransition(row.status,to)||to==='accepted')return err('Cambio no permitido',409);
    if(viaOperationalForward(row.status,to,'operator')&&!await env.DB.prepare("SELECT id FROM bookings WHERE id=? AND ("+viaWindowFor(to)+")").bind(id).first())return err(to==='completed'?'No se puede finalizar antes del horario de recogida programado. Contactá a administración si corresponde una excepción.':'Fuera de la franja operativa. Revisá el horario de recogida o contactá a administración.',409);
    if(!await transition(env,id,row.status,to,'operator',null))return err('Reserva modificada',409);
-   const updated=await env.DB.prepare(`SELECT ${OP_FIELDS} FROM bookings WHERE id=?`).bind(id).first();
+   const updated=await env.DB.prepare(`SELECT ${OP_FIELDS} FROM bookings WHERE id=? AND NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key='reservation_soft_delete:'||bookings.id)`).bind(id).first();
    return send(operatorRow(updated))
   }
   return err('Ruta no encontrada',404)
