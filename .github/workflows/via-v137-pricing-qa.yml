@@ -39,3 +39,5 @@ jobs:
           p.write_text(s)
           PY
       - run: gradle -p android-driver :app:assembleDebug --no-daemon
+
+# Recompile corrected quote and parameter-driven extras.
