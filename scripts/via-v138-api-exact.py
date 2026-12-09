@@ -7,20 +7,21 @@ s=source.read_text()
 assert hashlib.sha256(s.encode()).hexdigest()=='97624ec5047a7ba05b2961d90c1fd15d8e02f2f0e932d912d9f2fa17a0812234'
 assert 'via-v391-versions' in s and '/api/app/version' in s
 assert '__viaV138PrivateBase' not in s
-# Preserve every existing named export, handler, and schedule.
-direct=list(re.finditer(r'^export default\s+',s,re.M))
-aliases=[]
-for g in re.finditer(r'^export\s*\{([^}]*)\}\s*;?',s,re.M):
- entries=[x.strip() for x in g.group(1).split(',') if x.strip()]
- for e in entries:
-  m=re.fullmatch(r'([A-Za-z_$][\w$]*)\s+as\s+default',e)
-  if m:aliases.append((g,entries,e,m.group(1)))
-assert len(direct)+len(aliases)==1,'Unexpected default export'
-if direct:
- g=direct[0];s=s[:g.start()]+'const __viaV138PrivateBase = '+s[g.end():]
+# Parse the actual JavaScript grammar, not regex matches in bundled strings/comments.
+# Node uses Acorn only in isolated CI, never in the deployed Worker.
+import subprocess,json
+parser=pathlib.Path(__file__).with_name('via-v138-export-locator.cjs')
+loc=json.loads(subprocess.check_output(['node',str(parser),str(source)],text=True))
+# Acorn offsets are UTF-16, whereas Python slices Unicode code points.
+def offset(n):return len(s.encode('utf-16-le')[:2*n].decode('utf-16-le'))
+start,end=offset(loc['start']),offset(loc['end'])
+assert 0<=start<end<=len(s)
+if loc['kind']=='direct':
+ s=s[:start]+'const __viaV138PrivateBase = '+s[end:]
 else:
- g,entries,e,old=aliases[0];rest=[x for x in entries if x!=e]
- s=s[:g.start()]+'const __viaV138PrivateBase = '+old+';\n'+('export {'+','.join(rest)+'};\n' if rest else '')+s[g.end():]
+ assert loc['kind']=='alias'
+ rest=loc['rest']
+ s=s[:start]+'const __viaV138PrivateBase = '+loc['local']+';\n'+('export {'+','.join(rest)+'};\n' if rest else '')+s[end:]
 m=module.read_text()
 assert m.count('export function withPrivateApk(')==1
 m=re.sub(r'^export (?=(?:async )?function )','',m,flags=re.M)
