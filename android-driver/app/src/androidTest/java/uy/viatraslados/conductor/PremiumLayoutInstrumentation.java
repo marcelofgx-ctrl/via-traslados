@@ -58,7 +58,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 dialog[0]=a.details(item,(method,path,payload,reply)->{
                     require(path.equals("/api/admin/reservation-center/VIA-QA-REFINED-001"),"isolated founder endpoint");
                     if("GET".equals(method))reply.call(200,"{\"reservation\":{\"id\":\"VIA-QA-REFINED-001\",\"status\":\"cancelled\",\"updatedAt\":\"2030-01-01 00:00:00\",\"eventRevision\":1,\"auditRevision\":1},\"allowed\":{\"softDelete\":true}}","");
-                    else{require("PATCH".equals(method)&&"soft-delete".equals(payload.optString("action")),"distinct nonphysical action");writes[0]++;reply.call(409,"","Conflict");}
+                    else{require("PATCH".equals(method)&&"soft-delete".equals(payload.optString("action"))&&payload.optBoolean("testReservation"),"distinct nonphysical test action");writes[0]++;reply.call(409,"","Conflict");}
                 });
             });
             uiStep("refined real Android visual and controls",()->{
@@ -75,10 +75,16 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 require(no.performClick()&&!yes.isShown()&&writes[0]==0,"No cancels confirmation without request");
                 require(open.performClick()&&yes.performClick()&&writes[0]==1&&dialog[0].isShowing(),"server conflict never hides reservation");
                 require(no.performClick()&&open.performClick(),"restore inline confirmation for screenshot");
+            });
+            waitForIdleSync();
+            uiStep("measure and capture settled inline confirmation",()->{
+                View root=dialog[0].getWindow().getDecorView();
+                View yes=root.findViewWithTag("trip-hide-yes"),no=root.findViewWithTag("trip-hide-no");
+                require(yes.isShown()&&no.isShown()&&yes.getWidth()>0&&no.getWidth()>0,"confirmation controls actually laid out");
                 android.widget.ScrollView viewport=root.findViewWithTag("approved-trip-scroll");
                 Configuration cfg=a.getResources().getConfiguration();
                 String metrics=cfg.screenWidthDp+"x"+cfg.screenHeightDp+" dp, font="+cfg.fontScale+", content="+viewport.getChildAt(0).getHeight()+", available="+viewport.getHeight();
-                if(cfg.screenWidthDp>=360&&cfg.screenHeightDp>=760&&cfg.fontScale<=1.01f)require(!viewport.canScrollVertically(1),"normal viewport without scroll: "+metrics);
+                if(cfg.screenWidthDp>=320&&cfg.screenHeightDp>=550&&cfg.fontScale<=1.01f){require(!viewport.canScrollVertically(1),"standard and compact viewport without scroll: "+metrics);android.graphics.Rect visible=new android.graphics.Rect();require(yes.getGlobalVisibleRect(visible)&&visible.height()>=yes.getHeight()-2,"Yes fully visible");}
                 android.util.Log.i("ViaLayoutQA","REFINED_TRIP_GEOMETRY "+metrics);
                 View page=root.findViewWithTag("approved-trip-detail");android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(page.getWidth(),page.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);page.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"trip-refined-cancelled.png");
             });
