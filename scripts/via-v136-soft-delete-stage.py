@@ -10,17 +10,28 @@ def prepare():
  assert hashlib.sha256((out/'index.mjs').read_bytes()).hexdigest()=='7f81794998bbf4814627238b5091c4f6def2b66bb63feb0022496dbd82466b7a'
  b=m['contract'](api,old);runtime=m['meta'](api,old)['resources']['script_runtime']
  cfg={'name':api,'main':'index.mjs','compatibility_date':runtime['compatibility_date'],'compatibility_flags':runtime.get('compatibility_flags') or [],'workers_dev':True,'keep_vars':True,'no_bundle':True}
- vars={};d1=[]
+ vars={};d1=[];limits=[]
  for name,val in b.items():
   typ=val.get('type')
   if typ=='secret_text':continue
   if typ=='plain_text':vars[name]=val['text'];continue
   if typ=='d1':
-   assert name=='DB' and (val.get('id') or val.get('database_id'))=='dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'
-   d1.append({'binding':name,'database_name':'via-traslados-db','database_id':'dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'});continue
+   known={'DB':('via-traslados-db','dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'),'TRAFFIC_DB':('via-traffic-prod','1cdec3de-5faf-4b24-9b30-81830d748d65')}
+   assert name in known and (val.get('id') or val.get('database_id'))==known[name][1]
+   item={'binding':name,'database_name':known[name][0],'database_id':known[name][1]}
+   if val.get('jurisdiction'):item['jurisdiction']=val['jurisdiction']
+   elif name=='TRAFFIC_DB':item['jurisdiction']='eu'
+   d1.append(item);continue
+  if typ=='ratelimit':
+   assert name=='TRAFFIC_BUDGET'
+   print('RATELIMIT_CONTRACT_FIELDS',sorted(val.keys()))
+   assert 'namespace_id' in val and isinstance(val.get('simple'),dict),'Rate limit metadata incomplete'
+   assert set(val['simple'])=={'limit','period'}
+   limits.append({'name':name,'namespace_id':str(val['namespace_id']),'simple':val['simple']});continue
   raise AssertionError('Unsupported binding type; no upload: '+name+' '+str(typ))
- assert len(d1)==1
+ assert any(x['binding']=='DB' for x in d1)
  cfg['d1_databases']=d1
+ if limits:cfg['ratelimits']=limits
  if vars:cfg['vars']=vars
  (out/'wrangler.jsonc').write_text(json.dumps(cfg))
  print('STAGE_BINDING_TYPES',sorted((k,v['type']) for k,v in b.items()))
