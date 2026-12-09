@@ -55,7 +55,52 @@ replace('hidden_admin','''async function visibilityFor(env, actor, bookingId, po
 replace('atomic_quote','''WHERE u.id=? AND u.status='approved'"
     ).bind(bookingId, amount, actor.id).run();''','''WHERE u.id=? AND u.status='approved' AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)"
     ).bind(bookingId, amount, actor.id, "reservation_soft_delete:"+bookingId).run();''')
-assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+2
+replace('atomic_release','''AND NOT EXISTS (SELECT 1 FROM driver_assignments a WHERE a.booking_id=?)"
+  ).bind(bookingId, actor.id, bookingId, bookingId).run();
+  return { status: 200, released: true, unchanged: insert.meta?.changes === 0 };''','''AND NOT EXISTS (SELECT 1 FROM driver_assignments a WHERE a.booking_id=?) AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)"
+  ).bind(bookingId, actor.id, bookingId, bookingId, "reservation_soft_delete:"+bookingId).run();
+  const stillVisible=await env.DB.prepare("SELECT 1 AS visible FROM bookings b WHERE b.id=? AND b.status='requested' AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?) AND NOT EXISTS(SELECT 1 FROM driver_assignments WHERE booking_id=b.id)").bind(bookingId,"reservation_soft_delete:"+bookingId).first();
+  if(!stillVisible)return {status:409,error:"La solicitud ya no está disponible"};
+  return { status: 200, released: true, unchanged: insert.meta?.changes === 0 };''')
+replace('quote_extras_validator','''async function quoteBooking(env, actor, bookingId, amount) {''','''function validatedQuoteExtras(config,amount,input) {
+  if(!input||typeof input!=="object"||Array.isArray(input))return null;
+  const keys=["tollCount","parking","waitMinutes","tollUyu","parkingUyu","waitUyu"];
+  if(Object.keys(input).length!==keys.length||!keys.every(k=>Object.hasOwn(input,k)))return null;
+  const {tollCount,parking,waitMinutes}=input;
+  if(!Number.isSafeInteger(tollCount)||tollCount<0||tollCount>50||typeof parking!=="boolean"||!Number.isSafeInteger(waitMinutes)||waitMinutes<0||waitMinutes>1440)return null;
+  if((tollCount>0&&config.tollUyu<=0)||(parking&&config.parkingUyu<=0)||(waitMinutes>0&&config.waitPerMinuteUyu<=0))return null;
+  const tollUyu=tollCount*config.tollUyu,parkingUyu=parking?config.parkingUyu:0,waitUyu=waitMinutes*config.waitPerMinuteUyu;
+  if(input.tollUyu!==tollUyu||input.parkingUyu!==parkingUyu||input.waitUyu!==waitUyu)return null;
+  const extraTotalUyu=tollUyu+parkingUyu+waitUyu,outboundUyu=amount-extraTotalUyu;
+  if(!Number.isSafeInteger(outboundUyu)||outboundUyu<1)return null;
+  return {version:1,tollCount,parking,waitMinutes,tollUyu,parkingUyu,waitUyu,extraTotalUyu,outboundUyu,totalUyu:amount};
+}
+async function quoteBooking(env, actor, bookingId, amount, extras=null) {''')
+replace('quote_extras_validate','''  try {
+    const insert = await env.DB.prepare(
+      "INSERT INTO booking_quotes''','''  let breakdown=null;
+  if(extras!==null){
+    const config=await pricingSettings222222222222222222(env);
+    breakdown=validatedQuoteExtras(config,amount,extras);
+    if(!breakdown)return {status:409,error:"Los extras o las tarifas cambiaron. Revisá la cotización."};
+  }
+  try {
+    const statement = env.DB.prepare(
+      "INSERT INTO booking_quotes''')
+replace('quote_extras_atomic','''    ).bind(bookingId, amount, actor.id, "reservation_soft_delete:"+bookingId).run();
+    const confirmed = await env.DB.prepare(''','''    ).bind(bookingId, amount, actor.id, "reservation_soft_delete:"+bookingId);
+    let insert;
+    if(breakdown!==null){
+      // Both rows are written in the same D1 batch. An aborted quote never leaves metadata.
+      const meta=env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_by,updated_at) SELECT ?,?,?,unixepoch() WHERE changes()>0 AND EXISTS(SELECT 1 FROM booking_quotes q JOIN bookings b ON b.id=q.booking_id WHERE q.booking_id=? AND q.driver_id=? AND q.price_uyu=? AND b.status='quoted') AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)")
+        .bind("booking_quote_breakdown:"+bookingId,JSON.stringify(breakdown),actor.id,bookingId,actor.id,amount,"reservation_soft_delete:"+bookingId);
+      const results=await env.DB.batch([statement,meta]);
+      insert=results[0];
+    }else insert=await statement.run();
+    const confirmed = await env.DB.prepare(''')
+replace('quote_extras_capability','''    pricingVersion:137, pricing:params, commissionBps:policy.commissionBps,''','''    pricingVersion:137, extrasTraceVersion:1, pricing:params, commissionBps:policy.commissionBps,''')
+replace('quote_extras_route','''const outcome = await quoteBooking(env, actor, id, amount);''','''const outcome = await quoteBooking(env, actor, id, amount, body22?.quoteExtras===undefined?null:body22.quoteExtras);''')
+assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+5
 out.write_text(prefix+tail)
 # Extract exact patched functions for isolated SQL tests; exclude bundler metadata.
 def fn(name):
@@ -66,9 +111,10 @@ def var(name):
  m=re.search(r'^var '+re.escape(name)+r' = [\s\S]*?^\}\)?;',tail,re.M)
  assert m,name
  return m.group()
-names=['validRateSettings22222222222222222','pricingSettings222222222222222222','savePricingSettings222222222222222222','priceGuide2','quoteBreakdown2','visibilityFor','quoteBooking','guideForBooking']
+names=['validRateSettings22222222222222222','pricingSettings222222222222222222','savePricingSettings222222222222222222','priceGuide2','quoteBreakdown2','visibilityFor','validatedQuoteExtras','quoteBooking','releaseBooking','guideForBooking']
 module='const round10=v=>Math.round(v/10)*10;\n'+var('DEFAULT_GUIDE2222222222222222222222')+'\n'+var('RATE_KEYS22222222222222222')+'\n'+'\n'.join(fn(n) for n in names)
 module+='\nasync function driverPolicy(env,actor){return {canQuoteAll:true,canRelease:true,commissionBps:actor.role==="admin"?0:2500};}\n'
+module+='\nfunction mayRelease2(actor,policy){return actor?.role===\"admin\"||policy.can_release===1;}\n'
 module+='\nexport {'+','.join(names)+'};\n'
 (out.parent/'pricing-under-test.mjs').write_text(module)
 print('EXACT_PRICING_PATCH',json.dumps(counts,sort_keys=True),hashlib.sha256(out.read_bytes()).hexdigest())
