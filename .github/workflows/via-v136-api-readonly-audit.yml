@@ -27,7 +27,29 @@ jobs:
           active=version(api);w=version(web);latest=p['latest_uploaded_version'](api)
           print('API_ACTIVE',active,'WEB_ACTIVE',w,'API_LATEST',latest)
           assert active==latest,'Source ambiguity: active version differs from latest upload'
-          source=p['api_source']()
+          import os,urllib.request,email
+          from email import policy
+          u='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api
+          req=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+          with urllib.request.urlopen(req,timeout=25) as res:
+           mime=res.headers.get('Content-Type','')
+           raw=res.read()
+          if 'multipart/' in mime.lower():
+           msg=email.message_from_bytes(('Content-Type: '+mime+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=policy.default)
+           candidates=[]
+           for part in msg.iter_parts():
+            name=part.get_filename() or part.get_param('name',header='content-disposition') or ''
+            body=part.get_payload(decode=True) or b''
+            if name.endswith(('.js','.mjs')) and b'/api/health' in body:
+             candidates.append((name,body))
+           assert len(candidates)==1,'Active API executable module not unique'
+           name,body=candidates[0]
+           assert re.fullmatch(r'[A-Za-z0-9_.-]+',name)
+           print('API_EXECUTABLE_MODULE',name)
+           source=body.decode('utf-8')
+          else:
+           source=raw.decode('utf-8')
+          assert '/api/health' in source and '/api/operator/requests' in source
           print('API_SOURCE_SHA256',hashlib.sha256(source.encode()).hexdigest())
           # Print only SQL-bearing string literals and presence counts of expected module anchors.
           # No D1 row data, secrets, bindings or general source dump.
@@ -35,7 +57,7 @@ jobs:
           for i,line in enumerate(source.splitlines(),1):
            if re.search(pattern,line,re.I):
             for hit in re.finditer(pattern,line,re.I):
-             print('SQL_SCOPE',i,line[max(0,hit.start()-30):hit.end()+160].replace('\t',' '))
+             print('SQL_SCOPE',i,line[hit.start():hit.end()+100].split('`')[0].split('"')[0].replace('\t',' '))
           for anchor in ['function permissions(', 'function reservationRecord(', "p.action==='archive'", 'reservation_archive:', 'reservation_soft_delete:', 'booking_commission_ledger', '/api/customer/bookings', '/api/admin/reservation-center', '/api/operator/requests']:
            print('ANCHOR',anchor,source.count(anchor))
           assert version(api)==active and version(web)==w
