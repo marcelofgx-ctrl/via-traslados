@@ -50,4 +50,15 @@ db.exec("UPDATE bookings SET status='completed' WHERE id='QA-OUT'; UPDATE bookin
 const ledgers=db.prepare("SELECT booking_id,fare_uyu,rate_bps,commission_cents,payment_status FROM booking_commission_ledger ORDER BY booking_id").all();
 assert.deepEqual(ledgers.map(x=>[x.booking_id,x.fare_uyu,x.rate_bps,x.commission_cents,x.payment_status]),[['QA-BACK',500,0,0,'waived'],['QA-OUT',1000,0,0,'waived']]);
 assert.equal(db.prepare("SELECT COUNT(*) AS n FROM bookings").get().n,4);
+// Exercise the actual mail drain with pending notifications for an already hidden trip.
+db.prepare("INSERT INTO service_settings(setting_key,setting_value) VALUES('trip_status_gmail','1')").run();
+booking('QA-HIDDEN-MAIL','hidden@example.invalid',day,'16:00');
+db.exec("UPDATE bookings SET status='cancelled' WHERE id='QA-HIDDEN-MAIL'");
+db.prepare("INSERT INTO service_settings(setting_key,setting_value) VALUES(?,?)").run('reservation_soft_delete:QA-HIDDEN-MAIL','1');
+const pendingMail=db.prepare("SELECT COUNT(*) AS n FROM trip_status_mail WHERE booking_id='QA-HIDDEN-MAIL' AND state='pending'").get().n;
+assert(pendingMail>0);
+await m.drainBookingMail(env);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM trip_status_mail WHERE booking_id='QA-HIDDEN-MAIL' AND state='skipped'").get().n,pendingMail);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM trip_status_mail WHERE booking_id='QA-HIDDEN-MAIL' AND attempts<>0").get().n,0);
+console.log('HIDDEN_MAIL_QA_OK actual outbox retains history, skips hidden pending messages without sending');
 console.log('PRODUCTION_SCHEMA_QA_OK actual D1 triggers, no overlap, schedule revision, one linked return, independent acceptance, independent ledger and no phantom booking');
