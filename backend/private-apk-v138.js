@@ -13,7 +13,15 @@ function json(body,status=200){return new Response(JSON.stringify(body),{status,
 function denied(status=403){return json({error:'Descarga no autorizada o vencida'},status);}
 function session(req){const m=/^Bearer ([^\s]{16,2048})$/i.exec(req.headers.get('Authorization')||'');return m?.[1]||null;}
 function permitted(actor){return actor&&!actor.master&&idRE.test(actor.id)&&actor.status==='approved'&&['admin','driver'].includes(actor.role);}
-async function read(env,key){const row=await env.DB.prepare('SELECT setting_value FROM service_settings WHERE setting_key=?').bind(key).first();try{return JSON.parse(row?.setting_value||'null')}catch{return null}}
+async function rawSetting(env,key){return await env.DB.prepare('SELECT setting_value FROM service_settings WHERE setting_key=?').bind(key).first();}
+function parseSetting(row){try{return JSON.parse(row?.setting_value||'null')}catch{return null}}
+async function read(env,key){return parseSetting(await rawSetting(env,key));}
+export async function authenticateDownloadStaff(req,env){
+ const bearer=session(req);
+ if(!bearer||req.headers.has('X-Operator-Key')||!env.DB)return null;
+ const row=await env.DB.prepare("SELECT u.id,u.role,u.status FROM staff_sessions s JOIN staff_users u ON u.id=s.staff_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>unixepoch() AND u.status='approved'").bind(await digest(bearer)).first();
+ return permitted(row)?row:null;
+}
 export function privateRelease(r){
  if(!r||!Number.isSafeInteger(r.code)||r.code<4166||typeof r.url!=='string'||!shaRE.test(r.sha256)||typeof r.version!=='string')return false;
  const m=/^https:\/\/via-traslados-apk-v129\.marcelof-gx\.workers\.dev\/(via-traslados-conductor-v(\d+)(?:-rollback|-recovery\d+)?\.apk)$/.exec(r.url);
@@ -24,7 +32,7 @@ export async function privateDownloadRoutes(req,env,path,actor,now=Math.floor(Da
  if(path!=='/api/app/version/download-token'&&path!==downloadPath)return null;
  if(!permitted(actor)||!session(req))return denied(401);
  if(!env.VIA_PRIVATE_APKS||typeof env.VIA_PRIVATE_APKS.fetch!=='function')return json({error:'Canal privado no disponible'},503);
- const release=await read(env,activeKey);
+ const activeRow=await rawSetting(env,activeKey),release=parseSetting(activeRow);
  if(!privateRelease(release))return denied(409);
  const key=ticketPrefix+actor.id, sessionHash=await digest(session(req));
  if(path.endsWith('/download-token')){
@@ -33,7 +41,7 @@ export async function privateDownloadRoutes(req,env,path,actor,now=Math.floor(Da
   if(p?.code!==release.code||!equal(String(p.sha256).toLowerCase(),release.sha256.toLowerCase()))return denied(409);
   const token=hex(crypto.getRandomValues(new Uint8Array(32))),expiresAt=now+900;
   const ticket={code:release.code,sha256:release.sha256.toLowerCase(),sessionHash,tokenHash:await digest(token),expiresAt};
-  const q=await env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) SELECT ?,?,unixepoch(),? WHERE EXISTS(SELECT 1 FROM service_settings WHERE setting_key=? AND setting_value=?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=unixepoch(),updated_by=excluded.updated_by").bind(key,JSON.stringify(ticket),actor.id,activeKey,JSON.stringify(release)).run();
+  const q=await env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) SELECT ?,?,unixepoch(),? WHERE EXISTS(SELECT 1 FROM service_settings WHERE setting_key=? AND setting_value=?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=unixepoch(),updated_by=excluded.updated_by").bind(key,JSON.stringify(ticket),actor.id,activeKey,activeRow.setting_value).run();
   if(q.meta.changes!==1)return denied(409);
   return json({code:release.code,sha256:release.sha256,token,expiresAt,downloadPath});
  }
@@ -53,4 +61,25 @@ export async function privateDownloadRoutes(req,env,path,actor,now=Math.floor(Da
  for(const h of ['Content-Type','Content-Disposition','Content-Length','Content-Range','Accept-Ranges','ETag','X-APK-SHA256'])if(upstream.headers.has(h))out.set(h,upstream.headers.get(h));
  out.set('Cache-Control','private, no-store');out.set('X-Content-Type-Options','nosniff');
  return new Response(upstream.body,{status:upstream.status,headers:out});
+}
+
+export function withPrivateApk(base){
+ return {...base,async fetch(req,env,ctx){
+  const path=new URL(req.url).pathname;
+  if(path===downloadPath||path===downloadPath+'-token'){
+   // Native-only protocol, no cross-origin browser access.
+   if(req.headers.has('Origin'))return denied();
+   try{return await privateDownloadRoutes(req,env,path,await authenticateDownloadStaff(req,env));}
+   catch{return json({error:'Canal privado no disponible'},503);}
+  }
+  const response=await base.fetch.call(base,req,env,ctx);
+  if(path!=='/api/app/version'||req.method!=='GET'||response.status!==200)return response;
+  try{
+   const body=await response.clone().json(),r=body?.release;
+   if(!r||!Number.isSafeInteger(r.code)||r.code<4166)return response;
+   if(!privateRelease(r)||!env.VIA_PRIVATE_APKS)return json({release:null},503);
+   if(req.headers.has('Origin')||!await authenticateDownloadStaff(req,env))return denied(401);
+   return json({...body,release:offerMetadata(r)});
+  }catch{return json({release:null},503);}
+ }};
 }
