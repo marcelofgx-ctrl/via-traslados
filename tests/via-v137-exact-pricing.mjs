@@ -84,4 +84,9 @@ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_quotes WHERE booking_
 assert.equal(db.prepare("SELECT status FROM bookings WHERE id='QA-ROLLBACK'").get().status,'requested');
 releaseRace=true;assert.equal((await mod.releaseBooking(env,actor,'QA-RELEASE')).status,409);
 assert.equal(releaseAttempted,true);assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_dispatch_releases WHERE booking_id='QA-RELEASE'").get().n,0);
+// A corrupt value must not silently turn into a default or be overwritten by an old client.
+db.prepare("UPDATE service_settings SET setting_value='invalid' WHERE setting_key='via_pricing_km'").run();
+await assert.rejects(load(env),/INVALID_STORED_PRICING/);
+await assert.rejects(save(env,oldClient,actor),/INVALID_STORED_PRICING/);
+assert.equal(db.prepare("SELECT setting_value FROM service_settings WHERE setting_key='via_pricing_km'").get().setting_value,'invalid');
 console.log('EXACT_PRICING_QA_OK legacy defaults, old clients, zero extras, atomic extras audit and rollback, hidden quote and release races');
