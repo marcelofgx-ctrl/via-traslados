@@ -14,9 +14,10 @@ import org.json.JSONObject;
 public final class PremiumLayoutInstrumentation extends Instrumentation {
     private String bioPhase="";
     private boolean visualOnly,compactViewport,realSample,graphite;
-    private boolean alertSignalOnly,refinedTripOnly;
-    @Override public void onCreate(Bundle args){super.onCreate(args);refinedTripOnly=args!=null&&"true".equals(args.getString("refined_trip"));alertSignalOnly=args!=null&&"true".equals(args.getString("alert_signal"));bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
+    private boolean alertSignalOnly,refinedTripOnly,quoteOnly;
+    @Override public void onCreate(Bundle args){super.onCreate(args);quoteOnly=args!=null&&"true".equals(args.getString("quote_v137"));refinedTripOnly=args!=null&&"true".equals(args.getString("refined_trip"));alertSignalOnly=args!=null&&"true".equals(args.getString("alert_signal"));bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
     @Override public void onStart(){
+        if(quoteOnly){checkNativeQuote();return;}
         if(refinedTripOnly){checkRefinedTrip();return;}
         if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
@@ -44,6 +45,52 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
         else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+    }
+
+    private void checkNativeQuote(){
+        Bundle result=new Bundle();
+        MainActivity activity=null;final android.app.Dialog[] dialog={null};final OperationalCenter.Reply[] pending={null};
+        try{
+            activity=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            final MainActivity a=activity;
+            JSONObject item=new JSONObject().put("id","VIA-QA-QUOTE-001").put("status","requested").put("canQuote",true).put("serviceType","airport").put("origin","Cerca de CALLE DE PRUEBA 1234, Barrio de ensayo, Canelones").put("destination","Aeropuerto de prueba, Canelones").put("route",new JSONObject().put("distanceKm",2.9).put("durationMinutes",13));
+            JSONObject config=new JSONObject().put("baseUyu",0).put("perKmUyu",50).put("perMinuteUyu",0).put("minTargetUyu",850).put("minFloorUyu",650).put("lowFactorBps",7500).put("highFactorBps",15500).put("returnFactorBps",5000).put("tollUyu",150).put("parkingUyu",0).put("waitPerMinuteUyu",0).put("referralUyu",500);
+            JSONObject response=new JSONObject().put("canQuote",true).put("pricingVersion",137).put("pricing",config).put("commissionBps",0).put("guide",new JSONObject().put("minimum",650).put("suggested",850).put("maximum",1320).put("base",0).put("distance",145).put("time",0).put("minimumApplied",true));
+            uiStep("open isolated quote and manually clear amount before asynchronous response",()->{
+                setField(a,"staffRole","admin");setField(a,"staffUserId","qa-founder");
+                dialog[0]=a.quote(item,(method,path,payload,reply)->{
+                    require("GET".equals(method)&&"/api/operator/requests/VIA-QA-QUOTE-001/price-guide".equals(path),"only isolated price-guide request");
+                    pending[0]=reply;
+                });
+                require(dialog[0]!=null&&pending[0]!=null,"native quote opened");
+                android.widget.EditText amount=dialog[0].getWindow().getDecorView().findViewWithTag("quote-edit-amount");
+                require(amount!=null,"manual amount present");amount.setText("920");amount.setText("");
+                pending[0].call(200,response.toString(),"");
+                require(amount.getText().length()==0,"late guide does not overwrite explicitly cleared amount");
+                View recommended=find(dialog[0].getWindow().getDecorView(),"Oferta recomendada");
+                require(recommended!=null&&((View)recommended.getParent()).performClick(),"recommended tariff selectable");
+                require("850".equals(amount.getText().toString()),"recommended amount applied");
+                amount.clearFocus();
+            });
+            waitForIdleSync();
+            uiStep("measure and capture real native quote",()->{
+                View root=dialog[0].getWindow().getDecorView();
+                View page=root.findViewWithTag("approved-quote-page");
+                android.widget.ScrollView viewport=root.findViewWithTag("approved-quote-scroll");
+                require(page!=null&&viewport!=null,"dedicated native page");
+                View submit=find(root,"Enviar propuesta y tomar viaje  →");
+                require(submit!=null&&submit.isShown()&&submit.getWidth()>0,"fixed submit action visible");
+                require(find(root,"Aeropuerto")!=null&&find(root,"Regreso contratado")!=null&&find(root,"Importe al pasajero")!=null,"quote sections");
+                Configuration cfg=a.getResources().getConfiguration();
+                String metrics=cfg.screenWidthDp+"x"+cfg.screenHeightDp+" dp, font="+cfg.fontScale+", content="+viewport.getChildAt(0).getHeight()+", available="+viewport.getHeight();
+                android.util.Log.i("ViaLayoutQA","QUOTE_GEOMETRY "+metrics);
+                if(cfg.screenWidthDp>=400&&cfg.screenHeightDp>=780&&cfg.fontScale<=1.01f)require(!viewport.canScrollVertically(1),"normal quote without scroll: "+metrics);
+                android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(page.getWidth(),page.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);page.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"quote-v137.png");
+            });
+            flushImages();
+            result.putString("stream","\nQUOTE_V137_OK: native layout, selectable tariff, manual edit preservation, synthetic server only.\n");finish(-1,result);
+        }catch(Throwable t){result.putString("stream","\nQUOTE_V137_FAILED: "+t+"\n");finish(0,result);}
+        finally{final MainActivity cleanup=activity;if(cleanup!=null)runOnMainSync(()->{if(dialog[0]!=null)dialog[0].dismiss();cleanup.finish();});}
     }
 
     private void checkRefinedTrip(){
