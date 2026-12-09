@@ -7,7 +7,7 @@ assert hashlib.sha256(s.encode()).hexdigest()=='7f81794998bbf4814627238b5091c4f6
 # exactly three quote bindings; the hidden-marker guard adds a fourth.
 old_guard='''        if (args.length !== 3) throw Error("VIA_QUOTE_BIND_CONTRACT");
         return target.prepare(patched).bind(args[0], args[1], revision, args[2]);'''
-new_guard='''        if (args.length !== 3 && args.length !== 4 && !(args.length === 11 && sql.includes("/* via_return_v137 */"))) throw Error("VIA_QUOTE_BIND_CONTRACT");
+new_guard='''        if (args.length !== 3 && args.length !== 4 && !(args.length === 6 && sql.includes("/* via_quote_trace_v137 */"))) throw Error("VIA_QUOTE_BIND_CONTRACT");
         return target.prepare(patched).bind(args[0], args[1], revision, ...args.slice(2));'''
 assert s.count(old_guard)==1
 s=s.replace(old_guard,new_guard)
@@ -221,6 +221,36 @@ replace('return_metadata','''      const results=await env.DB.batch([statement,m
       const results=await env.DB.batch(batch);
       insert=results[0];''')
 replace('return_route_arg','''body22?.quoteExtras===undefined?null:body22.quoteExtras);''','''body22?.quoteExtras===undefined?null:body22.quoteExtras,body22?.returnLink===undefined?null:body22.returnLink);''')
+replace('trace_atomic_nonce','''    const statement = env.DB.prepare(
+      "INSERT INTO booking_quotes''','''    const traceKey="booking_quote_breakdown:"+bookingId;
+    const trace=breakdown===null?null:JSON.stringify({...breakdown,traceId:crypto.randomUUID()});
+    const traceGuard=trace===null?"":" /* via_quote_trace_v137 */ AND EXISTS(SELECT 1 FROM service_settings WHERE setting_key=? AND setting_value=?)";
+    const statement = env.DB.prepare(
+      "INSERT INTO booking_quotes''')
+replace('trace_quote_guard','''"+returnGuard
+    ).bind(bookingId, amount, actor.id, "reservation_soft_delete:"+bookingId,...returnArgs);''','''"+traceGuard
+    ).bind(bookingId, amount, actor.id, "reservation_soft_delete:"+bookingId,...(trace===null?[]:[traceKey,trace]));''')
+replace('trace_first_batch','''      // Both rows are written in the same D1 batch. An aborted quote never leaves metadata.
+      const meta=env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_by,updated_at) SELECT ?,?,?,unixepoch() WHERE EXISTS(SELECT 1 FROM booking_quotes q JOIN bookings b ON b.id=q.booking_id JOIN staff_users u ON u.id=q.driver_id WHERE q.booking_id=? AND q.driver_id=? AND q.price_uyu=? AND b.status='quoted' AND u.status='approved') AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)")
+        .bind("booking_quote_breakdown:"+bookingId,JSON.stringify(breakdown),actor.id,bookingId,actor.id,amount,"reservation_soft_delete:"+bookingId);
+      const batch=[statement,meta];''','''      // Reserve the unique trace only for a still-requested eligible booking.
+      // In the same D1 transaction the quote must match this exact new trace.
+      const meta=env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_by,updated_at) SELECT ?,?,?,unixepoch() WHERE EXISTS(SELECT 1 FROM bookings WHERE id=? AND status='requested') AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)"+returnGuard)
+        .bind(traceKey,trace,actor.id,bookingId,"reservation_soft_delete:"+bookingId,...returnArgs);
+      // If a newly reserved trace has no matching quote, deliberately violate its
+      // unique key, rolling back the entire batch rather than leaving metadata.
+      const verify=env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_by,updated_at) SELECT ?,?,?,unixepoch() WHERE EXISTS(SELECT 1 FROM service_settings WHERE setting_key=? AND setting_value=?) AND NOT EXISTS(SELECT 1 FROM booking_quotes q JOIN bookings b ON b.id=q.booking_id WHERE q.booking_id=? AND q.driver_id=? AND q.price_uyu=? AND b.status='quoted')")
+        .bind(traceKey,"abort",actor.id,traceKey,trace,bookingId,actor.id,amount);
+      const batch=[meta,statement,verify];''')
+replace('trace_return_links','''AND q.price_uyu=? AND b.status='quoted')";
+        batch.push(env.DB.prepare(sql).bind("booking_return_used:"+linked.outboundId,bookingId,actor.id,bookingId,actor.id,amount));
+        batch.push(env.DB.prepare(sql).bind("booking_return_leg:"+bookingId,linked.outboundId,actor.id,bookingId,actor.id,amount));''','''AND q.price_uyu=? AND b.status='quoted') AND EXISTS(SELECT 1 FROM service_settings WHERE setting_key=? AND setting_value=?)";
+        batch.push(env.DB.prepare(sql).bind("booking_return_used:"+linked.outboundId,bookingId,actor.id,bookingId,actor.id,amount,traceKey,trace));
+        batch.push(env.DB.prepare(sql).bind("booking_return_leg:"+bookingId,linked.outboundId,actor.id,bookingId,actor.id,amount,traceKey,trace));''')
+replace('trace_result_index','''      insert=results[0];
+    }else insert=await statement.run();''','''      insert=results[1];
+    }else insert=await statement.run();''')
+replace('trace_insert_required','''    if (!insert.success || !confirmed || confirmed.driver_id !== actor.id''','''    if (!insert.success || !(insert.meta?.changes>0) || !confirmed || confirmed.driver_id !== actor.id''')
 assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+7
 out.write_text(prefix+tail)
 # Extract exact patched functions for isolated SQL tests; exclude bundler metadata.
