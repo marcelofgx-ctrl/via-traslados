@@ -78,7 +78,10 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 require(referral!=null&&referral.getVisibility()==View.GONE,"no derivation without actual dispatch release");
                 response.put("referralCandidate",500).put("returnLinkVersion",1).put("returnCandidate",new JSONObject().put("outboundId","QA-OUT").put("outboundRevision",0).put("date","2026-12-20").put("time","10:00").put("fareUyu",500).put("outboundTotalUyu",1300));
                 pending[0].call(200,response.toString(),"");
-                require(referral.getVisibility()==View.VISIBLE&&referral.performClick()&&referral.isChecked(),"independent derivation selectable");
+                require(referral.getVisibility()==View.VISIBLE&&referral.isEnabled(),"eligible derivation visible and enabled");
+                require(!referral.isChecked(),"derivation is opt-in");
+                referral.performClick(); // CompoundButton can toggle even if View.performClick reports no listener.
+                require(referral.isChecked(),"independent derivation selectable");
                 require("850".equals(amount.getText().toString()),"derivation does not change passenger fare");
                 require(returnSwitch.getVisibility()==View.VISIBLE&&returnSwitch.performClick(),"eligible return selectable");
                 require(returnSwitch.isChecked()&&"500".equals(amount.getText().toString()),"return price applied only after explicit selection");
