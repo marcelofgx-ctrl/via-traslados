@@ -304,6 +304,11 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 account.setAccessible(true);token.setAccessible(true);
                 account.set(activity,"qa-driver");token.set(activity,"synthetic-only");
                 detail[0]=activity.details(trip,(method,path,payload,reply)->{
+                    if("/api/operator/requests/VIA-QA-TRIP/quote-breakdown".equals(path)){
+                        require("GET".equals(method)&&payload==null,"read-only assigned commercial detail endpoint");
+                        reply.call(200,"{\"breakdown\":{\"extraTotalUyu\":150,\"outboundUyu\":700,\"tollUyu\":150,\"tollCount\":1},\"returnTrip\":null}","");
+                        return;
+                    }
                     require("GET".equals(method)&&"/api/staff/reservation-timeline/VIA-QA-TRIP".equals(path),"assigned driver timeline endpoint");
                     reads[0]++;
                     reply.call(200,"{\"events\":[{\"status\":\"completed\",\"createdAt\":\"2026-12-03 13:27:00\"}],\"changes\":[]}", "");
@@ -313,6 +318,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 View root=detail[0].getWindow().getDecorView();
                 require(find(root,"Detalle del traslado")!=null,"real detail title");
                 require(find(root,"Aeropuerto de Carrasco")!=null,"destination visible in detail");
+                require(find(root,"DESGLOSE COMERCIAL")!=null&&find(root,"Peajes (1): $ 150")!=null,"persisted extra shown in native detail");
                 android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
                 root.draw(new android.graphics.Canvas(image));queueImage(activity,image,"trip-detail-synthetic.png");
                 View timeline=findDescription(root,"Abrir historial del traslado");
