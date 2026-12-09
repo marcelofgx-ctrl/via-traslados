@@ -1,4 +1,4 @@
-name: Via 1.3.6 refined native trip detail candidate QA
+name: Via 1.3.6 refined native trip detail compact QA
 on:
   push:
     branches: [via-v136-refined-trip-detail-20261208]
@@ -42,6 +42,11 @@ jobs:
           s=s.replace('repositories { google(); mavenCentral(); gradlePluginPortal() }','repositories { google(); maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() }')
           p.write_text(s)
           PY
+      - name: Validate candidate backend modules syntax
+        run: |
+          node --input-type=module --check < backend/operational-v121.js
+          node --input-type=module --check < backend/worker.js
+          node --input-type=module --check < backend/customer-auth.js
       - name: Build isolated QA app and instrumentation
         run: |
           set -euo pipefail
