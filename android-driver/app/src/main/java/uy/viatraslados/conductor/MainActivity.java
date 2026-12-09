@@ -2872,13 +2872,13 @@ public final class MainActivity extends Activity {
         mp.leftMargin=dp(7);
         facts.addView(metric,mp);
         body.addView(facts);
-        spacer(body,tripGap(7));
+        spacer(body,tripGap(4));
 
         LinearLayout itinerary=card();
-        tripSurface(itinerary,0xfff0faf7,9);
+        tripSurface(itinerary,0xfff0faf7,7);
         tripSection(itinerary,"route","TU RECORRIDO");spacer(itinerary,tripGap(5));
         approvedRoutePoint(itinerary,"A","ORIGEN",item.optString("origin"),true);
-        spacer(itinerary,tripGap(6));
+        spacer(itinerary,tripGap(4));
         approvedRoutePoint(itinerary,"B","DESTINO",item.optString("destination"),false);
         spacer(itinerary,tripGap(5));
         View routeSeparator=new View(this);
@@ -2971,7 +2971,7 @@ public final class MainActivity extends Activity {
 
         // Pasajero y asignación comparten una sola tarjeta de operaciones.
         LinearLayout people=card();
-        tripSurface(people,0xffe5f8f1,8);
+        tripSurface(people,0xffe5f8f1,6);
         LinearLayout customerHeader=row();
         int personSize=tripCompact()?21:28;customerHeader.addView(dashboardIcon("person",false,personSize),new LinearLayout.LayoutParams(dp(personSize),dp(personSize)));
         LinearLayout customerWords=column();customerWords.setPadding(dp(6),0,dp(3),0);
@@ -3000,7 +3000,7 @@ public final class MainActivity extends Activity {
         }
         if(contacts.getChildCount()>0)people.addView(contacts);
         appendCard(body,people,tripGap(7));
-        LinearLayout driverCard=card();tripSurface(driverCard,0xfffff3e7,8);
+        LinearLayout driverCard=card();tripSurface(driverCard,0xfffff3e7,6);
         LinearLayout driverRow=row();
         int carSize=tripCompact()?21:28;driverRow.addView(dashboardIcon("car",false,carSize),new LinearLayout.LayoutParams(dp(carSize),dp(carSize)));
         LinearLayout driverWords=column();driverWords.setPadding(dp(7),0,0,0);compactLine(driverWords,"CONDUCTOR ASIGNADO",tripCompact()?10:11,0xff354151,true,1);
