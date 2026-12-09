@@ -13,6 +13,7 @@ export const reviewSQL="b.status IN ('requested','quoted','accepted','confirmed'
 const bucketSQL="CASE WHEN ("+reviewSQL+") THEN 'review' WHEN b.status IN ('requested','quoted','accepted','confirmed') THEN 'current' WHEN b.status IN ('en_route','arrived','in_progress') THEN 'running' WHEN b.status='completed' THEN 'history' WHEN b.status='cancelled' THEN 'cancelled' ELSE 'unknown' END";
 export function reservationGroup(status){return ['requested','quoted','accepted','confirmed'].includes(status)?'current':['en_route','arrived','in_progress'].includes(status)?'running':status==='completed'?'history':status==='cancelled'?'cancelled':null}
 const groups={archived:"EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id)",all:"1=1",current:"b.status IN ('requested','quoted','accepted','confirmed') AND NOT ("+reviewSQL+")",review:"("+reviewSQL+")",running:"b.status IN ('en_route','arrived','in_progress')",history:"b.status='completed'",cancelled:"b.status='cancelled'"};
+const notHidden=alias=>"NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key='reservation_soft_delete:' || "+alias+".id)";
 const approved=a=>a&&!a.master&&a.status==='approved'&&['admin','driver'].includes(a.role);
 export async function operationalRoutes(req,env,path,send,err,actor,founder=false){
  if(path==='/api/staff/trip-preparation'){
@@ -48,7 +49,7 @@ export async function operationalRoutes(req,env,path,send,err,actor,founder=fals
   // Authorize against current assignment in the same query that returns events.
   // Do not expose private administrative notes, identifiers or other customers.
   const id=timeline[1];
-  const access="EXISTS(SELECT 1 FROM bookings b JOIN driver_assignments a ON a.booking_id=b.id WHERE b.id=? AND a.driver_id=?)";
+  const access="EXISTS(SELECT 1 FROM bookings b JOIN driver_assignments a ON a.booking_id=b.id WHERE b.id=? AND a.driver_id=? AND "+notHidden("b")+")";
   const [permission,events,changes]=await env.DB.batch([
    env.DB.prepare("SELECT "+access+" AS allowed").bind(id,actor.id),
    env.DB.prepare("SELECT e.id,e.new_status AS status,e.created_at AS createdAt FROM booking_events e WHERE e.booking_id=? AND "+access+" ORDER BY e.id DESC LIMIT 100").bind(id,id,actor.id),
@@ -67,8 +68,8 @@ export async function operationalRoutes(req,env,path,send,err,actor,founder=fals
  const like='%'+raw.toLowerCase().replace(/[!%_]/g,x=>'!'+x)+'%';
  const search="(?='' OR lower(b.id||' '||b.customer_name||' '||b.origin||' '||b.destination||' '||COALESCE(u.display_name,'')) LIKE ? ESCAPE '!')";
  const join=" FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN staff_users u ON u.id=a.driver_id ";
- const active="NOT EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id)";
- const args=[raw,like],where=" WHERE "+groups[group]+" AND "+search+(group==='archived'?'':' AND '+active);
+ const active="NOT EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id) AND "+notHidden("b");
+ const args=[raw,like],where=" WHERE "+groups[group]+" AND "+search+(group==='archived'?' AND '+notHidden('b'):' AND '+active);
  const results=await env.DB.batch([
   env.DB.prepare("SELECT "+bucketSQL+" AS bucket,COUNT(*) AS n"+join+" WHERE "+search+" AND "+active+" GROUP BY bucket").bind(...args),
   env.DB.prepare("SELECT b.id,b.customer_name AS name,b.origin,b.destination,b.trip_date AS date,b.trip_time AS time,b.status,b.price_uyu AS priceUyu,b.updated_at AS updatedAt,a.driver_id AS assignedDriverId,u.display_name AS driverName,"+bucketSQL+" AS operationalBucket"+join+where+" ORDER BY CASE WHEN b.status IN ('en_route','arrived','in_progress') THEN 0 WHEN ("+reviewSQL+") THEN 2 WHEN b.status IN ('completed','cancelled') THEN 3 ELSE 1 END,CASE WHEN b.status NOT IN ('completed','cancelled') AND NOT ("+reviewSQL+") THEN b.trip_date||' '||b.trip_time END ASC,CASE WHEN b.status IN ('completed','cancelled') OR ("+reviewSQL+") THEN b.trip_date||' '||b.trip_time END DESC,b.id LIMIT 41 OFFSET ?").bind(...args,page*40)
@@ -90,11 +91,11 @@ async function operationalLead(env){
  try{const p=JSON.parse(row.setting_value);return validPreparation(p)?p.travel+p.margin:null}catch{return null}
 }
 const transitions={requested:['cancelled'],quoted:['cancelled'],accepted:['confirmed','cancelled'],confirmed:['en_route','cancelled'],en_route:['confirmed','arrived','cancelled'],arrived:['en_route','in_progress','cancelled'],in_progress:['arrived','completed'],completed:[],cancelled:[]};
-const rowSQL="SELECT b.id,b.status,b.updated_at AS updatedAt,b.price_uyu AS priceUyu,b.trip_date AS date,b.trip_time AS time,b.customer_name AS name,b.origin,b.destination,a.driver_id AS assignedDriverId,u.display_name AS driverName,("+reviewSQL+") AS needsReview,EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=b.id) AS quoted,(SELECT q.price_uyu FROM booking_quotes q WHERE q.booking_id=b.id) AS quotePrice,(SELECT q.driver_id FROM booking_quotes q WHERE q.booking_id=b.id) AS quoteDriver,EXISTS(SELECT 1 FROM booking_commission_ledger l WHERE l.booking_id=b.id) AS financial,EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id) AS archived,COALESCE((SELECT MAX(e.id) FROM booking_events e WHERE e.booking_id=b.id),0) AS eventRevision,COALESCE((SELECT MAX(t.id) FROM admin_audit t WHERE t.target=b.id),0) AS auditRevision FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN staff_users u ON u.id=a.driver_id WHERE b.id=?";
+const rowSQL="SELECT b.id,b.status,b.updated_at AS updatedAt,b.price_uyu AS priceUyu,b.trip_date AS date,b.trip_time AS time,b.customer_name AS name,b.origin,b.destination,a.driver_id AS assignedDriverId,u.display_name AS driverName,("+reviewSQL+") AS needsReview,EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=b.id) AS quoted,(SELECT q.price_uyu FROM booking_quotes q WHERE q.booking_id=b.id) AS quotePrice,(SELECT q.driver_id FROM booking_quotes q WHERE q.booking_id=b.id) AS quoteDriver,EXISTS(SELECT 1 FROM booking_commission_ledger l WHERE l.booking_id=b.id) AS financial,EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id) AS archived,COALESCE((SELECT MAX(e.id) FROM booking_events e WHERE e.booking_id=b.id),0) AS eventRevision,COALESCE((SELECT MAX(t.id) FROM admin_audit t WHERE t.target=b.id),0) AS auditRevision FROM bookings b LEFT JOIN driver_assignments a ON a.booking_id=b.id LEFT JOIN staff_users u ON u.id=a.driver_id WHERE b.id=? AND "+notHidden("b");
 function permissions(row){
  const terminal=['completed','cancelled'].includes(row.status);
  const choices=row.archived||row.financial?[]:(transitions[row.status]||[]).filter(t=>t==='cancelled'||(!(row.needsReview&&row.status==='accepted')&&row.assignedDriverId&&row.priceUyu>0));
- return {statuses:choices,reschedule:!row.archived&&!row.financial&&row.status==='requested'&&!row.quoted&&!row.assignedDriverId&&row.priceUyu==null,rectifyPrice:!row.archived&&!row.financial&&row.status==='confirmed'&&!!row.assignedDriverId&&row.quoteDriver===row.assignedDriverId&&row.quotePrice===row.priceUyu&&row.priceUyu>0,archive:terminal&&!row.archived,restore:!!row.archived,delete:row.status==='cancelled'&&!row.quoted&&!row.financial&&!row.assignedDriverId&&row.priceUyu==null};
+ return {statuses:choices,reschedule:!row.archived&&!row.financial&&row.status==='requested'&&!row.quoted&&!row.assignedDriverId&&row.priceUyu==null,rectifyPrice:!row.archived&&!row.financial&&row.status==='confirmed'&&!!row.assignedDriverId&&row.quoteDriver===row.assignedDriverId&&row.quotePrice===row.priceUyu&&row.priceUyu>0,softDelete:terminal&&!row.financial,archive:terminal&&!row.archived,restore:!!row.archived,delete:row.status==='cancelled'&&!row.quoted&&!row.financial&&!row.assignedDriverId&&row.priceUyu==null};
 }
 async function reservationRecord(req,env,id,send,err,actor){
  const row=await env.DB.prepare(rowSQL).bind(id).first();
@@ -145,6 +146,12 @@ async function reservationRecord(req,env,id,send,err,actor){
   const write=db.prepare("UPDATE bookings SET price_uyu=?,updated_at=datetime('now') WHERE "+guard+" AND EXISTS(SELECT 1 FROM booking_quotes WHERE booking_id=bookings.id AND driver_id=? AND price_uyu=?) AND NOT EXISTS(SELECT 1 FROM booking_commission_ledger WHERE booking_id=bookings.id) AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)").bind(p.priceUyu,...args,row.quoteDriver,row.quotePrice,archiveKey);
   const quote=db.prepare("UPDATE booking_quotes SET price_uyu=? WHERE booking_id=? AND driver_id=? AND price_uyu=? AND changes()=1").bind(p.priceUyu,id,row.quoteDriver,row.quotePrice);
   statements=[write,quote,audit('reservation-price-correction')];
+ }else if(p.action==='soft-delete'){
+  if(!allowed.softDelete||p.testReservation!==true)return err('Solo se dan de baja reservas de prueba cerradas sin movimientos económicos',409);
+  const hideKey='reservation_soft_delete:'+id;
+  const marker=JSON.stringify({reason:p.reason.trim(),testReservation:true,previousStatus:row.status});
+  const write=db.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) SELECT ?,?,unixepoch(),? FROM bookings WHERE "+guard+" AND NOT EXISTS(SELECT 1 FROM booking_commission_ledger WHERE booking_id=bookings.id) ON CONFLICT(setting_key) DO NOTHING").bind(hideKey,marker,actor.id,...args);
+  statements=[write,audit('reservation-soft-delete')];
  }else if(p.action==='archive'){
   if(!allowed.archive)return err('Solo se archivan reservas cerradas',409);
   const write=db.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) SELECT ?,'1',unixepoch(),? FROM bookings WHERE "+guard+" ON CONFLICT(setting_key) DO NOTHING").bind(archiveKey,actor.id,...args);
@@ -166,5 +173,5 @@ async function reservationRecord(req,env,id,send,err,actor){
  // The audit result is reliable even when D1 counts triggered/cascaded rows.
  const auditIndex=p.action==='status'||p.action==='rectify-price'?2:1;
  if(result[auditIndex].meta.changes!==1)return err('La reserva cambió; actualizá el detalle',409);
- return send({ok:true,id,action:p.action,status:p.action==='status'?p.status:row.status});
+ return send({ok:true,id,action:p.action,status:p.action==='status'?p.status:row.status,...(p.action==='soft-delete'?{softDeleted:true}:{})});
 }
