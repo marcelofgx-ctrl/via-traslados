@@ -163,6 +163,24 @@ const raceEnv={DB:{...env.DB,batch:async ss=>{
 assert.equal((await mod.quoteBooking(raceEnv,actor,'QA-BACK-RACE',500,noExtras,{outboundId:'QA-OUT-RACE',outboundRevision:0})).status,409);
 assert.equal(db.prepare("SELECT COUNT(*) AS n FROM service_settings WHERE setting_key IN ('booking_quote_breakdown:QA-BACK-RACE','booking_return_used:QA-OUT-RACE','booking_return_leg:QA-BACK-RACE')").get().n,0);
 assert.equal(db.prepare("SELECT price_uyu FROM booking_quotes WHERE booking_id='QA-BACK-RACE'").get().price_uyu,500);
+// Referral is traced only for an actual other staff release and explicit acknowledgement.
+// It is separate from the passenger fare and the existing Via commission.
+db.exec("INSERT INTO bookings(id,status,price_uyu) VALUES('QA-REF','requested',NULL),('QA-NO-REF','requested',NULL)");
+db.exec("INSERT INTO booking_dispatch_releases VALUES('QA-REF','qa-referrer')");
+assert.equal((await mod.guideForBooking(env,actor,'QA-REF')).referralCandidate,500);
+assert.equal((await mod.quoteBooking(env,actor,'QA-NO-REF',850,noExtras,null,true)).status,409);
+assert.equal((await mod.quoteBooking(env,actor,'QA-REF',850,noExtras,null,true)).status,200);
+const refData=(await mod.viaCommercialDetail(env,actor,'QA-REF')).breakdown;
+assert.equal(refData.totalUyu,850);assert.equal(refData.referral.amountUyu,500);assert.equal(refData.referral.status,'informative_unsettled');
+assert.equal((await mod.viaCommercialDetail(env,{id:'stranger',role:'driver'},'QA-REF')).status,404);
+const outDetail=await mod.viaCommercialDetail(env,actor,'QA-OUT');
+assert.equal(outDetail.returnTrip.id,'QA-BACK');assert.equal(outDetail.returnTrip.kind,'return');
+assert.equal((await mod.viaCommercialDetail(env,actor,'QA-BACK')).returnTrip.kind,'outbound');
+db.exec("UPDATE bookings SET status='cancelled' WHERE id='QA-BACK'");
+assert.equal((await mod.viaCommercialDetail(env,actor,'QA-OUT')).returnTrip.status,'cancelled');
+db.prepare("INSERT INTO service_settings VALUES(?,?,?,?)").run('reservation_soft_delete:QA-BACK','1','qa',0);
+assert.equal((await mod.viaCommercialDetail(env,actor,'QA-OUT')).returnTrip,null);
+assert.equal((await mod.viaCommercialDetail(env,actor,'QA-BACK')).status,404);
 // A corrupt value must not silently turn into a default or be overwritten by an old client.
 db.prepare("UPDATE service_settings SET setting_value='invalid' WHERE setting_key='via_pricing_km'").run();
 await assert.rejects(load(env),/INVALID_STORED_PRICING/);
