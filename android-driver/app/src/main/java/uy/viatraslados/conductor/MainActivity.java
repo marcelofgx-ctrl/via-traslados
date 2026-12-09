@@ -3393,6 +3393,16 @@ public final class MainActivity extends Activity {
         for(int n=0;n<band.getChildCount();n++)if(band.getChildAt(n) instanceof TextView)((TextView)band.getChildAt(n)).setTextColor(selected?Color.WHITE:INK);
     }
 
+    private android.graphics.drawable.Drawable quoteGlyph(String kind,int color,int size){
+        AlertGlyph glyph=new AlertGlyph(this,kind,color);int pixels=dp(size);glyph.layout(0,0,pixels,pixels);
+        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(pixels,pixels,android.graphics.Bitmap.Config.ARGB_8888);glyph.draw(new android.graphics.Canvas(bitmap));
+        android.graphics.drawable.BitmapDrawable drawable=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);drawable.setBounds(0,0,pixels,pixels);return drawable;
+    }
+    private void quoteMetric(LinearLayout parent,String icon,String value,boolean compact){
+        LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);
+        if(!compact){AlertGlyph glyph=new AlertGlyph(this,icon,TEAL_DARK);line.addView(glyph,new LinearLayout.LayoutParams(dp(16),dp(16)));}
+        TextView amount=text(value,compact?11:13,INK,true);amount.setIncludeFontPadding(false);amount.setPadding(dp(compact?0:3),0,0,0);line.addView(amount,new LinearLayout.LayoutParams(0,-2,1));parent.addView(line,new LinearLayout.LayoutParams(-1,-2));
+    }
     private Dialog approvedQuotePage(String id,LinearLayout[] sections){
         final boolean compact=tripCompact();
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
@@ -3411,7 +3421,7 @@ public final class MainActivity extends Activity {
         TextView badge=text("+ Nueva solicitud",compact?9:10,0xff075b50,true);
         badge.setPadding(dp(6),dp(4),dp(6),dp(4));badge.setBackground(bg(0xffe9f8f5,12,0xff89bfb3));brand.addView(badge);hero.addView(brand);
         LinearLayout title=row();title.setGravity(Gravity.CENTER_VERTICAL);
-        int icon=compact?28:35;title.addView(dashboardIcon("wallet",true,icon),new LinearLayout.LayoutParams(dp(icon),dp(icon)));
+        int icon=compact?28:35;title.addView(dashboardIcon("tag",true,icon),new LinearLayout.LayoutParams(dp(icon),dp(icon)));
         LinearLayout words=column();words.setPadding(dp(8),0,0,0);compactLine(words,"Cotizar traslado",compact?18:21,INK,true,1);compactLine(words,id,11,MUTED,false,0);
         title.addView(words,new LinearLayout.LayoutParams(0,-2,1));hero.addView(title);page.addView(hero);
         ScrollView scroll=new ScrollView(this);scroll.setTag("approved-quote-scroll");scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
@@ -3456,9 +3466,10 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(1),-1);sp.leftMargin=dp(5);route.addView(separator,sp);
         double km=measured==null?Double.NaN:measured.optDouble("distanceKm",Double.NaN);
         int minutes=measured==null?-1:measured.optInt("durationMinutes",-1);
-        compactLine(metrics,Double.isFinite(km)&&km>0?String.format(new java.util.Locale("es","UY"),"%.1f km",km):"— km",compact?12:14,INK,true,5);
-        compactLine(metrics,minutes>0?minutes+" min":"— min",compact?12:14,INK,true,0);
-        route.addView(metrics,new LinearLayout.LayoutParams(dp(compact?55:83),-1));
+        quoteMetric(metrics,"pin",Double.isFinite(km)&&km>0?String.format(new java.util.Locale("es","UY"),"%.1f km",km):"— km",compact);
+        spacer(metrics,compact?2:4);
+        quoteMetric(metrics,"clock",minutes>0?minutes+" min":"— min",compact);
+        route.addView(metrics,new LinearLayout.LayoutParams(dp(compact?60:88),-1));
         appendCard(body,route,tripGap(5));
         LinearLayout kindRow=row();kindRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView kindTitle=text("Tipo de traslado",compact?10:12,INK,true);kindRow.addView(kindTitle);
@@ -3476,7 +3487,7 @@ public final class MainActivity extends Activity {
         final int[] primaryKind={kindLabel.equals("Aeropuerto")?0:kindLabel.equals("Interdepartamental")?1:-1};markKind.accept(primaryKind[0]);
         appendCard(body,kindRow,tripGap(5));
         LinearLayout guideCard=column();tripSurface(guideCard,0xfff7fcfa,7);
-        tripSection(guideCard,"layers","Tarifa de referencia");
+        tripSection(guideCard,"coins","Tarifa de referencia");
         compactLine(guideCard,"Valores orientativos en pesos uruguayos",10,0xff52635e,false,5);
         LinearLayout bands=row();guideCard.addView(bands);
         appendCard(body,guideCard,tripGap(5));
@@ -3514,6 +3525,7 @@ public final class MainActivity extends Activity {
         for(int i=0;i<3;i++){
             Button extra=button(extraNames[i],false,null);extra.setTextSize(compact?10:11);extra.setPadding(dp(3),0,dp(3),0);extra.setMinHeight(0);extra.setEnabled(false);
             extra.setContentDescription("Configurar "+extraNames[i].toLowerCase(java.util.Locale.ROOT));
+            if(!compact){extra.setCompoundDrawables(quoteGlyph(new String[]{"toll","parking","clock"}[i],TEAL_DARK,15),null,null,null);extra.setCompoundDrawablePadding(dp(2));}
             LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(0,dp(compact?32:40),1);if(i>0)ep.leftMargin=dp(4);extraRow.addView(extra,ep);extraButtons[i]=extra;
         }
         extraCard.addView(extraRow);
@@ -3534,7 +3546,7 @@ public final class MainActivity extends Activity {
         price.setBackgroundColor(Color.TRANSPARENT);price.setPadding(dp(4),0,dp(4),0);
         inputFrame.addView(price,new LinearLayout.LayoutParams(0,dp(compact?39:48),1));
         TextView pencil=actionText("✎",0xff08705a,v->{price.requestFocus();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(price,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);});
-        pencil.setContentDescription("Editar importe");inputFrame.addView(pencil,new LinearLayout.LayoutParams(dp(36),dp(compact?39:44)));
+        pencil.setContentDescription("Editar importe");pencil.setText("");pencil.setPadding(dp(8),0,dp(8),0);pencil.setCompoundDrawables(quoteGlyph("edit",TEAL_DARK,20),null,null,null);inputFrame.addView(pencil,new LinearLayout.LayoutParams(dp(36),dp(compact?39:44)));
         amountBox.addView(inputFrame,new LinearLayout.LayoutParams(0,-2,1.45f));
         appendCard(footer,amountBox,tripGap(5));
         LinearLayout resultCard=row();resultCard.setGravity(Gravity.CENTER_VERTICAL);tripSurface(resultCard,0xffe4f6eb,compact?4:7);
@@ -3554,6 +3566,7 @@ public final class MainActivity extends Activity {
         // The submission confirmation retains the assignment and acceptance explanation.
 
         Button submit=button("Enviar propuesta y tomar viaje  →",true,null);submit.setBackground(dashboardGradient(0xff149783,0xff075954,14,0));
+        if(!compact){submit.setCompoundDrawables(quoteGlyph("send",Color.WHITE,21),null,null,null);submit.setCompoundDrawablePadding(dp(5));}
         footer.addView(submit,new LinearLayout.LayoutParams(-1,dp(compact?39:46)));
         watch.submit=submit;watch.info=info;
         final java.util.function.IntSupplier extrasTotal=()->extraAmounts[0]+extraAmounts[1]+extraAmounts[2];
@@ -3658,7 +3671,7 @@ public final class MainActivity extends Activity {
                     LinearLayout box=column();
                     box.setPadding(dp(3),dp(compact?3:6),dp(3),dp(compact?3:6));
 
-                    TextView title=text(labels[i],compact?8.5f:9,MUTED,true);title.setIncludeFontPadding(false);
+                    TextView title=text(labels[i],compact?8.5f:9,MUTED,true);title.setIncludeFontPadding(false);title.setMinLines(2);title.setMaxLines(2);
                     title.setGravity(Gravity.CENTER);
                     box.addView(title);
                     spacer(box,compact?1:3);
@@ -3686,8 +3699,8 @@ public final class MainActivity extends Activity {
                     for(int i=0;i<extraButtons.length;i++)extraButtons[i].setEnabled(extraTrace[0]&&tariffConfig[0]!=null&&tariffConfig[0].optInt(extraKeys[i],0)>0);
                     if(tariffConfig[0]!=null){
                         int low=100-tariffConfig[0].optInt("lowFactorBps",7500)/100,high=tariffConfig[0].optInt("highFactorBps",15500)/100-100;
-                        ((TextView)((LinearLayout)bands.getChildAt(0)).getChildAt(0)).setText("Referencia"+(compact?" ":"\n")+"(−"+low+" %)");
-                        ((TextView)((LinearLayout)bands.getChildAt(2)).getChildAt(0)).setText("Tope sugerido"+(compact?" ":"\n")+"(+"+high+" %)");
+                        ((TextView)((LinearLayout)bands.getChildAt(0)).getChildAt(0)).setText("Referencia\n(−"+low+" %)");
+                        ((TextView)((LinearLayout)bands.getChildAt(2)).getChildAt(0)).setText("Tope sugerido\n(+"+high+" %)");
                         returnInfo.setText("Regreso: "+tariffConfig[0].optInt("returnFactorBps",5000)/100+" % de la ida. Sin ida compatible aceptada.");
                     }
                     JSONObject linked=payload.optJSONObject("returnCandidate");
