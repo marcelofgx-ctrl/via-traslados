@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c5f09d2876b8d265b0aac78ef5f16b8eb03a6a63
+          ref: 8cc8b59a6e77ca87f5b2c2d5940fb80aa24e9250
           fetch-depth: 0
           persist-credentials: false
       - name: Require the exact packaging, native and backend quality gates
@@ -25,9 +25,9 @@ jobs:
         run: |
           set -euo pipefail
           test "${{ github.ref }}" = refs/heads/via-production-release
-          test "$(git rev-parse HEAD)" = c5f09d2876b8d265b0aac78ef5f16b8eb03a6a63
-          git diff --exit-code e08d7af0e9104e78b3efac1fb22db8570ab0ffaa HEAD -- android-driver
-          git diff --exit-code 68c7e027044912a071a70559cf50b7a8e1b2c846 HEAD -- scripts/via-v137-pricing-exact.py tests/via-v137-exact-pricing.mjs tests/via-v137-production-schema.mjs .github/workflows/via-v137-pricing-exact-qa.yml
+          test "$(git rev-parse HEAD)" = 8cc8b59a6e77ca87f5b2c2d5940fb80aa24e9250
+          git diff --exit-code c5f09d2876b8d265b0aac78ef5f16b8eb03a6a63 HEAD -- android-driver ':!android-driver/app/src/androidTest/**'
+          git diff --exit-code 3c217e8b61b846661406dd9cd05b4a9613482486 HEAD -- scripts/via-v137-pricing-exact.py tests/via-v137-exact-pricing.mjs tests/via-v137-production-schema.mjs .github/workflows/via-v137-pricing-exact-qa.yml
           verify() {
             local run="$1" sha="$2" jobs="$3"
             for attempt in $(seq 1 100); do
@@ -43,9 +43,9 @@ jobs:
             return 1
           }
           verify 48317539118 c5f09d2876b8d265b0aac78ef5f16b8eb03a6a63 3
-          verify 48317456782 e08d7af0e9104e78b3efac1fb22db8570ab0ffaa 4
-          verify 48317456679 e08d7af0e9104e78b3efac1fb22db8570ab0ffaa 2
-          verify 48316859580 68c7e027044912a071a70559cf50b7a8e1b2c846 1
+          verify 48337130606 8cc8b59a6e77ca87f5b2c2d5940fb80aa24e9250 4
+          verify 48337129310 8cc8b59a6e77ca87f5b2c2d5940fb80aa24e9250 2
+          verify 48318709141 3c217e8b61b846661406dd9cd05b4a9613482486 1
           echo EXACT_V137_CANDIDATE_VERIFIED
   sign:
     needs: candidate-verified
