@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {pathToFileURL} from 'node:url';
+const dir=process.argv[2];
+const m=await import(pathToFileURL(dir+'/pricing-under-test.mjs'));
+const schema=JSON.parse(readFileSync(dir+'/production-schema.json','utf8'));
+const db=new DatabaseSync(':memory:');
+for(const row of schema){try{db.exec(row.sql)}catch(e){throw new Error('Schema '+row.name+': '+e.message)}}
+db.exec('PRAGMA foreign_keys=ON');
+function statement(sql,args=[]){return {bind:(...a)=>statement(sql,a),first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:db.prepare(sql).run(...args).changes}})}}
+const env={DB:{prepare:statement,batch:async ss=>{db.exec('BEGIN');try{const results=[];for(const s of ss)results.push(await s.run());db.exec('COMMIT');return results}catch(e){db.exec('ROLLBACK');throw e}}}};
+const actor={id:'qa-admin',role:'admin',status:'approved'};
+const staff=db.prepare("INSERT INTO staff_users(id,email,display_name,password_salt,password_hash,iterations,role,status) VALUES(?,?,?,?,?,?,?,?)");
+staff.run(actor.id,'admin@example.invalid','Admin QA','synthetic','synthetic',100000,'admin','approved');
+db.prepare("INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES(?,?,unixepoch())").run(actor.id,'00000001');
+function booking(id,email,date,time,reverse=false){
+ db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(id,'Pasajero sintético','00000000',email,reverse?'Zona B':'Zona A',reverse?'Zona A':'Zona B',date,time,1,0,'synthetic-'+id,'requested');
+ db.prepare("INSERT INTO booking_routes(booking_id,distance_m,duration_s,provider) VALUES(?,?,?,?)").run(id,16000,1800,'geoapify');
+ db.prepare("INSERT INTO booking_locations(booking_id,origin_lat,origin_lng,destination_lat,destination_lng) VALUES(?,?,?,?,?)").run(id,...(reverse?[-34.6,-55.6,-34.5,-55.5]:[-34.5,-55.5,-34.6,-55.6]));
+}
+const email='passenger@example.invalid',day='2026-12-20';
+const ex={tollCount:0,parking:false,waitMinutes:0,tollUyu:0,parkingUyu:0,waitUyu:0};
+booking('QA-OUT',email,day,'10:00');
+booking('QA-BACK',email,day,'14:00',true);
+booking('QA-BACK-2',email,'2026-12-21','14:00',true);
+booking('QA-BLOCK',email,day,'14:30');
+assert.equal((await m.quoteBooking({DB:m.guardQuoteDB(env.DB,0)},actor,'QA-OUT',1000,ex)).status,200);
+assert.equal(await m.viaReturnCandidate(env,actor,'QA-BACK',await m.pricingSettings222222222222222222(env)),null);
+db.exec("UPDATE bookings SET status='accepted' WHERE id='QA-OUT'; UPDATE bookings SET status='confirmed' WHERE id='QA-OUT'");
+assert.equal((await m.guideForBooking(env,actor,'QA-BACK')).returnCandidate.fareUyu,500);
+assert.equal((await m.quoteBooking({DB:m.guardQuoteDB(env.DB,0)},actor,'QA-BLOCK',850,ex)).status,200);
+const link={outboundId:'QA-OUT',outboundRevision:0};
+assert.equal((await m.quoteBooking({DB:m.guardQuoteDB(env.DB,0)},actor,'QA-BACK',500,ex,link)).status,409);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_quotes WHERE booking_id='QA-BACK'").get().n,0);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM service_settings WHERE setting_key LIKE 'booking_return_%'").get().n,0);
+db.exec("UPDATE bookings SET status='cancelled' WHERE id='QA-BLOCK'");
+db.exec("UPDATE bookings SET trip_time='14:15' WHERE id='QA-BACK'");
+const revision=db.prepare("SELECT MAX(id) AS n FROM booking_schedule_changes WHERE booking_id='QA-BACK'").get().n;
+assert(revision>0);
+await assert.rejects(m.quoteBooking({DB:m.guardQuoteDB(env.DB,0)},actor,'QA-BACK',500,ex,link),/VIA_QUOTE_SCHEDULE_CHANGED/);
+assert.equal((await m.quoteBooking({DB:m.guardQuoteDB(env.DB,revision)},actor,'QA-BACK',500,ex,link)).status,200);
+assert.equal(db.prepare("SELECT driver_id FROM driver_assignments WHERE booking_id='QA-BACK'").get().driver_id,actor.id);
+assert.equal(db.prepare("SELECT status FROM bookings WHERE id='QA-BACK'").get().status,'quoted');
+assert.equal(db.prepare("SELECT price_uyu FROM bookings WHERE id='QA-OUT'").get().price_uyu,1000);
+assert.equal((await m.quoteBooking({DB:m.guardQuoteDB(env.DB,0)},actor,'QA-BACK-2',500,ex,link)).status,409);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM booking_events WHERE booking_id='QA-BACK' AND new_status='quoted'").get().n,1);
+db.exec("UPDATE bookings SET status='accepted' WHERE id='QA-BACK'; UPDATE bookings SET status='confirmed' WHERE id='QA-BACK'");
+db.exec("UPDATE bookings SET status='completed' WHERE id='QA-OUT'; UPDATE bookings SET status='completed' WHERE id='QA-BACK'");
+const ledgers=db.prepare("SELECT booking_id,fare_uyu,rate_bps,commission_cents,payment_status FROM booking_commission_ledger ORDER BY booking_id").all();
+assert.deepEqual(ledgers.map(x=>[x.booking_id,x.fare_uyu,x.rate_bps,x.commission_cents,x.payment_status]),[['QA-BACK',500,0,0,'waived'],['QA-OUT',1000,0,0,'waived']]);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM bookings").get().n,4);
+console.log('PRODUCTION_SCHEMA_QA_OK actual D1 triggers, no overlap, schedule revision, one linked return, independent acceptance, independent ledger and no phantom booking');
