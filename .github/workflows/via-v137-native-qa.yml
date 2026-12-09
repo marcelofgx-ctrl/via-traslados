@@ -93,15 +93,21 @@ jobs:
             adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/largefont.png
             test -s refined-evidence/largefont.png
             adb shell settings put system font_scale 1.0
-            for spec in "720x1440:compact" "900x1890:normal" "972x2160:large"; do
-              size="${spec%:*}"
-              label="${spec#*:}"
-              adb shell wm size "$size"
-              adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote.txt
-              grep -F 'QUOTE_V137_OK' /tmp/via-quote.txt
-              adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > "refined-evidence/quote-$label.png"
-              test -s "refined-evidence/quote-$label.png"
-            done
+            adb shell wm size 720x1440
+            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-compact.txt
+            grep -F 'QUOTE_V137_OK' /tmp/via-quote-compact.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-compact.png
+            test -s refined-evidence/quote-compact.png
+            adb shell wm size 900x1890
+            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-normal.txt
+            grep -F 'QUOTE_V137_OK' /tmp/via-quote-normal.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-normal.png
+            test -s refined-evidence/quote-normal.png
+            adb shell wm size 972x2160
+            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-large.txt
+            grep -F 'QUOTE_V137_OK' /tmp/via-quote-large.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-large.png
+            test -s refined-evidence/quote-large.png
             adb shell settings put system font_scale 1.3
             adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-largefont.txt
             grep -F 'QUOTE_V137_OK' /tmp/via-quote-largefont.txt
