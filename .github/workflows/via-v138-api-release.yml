@@ -1,0 +1,227 @@
+name: Via 1.3.8 verified private API release after origin publication
+on:
+  push:
+    branches: [via-v138-private-updates-20261209]
+    paths: ['.github/workflows/via-v138-api-release.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  origin-verified:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - name: Require exact successful origin publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 170); do
+            result=$(gh api repos/${{ github.repository }}/actions/runs/48430584530)
+            echo "$result" | jq -e '.head_sha=="77b697c90ed12488274123d0daf6f138d8c7e7f1" and .head_branch=="via-v138-private-updates-20261209"' >/dev/null
+            if test "$(echo "$result" | jq -r .status)" = completed; then
+              echo "$result" | jq -e '.conclusion=="success"' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48430584530/jobs | jq -e '[.jobs[]] | length==2 and all(.[]; .conclusion=="success")' >/dev/null
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
+  qa:
+    needs: origin-verified
+    concurrency:
+      group: via-v30-poi-prod-api-web-atomic
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-v138-origin-evidence
+          run-id: 48430584530
+          github-token: ${{ github.token }}
+          path: origin-evidence
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Retrieve exact immutable source without production writes
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach /tmp/via-api-audit 00611bbde4333203e1b2809863099293c572ce83
+          mkdir -p /tmp/via-soft-delete
+          cd /tmp/via-api-audit
+          python - <<'PY'
+          import runpy,hashlib,os,urllib.request,email,pathlib
+          from email import policy
+          m=runpy.run_path('scripts/via-resilience-api-build.py')
+          api=m['API'];web=m['WEB'];version=m['M']['version'];p=m['P']
+          assert version(api)=='7bbaca39-1eed-4322-8a65-c9f1cf230d45' and version(web)=='5cea6598-356e-4515-9991-dcd2e88d11e6'
+          assert p['latest_uploaded_version'](api)==version(api)
+          u='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api
+          req=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+          with urllib.request.urlopen(req,timeout=25) as res:
+           mime=res.headers.get('Content-Type','');raw=res.read()
+          msg=email.message_from_bytes(('Content-Type: '+mime+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=policy.default)
+          matches=[part.get_payload(decode=True) for part in msg.iter_parts() if (part.get_filename() or part.get_param('name',header='content-disposition'))=='index.mjs']
+          assert len(matches)==1
+          source=matches[0].decode('utf-8')
+          assert hashlib.sha256(source.encode()).hexdigest()=='97624ec5047a7ba05b2961d90c1fd15d8e02f2f0e932d912d9f2fa17a0812234'
+          pathlib.Path('/tmp/via-soft-delete/baseline.mjs').write_text(source)
+          PY
+      - name: Add private route wrapper to exact live bundle and verify syntax
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/via-parser --no-audit --no-fund --ignore-scripts acorn@8.15.0
+          export VIA_ACORN_PATH=/tmp/via-parser/node_modules/acorn
+          python scripts/via-v138-api-exact.py /tmp/via-soft-delete/baseline.mjs /tmp/via-soft-delete/index.mjs backend/private-apk-v138.js
+          node --check /tmp/via-soft-delete/index.mjs
+          node --experimental-default-type=module tests/via-v138-private-apk.mjs
+          node tests/via-v138-download-origin.mjs
+      - name: Stage exact gateway with one internal service binding and verify compatibility
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/via-v138-stage.py <<'PY'
+          import pathlib,sys,runpy,json,hashlib,urllib.request,urllib.error,time,os
+          m=runpy.run_path('scripts/via-resilience-api-build.py')
+          P=m['P'];R=m['M'];api=m['API'];web=m['WEB'];version=R['version']
+          old='7bbaca39-1eed-4322-8a65-c9f1cf230d45';w='5cea6598-356e-4515-9991-dcd2e88d11e6'
+          out=pathlib.Path('/tmp/via-soft-delete')
+          evidence=json.loads(pathlib.Path(os.environ['GITHUB_WORKSPACE'],'origin-evidence/origin-evidence.json').read_text())
+          assert evidence['api']==old and evidence['web']==w and evidence['source_commit']=='2f63eade581685ea01a0fc8c7cf5b4665703c95e'
+          dl=evidence['download_worker'];assert dl!='4dfabcd9-5826-4bae-91be-6d033761b153'
+          def guard():
+           assert version(api)==old and version(web)==w and version('via-traslados-apk-v129')==dl,'Concurrent production change'
+          def request(base,path,method='GET',origin=True):
+           headers={'User-Agent':'Via-Release-QA/1.0'}
+           if origin:headers['Origin']='https://viatraslados.com'
+           req=urllib.request.Request(base+path,method=method,headers=headers)
+           try:
+            with urllib.request.urlopen(req,timeout=30) as r:return r.status,r.read(),dict(r.headers)
+           except urllib.error.HTTPError as e:return e.code,e.read(),dict(e.headers)
+          live='https://via-traslados-api.marcelof-gx.workers.dev'
+          def probes(base):
+           result={}
+           for path in ['/api/health','/api/operator/requests','/api/customer/bookings','/api/admin/reservation-center','/api/admin/reservation-center/VIA-QA-NONEXISTENT','/api/staff/reservation-timeline/VIA-QA-NONEXISTENT','/api/requests/VIA-QA-NONEXISTENT','/api/app/version']:
+            status,body,headers=request(base,path)
+            assert status<500 and (status==200 if path in ('/api/health','/api/app/version') else status in (401,403,404)),(path,status)
+            result[path]=status
+            if path=='/api/app/version':result['version_response']=json.loads(body)
+           return result
+          def private_denials(base):
+           for path,method in [('/api/app/version/download-token','POST'),('/api/app/version/download','GET'),('/api/app/version/download','HEAD')]:
+            status,body,headers=request(base,path,method,False)
+            assert status==401,(path,status)
+           assert request(base,'/api/app/version/download','GET',True)[0]==403
+          def prepare():
+           guard();assert P['latest_uploaded_version'](api)==old
+           assert hashlib.sha256((out/'index.mjs').read_bytes()).hexdigest()=='fd89ec64a28364396f19a02550266e9ff6b00ebb8b26e8a1b7ba2f4c11ebf07e'
+           b=m['contract'](api,old);runtime=m['meta'](api,old)['resources']['script_runtime']
+           assert 'VIA_PRIVATE_APKS' not in b
+           cfg={'name':api,'main':'index.mjs','compatibility_date':runtime['compatibility_date'],'compatibility_flags':runtime.get('compatibility_flags') or [],'workers_dev':True,'keep_vars':True,'no_bundle':True,'services':[{'binding':'VIA_PRIVATE_APKS','service':'via-traslados-apk-v129','entrypoint':'PrivateDownloads'}]}
+           vars={};d1=[];limits=[]
+           for name,val in b.items():
+            typ=val.get('type')
+            if typ=='secret_text':continue
+            if typ=='plain_text':vars[name]=val['text'];continue
+            if typ=='d1':
+             known={'DB':('via-traslados-db','dfc6a732-4817-4c49-8f2b-16ecaff3ecc0'),'TRAFFIC_DB':('via-traffic-prod','1cdec3de-5faf-4b24-9b30-81830d748d65')}
+             assert name in known and (val.get('id') or val.get('database_id'))==known[name][1]
+             item={'binding':name,'database_name':known[name][0],'database_id':known[name][1]}
+             if val.get('jurisdiction'):item['jurisdiction']=val['jurisdiction']
+             elif name=='TRAFFIC_DB':item['jurisdiction']='eu'
+             d1.append(item);continue
+            if typ=='ratelimit':
+             assert name=='TRAFFIC_BUDGET' and 'namespace_id' in val and set(val['simple'])=={'limit','period'}
+             limits.append({'name':name,'namespace_id':str(val['namespace_id']),'simple':val['simple']});continue
+            raise AssertionError('Unsupported binding type: '+name+' '+str(typ))
+           assert any(x['binding']=='DB' for x in d1)
+           cfg['d1_databases']=d1
+           if limits:cfg['ratelimits']=limits
+           if vars:cfg['vars']=vars
+           (out/'wrangler.jsonc').write_text(json.dumps(cfg))
+           guard()
+          def verify():
+           guard();new=P['latest_uploaded_version'](api);assert new!=old
+           b=dict(m['contract'](api,new));added=b.pop('VIA_PRIVATE_APKS')
+           assert added.get('type')=='service' and added.get('service')=='via-traslados-apk-v129' and added.get('entrypoint')=='PrivateDownloads'
+           assert b==m['contract'](api,old),'Existing binding contract mismatch'
+           for k in ('compatibility_date','compatibility_flags'):
+            assert m['meta'](api,new)['resources']['script_runtime'].get(k)==m['meta'](api,old)['resources']['script_runtime'].get(k)
+           expected=probes(live);preview='https://'+new[:8]+'-via-traslados-api.marcelof-gx.workers.dev'
+           for i in range(8):
+            try:
+             assert probes(preview)==expected
+             private_denials(preview);break
+            except Exception:
+             if i==7:raise
+             time.sleep(8)
+           guard()
+           (out/'candidate.json').write_text(json.dumps({'old':old,'new':new,'web':w,'download_worker':dl}))
+           print('V138_PRIVATE_GATEWAY_INACTIVE_VERIFIED',new,'EXISTING_BINDINGS_UNCHANGED')
+          {'prepare':prepare,'verify':verify}[sys.argv[1]]()
+          PY
+          cd /tmp/via-api-audit
+          python /tmp/via-v138-stage.py prepare
+          npx --yes wrangler@4.160.1 versions upload --config /tmp/via-soft-delete/wrangler.jsonc --keep-vars --no-bundle > /tmp/via-v138-upload.log 2>&1 || { echo 'Inactive upload failed'; grep -iE 'error|code:' /tmp/via-v138-upload.log | cut -c1-200 | head -10; exit 1; }
+          python /tmp/via-v138-stage.py verify
+      - name: Activate verified API with rollback and preserve active distribution
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd /tmp/via-api-audit
+          python - <<'PY'
+          import os,runpy,sys,json,pathlib,time,urllib.request
+          # Import the verified probe functions without invoking the stage command.
+          p=pathlib.Path('/tmp/via-v138-stage.py')
+          ns={'__name__':'via138_release'}
+          exec(compile(p.read_text().split("{'prepare':prepare,'verify':verify}")[0],str(p),'exec'),ns)
+          state=json.loads(pathlib.Path('/tmp/via-soft-delete/candidate.json').read_text())
+          old,new=state['old'],state['new'];api=ns['api'];web=ns['web'];version=ns['version'];m=ns['m']
+          ns['guard']();assert ns['P']['latest_uploaded_version'](api)==new
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          def catalog():
+           req=urllib.request.Request(base+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',data=json.dumps({'sql':"SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'",'params':[]}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=30) as r:j=json.load(r)
+           assert j['success'] and j['result'][0]['success'];return j['result'][0]['results']
+          cat=catalog();expected=ns['probes'](ns['live'])
+          def promote(target,prior):
+           assert version(api)==prior and version(web)==state['web'] and version('via-traslados-apk-v129')==state['download_worker']
+           m['M']['cf'](api,'/deployments',{'strategy':'percentage','versions':[{'version_id':target,'percentage':100}]})
+           for i in range(10):
+            if version(api)==target:return
+            time.sleep(4)
+           raise AssertionError('Deployment did not converge')
+          try:
+           promote(new,old)
+           for i in range(8):
+            try:
+             assert ns['probes'](ns['live'])==expected
+             ns['private_denials'](ns['live']);break
+            except Exception:
+             if i==7:raise
+             time.sleep(5)
+           assert version(api)==new and version(web)==state['web'] and version('via-traslados-apk-v129')==state['download_worker'] and catalog()==cat
+          except Exception:
+           if version(api)==new and version(web)==state['web'] and version('via-traslados-apk-v129')==state['download_worker'] and catalog()==cat:
+            promote(old,new);assert ns['probes'](ns['live'])==expected
+            print('V138_API_ROLLBACK_VERIFIED',old)
+           raise
+          print('V138_PRIVATE_API_ACTIVE',new,'WEB_AND_RECOMMENDED_APK_UNCHANGED')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: via-v138-api-release-evidence
+          path: /tmp/via-soft-delete/candidate.json
+          if-no-files-found: error
+      - name: Clean source
+        if: always()
+        run: rm -rf /tmp/via-soft-delete /tmp/via-parser /tmp/via-v138-stage.py /tmp/via-v138-upload.log
