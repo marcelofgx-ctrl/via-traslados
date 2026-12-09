@@ -92,7 +92,7 @@ replace('quote_extras_atomic','''    ).bind(bookingId, amount, actor.id, "reserv
     let insert;
     if(breakdown!==null){
       // Both rows are written in the same D1 batch. An aborted quote never leaves metadata.
-      const meta=env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_by,updated_at) SELECT ?,?,?,unixepoch() WHERE changes()>0 AND EXISTS(SELECT 1 FROM booking_quotes q JOIN bookings b ON b.id=q.booking_id WHERE q.booking_id=? AND q.driver_id=? AND q.price_uyu=? AND b.status='quoted') AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)")
+      const meta=env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_by,updated_at) SELECT ?,?,?,unixepoch() WHERE EXISTS(SELECT 1 FROM booking_quotes q JOIN bookings b ON b.id=q.booking_id JOIN staff_users u ON u.id=q.driver_id WHERE q.booking_id=? AND q.driver_id=? AND q.price_uyu=? AND b.status='quoted' AND u.status='approved') AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)")
         .bind("booking_quote_breakdown:"+bookingId,JSON.stringify(breakdown),actor.id,bookingId,actor.id,amount,"reservation_soft_delete:"+bookingId);
       const results=await env.DB.batch([statement,meta]);
       insert=results[0];
@@ -100,6 +100,14 @@ replace('quote_extras_atomic','''    ).bind(bookingId, amount, actor.id, "reserv
     const confirmed = await env.DB.prepare(''')
 replace('quote_extras_capability','''    pricingVersion:137, pricing:params, commissionBps:policy.commissionBps,''','''    pricingVersion:137, extrasTraceVersion:1, pricing:params, commissionBps:policy.commissionBps,''')
 replace('quote_extras_route','''const outcome = await quoteBooking(env, actor, id, amount);''','''const outcome = await quoteBooking(env, actor, id, amount, body22?.quoteExtras===undefined?null:body22.quoteExtras);''')
+replace('quote_extras_result','''      quotePriceUyu: amount,
+      ...quoteBreakdown2(amount, policy.commissionBps)''','''      quotePriceUyu: amount,
+      quoteExtras:breakdown,
+      ...quoteBreakdown2(amount, policy.commissionBps)''')
+replace('quote_extras_response','''            driverNetUyu: outcome.driverNetUyu
+          }''','''            driverNetUyu: outcome.driverNetUyu,
+            extras:outcome.quoteExtras
+          }''')
 assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+5
 out.write_text(prefix+tail)
 # Extract exact patched functions for isolated SQL tests; exclude bundler metadata.
