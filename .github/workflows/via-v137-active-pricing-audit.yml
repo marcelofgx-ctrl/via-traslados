@@ -70,6 +70,20 @@ jobs:
           print('SOFT_DELETE_MARKERS',source.count('reservation_soft_delete:'))
           print('ACTIVE_PRICING_AUDIT_OK')
           PY
+      - name: Inspect only commercial table and trigger definitions (no booking rows)
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          sql="SELECT type,name,tbl_name,sql FROM sqlite_master WHERE (type='table' AND name IN ('bookings','booking_quotes','booking_locations','booking_routes','driver_assignments','booking_events','service_settings')) OR (type='trigger' AND tbl_name IN ('bookings','booking_quotes','driver_assignments')) ORDER BY type,name"
+          req=urllib.request.Request(base+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',data=json.dumps({'sql':sql,'params':[]}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+          with urllib.request.urlopen(req,timeout=45) as f:r=json.load(f)
+          assert r['success'] and all(x['success'] for x in r['result'])
+          for row in r['result'][0]['results']:print('V137_SCHEMA',json.dumps(row,ensure_ascii=True))
+          PY
       - name: Clean source
         if: always()
         run: rm -rf /tmp/via-soft-delete
