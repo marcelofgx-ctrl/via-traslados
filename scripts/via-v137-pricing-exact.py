@@ -7,7 +7,7 @@ assert hashlib.sha256(s.encode()).hexdigest()=='7f81794998bbf4814627238b5091c4f6
 # exactly three quote bindings; the hidden-marker guard adds a fourth.
 old_guard='''        if (args.length !== 3) throw Error("VIA_QUOTE_BIND_CONTRACT");
         return target.prepare(patched).bind(args[0], args[1], revision, args[2]);'''
-new_guard='''        if (args.length !== 3 && args.length !== 4) throw Error("VIA_QUOTE_BIND_CONTRACT");
+new_guard='''        if (args.length !== 3 && args.length !== 4 && !(args.length === 11 && sql.includes("/* via_return_v137 */"))) throw Error("VIA_QUOTE_BIND_CONTRACT");
         return target.prepare(patched).bind(args[0], args[1], revision, ...args.slice(2));'''
 assert s.count(old_guard)==1
 s=s.replace(old_guard,new_guard)
@@ -178,7 +178,50 @@ replace('quote_extras_response','''            driverNetUyu: outcome.driverNetUy
           }''','''            driverNetUyu: outcome.driverNetUyu,
             extras:outcome.quoteExtras
           }''')
-assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+5
+replace('return_functions','''async function guideForBooking(env, actor, id) {''','''function viaReturnCandidateSQL() {
+  return "SELECT a.id,a.trip_date AS date,a.trip_time AS time,a.price_uyu AS price_uyu,CASE WHEN json_valid(m.setting_value) THEN CASE WHEN json_type(m.setting_value,'$.outboundUyu')='integer' AND json_extract(m.setting_value,'$.outboundUyu') BETWEEN 1 AND a.price_uyu THEN json_extract(m.setting_value,'$.outboundUyu') ELSE a.price_uyu END ELSE a.price_uyu END AS base_uyu,COALESCE((SELECT MAX(id) FROM booking_schedule_changes WHERE booking_id=a.id),0) AS outbound_revision,COALESCE((SELECT CAST(setting_value AS INTEGER) FROM service_settings WHERE setting_key='via_pricing_return_bps'),5000) AS return_bps FROM bookings t JOIN bookings a ON a.email=t.email AND a.id<>t.id JOIN driver_assignments da ON da.booking_id=a.id JOIN booking_quotes q ON q.booking_id=a.id AND q.driver_id=da.driver_id AND q.price_uyu=a.price_uyu JOIN booking_locations tl ON tl.booking_id=t.id JOIN booking_locations al ON al.booking_id=a.id JOIN booking_routes ar ON ar.booking_id=a.id LEFT JOIN service_settings m ON m.setting_key='booking_quote_breakdown:'||a.id WHERE t.id=? AND da.driver_id=? AND t.status='requested' AND a.status IN ('accepted','confirmed','en_route','arrived','in_progress','completed') AND a.price_uyu>0 AND ABS(tl.origin_lat-al.destination_lat)<=0.0009 AND ABS(tl.origin_lng-al.destination_lng)<=0.0011 AND ABS(tl.destination_lat-al.origin_lat)<=0.0009 AND ABS(tl.destination_lng-al.origin_lng)<=0.0011 AND CAST(strftime('%s',t.trip_date||' '||t.trip_time) AS INTEGER)>=CAST(strftime('%s',a.trip_date||' '||a.trip_time) AS INTEGER)+MAX(3600,ar.duration_s)+1800 AND CAST(strftime('%s',t.trip_date||' '||t.trip_time) AS INTEGER)<=CAST(strftime('%s',a.trip_date||' '||a.trip_time) AS INTEGER)+2592000 AND NOT EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key IN ('reservation_soft_delete:'||t.id,'reservation_soft_delete:'||a.id,'booking_return_used:'||a.id,'booking_return_leg:'||a.id))";
+}
+async function viaReturnCandidate(env,actor,id,config) {
+  if(!actor||actor.id==="master"||!Number.isSafeInteger(config.returnFactorBps)||config.returnFactorBps<=0)return null;
+  const rows=await env.DB.prepare(viaReturnCandidateSQL()+" ORDER BY a.trip_date DESC,a.trip_time DESC LIMIT 2").bind(id,actor.id).all();
+  if((rows.results||[]).length!==1)return null;
+  const row=rows.results[0];
+  const fareUyu=Math.round(row.base_uyu*config.returnFactorBps/10000);
+  if(row.return_bps!==config.returnFactorBps||fareUyu<1||fareUyu>10000000)return null;
+  return {outboundId:row.id,date:row.date,time:row.time,outboundTotalUyu:row.price_uyu,outboundBaseUyu:row.base_uyu,outboundRevision:row.outbound_revision,factorBps:config.returnFactorBps,fareUyu};
+}
+async function guideForBooking(env, actor, id) {''')
+replace('return_guide','''    pricingVersion:137, extrasTraceVersion:1, pricing:params, commissionBps:policy.commissionBps,''','''    pricingVersion:137, extrasTraceVersion:1, returnLinkVersion:1, returnCandidate:visibility.mayQuote&&route.status==="requested"?await viaReturnCandidate(env,actor,id,params):null, pricing:params, commissionBps:policy.commissionBps,''')
+replace('return_quote_arg','''async function quoteBooking(env, actor, bookingId, amount, extras=null) {''','''async function quoteBooking(env, actor, bookingId, amount, extras=null, returnLink=null) {''')
+replace('return_quote_validate','''  try {
+    const statement = env.DB.prepare(
+      "INSERT INTO booking_quotes''','''  let linked=null;
+  if(returnLink!==null){
+    if(!breakdown||!returnLink||Object.keys(returnLink).length!==2||typeof returnLink.outboundId!=="string"||!Number.isSafeInteger(returnLink.outboundRevision))return {status:400,error:"Regreso inválido"};
+    const config=await pricingSettings222222222222222222(env);
+    linked=await viaReturnCandidate(env,actor,bookingId,config);
+    if(!linked||linked.outboundId!==returnLink.outboundId||linked.outboundRevision!==returnLink.outboundRevision||breakdown.outboundUyu!==linked.fareUyu)return {status:409,error:"El regreso o su tarifa cambiaron. Actualizá la cotización."};
+    breakdown={...breakdown,returnLink:linked};
+  }
+  try {
+    const returnGuard=linked?" /* via_return_v137 */ AND EXISTS(SELECT 1 FROM ("+viaReturnCandidateSQL()+") eligible WHERE eligible.id=? AND eligible.price_uyu=? AND eligible.base_uyu=? AND eligible.outbound_revision=? AND eligible.return_bps=?)":"";
+    const returnArgs=linked?[bookingId,actor.id,linked.outboundId,linked.outboundTotalUyu,linked.outboundBaseUyu,linked.outboundRevision,linked.factorBps]:[];
+    const statement = env.DB.prepare(
+      "INSERT INTO booking_quotes''')
+replace('return_quote_atomic','''AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)"
+    ).bind(bookingId, amount, actor.id, "reservation_soft_delete:"+bookingId);''','''AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key=?)"+returnGuard
+    ).bind(bookingId, amount, actor.id, "reservation_soft_delete:"+bookingId,...returnArgs);''')
+replace('return_metadata','''      const results=await env.DB.batch([statement,meta]);
+      insert=results[0];''','''      const batch=[statement,meta];
+      if(linked){
+        const sql="INSERT INTO service_settings(setting_key,setting_value,updated_by,updated_at) SELECT ?,?,?,unixepoch() WHERE EXISTS(SELECT 1 FROM booking_quotes q JOIN bookings b ON b.id=q.booking_id WHERE q.booking_id=? AND q.driver_id=? AND q.price_uyu=? AND b.status='quoted')";
+        batch.push(env.DB.prepare(sql).bind("booking_return_used:"+linked.outboundId,bookingId,actor.id,bookingId,actor.id,amount));
+        batch.push(env.DB.prepare(sql).bind("booking_return_leg:"+bookingId,linked.outboundId,actor.id,bookingId,actor.id,amount));
+      }
+      const results=await env.DB.batch(batch);
+      insert=results[0];''')
+replace('return_route_arg','''body22?.quoteExtras===undefined?null:body22.quoteExtras);''','''body22?.quoteExtras===undefined?null:body22.quoteExtras,body22?.returnLink===undefined?null:body22.returnLink);''')
+assert tail.count('reservation_soft_delete:')==''.join(lines[121000:]).count('reservation_soft_delete:')+7
 out.write_text(prefix+tail)
 # Extract exact patched functions for isolated SQL tests; exclude bundler metadata.
 def fn(name):
@@ -189,7 +232,7 @@ def var(name):
  m=re.search(r'^var '+re.escape(name)+r' = [\s\S]*?^\}\)?;',tail,re.M)
  assert m,name
  return m.group()
-names=['validRateSettings22222222222222222','pricingSettings222222222222222222','savePricingSettings222222222222222222','priceGuide2','quoteBreakdown2','visibilityFor','validatedQuoteExtras','quoteBooking','releaseBooking','viaValidRouteRules','viaMatchRouteRule','viaLoadRouteRules','viaSaveRouteRules','guideForBooking']
+names=['validRateSettings22222222222222222','pricingSettings222222222222222222','savePricingSettings222222222222222222','priceGuide2','quoteBreakdown2','visibilityFor','validatedQuoteExtras','quoteBooking','releaseBooking','viaValidRouteRules','viaMatchRouteRule','viaLoadRouteRules','viaSaveRouteRules','viaReturnCandidateSQL','viaReturnCandidate','guideForBooking']
 guard=re.search(r'^function guardQuoteDB\([^\n]*\) \{[\s\S]*?^\}',prefix,re.M).group()
 module='const round10=v=>Math.round(v/10)*10;\n'+var('DEFAULT_GUIDE2222222222222222222222')+'\n'+var('RATE_KEYS22222222222222222')+'\n'+'\n'.join(fn(n) for n in names)
 module+='\nasync function driverPolicy(env,actor){return {canQuoteAll:true,canRelease:true,commissionBps:actor.role==="admin"?0:2500};}\n'
