@@ -3447,6 +3447,12 @@ public final class MainActivity extends Activity {
         compactLine(returnBox,"Regreso contratado",compact?10:11,INK,true,2);
         TextView returnInfo=text("Sin segundo trayecto confirmado",compact?9:10,0xff52635e,false);
         returnInfo.setIncludeFontPadding(false);returnBox.addView(returnInfo);
+        android.widget.Switch returnSwitch=new android.widget.Switch(this);
+        returnSwitch.setContentDescription("Aplicar tarifa de regreso contratado");returnSwitch.setTag("quote-return-switch");returnSwitch.setVisibility(View.GONE);returnSwitch.setShowText(false);
+        returnBox.addView(returnSwitch,new LinearLayout.LayoutParams(-2,dp(32)));
+        final JSONObject[] returnCandidate={null};
+        final String[] beforeReturn={""};
+        TextView pairTotal=text("",compact?9:10,0xff075b50,true);pairTotal.setIncludeFontPadding(false);pairTotal.setVisibility(View.GONE);pairTotal.setTag("quote-return-total");returnBox.addView(pairTotal);
         calculation.addView(returnBox,new LinearLayout.LayoutParams(0,-2,1));
         calc.addView(calculation);appendCard(body,calc,tripGap(5));
         final JSONObject[] tariffConfig={null};
@@ -3491,6 +3497,15 @@ public final class MainActivity extends Activity {
         watch.submit=submit;watch.info=info;
         final java.util.function.IntSupplier extrasTotal=()->extraAmounts[0]+extraAmounts[1]+extraAmounts[2];
         final java.util.function.LongSupplier currentPrice=()->{try{return Long.parseLong(price.getText().toString());}catch(Exception e){return 0;}};
+        returnSwitch.setOnClickListener(v->{
+            JSONObject candidate=returnCandidate[0];
+            if(candidate==null||watch.sending){returnSwitch.setChecked(false);return;}
+            if(returnSwitch.isChecked()){
+                beforeReturn[0]=price.getText().toString();price.setText(String.valueOf(candidate.optInt("fareUyu")+extrasTotal.getAsInt()));
+            }else{
+                pairTotal.setVisibility(View.GONE);price.setText(beforeReturn[0]);
+            }
+        });
         for(int i=0;i<3;i++){
             final int index=i;
             extraButtons[i].setOnClickListener(v->{
@@ -3529,13 +3544,18 @@ public final class MainActivity extends Activity {
                 amountEdited[0]=true;
                 try{
                     long value=Long.parseLong(s.toString());
+                    JSONObject linked=returnCandidate[0];
+                    if(returnSwitch.isChecked()&&(linked==null||value!=linked.optInt("fareUyu")+extrasTotal.getAsInt()))returnSwitch.setChecked(false);
+                    if(returnSwitch.isChecked()){
+                        pairTotal.setText("Ambos: $ "+String.format(new java.util.Locale("es","UY"),"%,d",value+linked.optLong("outboundTotalUyu")));pairTotal.setVisibility(View.VISIBLE);
+                    }else pairTotal.setVisibility(View.GONE);
                     for(int i=0;i<bands.getChildCount();i++){View band=bands.getChildAt(i);boolean selected=band.getTag() instanceof Integer&&((Integer)band.getTag()).longValue()+extrasTotal.getAsInt()==value;styleQuoteBand((LinearLayout)band,selected);}
                     grossText.setText("$ "+String.format(new java.util.Locale("es","UY"),"%,d",value));
                     if(feeBps[0]<0){feeText.setText("—");financials.setText("—");return;}
                     double fee=Math.round(value*feeBps[0]/100.0)/100.0;
                     feeText.setText("$ "+String.format(new java.util.Locale("es","UY"),"%,.2f",fee));
                     financials.setText("$ "+String.format(new java.util.Locale("es","UY"),"%,.2f",value-fee));
-                }catch(Exception ignored){grossText.setText("—");feeText.setText("—");financials.setText("—");}
+                }catch(Exception ignored){returnSwitch.setChecked(false);pairTotal.setVisibility(View.GONE);grossText.setText("—");feeText.setText("—");financials.setText("—");}
             }
             public void afterTextChanged(android.text.Editable s){}
         });
@@ -3587,7 +3607,7 @@ public final class MainActivity extends Activity {
                     styleQuoteBand(box,false);
                     box.setTag(value);box.setFocusable(true);
                     box.setContentDescription(labels[i]+": "+value+" pesos. Usar esta tarifa.");
-                    box.setOnClickListener(v->price.setText(String.valueOf(value+extrasTotal.getAsInt())));
+                    box.setOnClickListener(v->{returnSwitch.setChecked(false);price.setText(String.valueOf(value+extrasTotal.getAsInt()));});
                     LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,i==1?1.15f:1f);
                     if(i>0)p.leftMargin=dp(7);
                     bands.addView(box,p);
@@ -3598,7 +3618,13 @@ public final class MainActivity extends Activity {
                     extraTrace[0]=payload.optInt("extrasTraceVersion",0)==1;
                     String[] extraKeys={"tollUyu","parkingUyu","waitPerMinuteUyu"};
                     for(int i=0;i<extraButtons.length;i++)extraButtons[i].setEnabled(extraTrace[0]&&tariffConfig[0]!=null&&tariffConfig[0].optInt(extraKeys[i],0)>0);
-                    if(tariffConfig[0]!=null)returnInfo.setText("Regreso: "+tariffConfig[0].optInt("returnFactorBps",5000)/100+" % de la ida. Sin segundo trayecto confirmado.");
+                    if(tariffConfig[0]!=null)returnInfo.setText("Regreso: "+tariffConfig[0].optInt("returnFactorBps",5000)/100+" % de la ida. Sin ida compatible aceptada.");
+                    JSONObject linked=payload.optJSONObject("returnCandidate");
+                    if(payload.optInt("returnLinkVersion")==1&&extraTrace[0]&&linked!=null&&linked.optInt("fareUyu")>0&&!linked.optString("outboundId").isEmpty()&&linked.has("outboundRevision")){
+                        returnCandidate[0]=linked;
+                        returnInfo.setText("Ida aceptada: "+linked.optString("date")+" "+linked.optString("time")+"\nRegreso $ "+linked.optInt("fareUyu"));
+                        returnSwitch.setVisibility(View.VISIBLE);
+                    }
                     java.util.Locale locale=new java.util.Locale("es","UY");
                     breakdown.setText(String.format(locale,"Base por traslado   $ %,.0f\nKilometraje   $ %,.2f\nTiempo estimado   $ %,.2f%s\nTotal orientativo   $ %,d",guide.optDouble("base"),guide.optDouble("distance"),guide.optDouble("time"),guide.optBoolean("minimumApplied")?"\nMínimo aplicado":"",values[1]));
                     if(special!=null)breakdown.setText("Regla especial · "+special.optString("label")+"\nTotal orientativo   $ "+String.format(locale,"%,d",values[1]));
@@ -3608,16 +3634,18 @@ public final class MainActivity extends Activity {
         });
         submit.setOnClickListener(v->{
             final int value;
-            final JSONObject selectedExtras;
+            final JSONObject selectedExtras,selectedReturn;
             try{
                 value=Integer.parseInt(price.getText().toString().trim());
                 if(value<1||value>10000000||value<=extrasTotal.getAsInt())throw new IllegalArgumentException();
                 selectedExtras=extraTrace[0]?new JSONObject().put("tollCount",extraCounts[0]).put("parking",extraCounts[1]==1).put("waitMinutes",extraCounts[2]).put("tollUyu",extraAmounts[0]).put("parkingUyu",extraAmounts[1]).put("waitUyu",extraAmounts[2]):null;
+                JSONObject linked=returnCandidate[0];
+                selectedReturn=returnSwitch.isChecked()&&linked!=null?new JSONObject().put("outboundId",linked.getString("outboundId")).put("outboundRevision",linked.getLong("outboundRevision")):null;
             }catch(Exception e){message("Ingresá una tarifa válida en pesos uruguayos.");return;}
             AlertDialog confirm=new AlertDialog.Builder(this)
                 .setTitle("Confirmar propuesta")
                 .setMessage("Ofertar $ "+String.format(new java.util.Locale("es","UY"),"%,d",value)+
-                    " UYU"+(extrasTotal.getAsInt()>0?" (incluye $ "+extrasTotal.getAsInt()+" de extras)":"")+" y adjudicarte este viaje. El pasajero todavía deberá aceptar tu propuesta.")
+                    " UYU"+(extrasTotal.getAsInt()>0?" (incluye $ "+extrasTotal.getAsInt()+" de extras)":"")+" y adjudicarte este viaje. El pasajero todavía deberá aceptar tu propuesta."+(selectedReturn==null?"":" El regreso es una reserva independiente; la ida conserva su importe y estado."))
                 .setNegativeButton("Volver",null)
                 .setPositiveButton("Enviar y tomar",null).create();
             watch.confirmation=confirm;
@@ -3630,6 +3658,7 @@ public final class MainActivity extends Activity {
                     try{
                         JSONObject patch=new JSONObject().put("status","quoted").put("price",value).put("scheduleRevision",watch.scheduleRevision);
                         if(selectedExtras!=null)patch.put("quoteExtras",selectedExtras);
+                        if(selectedReturn!=null)patch.put("returnLink",selectedReturn);
                         api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,
                             (status,result,error)->{
                             if((BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)&&tripWatch!=watch)return;
