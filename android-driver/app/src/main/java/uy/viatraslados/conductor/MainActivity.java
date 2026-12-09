@@ -3039,6 +3039,9 @@ public final class MainActivity extends Activity {
             item.optBoolean("canRelease",false)&&!hasDriver;
         final boolean assignedToViewer=!item.isNull("assignedDriverId")&&
             staffUserId.equals(item.optString("assignedDriverId",""));
+        if(item.optInt("price",0)>0&&staffToken!=null&&!staffUserId.isEmpty()&&("admin".equals(staffRole)||assignedToViewer)){
+            showCommercialBreakdown(panel,body,item,timelineApi);
+        }
         if(assignedToViewer&&staffToken!=null&&!staffUserId.isEmpty()){
             final String timelineAccount=staffUserId;
             OperationalCenter.timeline(this,body,item,timelineApi,()->panel.isShowing()&&timelineAccount.equals(staffUserId)&&staffToken!=null);
@@ -3173,6 +3176,37 @@ public final class MainActivity extends Activity {
         return panel;
     }
 
+    private void showCommercialBreakdown(Dialog panel,LinearLayout body,JSONObject item,OperationalCenter.Api gateway){
+        final String account=staffUserId;
+        gateway.call("GET","/api/operator/requests/"+Uri.encode(item.optString("id"))+"/quote-breakdown",null,(status,response,error)->{
+            if(status!=200||!panel.isShowing()||!account.equals(staffUserId)||staffToken==null)return;
+            try{
+                JSONObject data=new JSONObject(response),amounts=data.optJSONObject("breakdown"),pair=data.optJSONObject("returnTrip");
+                if(amounts==null&&pair==null)return;
+                LinearLayout section=column();tripSurface(section,0xfff0faf7,7);
+                tripSection(section,"calculator","DESGLOSE COMERCIAL");
+                if(amounts!=null){
+                    int extras=amounts.optInt("extraTotalUyu",0);
+                    if(extras>0){
+                        compactLine(section,"Tarifa base del trayecto: $ "+amounts.optInt("outboundUyu"),12,INK,true,2);
+                        if(amounts.optInt("tollUyu")>0)compactLine(section,"Peajes ("+amounts.optInt("tollCount")+"): $ "+amounts.optInt("tollUyu"),11,MUTED,false,1);
+                        if(amounts.optInt("parkingUyu")>0)compactLine(section,"Estacionamiento: $ "+amounts.optInt("parkingUyu"),11,MUTED,false,1);
+                        if(amounts.optInt("waitUyu")>0)compactLine(section,"Espera ("+amounts.optInt("waitMinutes")+" min): $ "+amounts.optInt("waitUyu"),11,MUTED,false,1);
+                    }
+                    JSONObject referral=amounts.optJSONObject("referral");
+                    if(referral!=null&&referral.optInt("amountUyu")>0)compactLine(section,"Derivación: $ "+referral.optInt("amountUyu")+" · aparte, no liquidada",11,MUTED,false,2);
+                }
+                if(pair!=null){
+                    compactLine(section,("return".equals(pair.optString("kind"))?"Regreso vinculado":"Ida vinculada")+" · "+pair.optString("id"),12,INK,true,2);
+                    compactLine(section,compactDate(pair.optString("date"))+" · "+pair.optString("time")+" · "+tripCommercialStatus(pair.optString("status"))+" · $ "+pair.optInt("price"),11,MUTED,false,0);
+                    compactLine(section,"Reservas y cobros independientes.",10,MUTED,false,0);
+                }
+                if(section.getChildCount()>1)appendCard(body,section,tripGap(5));
+            }catch(Exception ignored){}
+        });
+    }
+
+    private String tripCommercialStatus(String s){switch(s){case "requested":return "Solicitada";case "quoted":return "Cotizada";case "accepted":return "Aceptada";case "confirmed":return "Confirmada";case "cancelled":return "Cancelada";case "completed":return "Finalizada";default:return "En curso";}}
     // The existing archive is NOT a permanent operational hide. Require a distinct backend capability.
     private void addLogicalRemoval(Dialog panel,LinearLayout body,JSONObject item,OperationalCenter.Api gateway){
         final String account=staffUserId,id=item.optString("id"),state=item.optString("status");
@@ -3482,7 +3516,9 @@ public final class MainActivity extends Activity {
             extra.setContentDescription("Configurar "+extraNames[i].toLowerCase(java.util.Locale.ROOT));
             LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(0,dp(compact?32:40),1);if(i>0)ep.leftMargin=dp(4);extraRow.addView(extra,ep);extraButtons[i]=extra;
         }
-        extraCard.addView(extraRow);appendCard(body,extraCard,tripGap(4));
+        extraCard.addView(extraRow);
+        android.widget.CheckBox referral=new android.widget.CheckBox(this);referral.setTextSize(11);referral.setTextColor(TEAL_DARK);referral.setVisibility(View.GONE);referral.setTag("quote-referral");
+        extraCard.addView(referral,new LinearLayout.LayoutParams(-1,-2));appendCard(body,extraCard,tripGap(4));
          LinearLayout amountBox=row();amountBox.setGravity(Gravity.CENTER_VERTICAL);
         amountBox.setPadding(dp(9),dp(compact?3:7),dp(9),dp(compact?3:7));amountBox.setBackground(dashboardBackdrop(0xff119b83,0xff08675e,14,0xff0b8b75));
         LinearLayout amountLabel=column();amountLabel.setPadding(0,0,dp(8),0);
@@ -3643,6 +3679,9 @@ public final class MainActivity extends Activity {
                 if(payload.optInt("pricingVersion")==137&&guide.has("base")){
                     tariffConfig[0]=payload.optJSONObject("pricing");
                     extraTrace[0]=payload.optInt("extrasTraceVersion",0)==1;
+                    int referralUyu=payload.optInt("referralCandidate",0);
+                    if(extraTrace[0]&&referralUyu>0){referral.setText("Registrar derivación $ "+referralUyu+" · aparte, sin liquidar");referral.setVisibility(View.VISIBLE);}
+                    else{referral.setChecked(false);referral.setVisibility(View.GONE);}
                     String[] extraKeys={"tollUyu","parkingUyu","waitPerMinuteUyu"};
                     for(int i=0;i<extraButtons.length;i++)extraButtons[i].setEnabled(extraTrace[0]&&tariffConfig[0]!=null&&tariffConfig[0].optInt(extraKeys[i],0)>0);
                     if(tariffConfig[0]!=null){
@@ -3669,6 +3708,7 @@ public final class MainActivity extends Activity {
         submit.setOnClickListener(v->{
             final int value;
             final JSONObject selectedExtras,selectedReturn;
+            final boolean selectedReferral=referral.isShown()&&referral.isChecked();
             try{
                 value=Integer.parseInt(price.getText().toString().trim());
                 if(value<1||value>10000000||value<=extrasTotal.getAsInt())throw new IllegalArgumentException();
@@ -3679,7 +3719,7 @@ public final class MainActivity extends Activity {
             AlertDialog confirm=new AlertDialog.Builder(this)
                 .setTitle("Confirmar propuesta")
                 .setMessage("Ofertar $ "+String.format(new java.util.Locale("es","UY"),"%,d",value)+
-                    " UYU"+(extrasTotal.getAsInt()>0?" (incluye $ "+extrasTotal.getAsInt()+" de extras)":"")+" y adjudicarte este viaje. El pasajero todavía deberá aceptar tu propuesta."+(selectedReturn==null?"":" El regreso es una reserva independiente; la ida conserva su importe y estado."))
+                    " UYU"+(extrasTotal.getAsInt()>0?" (incluye $ "+extrasTotal.getAsInt()+" de extras)":"")+" y adjudicarte este viaje. El pasajero todavía deberá aceptar tu propuesta."+(selectedReturn==null?"":" El regreso es una reserva independiente; la ida conserva su importe y estado.")+(selectedReferral?" La derivación queda registrada aparte, sin cobro ni descuento automático.":""))
                 .setNegativeButton("Volver",null)
                 .setPositiveButton("Enviar y tomar",null).create();
             watch.confirmation=confirm;
@@ -3693,6 +3733,7 @@ public final class MainActivity extends Activity {
                         JSONObject patch=new JSONObject().put("status","quoted").put("price",value).put("scheduleRevision",watch.scheduleRevision);
                         if(selectedExtras!=null)patch.put("quoteExtras",selectedExtras);
                         if(selectedReturn!=null)patch.put("returnLink",selectedReturn);
+                        if(selectedReferral)patch.put("referralAcknowledged",true);
                         api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,
                             (status,result,error)->{
                             if((BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)&&tripWatch!=watch)return;
