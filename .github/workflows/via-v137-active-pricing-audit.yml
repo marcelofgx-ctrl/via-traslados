@@ -61,6 +61,12 @@ jobs:
            if i>119000 and (re.search(r'await\s+(?:quoteBooking|releaseBooking|guideForBooking)\(',line) or 'via_pricing_' in line and 'price-guide' in line):
             print('V137_CALL_SITE',i+1)
             for j in range(max(0,i-10),min(len(lines),i+17)):print(str(j+1),lines[j])
+          # Inspect route identity and pricing authorization without database reads.
+          for pat in [r'async function (?:precalculateBookingRoute|locate|drivingRoute)\d*\(',r'path === "/api/admin/pricing"',r'path === "/api/customer/bookings"',r'async function (?:createBooking|customerBooking|operatorRow)\d*\(']:
+           hits=[i for i,l in enumerate(lines) if re.search(pat,l)]
+           print('V137_INTEGRATION_ANCHORS',pat,[i+1 for i in hits[-3:]])
+           for i in hits[-1:]:
+            for j in range(max(0,i-5),min(len(lines),i+85)):print(str(j+1),lines[j])
           print('SOFT_DELETE_MARKERS',source.count('reservation_soft_delete:'))
           print('ACTIVE_PRICING_AUDIT_OK')
           PY
