@@ -36,7 +36,7 @@ jobs:
           def active(name):
            d=call('/workers/scripts/'+name+'/deployments');d=d['deployments'] if isinstance(d,dict) else d
            v=d[0]['versions'];assert len(v)==1 and v[0]['percentage']==100;return v[0]['version_id']
-          expected={'via-traslados-apk-v129':'76d51b8f-d0d7-46c7-9fac-4172d14aaaad','via-traslados-api':'2b321faf-da69-46a1-b7d1-89511c00d994','via-traslados-web-prod':'5cea6598-356e-4515-9991-dcd2e88d11e6'}
+          expected={'via-traslados-apk-v129':'76d51b8f-d0d7-46c7-9fac-4170d14aaaad','via-traslados-api':'2b321faf-da69-46a1-b7d1-89511c00d994','via-traslados-web-prod':'5cea6598-356e-4515-9991-dcd2e88d11e6'}
           for name,vid in expected.items():
            assert active(name)==vid,(name,active(name))
            print('ACTIVE_VERIFIED',name,vid)
