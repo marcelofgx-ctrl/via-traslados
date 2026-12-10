@@ -1,0 +1,411 @@
+name: Via 1.4.4 approved premium reservation center protected publication
+on:
+  push:
+    branches: [via-v144-reservation-premium-20261210]
+    paths: ['.github/workflows/via-v144-private-publish.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  signed-verified:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Require exact encrypted signing and four upgrade tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 135); do
+            result=$(gh api repos/${{ github.repository }}/actions/runs/48654125947)
+            echo "$result" | jq -e '.head_sha=="3cbbac8d174588b60884c0e7cbddf1abd0344f75" and .head_branch=="via-production-release"' >/dev/null
+            if test "$(echo "$result" | jq -r .status)" = completed; then
+              echo "$result" | jq -e '.conclusion=="success"' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48654125947/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48654125947/artifacts | jq -e '[.artifacts[]|select(.name=="via-v144-and-recovery-encrypted" and .expired==false)]|length==1' >/dev/null
+              exit 0
+            fi
+            sleep 25
+          done
+          exit 1
+  stage:
+    needs: signed-verified
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Require unchanged audited origin implementation
+        run: git diff --exit-code 77b697c90ed12488274123d0daf6f138d8c7e7f1 HEAD -- scripts/v138-private-download-worker.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-v144-and-recovery-encrypted
+          run-id: 48654125947
+          github-token: ${{ github.token }}
+          path: encrypted
+      - name: Decrypt verified official packages only inside release runner
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          node scripts/v139-artifact-envelope.cjs decrypt encrypted/v144-signed.via /tmp/via144-signed.tar
+          mkdir -p new
+          tar -C new -xf /tmp/via144-signed.tar
+          rm -f /tmp/via144-signed.tar
+          (cd new && sha256sum -c SHA256SUMS.txt)
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-v139-and-recovery-encrypted
+          run-id: 48456794679
+          github-token: ${{ github.token }}
+          path: predecessor
+      - name: Preserve the previous private pair without public exposure
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          node scripts/v139-artifact-envelope.cjs decrypt predecessor/v139-signed.via /tmp/via139-predecessor.tar
+          mkdir -p previous-private
+          tar -C previous-private -xf /tmp/via139-predecessor.tar
+          rm -f /tmp/via139-predecessor.tar
+          (cd previous-private && sha256sum -c SHA256SUMS.txt)
+          echo '2090165cea5c6bc349cf74793800c3ea5401f47a0fa590106167456002b84d61  previous-private/via-traslados-conductor-v139.apk' | sha256sum -c -
+          echo '168853a58ae3e79db13b89a771ab741fab6b1377066f8fc08038d52fe3619f5c  previous-private/via-traslados-conductor-v139-recovery4167.apk' | sha256sum -c -
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-v140-and-recovery-encrypted
+          run-id: 48526950745
+          github-token: ${{ github.token }}
+          path: predecessor140
+      - name: Preserve the previous private pair without public exposure
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          node scripts/v139-artifact-envelope.cjs decrypt predecessor140/v140-signed.via /tmp/via140-predecessor.tar
+          mkdir -p previous-private140
+          tar -C previous-private140 -xf /tmp/via140-predecessor.tar
+          rm -f /tmp/via140-predecessor.tar
+          (cd previous-private140 && sha256sum -c SHA256SUMS.txt)
+          echo '45ab10022aca186e10912e56a6133094ec5a86b7e95bc613cdbce23a1cf6eb19  previous-private140/via-traslados-conductor-v140.apk' | sha256sum -c -
+          echo 'dd2f02867fecf2469072a5b7cfea53d7e5c456dff834527d48f61b2d80bcbc57  previous-private140/via-traslados-conductor-v140-recovery4169.apk' | sha256sum -c -
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-v141-and-recovery-encrypted
+          run-id: 48553895235
+          github-token: ${{ github.token }}
+          path: predecessor141
+      - name: Preserve the previous private pair without public exposure
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          node scripts/v139-artifact-envelope.cjs decrypt predecessor141/v141-signed.via /tmp/via141-predecessor.tar
+          mkdir -p previous-private141
+          tar -C previous-private141 -xf /tmp/via141-predecessor.tar
+          rm -f /tmp/via141-predecessor.tar
+          (cd previous-private141 && sha256sum -c SHA256SUMS.txt)
+          echo '3a8e01827386d05b16c74b211d342e9be7582b11854cfc074ff6f9f77781a415  previous-private141/via-traslados-conductor-v141.apk' | sha256sum -c -
+          echo 'cc2b9f28db9b79a9efeb9db3ea9f3e9ce6a4295abf26a26d26ac1e51b645521a  previous-private141/via-traslados-conductor-v141-recovery4171.apk' | sha256sum -c -
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-v142-and-recovery-encrypted
+          run-id: 48563422791
+          github-token: ${{ github.token }}
+          path: predecessor142
+      - name: Preserve the previous private pair without public exposure
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          node scripts/v139-artifact-envelope.cjs decrypt predecessor142/v142-signed.via /tmp/via142-predecessor.tar
+          mkdir -p previous-private142
+          tar -C previous-private142 -xf /tmp/via142-predecessor.tar
+          rm -f /tmp/via142-predecessor.tar
+          (cd previous-private142 && sha256sum -c SHA256SUMS.txt)
+          echo 'b3c24b91552eb18a625dbc9071592df6bb578ac7f566844ad182e8dc8a356e06  previous-private142/via-traslados-conductor-v142.apk' | sha256sum -c -
+          echo '4ee63a947c10c28024716c6e24b5c6323ab691cfb89d4f8c115bbb6d6bf28ffa  previous-private142/via-traslados-conductor-v142-recovery4173.apk' | sha256sum -c -
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-v143-and-recovery-encrypted
+          run-id: 48578322735
+          github-token: ${{ github.token }}
+          path: predecessor143
+      - name: Preserve the previous private pair without public exposure
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          node scripts/v139-artifact-envelope.cjs decrypt predecessor143/v143-signed.via /tmp/via143-predecessor.tar
+          mkdir -p previous-private143
+          tar -C previous-private143 -xf /tmp/via143-predecessor.tar
+          rm -f /tmp/via143-predecessor.tar
+          (cd previous-private143 && sha256sum -c SHA256SUMS.txt)
+          echo '9b670300286b222e5d628fb06d938257cd36d93b7ad927cea00b1879da1d19c1  previous-private143/via-traslados-conductor-v143.apk' | sha256sum -c -
+          echo 'e630f68aed5ccb4d0ae8fe104e7dca06d5c97fcfdf3cdd01b9b268ea60ffe883  previous-private143/via-traslados-conductor-v143-recovery4175.apk' | sha256sum -c -
+      - name: Download twenty immutable existing packages
+        run: |
+          set -euo pipefail
+          mkdir -p old
+          cat > old/SHA256SUMS.txt <<'SUMS'
+          3c62db210a2a1022966a4ea5127d407dbc0649203b4585752987c8bf4eaa52df  via-traslados-conductor-v129-recovery4147.apk
+          ead475de4be68da0d63d4eff58f2802b877d5e9007e743e2520a94c1f599a9b3  via-traslados-conductor-v129.apk
+          d55829512b179c653848653d87ed4983ea18e51b29ca8a9558625ef3a65a5310  via-traslados-conductor-v130-recovery4149.apk
+          10c01eeed911224ae3b401a2637d03722bd4b6c60839821e054cf37ab71c5bb8  via-traslados-conductor-v130.apk
+          9af12ab6659ce679ffa8fc0edaf9a18f9ce43b8f70cb46a225037ed76cb7e1e8  via-traslados-conductor-v131.apk
+          8f0f961ef37692b73bd609e194c0b80cbc77b78ca1dad3a7ed6c56915b0e2f50  via-traslados-conductor-v131-recovery4151.apk
+          9f55ab2c6a5bb2c1fbccda1b683880e56d2cefb6ccf619ea62880c00e008ccd3  via-traslados-conductor-v132.apk
+          60ca3517558e42d87ce59f9d157c7407b58e23529086735afe6336bbf4181976  via-traslados-conductor-v132-recovery4153.apk
+          1bc9ae052d2a0cf6e694afef99df0c1852cd39b35f58cceccfcc395c03cc9195  via-traslados-conductor-v133.apk
+          a7714b915e70195dd7c7aa4976ecaf589502d02356563781a2402b5b3d55e601  via-traslados-conductor-v133-recovery4155.apk
+          1347b2af828d0a33deb98b5c3278984592c3d19ece9305a4ef0f69639a0d6d9f  via-traslados-conductor-v134.apk
+          5f5ea88237388eaae9bbd109943550ee50c0efff8cf91c0eed0e986bd51d1375  via-traslados-conductor-v134-recovery4157.apk
+          f8e2b86b86c4b0e41716ff7dd5f5d2fcdb4559009893dfc0dcccd518fa147128  via-traslados-conductor-v135.apk
+          55eeed7610594fa5554ae2d76f1a4a6b770adaff496b5df67019b31aee2a6ef9  via-traslados-conductor-v135-recovery4159.apk
+          1369acd09a75f7e003e5dca8b6c3c3778999462632024c2146d678cf893b32f7  via-traslados-conductor-v136.apk
+          10cd9c742e58a091d254a7479748190ee2d1355c3f5baed076bf62af02217327  via-traslados-conductor-v136-recovery4161.apk
+          637811b91d958a89284294a22151be6a1261e8f7ab07fb79bf4a4d2d2ff3789a  via-traslados-conductor-v137.apk
+          7cb88cfa4a3316e2f920603d820b9e6cdb1b89f301e85d4fb03b55af9ca8f862  via-traslados-conductor-v137-recovery4163.apk
+          927d77e44ef28b6bd550e5316371072006f6c63bd2498dc94fc20b25ab98ca04  via-traslados-conductor-v138.apk
+          28550fe11c031e4447c0e441dc83e28a0500356e48c2e2e6b9a1029186939f39  via-traslados-conductor-v138-recovery4165.apk
+          SUMS
+          for apk in $(awk '{print $2}' old/SHA256SUMS.txt); do
+            curl -fLsS --retry 5 --retry-all-errors --max-time 180 "https://via-traslados-apk-v129.marcelof-gx.workers.dev/$apk" -o "old/$apk"
+          done
+      - name: Preserve original downloads and verify new signed artifacts
+        run: |
+          set -euo pipefail
+          (cd old && sha256sum -c SHA256SUMS.txt)
+          (cd new && sha256sum -c SHA256SUMS.txt)
+          test -f new/via-traslados-conductor-v144.apk && test -f new/via-traslados-conductor-v144-recovery4177.apk
+          test "$(find new -maxdepth 1 -name '*.apk' | wc -l)" -eq 2
+          for apk in old/*.apk previous-private/*.apk previous-private140/*.apk previous-private141/*.apk previous-private142/*.apk previous-private143/*.apk new/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > /tmp/signature.txt
+            grep -F '08f89cc2cb1352a1f04a5024d72a98cfc067840c9117591d8998ec11ba975994' /tmp/signature.txt
+          done
+          # Independently re-read every byte through the public Range contract.
+          # Initial complete downloads above must still pass SHA-256 and signature checks.
+          python3 - <<'PY'
+          import pathlib,urllib.request,time,uuid,hashlib
+          root='https://via-traslados-apk-v129.marcelof-gx.workers.dev/'
+          for apk in sorted(pathlib.Path('old').glob('*.apk')):
+           size=apk.stat().st_size;digest=hashlib.sha256()
+           with apk.open('rb') as local:
+            for start in range(0,size,16*1024*1024):
+             expected=local.read(min(16*1024*1024,size-start));end=start+len(expected)-1
+             for attempt in range(10):
+              try:
+               req=urllib.request.Request(root+apk.name+'?qa='+uuid.uuid4().hex,headers={'Range':f'bytes={start}-{end}','Accept-Encoding':'identity','User-Agent':'Via-APK-Integrity/1.0'})
+               with urllib.request.urlopen(req,timeout=90) as res:
+                assert res.status==206 and res.headers.get('Content-Range')==f'bytes {start}-{end}/{size}'
+                data=res.read()
+               assert data==expected,'Remote range differs from verified local APK'
+               digest.update(data);break
+              except Exception:
+               if attempt==9:raise
+               time.sleep(min(20,2+attempt*2))
+           with apk.open('rb') as local:assert digest.hexdigest()==hashlib.file_digest(local,'sha256').hexdigest()
+           print('EXISTING_DOWNLOAD_REVERIFIED',apk.name,digest.hexdigest())
+          PY
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          root=pathlib.Path('consolidated');assets=root/'assets';assets.mkdir(parents=True)
+          manifest={};chunk=16*1024*1024
+          expected={'via-traslados-conductor-v129.apk','via-traslados-conductor-v129-recovery4147.apk','via-traslados-conductor-v130.apk','via-traslados-conductor-v130-recovery4149.apk','via-traslados-conductor-v131.apk','via-traslados-conductor-v131-recovery4151.apk','via-traslados-conductor-v132.apk','via-traslados-conductor-v132-recovery4153.apk','via-traslados-conductor-v133.apk','via-traslados-conductor-v133-recovery4155.apk','via-traslados-conductor-v134.apk','via-traslados-conductor-v134-recovery4157.apk','via-traslados-conductor-v135.apk','via-traslados-conductor-v135-recovery4159.apk','via-traslados-conductor-v136.apk','via-traslados-conductor-v136-recovery4161.apk','via-traslados-conductor-v137.apk','via-traslados-conductor-v137-recovery4163.apk','via-traslados-conductor-v138.apk','via-traslados-conductor-v138-recovery4165.apk','via-traslados-conductor-v139.apk','via-traslados-conductor-v139-recovery4167.apk','via-traslados-conductor-v140.apk','via-traslados-conductor-v140-recovery4169.apk','via-traslados-conductor-v141.apk','via-traslados-conductor-v141-recovery4171.apk','via-traslados-conductor-v142.apk','via-traslados-conductor-v142-recovery4173.apk','via-traslados-conductor-v143.apk','via-traslados-conductor-v143-recovery4175.apk','via-traslados-conductor-v144.apk','via-traslados-conductor-v144-recovery4177.apk'}
+          for p in [*pathlib.Path('old').glob('*.apk'),*pathlib.Path('previous-private').glob('*.apk'),*pathlib.Path('previous-private140').glob('*.apk'),*pathlib.Path('previous-private141').glob('*.apk'),*pathlib.Path('previous-private142').glob('*.apk'),*pathlib.Path('previous-private143').glob('*.apk'),*pathlib.Path('new').glob('*.apk')]:
+           parts=[]
+           with p.open('rb') as f:
+            while b:=f.read(chunk):
+             n=p.name+'.part'+str(len(parts));(assets/n).write_bytes(b);parts.append(n)
+           manifest[p.name]={'sha':hashlib.file_digest(p.open('rb'),'sha256').hexdigest(),'size':p.stat().st_size,'chunk':chunk,'parts':parts,**({'private':True} if p.parent.name in ('new','previous-private','previous-private140','previous-private141','previous-private142','previous-private143') else {})}
+          assert set(manifest)==expected
+          (root/'manifest.json').write_text(json.dumps(manifest))
+          (root/'wrangler.jsonc').write_text(json.dumps({'name':'via-traslados-apk-v129','main':'worker.mjs','compatibility_date':'2026-11-10','workers_dev':True,'assets':{'directory':'./assets','binding':'ASSETS','run_worker_first':True}}))
+          PY
+          cp scripts/v138-private-download-worker.mjs consolidated/worker.mjs
+          node scripts/v144-verify-private-origin.cjs consolidated
+      - name: Stage protected origin without changing active deployment
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,urllib.request,json
+          b='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts'
+          def get(p):
+           with urllib.request.urlopen(urllib.request.Request(b+p,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          def active(n):
+           d=get('/'+n+'/deployments');d=d['deployments'] if isinstance(d,dict) else d
+           return d[0]['versions']
+          for n,v in [('via-traslados-apk-v129','1140d302-724f-41bb-80f4-7868942029bb'),('via-traslados-api','8d1855cf-89bb-4ef6-9265-81afd87b61b1'),('via-traslados-web-prod','5cea6598-356e-4515-9991-dcd2e88d11e6')]:
+           assert active(n)==[{'version_id':v,'percentage':100}]
+          assert len(get(''))==100
+          PY
+          npx --yes wrangler@4.160.1 versions upload --config consolidated/wrangler.jsonc 2>&1 | tee /tmp/stage.txt
+      - name: Verify preview and publish private candidates with guarded rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,urllib.request,urllib.error,json,hashlib,time,pathlib
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          dl='/workers/scripts/via-traslados-apk-v129';api='/workers/scripts/via-traslados-api';web='/workers/scripts/via-traslados-web-prod'
+          old_dl='1140d302-724f-41bb-80f4-7868942029bb';old_api='8d1855cf-89bb-4ef6-9265-81afd87b61b1';old_web='5cea6598-356e-4515-9991-dcd2e88d11e6'
+          manifest=json.loads(pathlib.Path('consolidated/manifest.json').read_text())
+          private={n:m for n,m in manifest.items() if m.get('private') is True}
+          public={n:m for n,m in manifest.items() if n not in private}
+          assert len(public)==20 and len(private)==12
+          url='https://via-traslados-apk-v129.marcelof-gx.workers.dev/'
+          live_api='https://via-traslados-api.marcelof-gx.workers.dev'
+          def call(p,data=None):
+           req=urllib.request.Request(base+p,data=json.dumps(data).encode() if data is not None else None,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=45) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          def query(sql,params=[]):
+           r=call('/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',{'sql':sql,'params':params})
+           assert all(x['success'] for x in r);return r[0]['results']
+          def active(p):
+           d=call(p+'/deployments');d=d['deployments'] if isinstance(d,dict) else d
+           v=d[0]['versions'];assert len(v)==1 and v[0]['percentage']==100;return v[0]['version_id']
+          def latest(p):
+           d=call(p+'/versions');d=d['items'] if isinstance(d,dict) else d
+           return d[0]['id']
+          import re
+          stage=pathlib.Path('/tmp/stage.txt').read_text()
+          ids=re.findall(r'Worker Version ID:\s*([0-9a-fA-F-]{36})',stage)
+          assert len(ids)==1 and ids[0]!=old_dl,'Unambiguous uploaded version required'
+          target=ids[0]
+          # Cloudflare's version listing can lag a successful upload.
+          for attempt in range(24):
+           observed=latest(dl)
+           if observed==target:break
+           print('WAITING_FOR_UPLOADED_VERSION',target,observed,flush=True)
+           time.sleep(5)
+          else:raise AssertionError('Uploaded version not visible; refuse deployment')
+          assert active(dl)==old_dl and active(api)==old_api and active(web)==old_web,'Concurrent production change'
+          preview='https://'+target[:8]+'-via-traslados-apk-v129.marcelof-gx.workers.dev/'
+          def guard(expected):
+           assert active(dl)==expected and active(api)==old_api and active(web)==old_web
+           assert len(call('/workers/scripts'))==100
+          def deploy(v,expected):
+           guard(expected)
+           call(dl+'/deployments',{'strategy':'percentage','versions':[{'version_id':v,'percentage':100}]})
+           for i in range(10):
+            if active(dl)==v:return
+            time.sleep(4)
+           raise AssertionError('Deployment did not converge')
+          def request_status(host,n,method,headers=None):
+           h={'User-Agent':'Via-APK-Publication/1.0','Accept-Encoding':'identity',**(headers or {})}
+           req=urllib.request.Request(host+n+'?qa='+str(time.time_ns()),method=method,headers=h)
+           try:
+            with urllib.request.urlopen(req,timeout=30) as r:return r.status
+           except urllib.error.HTTPError as e:return e.code
+          def verify_private_denial(host):
+           for n,m in private.items():
+            for method in ('GET','HEAD'):
+             assert request_status(host,n,method) in (403,404),(n,method)
+            assert request_status(host,n,'GET',{'Range':'bytes=0-1023'}) in (403,404),n
+            for part in m['parts']:
+             assert request_status(host,part,'GET') in (403,404),part
+            print('PRIVATE_DIRECT_AND_RAW_PARTS_DENIED',host,n)
+          def verify_public(host):
+           import subprocess,tempfile,concurrent.futures
+           def check(item):
+            n,m=item
+            with tempfile.TemporaryDirectory() as tmp:
+             p=pathlib.Path(tmp,'download.apk')
+             for i in range(5):
+              try:
+               result=subprocess.run(['curl','-fsSL','--retry','2','--retry-all-errors','--max-time','120','-H','Accept-Encoding: identity','-o',str(p),host+n],capture_output=True,text=True,timeout=390)
+               assert result.returncode==0,(n,result.returncode,result.stderr[-250:])
+               with p.open('rb') as f:actual=hashlib.file_digest(f,'sha256').hexdigest()
+               assert actual==m['sha'],(n,p.stat().st_size,actual,m['sha'])
+               print('PUBLIC_LEGACY_APK_VERIFIED',host,n,flush=True)
+               return
+              except Exception as e:
+               print('PUBLIC_APK_RETRY',n,i+1,str(e),flush=True)
+               if i==4:raise
+               time.sleep(5*(i+1))
+           with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(check,public.items()))
+          def catalog():return query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")
+          keys=('driver_app_candidate:4176','driver_app_candidate:4177','driver_app_release:4176','driver_app_release:4177')
+          def preflight():
+           assert not query("SELECT setting_key FROM service_settings WHERE setting_key IN (?,?,?,?)",list(keys))
+           rows=query("SELECT MAX(CAST(json_extract(setting_value,'$.code') AS INTEGER)) AS max_code FROM service_settings WHERE setting_key LIKE 'driver_app_candidate:%' OR setting_key LIKE 'driver_app_release:%' OR setting_key='driver_app_active'")
+           assert int(rows[0]['max_code'])<4176
+          def api_probe():
+           # A default urllib user agent can trigger edge bot protection.
+           # Require the actual gateway response, not merely an edge denial.
+           health=request_status(live_api,'/api/health','GET');print('GATEWAY_HEALTH',health,flush=True);assert health==200
+           for path,method in [('/api/app/version/download-token','POST'),('/api/app/version/download','GET')]:
+            for attempt in range(5):
+             try:
+              req=urllib.request.Request(live_api+path,method=method,headers={'User-Agent':'Via-Release-QA/1.0','Accept':'application/json','Accept-Encoding':'identity'})
+              try:
+               with urllib.request.urlopen(req,timeout=30) as res:status=res.status;body=res.read(4096)
+              except urllib.error.HTTPError as e:status=e.code;body=e.read(4096)
+              print('GATEWAY_AUTH_PROBE',method,path,status,flush=True)
+              assert status==401 and json.loads(body).get('error')=='Descarga no autorizada o vencida',(path,status)
+              break
+             except Exception:
+              if attempt==4:raise
+              time.sleep(5)
+          guard(old_dl);preflight();cat=catalog();assert len(cat)==1
+          api_probe();verify_private_denial(preview);verify_public(preview)
+          values=[]
+          for code,version,item,notes in [(4176,'0.1.4.4','v144','Centro de reservas premium, tarjetas de estado, filtros, accesos de gestión y navegación inferior refinada.'),(4177,'0.1.4.3-rollback','v144-recovery4177','Recuperación privada a 1.4.3; solo ante incidencias.')]:
+           n='via-traslados-conductor-'+item+'.apk';assert n in private
+           epoch=int((pathlib.Path('new')/(item+'.epoch')).read_text());assert 0<epoch<=int(time.time())+300
+           v={'code':code,'version':version,'url':url+n,'sha256':private[n]['sha'],'builtAt':epoch,'notes':notes}
+           values.append(('driver_app_candidate:'+str(code),json.dumps(v)))
+          insert_attempted=False
+          try:
+           deploy(target,old_dl)
+           verify_public(url);verify_private_denial(url);api_probe()
+           guard(target);assert catalog()==cat;preflight()
+           insert_attempted=True
+           query("WITH candidates(k,v) AS (VALUES(?,?),(?,?)) INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) SELECT k,v,unixepoch(),'system' FROM candidates WHERE (SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active')=? AND NOT EXISTS(SELECT 1 FROM service_settings WHERE setting_key IN (?,?,?,?)) AND (SELECT MAX(CAST(json_extract(setting_value,'$.code') AS INTEGER)) FROM service_settings WHERE setting_key LIKE 'driver_app_candidate:%' OR setting_key LIKE 'driver_app_release:%' OR setting_key='driver_app_active')<4176",[x for pair in values for x in pair]+[cat[0]['setting_value'],*keys])
+           for key,value in values:
+            rows=query('SELECT setting_value FROM service_settings WHERE setting_key=?',[key]);assert len(rows)==1 and json.loads(rows[0]['setting_value'])==json.loads(value)
+            print('PRIVATE_CANDIDATE_AVAILABLE',key)
+           assert catalog()==cat
+          except Exception:
+           safe=not insert_attempted
+           if insert_attempted:
+            try:safe=not query("SELECT setting_key FROM service_settings WHERE setting_key IN (?,?,?,?)",list(keys))
+            except Exception:safe=False
+           if safe and catalog()==cat and active(api)==old_api and active(web)==old_web:
+            if active(dl)==target:deploy(old_dl,target)
+            print('ROLLBACK_VERIFIED',active(dl))
+           else:print('MANUAL_RECONCILIATION_REQUIRED_NO_DESTRUCTIVE_ROLLBACK')
+           raise
+          pathlib.Path('private-release-evidence.json').write_text(json.dumps({'download_worker':target,'api':old_api,'web':old_web,'private_candidates':[json.loads(v) for k,v in values],'distribution_unchanged':True}))
+          print('V144_PRIVATE_CANDIDATES_PUBLISHED',target,'API_WEB_AND_RECOMMENDED_APK_UNCHANGED')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: via-v144-private-publication-evidence
+          path: private-release-evidence.json
+          if-no-files-found: error
+      - name: Remove decrypted signed APKs from temporary runner
+        if: always()
+        run: rm -rf new previous-private previous-private140 previous-private141 previous-private142 previous-private143 consolidated /tmp/via144-signed.tar /tmp/via139-predecessor.tar /tmp/via140-predecessor.tar /tmp/via141-predecessor.tar /tmp/via142-predecessor.tar /tmp/via143-predecessor.tar
