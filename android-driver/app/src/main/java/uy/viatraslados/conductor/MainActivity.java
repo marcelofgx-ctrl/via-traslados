@@ -5831,6 +5831,10 @@ public final class MainActivity extends Activity {
         java.util.ArrayList<Dialog> windows=new java.util.ArrayList<>(versionWindows);versionWindows.clear();
         for(int i=windows.size()-1;i>=0;i--)windows.get(i).dismiss();
     }
+    private void showVersionConfirmation(AlertDialog.Builder builder){
+        if(!visible||isFinishing()||isDestroyed())return;
+        AlertDialog d=builder.create();trackVersionWindow(d);d.show();
+    }
     private void trackVersionWindow(Dialog d){
         versionWindows.add(d);
         d.setOnDismissListener(dialog->{versionWindows.remove(d);});
@@ -5877,8 +5881,8 @@ public final class MainActivity extends Activity {
         if(!r.optString("notes").isEmpty())compactLine(item,r.optString("notes"),11,MUTED,false,3);
         if(allow&&!obsolete){TextView action=actionText(registered?(active?"Cambiar modalidad  ›":"Distribuir  ›"):"Registrar  ›",TEAL_DARK,v->{
             if(!canManageRoles)return;
-            if(!registered){new AlertDialog.Builder(this).setTitle("Registrar "+AppUpdateFlow.displayVersion(r.optString("version"))).setMessage("La compilación quedará registrada sin enviar avisos.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar",(x,w)->versionChange(d,"register",code,"")).show();return;}
-            new AlertDialog.Builder(this).setTitle("Autorizar "+AppUpdateFlow.displayVersion(r.optString("version"))).setItems(new String[]{"Opcional","Recomendada (cada hora)"},(x,w)->new AlertDialog.Builder(this).setTitle(recoveryVersion(r)?"Confirmar recuperación técnica":"Confirmar distribución").setMessage("Se avisará a los usuarios con una versión anterior.").setNegativeButton("Cancelar",null).setPositiveButton("Autorizar",(y,z)->versionChange(d,"activate",code,w==0?"optional":"recommended")).show()).setNegativeButton("Cancelar",null).show();
+            if(!registered){showVersionConfirmation(new AlertDialog.Builder(this).setTitle("Registrar "+AppUpdateFlow.displayVersion(r.optString("version"))).setMessage("La compilación quedará registrada sin enviar avisos.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar",(x,w)->versionChange(d,"register",code,"")));return;}
+            showVersionConfirmation(new AlertDialog.Builder(this).setTitle("Autorizar "+AppUpdateFlow.displayVersion(r.optString("version"))).setItems(new String[]{"Opcional","Recomendada (cada hora)"},(x,w)->showVersionConfirmation(new AlertDialog.Builder(this).setTitle(recoveryVersion(r)?"Confirmar recuperación técnica":"Confirmar distribución").setMessage("Se avisará a los usuarios con una versión anterior.").setNegativeButton("Cancelar",null).setPositiveButton("Autorizar",(y,z)->versionChange(d,"activate",code,w==0?"optional":"recommended")))).setNegativeButton("Cancelar",null));
         });action.setTextColor(Color.WHITE);action.setTextSize(11);action.setGravity(Gravity.CENTER);action.setPadding(dp(12),0,dp(12),0);action.setBackground(dashboardGradient(0xff20c997,0xff00896c,18,0));LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-2,dp(34));ap.gravity=Gravity.END;ap.topMargin=dp(4);item.addView(action,ap);}
         appendCard(parent,item,6);
     }
@@ -6093,7 +6097,7 @@ public final class MainActivity extends Activity {
         compactLine(words,"VERSIÓN INSTALADA",10,TEAL_DARK,true,2);compactLine(words,"V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME),24,INK,true,2);
         compactLine(words,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),10,MUTED,false,0);top.addView(words,new LinearLayout.LayoutParams(0,-2,1));status.addView(top);
         if(allow){spacer(status,6);versionDivider(status);LinearLayout dist=row();dist.setGravity(Gravity.CENTER_VERTICAL);LinearLayout dw=column();compactLine(dw,"En distribución",11,MUTED,false,1);compactLine(dw,current==null?"Sin distribución activa":"V"+AppUpdateFlow.displayVersion(current.optString("version")),15,TEAL_DARK,true,0);dist.addView(dw,new LinearLayout.LayoutParams(0,-2,1));
-        if(current!=null){TextView suspend=versionChip("Suspender avisos",0xff80530c,0xffffedc9);suspend.setMinHeight(dp(38));suspend.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Suspender avisos").setMessage("No modifica las APK instaladas.").setNegativeButton("Cancelar",null).setPositiveButton("Suspender",(xx,w)->versionChange(d,"suspend",0,"")).show());dist.addView(suspend);}status.addView(dist);}
+        if(current!=null){TextView suspend=versionChip("Suspender avisos",0xff80530c,0xffffedc9);suspend.setMinHeight(dp(38));suspend.setOnClickListener(v->showVersionConfirmation(new AlertDialog.Builder(this).setTitle("Suspender avisos").setMessage("No modifica las APK instaladas.").setNegativeButton("Cancelar",null).setPositiveButton("Suspender",(xx,w)->versionChange(d,"suspend",0,""))));dist.addView(suspend);}status.addView(dist);}
         appendCard(content,status,7);
         if(allow){
                     java.util.ArrayList<JSONObject> registered=new java.util.ArrayList<>(),pending=new java.util.ArrayList<>(),recovery=new java.util.ArrayList<>();
