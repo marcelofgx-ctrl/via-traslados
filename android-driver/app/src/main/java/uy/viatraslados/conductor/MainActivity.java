@@ -96,6 +96,8 @@ public final class MainActivity extends Activity {
     private TextView bookingSyncLabel;
     private boolean personalAgenda=true;
     private boolean visible = false;
+    private final java.util.ArrayList<Dialog> versionWindows=new java.util.ArrayList<>();
+    private long versionRequestGeneration;
     private Dialog liveTripNotice;
     private TripWatch tripWatch;
     private static final class TripWatch {
@@ -223,7 +225,13 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
+    @Override protected void onStop() {
+        closeVersionWindows();
+        super.onStop();
+    }
+
     @Override protected void onDestroy() {
+        closeVersionWindows();
         if(appUpdates!=null)appUpdates.close();
         handler.removeCallbacks(profileCheck);if(driverProfile!=null)driverProfile.destroy();
         clearTripWatch();
@@ -1077,6 +1085,7 @@ public final class MainActivity extends Activity {
 
     private void loginScreen(){loginScreen(false);}
     private void loginScreen(boolean preserveMonitor) {
+        closeVersionWindows();
         autoBiometricPending=false;biometricEnrollmentQueued=false;
         if(biometricOfferDialog!=null)biometricOfferDialog.dismiss();
         sessionGeneration++;
@@ -5812,10 +5821,26 @@ public final class MainActivity extends Activity {
         f.setTimeZone(java.util.TimeZone.getTimeZone("America/Montevideo"));return f.format(new java.util.Date(epoch*1000L));
     }
     private boolean recoveryVersion(JSONObject r){return r.optString("version").endsWith("-rollback");}
+    // Full-screen version pages must never expose the dashboard during redraw.
+    private android.graphics.drawable.Drawable versionBackdrop(int start,int end,int radius,int border){
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+            dashboardGradient(start,end,radius,border),dashboardBackdrop(start,end,radius,border)});
+    }
+    private void closeVersionWindows(){
+        versionRequestGeneration++;
+        java.util.ArrayList<Dialog> windows=new java.util.ArrayList<>(versionWindows);versionWindows.clear();
+        for(int i=windows.size()-1;i>=0;i--)windows.get(i).dismiss();
+    }
+    private void trackVersionWindow(Dialog d){
+        versionWindows.add(d);
+        d.setOnDismissListener(dialog->{versionWindows.remove(d);});
+    }
     private Dialog versionPage(String title,String subtitle,LinearLayout[] sections){
+        if("Centro de versiones".equals(title))closeVersionWindows();
+        
         Dialog d=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
-        LinearLayout page=column();page.setTag("version-page-"+title);page.setBackground(dashboardBackdrop(0xfffcfefd,0xffe0f6ef,0,0));page.setClipChildren(false);
-        LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);brand.setPadding(dp(12),dp(4),dp(8),dp(4));brand.setBackground(dashboardBackdrop(Color.WHITE,0xffbceee1,0,0));
+        LinearLayout page=column();page.setTag("version-page-"+title);page.setBackground(versionBackdrop(0xfffcfefd,0xffe0f6ef,0,0));page.setClipChildren(false);
+        LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);brand.setPadding(dp(12),dp(4),dp(8),dp(4));brand.setBackground(versionBackdrop(Color.WHITE,0xffbceee1,0,0));
         android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);brand.addView(logo,new LinearLayout.LayoutParams(dp(34),dp(34)));
         LinearLayout words=column();words.setPadding(dp(8),0,0,0);compactLine(words,"Vía Traslados",15,INK,true,1);compactLine(words,"Centro de operaciones",10,MUTED,false,0);brand.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         android.widget.ImageView vehicle=new android.widget.ImageView(this);vehicle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);vehicle.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
@@ -5827,9 +5852,9 @@ public final class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setTag("version-scroll");scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body=column();body.setPadding(dp(11),dp(5),dp(11),dp(8));body.setClipChildren(false);body.setClipToPadding(false);scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout footer=column();footer.setPadding(dp(12),dp(5),dp(12),dp(8));page.addView(footer);sections[0]=body;sections[1]=footer;
-        d.setContentView(page);d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-1);w.setStatusBarColor(0xfffcfefd);w.setNavigationBarColor(0xfff3faf7);w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}return d;
+        d.setContentView(page);Window w=d.getWindow();if(w!=null){w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xfffcfefd));w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);}trackVersionWindow(d);d.show();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xfffcfefd);w.setNavigationBarColor(0xfff3faf7);w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}return d;
     }
-    private LinearLayout versionSurface(int tint){LinearLayout c=column();c.setBackground(dashboardBackdrop(Color.WHITE,tint,15,0xffcce5df));c.setPadding(dp(10),dp(8),dp(10),dp(8));c.setElevation(dp(2));c.setClipToOutline(true);return c;}
+    private LinearLayout versionSurface(int tint){LinearLayout c=column();c.setBackground(versionBackdrop(Color.WHITE,tint,15,0xffcce5df));c.setPadding(dp(10),dp(8),dp(10),dp(8));c.setElevation(dp(2));c.setClipToOutline(true);return c;}
     private TextView versionChip(String label,int color,int background){TextView v=text(label,10,color,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(8),dp(3),dp(8),dp(3));v.setBackground(bg(background,15,0));return v;}
     private void versionMetricRow(LinearLayout parent,String[] icons,String[] values,String[] labels){
         LinearLayout line=row();for(int i=0;i<values.length;i++){LinearLayout c=versionSurface(0xffe7f9f3);c.setGravity(Gravity.CENTER);c.addView(dashboardIcon(icons[i],false,28),new LinearLayout.LayoutParams(dp(28),dp(28)));TextView v=text(values[i],19,TEAL_DARK,true);v.setGravity(Gravity.CENTER);c.addView(v);TextView label=text(labels[i],10,MUTED,false);label.setGravity(Gravity.CENTER);c.addView(label);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(6);line.addView(c,p);}appendCard(parent,line,7);
@@ -6049,10 +6074,10 @@ public final class MainActivity extends Activity {
         return java.text.NumberFormat.getIntegerInstance(new java.util.Locale("es","UY")).format(data.optLong(key));
     }
     private void openAppVersions(){
-        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
-        final String session=staffToken;
+        if(!visible||isFinishing()||isDestroyed()||!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
+        final String session=staffToken;final long request=++versionRequestGeneration;
         api("GET","/api/admin/app-versions",null,(code,body,error)->{
-            if(!session.equals(staffToken)||!"admin".equals(staffRole))return;
+            if(!visible||isFinishing()||isDestroyed()||request!=versionRequestGeneration||!session.equals(staffToken)||!"admin".equals(staffRole))return;
             if(code!=200){message(error.isEmpty()?"Centro de versiones no disponible":error);return;}
             try{
                 JSONObject data=new JSONObject(body);JSONArray releases=data.optJSONArray("releases"),devices=data.optJSONArray("devices"),candidates=data.optJSONArray("candidates");JSONObject current=data.optJSONObject("active");
@@ -6099,7 +6124,8 @@ public final class MainActivity extends Activity {
     }
     private void versionChange(Dialog d,String action,int code,String mode){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
-        try{api("PATCH","/api/admin/app-versions",new JSONObject().put("action",action).put("code",code).put("mode",mode),(status,body,error)->{if(status==200){if(appUpdates!=null)appUpdates.refreshRelease();d.dismiss();openAppVersions();}else message(error.isEmpty()?"No se pudo modificar la distribución":error);});}catch(Exception e){message("No se pudo preparar la operación.");}
+        final long request=versionRequestGeneration;final String session=staffToken;
+        try{api("PATCH","/api/admin/app-versions",new JSONObject().put("action",action).put("code",code).put("mode",mode),(status,body,error)->{if(status==200){if(appUpdates!=null&&session.equals(staffToken))appUpdates.refreshRelease();if(visible&&request==versionRequestGeneration&&session.equals(staffToken)&&d.isShowing()){closeVersionWindows();openAppVersions();}}else if(visible&&request==versionRequestGeneration&&session.equals(staffToken)&&d.isShowing())message(error.isEmpty()?"No se pudo modificar la distribución":error);});}catch(Exception e){message("No se pudo preparar la operación.");}
     }
     private void confirmDriverStatus(String id,String name,String target) {
         boolean block="blocked".equals(target);
