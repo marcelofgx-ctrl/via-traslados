@@ -6057,35 +6057,43 @@ public final class MainActivity extends Activity {
             try{
                 JSONObject data=new JSONObject(body);JSONArray releases=data.optJSONArray("releases"),devices=data.optJSONArray("devices"),candidates=data.optJSONArray("candidates");JSONObject current=data.optJSONObject("active");
                 final boolean allow=canManageRoles&&data.optBoolean("canDistribute",false);
-                LinearLayout[] views=new LinearLayout[2];Dialog d=premiumPage("","Centro de versiones",allow?"Gestión de actualizaciones":"Consulta de actualizaciones","",views);LinearLayout content=views[0],footer=views[1];
-                LinearLayout status=card();status.setBackground(bg(SOFT,16,0));status.setPadding(dp(14),dp(12),dp(14),dp(12));
-                addLine(status,"VERSIÓN INSTALADA",10,TEAL_DARK,true,3);addLine(status,"V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME),25,TEAL_DARK,true,4);
-                addLine(status,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),11,MUTED,false,6);
-                if(allow){versionDivider(status);addLine(status,current==null?"Sin distribución activa":"En distribución · "+AppUpdateFlow.displayVersion(current.optString("version")),13,INK,true,3);
-                    if(current!=null)versionAction(status,"Suspender avisos","No modifica las instalaciones",()->new AlertDialog.Builder(this).setTitle("Suspender avisos").setMessage("No modifica las APK instaladas.").setNegativeButton("Cancelar",null).setPositiveButton("Suspender",(x,w)->versionChange(d,"suspend",0,"")).show());}
-                appendCard(content,status,10);
-                if(allow){
+                showVersionCenter(data,allow);
+            }catch(Exception e){message("Respuesta de versiones inválida");}
+        });
+    }
+    private Dialog showVersionCenter(JSONObject data,boolean allow){
+        JSONArray releases=data.optJSONArray("releases"),devices=data.optJSONArray("devices"),candidates=data.optJSONArray("candidates");JSONObject current=data.optJSONObject("active");
+        LinearLayout[] views=new LinearLayout[2];Dialog d=versionPage("Centro de versiones",allow?"Gestión de actualizaciones de la aplicación":"Consulta de actualizaciones",views);LinearLayout content=views[0],footer=views[1];
+        LinearLayout status=versionSurface(0xffbbf1dc);LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.addView(dashboardIcon("layers",true,48),new LinearLayout.LayoutParams(dp(48),dp(48)));LinearLayout words=column();words.setPadding(dp(10),0,0,0);
+        compactLine(words,"VERSIÓN INSTALADA",10,TEAL_DARK,true,2);compactLine(words,"V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME),24,INK,true,2);
+        compactLine(words,"Compilación "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),10,MUTED,false,0);top.addView(words,new LinearLayout.LayoutParams(0,-2,1));status.addView(top);
+        if(allow){spacer(status,6);versionDivider(status);LinearLayout dist=row();dist.setGravity(Gravity.CENTER_VERTICAL);LinearLayout dw=column();compactLine(dw,"En distribución",11,MUTED,false,1);compactLine(dw,current==null?"Sin distribución activa":"V"+AppUpdateFlow.displayVersion(current.optString("version")),15,TEAL_DARK,true,0);dist.addView(dw,new LinearLayout.LayoutParams(0,-2,1));
+        if(current!=null){TextView suspend=versionChip("Suspender avisos",0xff80530c,0xffffedc9);suspend.setMinHeight(dp(38));suspend.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Suspender avisos").setMessage("No modifica las APK instaladas.").setNegativeButton("Cancelar",null).setPositiveButton("Suspender",(xx,w)->versionChange(d,"suspend",0,"")).show());dist.addView(suspend);}status.addView(dist);}
+        appendCard(content,status,7);
+        if(allow){
                     java.util.ArrayList<JSONObject> registered=new java.util.ArrayList<>(),pending=new java.util.ArrayList<>(),recovery=new java.util.ArrayList<>();
                     if(releases!=null)for(int i=0;i<releases.length();i++){JSONObject r=releases.optJSONObject(i);if(r!=null)(recoveryVersion(r)?recovery:registered).add(r);}
                     if(candidates!=null)for(int i=0;i<candidates.length();i++){JSONObject r=candidates.optJSONObject(i);if(r!=null)(recoveryVersion(r)?recovery:pending).add(r);}
                     java.util.Comparator<JSONObject> newest=(a,b)->Integer.compare(b.optInt("code"),a.optInt("code"));registered.sort(newest);pending.sort(newest);recovery.sort(newest);
+                    versionMetricRow(content,new String[]{"team","layers","clock"},new String[]{String.valueOf(devices==null?0:devices.length()),String.valueOf(registered.size()+pending.size()),String.valueOf(recovery.size())},new String[]{"Cuentas reportadas","Versiones","Rollbacks"});
                     if(!data.optBoolean("catalogAvailable",true))addLine(content,"Catálogo no disponible. Volvé a consultar.",12,ORANGE,false,8);
                     addLine(content,"Versiones disponibles",16,INK,true,6);
-                    if(!pending.isEmpty())versionItem(content,d,pending.get(0),current,false,true);
-                    if(!registered.isEmpty())versionItem(content,d,registered.get(0),current,true,true);
-                    if(pending.isEmpty()&&registered.isEmpty())addLine(content,"No hay compilaciones normales disponibles.",12,MUTED,false,6);
-                    LinearLayout links=card();versionAction(links,"Versiones de los conductores",(devices==null?0:devices.length())+" cuentas · Último reporte",()->versionReports(devices));versionDivider(links);
+                    JSONObject next=null;for(JSONObject r:pending)if(current==null||r.optInt("code")>current.optInt("code")){next=r;break;}
+                    if(next!=null)versionItem(content,d,next,current,false,true);
+                    if(current!=null)versionItem(content,d,current,current,true,true);else if(!registered.isEmpty())versionItem(content,d,registered.get(0),current,true,true);
+                    if(next==null&&current==null&&registered.isEmpty())addLine(content,"No hay compilaciones normales disponibles.",12,MUTED,false,6);
+                    LinearLayout links=versionSurface(0xffe9faf4);versionAction(links,"Versiones de los conductores",(devices==null?0:devices.length())+" cuentas · Último reporte",()->versionReports(devices));versionDivider(links);
                     versionAction(links,"Recuperación y rollback",recovery.size()+" compilaciones técnicas",()->{
-                        LinearLayout[] s=new LinearLayout[2];Dialog detail=premiumPage("","Recuperación técnica","Solo ante incidencias","",s);s[1].setVisibility(View.GONE);
+                        LinearLayout[] s=new LinearLayout[2];Dialog detail=versionPage("Recuperación técnica","Rollbacks y restauraciones seguras",s);s[1].setVisibility(View.GONE);versionMetricRow(s[0],new String[]{"clock"},new String[]{String.valueOf(recovery.size())},new String[]{"Compilaciones técnicas"});
                         if(recovery.isEmpty())addLine(s[0],"Sin compilaciones de recuperación.",13,MUTED,false,0);
                         for(JSONObject r:recovery){boolean reg=false;if(releases!=null)for(int i=0;i<releases.length();i++){JSONObject x=releases.optJSONObject(i);if(x!=null&&x.optInt("code")==r.optInt("code"))reg=true;}versionItem(s[0],detail,r,current,reg,true);}
                     });versionDivider(links);versionAction(links,"Historial de versiones",(registered.size()+pending.size())+" compilaciones normales",()->{
-                        LinearLayout[] s=new LinearLayout[2];Dialog detail=premiumPage("","Historial de versiones","Más recientes primero","",s);s[1].setVisibility(View.GONE);for(JSONObject r:registered)versionItem(s[0],detail,r,current,true,true);for(JSONObject r:pending)versionItem(s[0],detail,r,current,false,true);
+                        LinearLayout[] s=new LinearLayout[2];Dialog detail=versionPage("Historial de versiones","Más recientes primero",s);s[1].setVisibility(View.GONE);
+                        versionMetricRow(s[0],new String[]{"layers","check","clock"},new String[]{String.valueOf(registered.size()+pending.size()),current==null?"0":"1",registered.isEmpty()?"—":AppUpdateFlow.displayVersion(registered.get(0).optString("version"))},new String[]{"Compilaciones","Activa","Registrada reciente"});
+                        java.util.ArrayList<JSONObject> all=new java.util.ArrayList<>(registered);all.addAll(pending);all.sort(newest);for(JSONObject r:all)versionItem(s[0],detail,r,current,registered.contains(r),true);
                     });appendCard(content,links,8);
-                }else{LinearLayout links=card();versionAction(links,"Versiones de los conductores","Consultar último reporte",()->versionReports(devices));appendCard(content,links,8);}
-                footer.addView(button("Actualizar catálogo",false,v->{d.dismiss();openAppVersions();}),new LinearLayout.LayoutParams(-1,dp(44)));
-            }catch(Exception e){message("Respuesta de versiones inválida");}
-        });
+                }else{LinearLayout links=versionSurface(0xffe9faf4);versionAction(links,"Versiones de los conductores","Consultar último reporte",()->versionReports(devices));appendCard(content,links,8);}
+        TextView refresh=actionText("↻  Actualizar catálogo",Color.WHITE,v->{d.dismiss();openAppVersions();});refresh.setTextSize(15);refresh.setTextColor(Color.WHITE);refresh.setGravity(Gravity.CENTER);refresh.setBackground(dashboardGradient(0xff22d0a0,0xff008d72,23,0));refresh.setElevation(dp(3));footer.addView(refresh,new LinearLayout.LayoutParams(-1,dp(44)));return d;
     }
     private void versionChange(Dialog d,String action,int code,String mode){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
