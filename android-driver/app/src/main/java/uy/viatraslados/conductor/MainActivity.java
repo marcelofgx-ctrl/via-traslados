@@ -3370,7 +3370,13 @@ public final class MainActivity extends Activity {
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];
         Dialog panel=approvedReservationPage(sections);
-        OperationalCenter.reservations(this,sections,panel,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&account.equals(staffUserId)&&canManageRoles);
+        OperationalCenter.reservations(this,sections,panel,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&account.equals(staffUserId)&&canManageRoles,item->{
+            if(!panel.isShowing()||!account.equals(staffUserId)||!canManageRoles||staffToken==null)return;
+            String state=item.optString("status");
+            if(!java.util.Arrays.asList("requested","quoted","accepted","confirmed").contains(state)||ReservationClock.review(item,System.currentTimeMillis()/1000)){message("La reserva no admite asignación en su estado actual.");return;}
+            // Existing assignment dialog obtains the current options and authorization from the server.
+            panel.dismiss();driverAssignmentDialog(item);
+        });
     }
 
     private void openMaps(JSONObject item) {
