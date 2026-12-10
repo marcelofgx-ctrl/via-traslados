@@ -505,6 +505,10 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             require(!AppUpdateFlow.validRelease(new JSONObject(release.toString()).put("url","https://evil.invalid/a.apk"),installed),"bad host");
             TextView pill=new TextView(a);flow.bindIndicator(pill);
             require(pill.getVisibility()==View.GONE,"no pill without authorization");
+            require(AppUpdateFlow.palette(0xffe9fbf3,0xfffff5de,0f)==0xffe9fbf3,"green pulse start");
+            require(AppUpdateFlow.palette(0xffe9fbf3,0xfffff5de,1f)==0xfffff5de,"amber pulse peak");
+            require(AppUpdateFlow.palette(0xffe9fbf3,0xfffff5de,.5f)!=0xffe9fbf3&&AppUpdateFlow.palette(0xffe9fbf3,0xfffff5de,.5f)!=0xfffff5de,"interpolated color");
+            require(AppUpdateFlow.headerFits(393,1f)&&!AppUpdateFlow.headerFits(320,1f)&&!AppUpdateFlow.headerFits(393,1.3f),"responsive header placement");
             require(AppUpdateFlow.pulseDue(true,target,target,5000,5001),"pulse on opening");
             require(!AppUpdateFlow.pulseDue(false,target,target,5000,3604999),"no early hourly pulse");
             require(AppUpdateFlow.pulseDue(false,target,target,5000,3605000),"hourly pulse");
@@ -537,6 +541,14 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             flow.account("synthetic-C");require(requests.size()==4,"login recovers");
             requests.get(3).call(200,"{\"release\":null}","");
             require(getField(flow,"active")==null,"suspended release cleared");
+            TextView headerPill=new TextView(a);flow.bindIndicator(headerPill,true);
+            flow.refreshRelease();require(requests.size()==5,"manual refresh checks immediately");
+            flow.refreshRelease();require(requests.size()==6,"promotion invalidates older check");
+            requests.get(4).call(200,response,"");require(headerPill.getVisibility()==View.GONE,"stale response ignored");
+            requests.get(5).call(200,response,"");require(headerPill.getVisibility()==View.VISIBLE&&headerPill.getText().toString().contains("Nueva versión\n"),"header label fits two lines");
+            flow.pause();require((Float)getField(flow,"pulseFraction")==0f,"pause restores green");
+            flow.resume();require(requests.size()==7,"resume refreshes authorization");
+            requests.get(6).call(200,"{\"release\":null}","");require(headerPill.getVisibility()==View.GONE,"hide after distribution suspended");
             require(UpdateCheckJob.openIntent(new android.content.Intent().setAction(UpdateCheckJob.OPEN)),"update intent recognized");
             require(!UpdateCheckJob.openIntent(new android.content.Intent()),"other intents rejected");
             UpdateCheckJob.ensureChannel(a);
