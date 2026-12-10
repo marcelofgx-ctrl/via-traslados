@@ -5835,7 +5835,7 @@ public final class MainActivity extends Activity {
         LinearLayout line=row();for(int i=0;i<values.length;i++){LinearLayout c=versionSurface(0xffe7f9f3);c.setGravity(Gravity.CENTER);c.addView(dashboardIcon(icons[i],false,28),new LinearLayout.LayoutParams(dp(28),dp(28)));TextView v=text(values[i],19,TEAL_DARK,true);v.setGravity(Gravity.CENTER);c.addView(v);TextView label=text(labels[i],10,MUTED,false);label.setGravity(Gravity.CENTER);c.addView(label);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(6);line.addView(c,p);}appendCard(parent,line,7);
     }
     private void versionAction(LinearLayout parent,String title,String detail,Runnable open){
-        String icon=title.contains("Suspender")?"bell":title.contains("conductores")?"team":title.contains("rollback")?"clock":"layers";
+        String icon=title.contains("Suspender")?"bell":title.contains("conductores")?"person":title.contains("rollback")?"refresh":"layers";
         LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(0,dp(3),0,dp(3));line.addView(dashboardIcon(icon,false,34),new LinearLayout.LayoutParams(dp(34),dp(34)));
         LinearLayout words=column();words.setPadding(dp(9),0,0,0);compactLine(words,title,13,INK,true,2);compactLine(words,detail,11,MUTED,false,0);
         line.addView(words,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("›",22,TEAL_DARK,true);arrow.setGravity(Gravity.CENTER);line.addView(arrow,new LinearLayout.LayoutParams(dp(22),dp(40)));
@@ -5846,7 +5846,7 @@ public final class MainActivity extends Activity {
         int code=r.optInt("code");boolean active=current!=null&&current.optInt("code")==code;boolean obsolete=current!=null&&code<current.optInt("code");
         boolean rollback=recoveryVersion(r);
         LinearLayout item=versionSurface(active?0xffc9f5e6:rollback?0xfffff9ed:0xfff0faf7);
-        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.addView(dashboardIcon(rollback?"clock":"layers",active,36),new LinearLayout.LayoutParams(dp(36),dp(36)));
+        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.addView(dashboardIcon(rollback?"refresh":"layers",active,36),new LinearLayout.LayoutParams(dp(36),dp(36)));
         LinearLayout words=column();words.setPadding(dp(8),0,dp(4),0);compactLine(words,"V"+AppUpdateFlow.displayVersion(r.optString("version")),17,INK,true,2);compactLine(words,"Compilación "+code+" · "+versionDate(r.optLong("builtAt")),10,MUTED,false,0);top.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         TextView flag=versionChip(active?"✓ ACTIVA":rollback?(obsolete?"ROLLBACK HIST.":"ROLLBACK"):obsolete?"HISTÓRICA":registered?"REGISTRADA":"NUEVA",active?Color.WHITE:rollback||!registered&&!obsolete?0xff79500c:TEAL_DARK,active?0xff079b6d:rollback||!registered&&!obsolete?0xffffecc4:0xffdef4eb);top.addView(flag);item.addView(top);
         if(!r.optString("notes").isEmpty())compactLine(item,r.optString("notes"),11,MUTED,false,3);
@@ -5860,7 +5860,7 @@ public final class MainActivity extends Activity {
     private void versionReports(JSONArray devices){
         LinearLayout[] sections=new LinearLayout[2];Dialog report=versionPage("Versiones informadas","Último reporte por cuenta",sections);sections[1].setVisibility(View.GONE);
         int count=0,up=0,waiting=0,unknown=0;if(devices!=null)for(int i=0;i<devices.length();i++){JSONObject u=devices.optJSONObject(i);if(u==null)continue;count++;JSONObject o=u.optJSONObject("offered");if(o==null||u.optInt("code")<=0)unknown++;else if(u.optInt("code")>=o.optInt("code"))up++;else waiting++;}
-        versionMetricRow(sections[0],new String[]{"team","check","clock"},new String[]{String.valueOf(count),String.valueOf(up),String.valueOf(waiting)},new String[]{"Cuentas","Al día","Pendientes"});
+        versionMetricRow(sections[0],new String[]{"person","check","clock"},new String[]{String.valueOf(count),String.valueOf(up),String.valueOf(waiting)},new String[]{"Cuentas","Al día","Pendientes"});
         if(unknown>0)compactLine(sections[0],unknown+" sin datos de distribución o instalación",11,MUTED,false,5);
         if(devices!=null)for(int i=0;i<devices.length();i++){JSONObject u=devices.optJSONObject(i);if(u==null)continue;LinearLayout list=versionSurface(0xffebfaf4);LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.addView(dashboardIcon("person",false,40),new LinearLayout.LayoutParams(dp(40),dp(40)));LinearLayout name=column();name.setPadding(dp(9),0,0,0);compactLine(name,u.optString("name","Usuario"),15,INK,true,2);name.addView(versionChip("admin".equals(u.optString("role"))?"Administrador":"Conductor",TEAL_DARK,0xffd8f5e8));top.addView(name,new LinearLayout.LayoutParams(0,-2,1));list.addView(top);spacer(list,7);
             int installed=u.optInt("code");JSONObject offered=u.optJSONObject("offered"),event=u.optJSONObject("update");
@@ -6075,7 +6075,7 @@ public final class MainActivity extends Activity {
                     if(releases!=null)for(int i=0;i<releases.length();i++){JSONObject r=releases.optJSONObject(i);if(r!=null)(recoveryVersion(r)?recovery:registered).add(r);}
                     if(candidates!=null)for(int i=0;i<candidates.length();i++){JSONObject r=candidates.optJSONObject(i);if(r!=null)(recoveryVersion(r)?recovery:pending).add(r);}
                     java.util.Comparator<JSONObject> newest=(a,b)->Integer.compare(b.optInt("code"),a.optInt("code"));registered.sort(newest);pending.sort(newest);recovery.sort(newest);
-                    versionMetricRow(content,new String[]{"team","layers","clock"},new String[]{String.valueOf(devices==null?0:devices.length()),String.valueOf(registered.size()+pending.size()),String.valueOf(recovery.size())},new String[]{"Cuentas reportadas","Versiones","Rollbacks"});
+                    versionMetricRow(content,new String[]{"person","layers","clock"},new String[]{String.valueOf(devices==null?0:devices.length()),String.valueOf(registered.size()+pending.size()),String.valueOf(recovery.size())},new String[]{"Cuentas reportadas","Versiones","Rollbacks"});
                     if(!data.optBoolean("catalogAvailable",true))addLine(content,"Catálogo no disponible. Volvé a consultar.",12,ORANGE,false,8);
                     addLine(content,"Versiones disponibles",16,INK,true,6);
                     JSONObject next=null;boolean nextRegistered=false;
@@ -6086,7 +6086,7 @@ public final class MainActivity extends Activity {
                     if(next==null&&current==null&&registered.isEmpty())addLine(content,"No hay compilaciones normales disponibles.",12,MUTED,false,6);
                     LinearLayout links=versionSurface(0xffe9faf4);versionAction(links,"Versiones de los conductores",(devices==null?0:devices.length())+" cuentas · Último reporte",()->versionReports(devices));versionDivider(links);
                     versionAction(links,"Recuperación y rollback",recovery.size()+" compilaciones técnicas",()->{
-                        LinearLayout[] s=new LinearLayout[2];Dialog detail=versionPage("Recuperación técnica","Rollbacks y restauraciones seguras",s);s[1].setVisibility(View.GONE);versionMetricRow(s[0],new String[]{"clock"},new String[]{String.valueOf(recovery.size())},new String[]{"Compilaciones técnicas"});
+                        LinearLayout[] s=new LinearLayout[2];Dialog detail=versionPage("Recuperación técnica","Rollbacks y restauraciones seguras",s);s[1].setVisibility(View.GONE);versionMetricRow(s[0],new String[]{"shield"},new String[]{String.valueOf(recovery.size())},new String[]{"Compilaciones técnicas"});
                         if(recovery.isEmpty())addLine(s[0],"Sin compilaciones de recuperación.",13,MUTED,false,0);
                         for(JSONObject r:recovery){boolean reg=false;if(releases!=null)for(int i=0;i<releases.length();i++){JSONObject x=releases.optJSONObject(i);if(x!=null&&x.optInt("code")==r.optInt("code"))reg=true;}versionItem(s[0],detail,r,current,reg,true);}
                     });versionDivider(links);versionAction(links,"Historial de versiones",(registered.size()+pending.size())+" compilaciones normales",()->{
