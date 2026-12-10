@@ -131,10 +131,10 @@ jobs:
           t=m.read_text()
           marker='<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
           assert t.count(marker)==1
-          t=t.replace(marker,marker[:-1]+' xmlns:tools="http://schemas.android.com/tools">\n  <permission android:name="${applicationId}.DYNAMIC_4169EIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />\n  <uses-permission android:name="${applicationId}.DYNAMIC_4169EIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />')
+          t=t.replace(marker,marker[:-1]+' xmlns:tools="http://schemas.android.com/tools">\n  <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />\n  <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />')
           m.write_text(t)
           PY
-          if grep -R -nE 'registerReceiver[[:space:]]*\(|DYNAMIC_4169EIVER_NOT_EXPORTED_PERMISSION' android-driver/app/src/main/java; then exit 1; fi
+          if grep -R -nE 'registerReceiver[[:space:]]*\(|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' android-driver/app/src/main/java; then exit 1; fi
       - name: Build and verify unsigned production package
         env:
           BUILD_NAME: ${{ matrix.name }}
@@ -158,6 +158,8 @@ jobs:
           grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$BUILD_CODE' versionName='$BUILD_VERSION'" /tmp/via-badging.txt
           grep -F "sdkVersion:'28'" /tmp/via-badging.txt
           grep -F "targetSdkVersion:'35'" /tmp/via-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "unsigned/$BUILD_NAME.apk" > /tmp/via-permissions.txt
+          if grep -F DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION /tmp/via-permissions.txt; then exit 1; fi
           (cd unsigned && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
