@@ -1,4 +1,4 @@
-name: Via 1.4.3 prominent update CTA and repeat notification and inherited regression QA
+name: Via 1.4.3 final CTA and bridge report regression QA
 on:
   push:
     branches: [via-v143-update-attention-20261210]
