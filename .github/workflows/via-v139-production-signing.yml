@@ -43,7 +43,8 @@ jobs:
           verify 48456298163 bb79b7562bc040df4898ef9201b923695408b9cc 3
           verify 48415513496 9f210a2a8678a22dc216a0c704e2b01879dcadbf 4 via-v138-private-updates-20261209
           verify 48428258006 2f63eade581685ea01a0fc8c7cf5b4665703c95e 1 via-v138-private-updates-20261209
-          echo EXACT_V138_CANDIDATE_VERIFIED
+          verify 48456679009 6a50ccc7a77fe0e3dbb9588de111fb4072df4895 1
+          echo EXACT_V139_CANDIDATE_VERIFIED
   sign:
     needs: candidate-verified
     runs-on: ubuntu-24.04
@@ -53,6 +54,10 @@ jobs:
       contents: read
       actions: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5d0b8aa37a532714fde199dff320a16c12776c07
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: via-unsigned-v139
@@ -115,14 +120,23 @@ jobs:
           unset VIA_SIGNING_PASSWORD
           cp unsigned/v139/v139.epoch unsigned/v139-recovery4167/v139-recovery4167.epoch signed/
           (cd signed && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Encrypt signed packages before any CI artifact upload
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          tar -C signed -cf /tmp/via139-signed.tar .
+          node scripts/v139-artifact-envelope.cjs encrypt /tmp/via139-signed.tar encrypted/v139-signed.via
+          node scripts/v139-artifact-envelope.cjs decrypt encrypted/v139-signed.via /tmp/via139-roundtrip.tar
+          cmp /tmp/via139-signed.tar /tmp/via139-roundtrip.tar
+          rm -f /tmp/via139-signed.tar /tmp/via139-roundtrip.tar
+          rm -rf signed
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: via-v139-and-recovery-signed
-          path: |
-            signed/via-traslados-conductor-v139.apk
-            signed/via-traslados-conductor-v139-recovery4167.apk
-            signed/SHA256SUMS.txt
-            signed/*.epoch
+          name: via-v139-and-recovery-encrypted
+          path: encrypted/v139-signed.via
           if-no-files-found: error
           retention-days: 7
   validate:
@@ -134,10 +148,25 @@ jobs:
       matrix:
         api: [28, 32, 35, 36]
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5d0b8aa37a532714fde199dff320a16c12776c07
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: via-v139-and-recovery-signed
-          path: signed
+          name: via-v139-and-recovery-encrypted
+          path: encrypted
+      - name: Decrypt signed packages on isolated runner
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          node scripts/v139-artifact-envelope.cjs decrypt encrypted/v139-signed.via /tmp/via139-signed.tar
+          mkdir -p signed
+          tar -C signed -xf /tmp/via139-signed.tar
+          rm -f /tmp/via139-signed.tar
       - name: Verify signed APKs and fetch currently installed production APK
         run: |
           (cd signed && sha256sum -c SHA256SUMS.txt)
