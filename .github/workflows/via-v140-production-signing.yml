@@ -41,7 +41,9 @@ jobs:
             return 1
           }
           verify 48461180879 d2db70dd678e1e131a4b82ebac64c81790c1e063 3 via-v140-update-pill-20261209
-          verify 48461093102 b178159a49b5ee4277e00ce615e1cfcb39a7153b 4 via-v140-update-pill-20261209
+          # The follow-up commit fixes only the instrumentation's local response scope.
+          git diff --exit-code b178159a49b5ee4277e00ce615e1cfcb39a7153b 890f5e17adc35c0cdd85b9613aa353959744b487 -- android-driver/app/src/main android-driver/app/build.gradle
+          verify 48461387252 890f5e17adc35c0cdd85b9613aa353959744b487 4 via-v140-update-pill-20261209
           verify 48459400076 0e4b00353af7372eced2857af1b5380774983316 1 via-v139-private-channel-trial-20261209
           echo EXACT_V140_CANDIDATE_VERIFIED
   sign:
