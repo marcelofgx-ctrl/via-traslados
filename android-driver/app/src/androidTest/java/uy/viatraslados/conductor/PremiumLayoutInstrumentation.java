@@ -486,6 +486,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         final AppUpdateFlow[] holder={null};
         final java.util.ArrayList<AppUpdateFlow.Reply> requests=new java.util.ArrayList<>();
         final int target=BuildConfig.VERSION_CODE+1;
+        final String[] responseHolder={null};
         runOnMainSync(()->{try{
             final java.util.ArrayList<JSONObject> reports=new java.util.ArrayList<>();
             final boolean[] busy={false};
@@ -496,7 +497,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             int installed=BuildConfig.VERSION_CODE;
             JSONObject release=new JSONObject().put("code",target).put("version","0.1.2.0").put("sha256",new String(new char[64]).replace('\0','a'))
                 .put("url","https://via-traslados-apk-v120.marcelof-gx.workers.dev/via-traslados-conductor-v120.apk").put("mode","recommended").put("notes","Synthetic QA");
-            String response=new JSONObject().put("release",release).toString();
+            String response=new JSONObject().put("release",release).toString();responseHolder[0]=response;
             require(AppUpdateFlow.validRelease(release,installed),"higher release");
             require(!AppUpdateFlow.validRelease(release,target),"equal installed code");
             require(!AppUpdateFlow.validRelease(release,target+1),"lower release");
@@ -544,8 +545,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             TextView headerPill=new TextView(a);flow.bindIndicator(headerPill,true);
             flow.refreshRelease();require(requests.size()==5,"manual refresh checks immediately");
             flow.refreshRelease();require(requests.size()==6,"promotion invalidates older check");
-            requests.get(4).call(200,response,"");require(headerPill.getVisibility()==View.GONE,"stale response ignored");
-            requests.get(5).call(200,response,"");require(headerPill.getVisibility()==View.VISIBLE&&headerPill.getText().toString().contains("Nueva versión\n"),"header label fits two lines");
+            requests.get(4).call(200,responseHolder[0],"");require(headerPill.getVisibility()==View.GONE,"stale response ignored");
+            requests.get(5).call(200,responseHolder[0],"");require(headerPill.getVisibility()==View.VISIBLE&&headerPill.getText().toString().contains("Nueva versión\n"),"header label fits two lines");
             flow.pause();require((Float)getField(flow,"pulseFraction")==0f,"pause restores green");
             flow.resume();require(requests.size()==7,"resume refreshes authorization");
             requests.get(6).call(200,"{\"release\":null}","");require(headerPill.getVisibility()==View.GONE,"hide after distribution suspended");
