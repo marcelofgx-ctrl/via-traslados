@@ -668,10 +668,29 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             require(find(root,"V1.3.6")==null,"obsolete candidate must not appear as new");
             require(find(root,"↻  Actualizar catálogo")!=null,"fixed catalog refresh action");
             require(find(root,"Versiones de los conductores")!=null&&find(root,"Recuperación y rollback")!=null&&find(root,"Historial de versiones")!=null,"all three subpages accessible");
-            opened[0].dismiss();opened[0]=null;
+            View page=root.findViewWithTag("version-page-Centro de versiones");require(page!=null,"full screen version page");
+            android.graphics.drawable.Drawable background=page.getBackground();
+            android.graphics.Bitmap probe=android.graphics.Bitmap.createBitmap(200,300,android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas=new android.graphics.Canvas(probe);android.graphics.Rect oldBounds=new android.graphics.Rect(background.getBounds());background.setBounds(0,0,200,300);
+            for(int i=0;i<4;i++){probe.eraseColor(android.graphics.Color.TRANSPARENT);background.draw(canvas);
+                for(int x:new int[]{1,100,198})for(int y:new int[]{1,150,298})require(android.graphics.Color.alpha(probe.getPixel(x,y))==255,"opaque page on repeated redraw "+i);}
+            background.setBounds(oldBounds);probe.recycle();
+            java.util.ArrayList<?> windows=(java.util.ArrayList<?>)getField(a,"versionWindows");require(windows.size()==1,"one center window");
+            for(String title:new String[]{"Versiones de los conductores","Recuperación y rollback","Historial de versiones"}){
+                View link=find(root,title);while(link!=null&&!link.isClickable()&&link.getParent() instanceof View)link=(View)link.getParent();
+                require(link!=null&&link.performClick(),"open "+title);
+                require(windows.size()==2,"single child window "+title);
+                android.app.Dialog child=(android.app.Dialog)windows.get(1);require(child.isShowing(),"child visible");
+                child.dismiss();windows.remove(child);
+            }
+            View link=find(root,"Historial de versiones");while(link!=null&&!link.isClickable()&&link.getParent() instanceof View)link=(View)link.getParent();require(link!=null&&link.performClick(),"reopen child");
+            android.app.Dialog child=(android.app.Dialog)windows.get(1);
+            java.lang.reflect.Method stop=MainActivity.class.getDeclaredMethod("closeVersionWindows");stop.setAccessible(true);stop.invoke(a);
+            require(windows.isEmpty()&&!opened[0].isShowing()&&!child.isShowing(),"background cleanup clears every layer");
+            opened[0]=null;
             opened[0]=(android.app.Dialog)method.invoke(a,data,false);root=opened[0].getWindow().getDecorView();
             require(find(root,"Suspender avisos")==null&&find(root,"V1.4.0")==null,"non-founder cannot distribute");
-            android.util.Log.i("ViaLayoutQA","VERSION_CENTER_PREMIUM_OK");
+            android.util.Log.i("ViaLayoutQA","VERSION_CENTER_PREMIUM_OK; VERSION_WINDOW_REDRAW_AND_CLEANUP_OK");
         }catch(Throwable t){failure[0]=t;}finally{if(opened[0]!=null)opened[0].dismiss();a.finish();}});
         if(failure[0]!=null)throw failure[0];
     }
