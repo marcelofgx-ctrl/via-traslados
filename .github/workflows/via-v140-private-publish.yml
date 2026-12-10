@@ -20,12 +20,12 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 135); do
-            result=$(gh api repos/${{ github.repository }}/actions/runs/48525264017)
-            echo "$result" | jq -e '.head_sha=="29f85ca4ea8f4e5a8ec2690b26d94e4dab18f038" and .head_branch=="via-production-release"' >/dev/null
+            result=$(gh api repos/${{ github.repository }}/actions/runs/48526950745)
+            echo "$result" | jq -e '.head_sha=="ecb6671d22c9dbd5238e14b8e33d7f7579d28996" and .head_branch=="via-production-release"' >/dev/null
             if test "$(echo "$result" | jq -r .status)" = completed; then
               echo "$result" | jq -e '.conclusion=="success"' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/48525264017/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/48525264017/artifacts | jq -e '[.artifacts[]|select(.name=="via-v140-and-recovery-encrypted" and .expired==false)]|length==1' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48526950745/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48526950745/artifacts | jq -e '[.artifacts[]|select(.name=="via-v140-and-recovery-encrypted" and .expired==false)]|length==1' >/dev/null
               exit 0
             fi
             sleep 25
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: via-v140-and-recovery-encrypted
-          run-id: 48525264017
+          run-id: 48526950745
           github-token: ${{ github.token }}
           path: encrypted
       - name: Decrypt verified official packages only inside release runner
