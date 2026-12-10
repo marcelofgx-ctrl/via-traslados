@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c00181df1328d831266b1f51766c5114758d3b57
+          ref: bc4c41c0d444a7e22861708c5a81688e80ac7bf0
           fetch-depth: 0
           persist-credentials: false
       - name: Require the exact packaging, native and backend quality gates
@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           test "${{ github.ref }}" = refs/heads/via-production-release
-          test "$(git rev-parse HEAD)" = c00181df1328d831266b1f51766c5114758d3b57
+          test "$(git rev-parse HEAD)" = bc4c41c0d444a7e22861708c5a81688e80ac7bf0
           verify() {
             local run="$1" sha="$2" jobs="$3" branch="${4:-via-v139-private-channel-trial-20261209}"
             for attempt in $(seq 1 100); do
@@ -40,8 +40,8 @@ jobs:
             done
             return 1
           }
-          verify 48524960727 436b7b39def118c3f13fc5d6a8f592a38e34e487 3 via-v140-update-pill-20261209
-          verify 48524928301 c00181df1328d831266b1f51766c5114758d3b57 4 via-v140-update-pill-20261209
+          verify 48525204202 2ac75ab936f422926fda9df293be6cf88c939547 3 via-v140-update-pill-20261209
+          verify 48525170494 bc4c41c0d444a7e22861708c5a81688e80ac7bf0 4 via-v140-update-pill-20261209
           verify 48459400076 0e4b00353af7372eced2857af1b5380774983316 1 via-v139-private-channel-trial-20261209
           echo EXACT_V140_CANDIDATE_VERIFIED
   sign:
@@ -61,13 +61,13 @@ jobs:
         with:
           name: via-unsigned-v140
           path: unsigned/v140
-          run-id: 48524960727
+          run-id: 48525204202
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: via-unsigned-v140-recovery4169
           path: unsigned/v140-recovery4169
-          run-id: 48524960727
+          run-id: 48525204202
           github-token: ${{ github.token }}
       - name: Sign only the two verified packages using protected production certificate
         shell: bash
