@@ -39,8 +39,8 @@ final class AppUpdateFlow {
  private int installed(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionCode;}catch(Exception e){return Integer.MAX_VALUE;}}
  static String displayVersion(String version){if("0.39.11".equals(version)||"0.39.12".equals(version))return "1.0.0";return version.startsWith("0.")?version.substring(2):version;}
  private String installedName(){try{return a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;}catch(Exception e){return "";}}
- void resume(){if(!visible)pulseOnResume=true;visible=true;check(false);schedule();int attempted=prefs.getInt("install_attempt",0);if(attempted>0&&installed()>=attempted){prefs.edit().remove("install_attempt").apply();notice("¡Estás al día!","Vía Traslados "+displayVersion(installedName())+" se actualizó correctamente.");io.execute(()->{File dir=new File(a.getCacheDir(),"updates");File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();});}}
- void pause(){visible=false;ui.removeCallbacks(tick);invalidateCheck();stopPulse();}
+ void resume(){if(!visible)pulseOnResume=true;visible=true;if(downloadSteps!=null&&(downloading||ticketPending||installing)&&!downloadSteps.p.dialog.isShowing()){dialog=downloadSteps.p.dialog;downloadSteps.p.show();}check(false);schedule();int attempted=prefs.getInt("install_attempt",0);if(attempted>0&&installed()>=attempted){prefs.edit().remove("install_attempt").apply();notice("¡Estás al día!","Vía Traslados "+displayVersion(installedName())+" se actualizó correctamente.");io.execute(()->{File dir=new File(a.getCacheDir(),"updates");File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();});}}
+ void pause(){visible=false;ui.removeCallbacks(tick);invalidateCheck();stopPulse();if(dialog!=null){dialog.dismiss();if(downloadSteps==null)dialog=null;}}
  void close(){closed=true;pause();io.shutdownNow();if(dialog!=null)dialog.dismiss();}
  private void invalidateCheck(){checkGeneration++;checking=false;manualPending=false;if(checkTimeout!=null)ui.removeCallbacks(checkTimeout);checkTimeout=null;}
  private boolean sameAccount(long generation){return !closed&&!account.isEmpty()&&generation==accountGeneration;}
@@ -123,7 +123,7 @@ final class AppUpdateFlow {
  private void dismissUpdateDialog(){if(dialog!=null){dialog.dismiss();dialog=null;}}
  private void progress(int step,int percent,String message){if(downloadSteps!=null)downloadSteps.set(step,percent,message);}
  private void showProgress(){dismissUpdateDialog();downloadSteps=new PremiumUpdateDialog.Steps(a);dialog=downloadSteps.p.dialog;if(visible)downloadSteps.p.show();}
- private void endProgress(){dismissUpdateDialog();downloadSteps=null;}
+ private void endProgress(){if(downloadSteps!=null){downloadSteps.p.dialog.dismiss();downloadSteps=null;}dismissUpdateDialog();}
  private void snooze(JSONObject r){if(account.isEmpty()||r==null)return;prefs.edit().putLong(preferenceKey(account,"remind",r.optInt("code")),System.currentTimeMillis()+("recommended".equals(r.optString("mode"))?3600000:86400000)).apply();}
  private void offer(JSONObject r){
   dismissUpdateDialog();PremiumUpdateDialog p=new PremiumUpdateDialog(a,"Nueva versión disponible","Vía Traslados "+displayVersion(installedName())+" → "+displayVersion(r.optString("version")),"layers");
@@ -194,7 +194,7 @@ final class AppUpdateFlow {
     }
     if(!done)throw new IOException("Demasiadas redirecciones");ui.post(()->{if(sameAccount(generation))progress(2,-1,"Comprobando firma e integridad…");});verify(tmp,r);if(!tmp.renameTo(out))throw new IOException("No se pudo guardar la actualización");
    }
-   verify(out,r);ui.post(()->{downloading=false;if(!sameAccount(generation))return;progress(3,-1,"Archivo verificado. Listo para instalar.");endProgress();ready=r;verified=out;stage(r,"download_verified","");if(visible)check(true);});
+   verify(out,r);ui.post(()->{downloading=false;if(!sameAccount(generation))return;endProgress();ready=r;verified=out;stage(r,"download_verified","");if(visible)check(true);});
   }catch(Exception e){if(tmp!=null)tmp.delete();ui.post(()->{downloading=false;if(!sameAccount(generation))return;endProgress();stage(r,"download_error","");notice("No se pudo actualizar","La descarga no pudo completarse o verificarse. No se modificó tu app. Volvé a intentarlo.");});}});
  }
  private void guide(){
@@ -217,13 +217,13 @@ final class AppUpdateFlow {
    dismissUpdateDialog();PremiumUpdateDialog p=new PremiumUpdateDialog(a,"Permiso de Android","Activá «Permitir desde esta fuente» para Vía Traslados. Volvé a la app y tocá Instalar actualización nuevamente.","shield");p.buttons("Cancelar",null,"Configurar",()->{try{a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));}catch(Exception e){notice("Permiso no disponible","Revisá los ajustes de instalación de Android.");}});dialog=p.dialog;p.show();return;
   }
   // Re-check authorization, file and signature immediately before launching the installer.
-  JSONObject target=ready;File file=verified;final long generation=accountGeneration, request=++installGeneration;installing=true;
-  final Runnable timeout=()->{if(sameAccount(generation)&&request==installGeneration){installGeneration++;installing=false;}};ui.postDelayed(timeout,30000);
+  JSONObject target=ready;File file=verified;final long generation=accountGeneration, request=++installGeneration;installing=true;showProgress();progress(2,-1,"Comprobando autorización y firma…");
+  final Runnable timeout=()->{if(sameAccount(generation)&&request==installGeneration){installGeneration++;installing=false;endProgress();notice("No se pudo verificar","Volvé a intentarlo.");}};ui.postDelayed(timeout,30000);
   api.call("GET","/api/app/version",null,(code,body,error)->{
    if(!sameAccount(generation)||request!=installGeneration||!installing)return;ui.removeCallbacks(timeout);
-   try{JSONObject current=new JSONObject(body).optJSONObject("release");if(code!=200||!valid(current)||current.getInt("code")!=target.getInt("code")||!current.getString("sha256").equalsIgnoreCase(target.getString("sha256"))||busy.busy()){installing=false;notice("Actualización no disponible","La autorización cambió. Volvé a comprobar la versión.");return;}
-    io.execute(()->{try{verify(file,target);ui.post(()->{if(!sameAccount(generation)||request!=installGeneration)return;installing=false;if(!visible||busy.busy())return;try{Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",file);Intent i=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);prefs.edit().putInt("install_attempt",target.optInt("code")).apply();a.startActivity(i);stage(target,"installer_opened","");}catch(Exception e){notice("No se pudo abrir el instalador","Revisá los permisos y volvé a intentar.");}});}catch(Exception e){ui.post(()->{if(sameAccount(generation)&&request==installGeneration){installing=false;stage(target,"verification_error","");notice("Archivo no válido","Descargá nuevamente la actualización.");}});}});
-   }catch(Exception e){installing=false;notice("No se pudo verificar","Volvé a comprobar la versión.");}
+   try{JSONObject current=new JSONObject(body).optJSONObject("release");if(code!=200||!valid(current)||current.getInt("code")!=target.getInt("code")||!current.getString("sha256").equalsIgnoreCase(target.getString("sha256"))||busy.busy()){installing=false;endProgress();notice("Actualización no disponible","La autorización cambió. Volvé a comprobar la versión.");return;}
+    io.execute(()->{try{verify(file,target);ui.post(()->{if(!sameAccount(generation)||request!=installGeneration)return;installing=false;if(!visible||busy.busy()){endProgress();return;}progress(3,-1,"Abriendo instalador de Android…");try{Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",file);Intent i=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);prefs.edit().putInt("install_attempt",target.optInt("code")).apply();a.startActivity(i);endProgress();stage(target,"installer_opened","");}catch(Exception e){endProgress();notice("No se pudo abrir el instalador","Revisá los permisos y volvé a intentar.");}});}catch(Exception e){ui.post(()->{if(sameAccount(generation)&&request==installGeneration){installing=false;endProgress();stage(target,"verification_error","");notice("Archivo no válido","Descargá nuevamente la actualización.");}});}});
+   }catch(Exception e){installing=false;endProgress();notice("No se pudo verificar","Volvé a comprobar la versión.");}
   });
  }
 }
