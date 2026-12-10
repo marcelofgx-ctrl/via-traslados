@@ -40,7 +40,7 @@ jobs:
             done
             return 1
           }
-          verify 48525204202 2ac75ab936f422926fda9df293be6cf88c939547 3 via-v140-update-pill-20261209
+          verify 48526900605 e50d978ddfad71ab4e32b906732482fe0ff17cfd 3 via-v140-update-pill-20261209
           verify 48525170494 bc4c41c0d444a7e22861708c5a81688e80ac7bf0 4 via-v140-update-pill-20261209
           verify 48459400076 0e4b00353af7372eced2857af1b5380774983316 1 via-v139-private-channel-trial-20261209
           echo EXACT_V140_CANDIDATE_VERIFIED
@@ -61,13 +61,13 @@ jobs:
         with:
           name: via-unsigned-v140
           path: unsigned/v140
-          run-id: 48525204202
+          run-id: 48526900605
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: via-unsigned-v140-recovery4169
           path: unsigned/v140-recovery4169
-          run-id: 48525204202
+          run-id: 48526900605
           github-token: ${{ github.token }}
       - name: Sign only the two verified packages using protected production certificate
         shell: bash
