@@ -26,7 +26,7 @@ final class AppUpdateFlow {
  private final ExecutorService io=Executors.newSingleThreadExecutor();
  private final android.content.SharedPreferences prefs;
  private boolean checking,downloading,visible,closed;private Dialog dialog;
- private TextView updatePill; private long lastPulse=-1; private int pulseCode; private boolean pulseOnResume=true;
+ private TextView updatePill; private boolean headerPill; private android.animation.ValueAnimator colorPulse; private float pulseFraction; private long lastPulse=-1; private int pulseCode; private boolean pulseOnResume=true;
  private JSONObject active,ready; private File verified;private String account="";
  private long lastReport, checkGeneration, installGeneration;
  private volatile long accountGeneration;
@@ -48,17 +48,33 @@ final class AppUpdateFlow {
   accountGeneration++;invalidateCheck();account=next;lastReport=0;active=null;lastPulse=-1;pulseCode=0;pulseOnResume=true;renderIndicator(false);ready=null;verified=null;installing=false;installGeneration++;ticketPending=false;ticketGeneration++;
   if(dialog!=null){dialog.dismiss();dialog=null;}if(visible&&!account.isEmpty())check(false);
  }report();}
- void bindIndicator(TextView pill){
-  if(updatePill!=pill){stopPulse();updatePill=pill;}
-  if(pill!=null){pill.setOnClickListener(v->check(true));renderIndicator(false);}
+ void bindIndicator(TextView pill){bindIndicator(pill,false);}
+ void bindIndicator(TextView pill,boolean inHeader){
+  if(updatePill!=pill&&updatePill!=null){updatePill.clearAnimation();updatePill.setAlpha(1f);}
+  updatePill=pill;headerPill=inHeader;
+  if(pill!=null){pill.setOnClickListener(v->check(true));renderIndicator(false);paintPill(pulseFraction);}
+  else stopPulse();
  }
- private void stopPulse(){if(updatePill!=null){updatePill.animate().cancel();updatePill.clearAnimation();updatePill.setAlpha(1f);}}
+ // Refresh directly after the founder changes distribution or presses refresh.
+ void refreshRelease(){if(closed||!visible||account.isEmpty())return;invalidateCheck();check(false);schedule();}
+ static int palette(int green,int amber,float f){
+  f=Math.max(0f,Math.min(1f,f));
+  return android.graphics.Color.argb(255,Math.round(android.graphics.Color.red(green)+(android.graphics.Color.red(amber)-android.graphics.Color.red(green))*f),Math.round(android.graphics.Color.green(green)+(android.graphics.Color.green(amber)-android.graphics.Color.green(green))*f),Math.round(android.graphics.Color.blue(green)+(android.graphics.Color.blue(amber)-android.graphics.Color.blue(green))*f));
+ }
+ private void paintPill(float f){
+  pulseFraction=f;if(updatePill==null)return;
+  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{palette(0xffe9fbf3,0xfffff5de,f),palette(0xffc5eee0,0xffffd68a,f)});
+  bg.setCornerRadius(dp(18));bg.setStroke(dp(1),palette(0xff72bda7,0xffd2a04a,f));updatePill.setBackground(bg);
+  updatePill.setTextColor(palette(0xff075b49,0xff634007,f));updatePill.setAlpha(1f);
+ }
+ private void stopPulse(){if(colorPulse!=null){colorPulse.cancel();colorPulse=null;}if(updatePill!=null){updatePill.clearAnimation();updatePill.setAlpha(1f);}paintPill(0f);}
+ static boolean headerFits(int widthDp,float fontScale){return widthDp>=360&&fontScale<=1.1f;}
  static boolean pulseDue(boolean resumed,int oldCode,int code,long last,long now){return resumed||oldCode!=code||last<0||now-last>=3600000L;}
  private void renderIndicator(boolean confirmed){
   if(updatePill==null)return;
   if(account.isEmpty()||!valid(active)){stopPulse();updatePill.setVisibility(View.GONE);return;}
   int code=active.optInt("code");
-  updatePill.setText("↓ Nueva versión "+displayVersion(active.optString("version")));
+  updatePill.setText(headerPill?"Nueva versión\n↓ "+displayVersion(active.optString("version")):"↓ Nueva versión "+displayVersion(active.optString("version")));
   updatePill.setContentDescription("Nueva versión disponible "+displayVersion(active.optString("version"))+". Actualizar Vía Traslados");
   updatePill.setVisibility(View.VISIBLE);
   long now=SystemClock.elapsedRealtime();
@@ -66,8 +82,10 @@ final class AppUpdateFlow {
    pulseOnResume=false;pulseCode=code;lastPulse=now;
    stopPulse();
    if(android.animation.ValueAnimator.areAnimatorsEnabled()){
-    android.view.animation.AlphaAnimation pulse=new android.view.animation.AlphaAnimation(1f,.45f);
-    pulse.setDuration(420);pulse.setRepeatMode(android.view.animation.Animation.REVERSE);pulse.setRepeatCount(5);updatePill.startAnimation(pulse);
+    colorPulse=android.animation.ValueAnimator.ofFloat(0f,1f);
+    colorPulse.setDuration(650);colorPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);colorPulse.setRepeatCount(5);
+    colorPulse.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+    colorPulse.addUpdateListener(v->paintPill((Float)v.getAnimatedValue()));colorPulse.start();
    }
   }
  }
