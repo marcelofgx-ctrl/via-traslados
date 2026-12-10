@@ -1,0 +1,33 @@
+name: Stop unencrypted 1.3.9 signing pipeline
+on:
+  push:
+    branches: [via-v139-private-channel-trial-20261209]
+    paths: ['.github/workflows/via-v139-stop-unencrypted.yml']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  contain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Cancel only the exact obsolete run and remove its signed artifact if any
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p=repos/${{ github.repository }}/actions
+          run=48456372889
+          gh api "$p/runs/$run" | jq -e '.head_sha=="d9a9cea6d4e64572c017e841b20b001eebcbb222"' >/dev/null
+          status=$(gh api "$p/runs/$run" --jq .status)
+          if test "$status" != completed; then gh api --method POST "$p/runs/$run/cancel" || true; fi
+          for i in $(seq 1 30); do
+            test "$(gh api "$p/runs/$run" --jq .status)" != completed || break
+            sleep 3
+          done
+          test "$(gh api "$p/runs/$run" --jq .status)" = completed
+          for artifact in $(gh api "$p/runs/$run/artifacts" --jq '.artifacts[] | select(.name=="via-v139-and-recovery-signed") | .id'); do
+            gh api --method DELETE "$p/artifacts/$artifact"
+          done
+          gh api "$p/runs/$run/artifacts" | jq -e 'all(.artifacts[]; .name!="via-v139-and-recovery-signed")' >/dev/null
+          echo UNENCRYPTED_RUN_CONTAINED
