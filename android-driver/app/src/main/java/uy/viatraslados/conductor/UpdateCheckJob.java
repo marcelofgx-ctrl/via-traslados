@@ -99,11 +99,11 @@ public final class UpdateCheckJob extends JobService {
         PendingIntent open=PendingIntent.getActivity(this,NOTICE,new Intent(this,MainActivity.class).setAction(OPEN)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification note=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.driver_icon)
-            .setContentTitle("Vía Traslados · Nueva versión disponible")
-            .setContentText("Actualizá a "+AppUpdateFlow.displayVersion(r.optString("version"))+" cuando puedas.")
+            .setContentTitle("Vía Traslados · ¡Actualizá tu app!")
+            .setContentText("La versión "+AppUpdateFlow.displayVersion(r.optString("version"))+" está lista. Actualizá cuando puedas.")
             .setStyle(new Notification.BigTextStyle().bigText("Nueva versión "+AppUpdateFlow.displayVersion(r.optString("version"))+". Abrí Vía Traslados para descargar e instalar la actualización. Tus datos se mantienen."))
             .setContentIntent(open).addAction(new Notification.Action.Builder(android.R.drawable.stat_sys_download,"Actualizar",open).build())
-            .setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
+            .setAutoCancel(true).setOnlyAlertOnce(false).setVisibility(Notification.VISIBILITY_PRIVATE).build();
         if(current(saved,run,epoch)&&!foreground){
             nm.notify(NOTICE,note);prefs.edit().putLong(AppUpdateFlow.preferenceKey(saved.actor,"notice",target),now).apply();
             report(saved,run,epoch,auth.token,installed,version,target,"notice_posted","");
