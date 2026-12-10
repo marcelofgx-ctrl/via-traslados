@@ -5848,7 +5848,7 @@ public final class MainActivity extends Activity {
         LinearLayout item=versionSurface(active?0xffc9f5e6:rollback?0xfffff9ed:0xfff0faf7);
         LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.addView(dashboardIcon(rollback?"clock":"layers",active,36),new LinearLayout.LayoutParams(dp(36),dp(36)));
         LinearLayout words=column();words.setPadding(dp(8),0,dp(4),0);compactLine(words,"V"+AppUpdateFlow.displayVersion(r.optString("version")),17,INK,true,2);compactLine(words,"Compilación "+code+" · "+versionDate(r.optLong("builtAt")),10,MUTED,false,0);top.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-        TextView flag=versionChip(active?"✓ ACTIVA":obsolete?"HISTÓRICA":rollback?"ROLLBACK":registered?"REGISTRADA":"NUEVA",active?Color.WHITE:rollback||!registered&&!obsolete?0xff79500c:TEAL_DARK,active?0xff079b6d:rollback||!registered&&!obsolete?0xffffecc4:0xffdef4eb);top.addView(flag);item.addView(top);
+        TextView flag=versionChip(active?"✓ ACTIVA":rollback?(obsolete?"ROLLBACK HIST.":"ROLLBACK"):obsolete?"HISTÓRICA":registered?"REGISTRADA":"NUEVA",active?Color.WHITE:rollback||!registered&&!obsolete?0xff79500c:TEAL_DARK,active?0xff079b6d:rollback||!registered&&!obsolete?0xffffecc4:0xffdef4eb);top.addView(flag);item.addView(top);
         if(!r.optString("notes").isEmpty())compactLine(item,r.optString("notes"),11,MUTED,false,3);
         if(allow&&!obsolete){TextView action=actionText(registered?(active?"Cambiar modalidad  ›":"Distribuir  ›"):"Registrar  ›",TEAL_DARK,v->{
             if(!canManageRoles)return;
@@ -6078,9 +6078,11 @@ public final class MainActivity extends Activity {
                     versionMetricRow(content,new String[]{"team","layers","clock"},new String[]{String.valueOf(devices==null?0:devices.length()),String.valueOf(registered.size()+pending.size()),String.valueOf(recovery.size())},new String[]{"Cuentas reportadas","Versiones","Rollbacks"});
                     if(!data.optBoolean("catalogAvailable",true))addLine(content,"Catálogo no disponible. Volvé a consultar.",12,ORANGE,false,8);
                     addLine(content,"Versiones disponibles",16,INK,true,6);
-                    JSONObject next=null;for(JSONObject r:pending)if(current==null||r.optInt("code")>current.optInt("code")){next=r;break;}
-                    if(next!=null)versionItem(content,d,next,current,false,true);
-                    if(current!=null)versionItem(content,d,current,current,true,true);else if(!registered.isEmpty())versionItem(content,d,registered.get(0),current,true,true);
+                    JSONObject next=null;boolean nextRegistered=false;
+                    for(JSONObject r:pending)if(current==null||r.optInt("code")>current.optInt("code")){next=r;break;}
+                    for(JSONObject r:registered)if((current==null||r.optInt("code")>current.optInt("code"))&&(next==null||r.optInt("code")>next.optInt("code"))){next=r;nextRegistered=true;break;}
+                    if(next!=null)versionItem(content,d,next,current,nextRegistered,true);
+                    if(current!=null)versionItem(content,d,current,current,true,true);else if(!registered.isEmpty()&&(next==null||next.optInt("code")!=registered.get(0).optInt("code")))versionItem(content,d,registered.get(0),current,true,true);
                     if(next==null&&current==null&&registered.isEmpty())addLine(content,"No hay compilaciones normales disponibles.",12,MUTED,false,6);
                     LinearLayout links=versionSurface(0xffe9faf4);versionAction(links,"Versiones de los conductores",(devices==null?0:devices.length())+" cuentas · Último reporte",()->versionReports(devices));versionDivider(links);
                     versionAction(links,"Recuperación y rollback",recovery.size()+" compilaciones técnicas",()->{
