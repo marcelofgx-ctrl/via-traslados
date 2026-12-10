@@ -29,9 +29,9 @@ jobs:
           active=read("SELECT setting_value,updated_at FROM service_settings WHERE setting_key='driver_app_active'")
           a=obj(active[0]['setting_value']) if active else {}
           print('VIA_ACTIVE',json.dumps({k:a.get(k) for k in ('code','version','mode')}),flush=True)
-          rows=read("SELECT u.display_name AS name,s.setting_value AS seen,e.setting_value AS event FROM staff_users u LEFT JOIN service_settings s ON s.setting_key='driver_app_seen:'||u.id LEFT JOIN service_settings e ON e.setting_key='driver_app_update:'||u.id WHERE u.status='approved' AND lower(u.display_name) LIKE '%da costa%'")
+          rows=read("SELECT u.display_name AS name,s.setting_value AS seen,e.setting_value AS event,b.setting_value AS bridge_event FROM staff_users u LEFT JOIN service_settings s ON s.setting_key='driver_app_seen:'||u.id LEFT JOIN service_settings e ON e.setting_key='driver_app_update:'||u.id LEFT JOIN service_settings b ON b.setting_key='driver_app_bridge_update:'||u.id WHERE u.status='approved' AND lower(u.display_name) LIKE '%da costa%'")
           for row in rows:
-           seen=obj(row['seen']);ev=obj(row['event'])
-           print('VIA_ALVARO',json.dumps({'installed':seen.get('version'),'code':seen.get('code'),'last_contact':seen.get('at'),'target':ev.get('target'),'stage':ev.get('stage'),'detail':ev.get('detail'),'at':ev.get('at'),'hits':ev.get('hits',{})}),flush=True)
+           seen=obj(row['seen']);ev=obj(row['bridge_event']) if seen.get('code',0)<4164 else obj(row['event'])
+           print('VIA_ALVARO',json.dumps({'bridge_events':obj(row['bridge_event']),'installed':seen.get('version'),'code':seen.get('code'),'last_contact':seen.get('at'),'target':ev.get('target'),'stage':ev.get('stage'),'detail':ev.get('detail'),'at':ev.get('at'),'hits':ev.get('hits',{})}),flush=True)
           print('VIA_MATCH_COUNT',len(rows))
           PY
