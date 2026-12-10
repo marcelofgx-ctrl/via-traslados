@@ -131,16 +131,24 @@ jobs:
              assert request_status(host,part,'GET') in (403,404),part
             print('PRIVATE_DIRECT_AND_RAW_PARTS_DENIED',host,n)
           def verify_public(host):
-           for n,m in public.items():
-            for i in range(10):
-             try:
-              req=urllib.request.Request(host+n+'?qa='+str(time.time_ns()),headers={'User-Agent':'Via-APK-Publication/1.0','Accept-Encoding':'identity'})
-              with urllib.request.urlopen(req,timeout=180) as r:assert r.status==200 and hashlib.file_digest(r,'sha256').hexdigest()==m['sha']
-              break
-             except Exception:
-              if i==9:raise
-              time.sleep(min(20,5+i*2))
-            print('PUBLIC_LEGACY_APK_VERIFIED',host,n)
+           import subprocess,tempfile,concurrent.futures
+           def check(item):
+            n,m=item
+            with tempfile.TemporaryDirectory() as tmp:
+             p=pathlib.Path(tmp,'download.apk')
+             for i in range(5):
+              try:
+               result=subprocess.run(['curl','-fsSL','--retry','2','--retry-all-errors','--max-time','120','-H','Accept-Encoding: identity','-o',str(p),host+n],capture_output=True,text=True,timeout=390)
+               assert result.returncode==0,(n,result.returncode,result.stderr[-250:])
+               with p.open('rb') as f:actual=hashlib.file_digest(f,'sha256').hexdigest()
+               assert actual==m['sha'],(n,p.stat().st_size,actual,m['sha'])
+               print('PUBLIC_LEGACY_APK_VERIFIED',host,n,flush=True)
+               return
+              except Exception as e:
+               print('PUBLIC_APK_RETRY',n,i+1,str(e),flush=True)
+               if i==4:raise
+               time.sleep(5*(i+1))
+           with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(check,public.items()))
           def catalog():return query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")
           keys=('driver_app_candidate:4166','driver_app_candidate:4167','driver_app_release:4166','driver_app_release:4167')
           def preflight():
@@ -150,7 +158,7 @@ jobs:
           def api_probe():
            # A default urllib user agent can trigger edge bot protection.
            # Require the actual gateway response, not merely an edge denial.
-           assert request_status(live_api,'/api/health','GET')==200
+           health=request_status(live_api,'/api/health','GET');print('GATEWAY_HEALTH',health,flush=True);assert health==200
            for path,method in [('/api/app/version/download-token','POST'),('/api/app/version/download','GET')]:
             for attempt in range(5):
              try:
@@ -158,14 +166,18 @@ jobs:
               try:
                with urllib.request.urlopen(req,timeout=30) as res:status=res.status;body=res.read(4096)
               except urllib.error.HTTPError as e:status=e.code;body=e.read(4096)
-              print('GATEWAY_AUTH_PROBE',method,path,status)
+              print('GATEWAY_AUTH_PROBE',method,path,status,flush=True)
               assert status==401 and json.loads(body).get('error')=='Descarga no autorizada o vencida',(path,status)
               break
              except Exception:
               if attempt==4:raise
               time.sleep(5)
           guard(old_dl);preflight();cat=catalog();assert len(cat)==1
-          verify_public(preview);verify_private_denial(preview);api_probe()
+          api_probe();verify_private_denial(preview)
+          # All 20 preview APK hashes were already verified on this immutable version in run 48457047521.
+          # Recheck the previously failing historical package and all public files after activation.
+          saved_public=public;public={'via-traslados-conductor-v137-recovery4163.apk':saved_public['via-traslados-conductor-v137-recovery4163.apk']}
+          verify_public(preview);public=saved_public
           values=[]
           for code,version,item,notes in [(4166,'0.1.3.9','v139','Primera actualización por canal privado. Prueba controlada; sin cambios funcionales respecto de 1.3.8.'),(4167,'0.1.3.8-rollback','v139-recovery4167','Recuperación privada a 1.3.8; solo ante incidencias.')]:
            n='via-traslados-conductor-'+item+'.apk';assert n in private
