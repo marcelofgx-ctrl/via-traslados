@@ -733,6 +733,10 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     if(!"GET".equals(method)){writes[0]++;reply.call(403,"{}","No writes in layout QA");return;}
                     gets[0]++;reply.call(200,response.toString(),"");
                 },()->true);
+                require("premium-reservation-body".equals(body.getTag()),"approved premium reservations body");
+                require(find(body,"QA-SELECT-1")!=null&&find(body,"QA-SELECT-2")!=null,"full reservation identifiers");
+                require(findDescription(body,"Filtrar reservas")!=null&&findDescription(body,"Ordenar esta página")!=null,"real filter and page sort controls");
+                for(String label:new String[]{"Vigentes","En curso","Históricas","Canceladas"})require(find(body,label)!=null,"metric missing "+label);
                 require(find(body,"0 seleccionadas")!=null,"selection toolbar absent");
                 require(find(body,"Todas visibles").performClick(),"select all visible action");
                 require(find(body,"2 seleccionadas")!=null,"selection count incorrect");
@@ -748,6 +752,13 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());
                 android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
                 android.graphics.Canvas canvas=new android.graphics.Canvas(image);canvas.drawColor(0xfff2f8f6);body.draw(canvas);queueImage(activity,image,"reservation-selection-synthetic.png");
+                final int[] navHits={0};ReservationPremiumUi ui=new ReservationPremiumUi(activity);LinearLayout nav=ui.nav(new String[]{"Reservas","Conductores","Vehículos","Configuración"},new String[]{"calendar","people","car","settings"},new Runnable[]{()->navHits[0]++,()->navHits[0]++,()->navHits[0]++,()->navHits[0]++});
+                nav.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));nav.layout(0,0,px,nav.getMeasuredHeight());
+                require(nav.getChildCount()==4&&nav.getChildAt(0).isSelected(),"reservation bottom navigation selected");
+                for(String label:new String[]{"Reservas","Conductores","Vehículos","Configuración"}){View target=findDescription(nav,label);require(target!=null&&target.getHeight()>=Math.round(48*den)&&target.performClick(),"working native navigation item "+label);TextView title=find(nav,label);require(title!=null&&title.getLayout()!=null&&title.getLayout().getEllipsisCount(0)==0&&title.getLayout().getLineEnd(0)==label.length(),"complete navigation label "+label);}
+                require(navHits[0]==4,"four navigation actions");
+                android.graphics.Bitmap navImage=android.graphics.Bitmap.createBitmap(px,nav.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);nav.draw(new android.graphics.Canvas(navImage));queueImage(activity,navImage,"reservation-nav-synthetic.png");
+                android.util.Log.i("ViaLayoutQA","RESERVATION_PREMIUM_NATIVE_OK");
             });
             java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("compactManage",LinearLayout.class);render.setAccessible(true);
             float density=activity.getResources().getDisplayMetrics().density;
