@@ -1,0 +1,169 @@
+name: Via 1.4.4 approved premium reservations unsigned APK pair and read-only preflight
+on:
+  push:
+    branches: [via-v144-reservation-premium-20261210]
+    paths: ['.github/workflows/via-v144-package-candidate.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require exact successful previous private publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/runs/48581817751 | jq -e '.head_sha=="064f39ce1f88687f523bb31895541f4ef6cf7fc4" and .conclusion=="success"' >/dev/null
+          gh api repos/${{ github.repository }}/actions/runs/48581817751/jobs | jq -e '[.jobs[]] | length==2 and all(.[]; .conclusion=="success")' >/dev/null
+      - name: Verify production versions, existing downloads and unused codes without changes
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,hashlib
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          def call(p,data=None):
+           req=urllib.request.Request(base+p,data=json.dumps(data).encode() if data is not None else None,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=45) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          def query(sql):
+           assert sql.startswith('SELECT ')
+           r=call('/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',{'sql':sql,'params':[]})
+           assert all(x['success'] for x in r);return r[0]['results']
+          def active(name):
+           d=call('/workers/scripts/'+name+'/deployments');d=d['deployments'] if isinstance(d,dict) else d
+           v=d[0]['versions'];assert len(v)==1 and v[0]['percentage']==100;return v[0]['version_id']
+          expected={'via-traslados-apk-v129':'1140d302-724f-41bb-80f4-7868942029bb','via-traslados-api':'8d1855cf-89bb-4ef6-9265-81afd87b61b1','via-traslados-web-prod':'5cea6598-356e-4515-9991-dcd2e88d11e6'}
+          for name,vid in expected.items():
+           assert active(name)==vid,(name,active(name))
+           print('ACTIVE_VERIFIED',name,vid)
+          rows=query("SELECT setting_key,setting_value FROM service_settings WHERE setting_key IN ('driver_app_candidate:4174','driver_app_candidate:4175','driver_app_release:4174','driver_app_release:4175','driver_app_active')")
+          versions={}
+          for row in rows:
+           v=json.loads(row['setting_value']);code=int(v['code'])
+           if row['setting_key']=='driver_app_active':print('RECOMMENDED_CODE',code)
+           if code in (4174,4175):versions[code]=v
+          assert set(versions)=={4174,4175}
+          assert versions[4174]['sha256']=='9b670300286b222e5d628fb06d938257cd36d93b7ad927cea00b1879da1d19c1'
+          assert versions[4175]['sha256']=='e630f68aed5ccb4d0ae8fe104e7dca06d5c97fcfdf3cdd01b9b268ea60ffe883'
+          urls={4174:'https://via-traslados-apk-v129.marcelof-gx.workers.dev/via-traslados-conductor-v143.apk',4175:'https://via-traslados-apk-v129.marcelof-gx.workers.dev/via-traslados-conductor-v143-recovery4175.apk'}
+          for code,v in versions.items():
+           assert v['url']==urls[code]
+           try:
+            with urllib.request.urlopen(urllib.request.Request(v['url'],headers={'User-Agent':'Via-APK-Preflight/1.0'}),timeout=30) as r:status=r.status
+           except urllib.error.HTTPError as e:status=e.code
+           assert status in (403,404),(code,status)
+           print('PRIVATE_PREVIOUS_CATALOG_VERIFIED',code,v['sha256'])
+          assert not query("SELECT setting_key FROM service_settings WHERE setting_key IN ('driver_app_candidate:4176','driver_app_candidate:4177','driver_app_release:4176','driver_app_release:4177')")
+          max_code=query("SELECT MAX(CAST(json_extract(setting_value,'$.code') AS INTEGER)) AS max_code FROM service_settings WHERE setting_key LIKE 'driver_app_candidate:%' OR setting_key LIKE 'driver_app_release:%' OR setting_key='driver_app_active'")[0]['max_code']
+          assert int(max_code)<4176
+          print('CANDIDATE_CODES_AVAILABLE 4176 4177; NO_PRODUCTION_WRITES')
+          PY
+  build:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: v144
+            code: '4176'
+            version: '0.1.4.4'
+            source: candidate
+          - name: v144-recovery4177
+            code: '4177'
+            version: '0.1.4.3-rollback'
+            source: 8ae1a22c1b95871cf44688f22dd6b5495d4dc427
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.source == 'candidate' && '4d91d0684343369e1ce8aa2edbadc43a0bf5e00d' || matrix.source }}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Use previously validated Google-hosted Maven Central mirror
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/settings.gradle')
+          s=p.read_text()
+          old='''        maven {
+                      url = uri("https://repo1.maven.org/maven2")
+                      content {
+                          includeModule("org.jetbrains.kotlinx", "kotlinx-coroutines-android")
+                          includeModule("com.google.guava", "listenablefuture")
+                      }
+                  }'''
+          # Preserve all dependency versions; use the validated full Central mirror.
+          import re
+          pattern=r'        maven \{\s*url = uri\("https://repo1\.maven\.org/maven2"\)\s*content \{[^}]+\}\s*\}'
+          s,n=re.subn(pattern,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',s)
+          assert n==1
+          s=s.replace('repositories { google(); mavenCentral(); gradlePluginPortal() }','repositories { google(); maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() }')
+          p.write_text(s)
+          PY
+      - name: Prepare identical production packaging with new version codes
+        env:
+          BUILD_CODE: ${{ matrix.code }}
+          BUILD_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          activity=Path('android-driver/app/src/main/java/uy/viatraslados/conductor/MainActivity.java')
+          java=activity.read_text()
+          assert 'if(staffToken==null){loginScreen();return;}' in java
+          p=Path('android-driver/app/build.gradle')
+          s=p.read_text()
+          assert s.count('minSdk 26')==1
+          s=s.replace('minSdk 26','minSdk 28')
+          assert s.count('viaProductionRelease ? 3880')==1 and s.count("viaProductionRelease ? '0.38.8'")==1
+          s=s.replace('viaProductionRelease ? 3880','viaProductionRelease ? '+os.environ['BUILD_CODE']).replace("viaProductionRelease ? '0.38.8'","viaProductionRelease ? '"+os.environ['BUILD_VERSION']+"'")
+          p.write_text(s)
+          m=Path('android-driver/app/src/main/AndroidManifest.xml')
+          t=m.read_text()
+          marker='<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+          assert t.count(marker)==1
+          t=t.replace(marker,marker[:-1]+' xmlns:tools="http://schemas.android.com/tools">\n  <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />\n  <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />')
+          m.write_text(t)
+          PY
+          if grep -R -nE 'registerReceiver[[:space:]]*\(|DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' android-driver/app/src/main/java; then exit 1; fi
+      - name: Build and verify unsigned production package
+        env:
+          BUILD_NAME: ${{ matrix.name }}
+          BUILD_CODE: ${{ matrix.code }}
+          BUILD_VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          epoch=$(date +%s)
+          build_release() { gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true -PviaBuildEpoch="$epoch" --no-daemon "$@"; }
+          if ! build_release --offline; then
+            for attempt in 1 2 3; do
+              if build_release; then break; fi
+              test "$attempt" -lt 3 || exit 1
+              sleep 15
+            done
+          fi
+          mkdir -p unsigned
+          printf '%s\n' "$epoch" > "unsigned/$BUILD_NAME.epoch"
+          cp android-driver/app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/$BUILD_NAME.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "unsigned/$BUILD_NAME.apk" > /tmp/via-badging.txt
+          grep -F "package: name='uy.viatraslados.conductor.production' versionCode='$BUILD_CODE' versionName='$BUILD_VERSION'" /tmp/via-badging.txt
+          grep -F "sdkVersion:'28'" /tmp/via-badging.txt
+          grep -F "targetSdkVersion:'35'" /tmp/via-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "unsigned/$BUILD_NAME.apk" > /tmp/via-permissions.txt
+          if grep -F DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION /tmp/via-permissions.txt; then exit 1; fi
+          (cd unsigned && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: via-unsigned-${{ matrix.name }}
+          path: unsigned/
+          if-no-files-found: error
+
