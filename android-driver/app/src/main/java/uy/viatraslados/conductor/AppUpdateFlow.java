@@ -26,6 +26,7 @@ final class AppUpdateFlow {
  private final ExecutorService io=Executors.newSingleThreadExecutor();
  private final android.content.SharedPreferences prefs;
  private boolean checking,downloading,visible,closed;private Dialog dialog;private PremiumUpdateDialog.Steps downloadSteps;
+ static final long FOREGROUND_PULSE_INTERVAL=300000L;
  private TextView updatePill; private boolean headerPill; private android.animation.ValueAnimator colorPulse; private float pulseFraction; private long lastPulse=-1; private int pulseCode; private boolean pulseOnResume=true;
  private JSONObject active,ready; private File verified;private String account="";
  private long lastReport, checkGeneration, installGeneration;
@@ -50,7 +51,7 @@ final class AppUpdateFlow {
  }report();}
  void bindIndicator(TextView pill){bindIndicator(pill,false);}
  void bindIndicator(TextView pill,boolean inHeader){
-  if(updatePill!=pill&&updatePill!=null){updatePill.clearAnimation();updatePill.setAlpha(1f);}
+  if(updatePill!=pill&&updatePill!=null){updatePill.clearAnimation();updatePill.setAlpha(1f);updatePill.setScaleX(1f);updatePill.setScaleY(1f);}
   updatePill=pill;headerPill=inHeader;
   if(pill!=null){pill.setOnClickListener(v->check(true));renderIndicator(false);paintPill(pulseFraction);}
   else stopPulse();
@@ -63,18 +64,18 @@ final class AppUpdateFlow {
  }
  private void paintPill(float f){
   pulseFraction=f;if(updatePill==null)return;
-  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{palette(0xffe9fbf3,0xfffff5de,f),palette(0xffc5eee0,0xffffd68a,f)});
-  bg.setCornerRadius(dp(18));bg.setStroke(dp(1),palette(0xff72bda7,0xffd2a04a,f));updatePill.setBackground(bg);
-  updatePill.setTextColor(palette(0xff075b49,0xff634007,f));updatePill.setAlpha(1f);
+  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{palette(0xff008554,0xffa85800,f),palette(0xff006047,0xff773800,f)});
+  bg.setCornerRadius(dp(18));bg.setStroke(dp(1),palette(0xff41d6a0,0xffffc66f,f));updatePill.setBackground(bg);
+  updatePill.setTextColor(android.graphics.Color.WHITE);updatePill.setAlpha(1f);updatePill.setElevation(dp(3));updatePill.setScaleX(1f+0.025f*f);updatePill.setScaleY(1f+0.025f*f);
  }
  private void stopPulse(){if(colorPulse!=null){colorPulse.cancel();colorPulse=null;}if(updatePill!=null){updatePill.clearAnimation();updatePill.setAlpha(1f);}paintPill(0f);}
  static boolean headerFits(int widthDp,float fontScale){return widthDp>=360&&fontScale<=1.1f;}
- static boolean pulseDue(boolean resumed,int oldCode,int code,long last,long now){return resumed||oldCode!=code||last<0||now-last>=3600000L;}
+ static boolean pulseDue(boolean resumed,int oldCode,int code,long last,long now){return resumed||oldCode!=code||last<0||now-last>=FOREGROUND_PULSE_INTERVAL;}
  private void renderIndicator(boolean confirmed){
   if(updatePill==null)return;
   if(account.isEmpty()||!valid(active)){stopPulse();updatePill.setVisibility(View.GONE);return;}
   int code=active.optInt("code");
-  updatePill.setText(headerPill?"Nueva versión\n↓ "+displayVersion(active.optString("version")):"↓ Nueva versión "+displayVersion(active.optString("version")));
+  updatePill.setText(headerPill?"¡Actualizá!\n↓ V"+displayVersion(active.optString("version")):"↓ ¡Actualizá a V"+displayVersion(active.optString("version"))+"!");
   updatePill.setContentDescription("Nueva versión disponible "+displayVersion(active.optString("version"))+". Actualizar Vía Traslados");
   updatePill.setVisibility(View.VISIBLE);
   long now=SystemClock.elapsedRealtime();
@@ -83,7 +84,7 @@ final class AppUpdateFlow {
    stopPulse();
    if(android.animation.ValueAnimator.areAnimatorsEnabled()){
     colorPulse=android.animation.ValueAnimator.ofFloat(0f,1f);
-    colorPulse.setDuration(650);colorPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);colorPulse.setRepeatCount(5);
+    colorPulse.setDuration(1000);colorPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);colorPulse.setRepeatCount(7);
     colorPulse.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
     colorPulse.addUpdateListener(v->paintPill((Float)v.getAnimatedValue()));colorPulse.start();
    }
