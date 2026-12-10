@@ -5812,35 +5812,57 @@ public final class MainActivity extends Activity {
         f.setTimeZone(java.util.TimeZone.getTimeZone("America/Montevideo"));return f.format(new java.util.Date(epoch*1000L));
     }
     private boolean recoveryVersion(JSONObject r){return r.optString("version").endsWith("-rollback");}
-    private void versionAction(LinearLayout parent,String title,String detail,Runnable open){
-        LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(0,dp(8),0,dp(8));
-        LinearLayout words=column();addLine(words,title,15,INK,true,3);addLine(words,detail,12,MUTED,false,0);
-        line.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-        TextView arrow=text("›",23,TEAL_DARK,true);arrow.setGravity(Gravity.CENTER);line.addView(arrow,new LinearLayout.LayoutParams(dp(32),dp(44)));
-        line.setMinimumHeight(dp(48));line.setOnClickListener(v->open.run());line.setContentDescription(title+". "+detail);parent.addView(line);
+    private Dialog versionPage(String title,String subtitle,LinearLayout[] sections){
+        Dialog d=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
+        LinearLayout page=column();page.setTag("version-page-"+title);page.setBackground(dashboardBackdrop(0xfffcfefd,0xffe0f6ef,0,0));page.setClipChildren(false);
+        LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);brand.setPadding(dp(12),dp(4),dp(8),dp(4));brand.setBackground(dashboardBackdrop(Color.WHITE,0xffbceee1,0,0));
+        android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);brand.addView(logo,new LinearLayout.LayoutParams(dp(34),dp(34)));
+        LinearLayout words=column();words.setPadding(dp(8),0,0,0);compactLine(words,"Vía Traslados",15,INK,true,1);compactLine(words,"Centro de operaciones",10,MUTED,false,0);brand.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        android.widget.ImageView vehicle=new android.widget.ImageView(this);vehicle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);vehicle.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        try(java.io.InputStream in=getAssets().open("trip_hero.webp.b64")){java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)bytes.write(buf,0,n);byte[] raw=android.util.Base64.decode(bytes.toByteArray(),android.util.Base64.DEFAULT);vehicle.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(raw,0,raw.length));}catch(Exception ignored){}
+        brand.addView(vehicle,new LinearLayout.LayoutParams(dp(88),dp(43)));page.addView(brand);
+        LinearLayout heading=row();heading.setGravity(Gravity.CENTER_VERTICAL);heading.setPadding(dp(8),dp(4),dp(10),dp(4));
+        TextView back=actionText("‹",TEAL_DARK,v->d.dismiss());back.setTextSize(27);back.setContentDescription("Volver");heading.addView(back,new LinearLayout.LayoutParams(dp(36),dp(42)));
+        LinearLayout titleWords=column();compactLine(titleWords,title,19,INK,true,2);compactLine(titleWords,subtitle,11,MUTED,false,0);heading.addView(titleWords,new LinearLayout.LayoutParams(0,-2,1));page.addView(heading);
+        ScrollView scroll=new ScrollView(this);scroll.setTag("version-scroll");scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout body=column();body.setPadding(dp(11),dp(5),dp(11),dp(8));body.setClipChildren(false);body.setClipToPadding(false);scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout footer=column();footer.setPadding(dp(12),dp(5),dp(12),dp(8));page.addView(footer);sections[0]=body;sections[1]=footer;
+        d.setContentView(page);d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-1);w.setStatusBarColor(0xfffcfefd);w.setNavigationBarColor(0xfff3faf7);w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}return d;
     }
-    private void versionDivider(LinearLayout parent){View line=new View(this);line.setBackgroundColor(BORDER);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
+    private LinearLayout versionSurface(int tint){LinearLayout c=column();c.setBackground(dashboardBackdrop(Color.WHITE,tint,15,0xffcce5df));c.setPadding(dp(10),dp(8),dp(10),dp(8));c.setElevation(dp(2));c.setClipToOutline(true);return c;}
+    private TextView versionChip(String label,int color,int background){TextView v=text(label,10,color,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(8),dp(3),dp(8),dp(3));v.setBackground(bg(background,15,0));return v;}
+    private void versionMetricRow(LinearLayout parent,String[] icons,String[] values,String[] labels){
+        LinearLayout line=row();for(int i=0;i<values.length;i++){LinearLayout c=versionSurface(0xffe7f9f3);c.setGravity(Gravity.CENTER);c.addView(dashboardIcon(icons[i],false,28),new LinearLayout.LayoutParams(dp(28),dp(28)));TextView v=text(values[i],19,TEAL_DARK,true);v.setGravity(Gravity.CENTER);c.addView(v);TextView label=text(labels[i],10,MUTED,false);label.setGravity(Gravity.CENTER);c.addView(label);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(6);line.addView(c,p);}appendCard(parent,line,7);
+    }
+    private void versionAction(LinearLayout parent,String title,String detail,Runnable open){
+        String icon=title.contains("Suspender")?"bell":title.contains("conductores")?"team":title.contains("rollback")?"clock":"layers";
+        LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(0,dp(3),0,dp(3));line.addView(dashboardIcon(icon,false,34),new LinearLayout.LayoutParams(dp(34),dp(34)));
+        LinearLayout words=column();words.setPadding(dp(9),0,0,0);compactLine(words,title,13,INK,true,2);compactLine(words,detail,11,MUTED,false,0);
+        line.addView(words,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("›",22,TEAL_DARK,true);arrow.setGravity(Gravity.CENTER);line.addView(arrow,new LinearLayout.LayoutParams(dp(22),dp(40)));
+        line.setMinimumHeight(dp(46));line.setOnClickListener(v->open.run());line.setContentDescription(title+". "+detail);parent.addView(line);
+    }
+    private void versionDivider(LinearLayout parent){View line=new View(this);line.setBackgroundColor(0xffd7ebe5);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
     private void versionItem(LinearLayout parent,Dialog d,JSONObject r,JSONObject current,boolean registered,boolean allow){
-        int code=r.optInt("code");boolean active=current!=null&&current.optInt("code")==code;
-        LinearLayout item=card();item.setPadding(dp(12),dp(10),dp(12),dp(10));
-        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout words=column();addLine(words,"V"+AppUpdateFlow.displayVersion(r.optString("version")),18,INK,true,3);
-        addLine(words,"Compilación "+code+" · "+versionDate(r.optLong("builtAt")),11,MUTED,false,0);top.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-        TextView flag=text(active?"ACTIVA":recoveryVersion(r)?"ROLLBACK":registered?"REGISTRADA":"NUEVA",10,TEAL_DARK,true);flag.setPadding(dp(8),dp(5),dp(8),dp(5));flag.setBackground(bg(SOFT,10,0));top.addView(flag);item.addView(top);
-        addLine(item,r.optString("notes"),12,MUTED,false,5);
-        if(allow){TextView action=actionText(registered?(active?"Cambiar modalidad  ›":"Distribuir  ›"):"Registrar  ›",TEAL_DARK,v->{
+        int code=r.optInt("code");boolean active=current!=null&&current.optInt("code")==code;boolean obsolete=current!=null&&code<current.optInt("code");
+        boolean rollback=recoveryVersion(r);
+        LinearLayout item=versionSurface(active?0xffc9f5e6:rollback?0xfffff9ed:0xfff0faf7);
+        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.addView(dashboardIcon(rollback?"clock":"layers",active,36),new LinearLayout.LayoutParams(dp(36),dp(36)));
+        LinearLayout words=column();words.setPadding(dp(8),0,dp(4),0);compactLine(words,"V"+AppUpdateFlow.displayVersion(r.optString("version")),17,INK,true,2);compactLine(words,"Compilación "+code+" · "+versionDate(r.optLong("builtAt")),10,MUTED,false,0);top.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        TextView flag=versionChip(active?"✓ ACTIVA":obsolete?"HISTÓRICA":rollback?"ROLLBACK":registered?"REGISTRADA":"NUEVA",active?Color.WHITE:rollback||!registered&&!obsolete?0xff79500c:TEAL_DARK,active?0xff079b6d:rollback||!registered&&!obsolete?0xffffecc4:0xffdef4eb);top.addView(flag);item.addView(top);
+        if(!r.optString("notes").isEmpty())compactLine(item,r.optString("notes"),11,MUTED,false,3);
+        if(allow&&!obsolete){TextView action=actionText(registered?(active?"Cambiar modalidad  ›":"Distribuir  ›"):"Registrar  ›",TEAL_DARK,v->{
             if(!canManageRoles)return;
             if(!registered){new AlertDialog.Builder(this).setTitle("Registrar "+AppUpdateFlow.displayVersion(r.optString("version"))).setMessage("La compilación quedará registrada sin enviar avisos.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar",(x,w)->versionChange(d,"register",code,"")).show();return;}
             new AlertDialog.Builder(this).setTitle("Autorizar "+AppUpdateFlow.displayVersion(r.optString("version"))).setItems(new String[]{"Opcional","Recomendada (cada hora)"},(x,w)->new AlertDialog.Builder(this).setTitle(recoveryVersion(r)?"Confirmar recuperación técnica":"Confirmar distribución").setMessage("Se avisará a los usuarios con una versión anterior.").setNegativeButton("Cancelar",null).setPositiveButton("Autorizar",(y,z)->versionChange(d,"activate",code,w==0?"optional":"recommended")).show()).setNegativeButton("Cancelar",null).show();
-        });action.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);item.addView(action,new LinearLayout.LayoutParams(-1,dp(44)));}
-        appendCard(parent,item,8);
+        });action.setTextColor(Color.WHITE);action.setTextSize(11);action.setGravity(Gravity.CENTER);action.setPadding(dp(12),0,dp(12),0);action.setBackground(dashboardGradient(0xff20c997,0xff00896c,18,0));LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-2,dp(34));ap.gravity=Gravity.END;ap.topMargin=dp(4);item.addView(action,ap);}
+        appendCard(parent,item,6);
     }
     private void versionReports(JSONArray devices){
-        LinearLayout[] sections=new LinearLayout[2];Dialog report=premiumPage("","Versiones informadas","Último reporte por cuenta","",sections);
-        sections[1].setVisibility(View.GONE);LinearLayout list=card();int count=0;
-        if(devices!=null)for(int i=0;i<devices.length();i++){JSONObject u=devices.optJSONObject(i);if(u==null)continue;if(count++>0)versionDivider(list);
-            addLine(list,u.optString("name","Usuario"),15,INK,true,3);
-            addLine(list,"admin".equals(u.optString("role"))?"Administrador":"Conductor",11,MUTED,false,4);
+        LinearLayout[] sections=new LinearLayout[2];Dialog report=versionPage("Versiones informadas","Último reporte por cuenta",sections);sections[1].setVisibility(View.GONE);
+        int count=0,up=0,waiting=0,unknown=0;if(devices!=null)for(int i=0;i<devices.length();i++){JSONObject u=devices.optJSONObject(i);if(u==null)continue;count++;JSONObject o=u.optJSONObject("offered");if(o==null||u.optInt("code")<=0)unknown++;else if(u.optInt("code")>=o.optInt("code"))up++;else waiting++;}
+        versionMetricRow(sections[0],new String[]{"team","check","clock"},new String[]{String.valueOf(count),String.valueOf(up),String.valueOf(waiting)},new String[]{"Cuentas","Al día","Pendientes"});
+        if(unknown>0)compactLine(sections[0],unknown+" sin datos de distribución o instalación",11,MUTED,false,5);
+        if(devices!=null)for(int i=0;i<devices.length();i++){JSONObject u=devices.optJSONObject(i);if(u==null)continue;LinearLayout list=versionSurface(0xffebfaf4);LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.addView(dashboardIcon("person",false,40),new LinearLayout.LayoutParams(dp(40),dp(40)));LinearLayout name=column();name.setPadding(dp(9),0,0,0);compactLine(name,u.optString("name","Usuario"),15,INK,true,2);name.addView(versionChip("admin".equals(u.optString("role"))?"Administrador":"Conductor",TEAL_DARK,0xffd8f5e8));top.addView(name,new LinearLayout.LayoutParams(0,-2,1));list.addView(top);spacer(list,7);
             int installed=u.optInt("code");JSONObject offered=u.optJSONObject("offered"),event=u.optJSONObject("update");
             addLine(list,installed>0?"Instalada: "+AppUpdateFlow.displayVersion(u.optString("version"))+" · "+installed:"Sin informe todavía",12,MUTED,false,3);
             if(offered!=null){
@@ -5864,11 +5886,11 @@ public final class MainActivity extends Activity {
                     if(hits!=null&&hits.has("download_verified")&&!"download_verified".equals(event.optString("stage")))addLine(list,"Hito: descarga verificada",11,TEAL_DARK,false,3);
                     if(event.optLong("at")>0)addLine(list,"Último evento: "+versionDate(event.optLong("at")),11,MUTED,false,3);
                 }
-                addLine(list,state,13,tone,true,4);
+                list.addView(versionChip(state,tone,tone==TEAL_DARK?0xffd5f5e5:tone==ORANGE?0xffffedcb:0xffe8f1f6));
             }
-            if(u.optLong("at")>0){addLine(list,"Último contacto: "+versionDate(u.optLong("at")),11,MUTED,false,4);if(System.currentTimeMillis()/1000-u.optLong("at")>86400)addLine(list,"Sin reporte reciente (+24 h)",11,ORANGE,true,8);else spacer(list,4);}else spacer(list,8);
+            if(u.optLong("at")>0){addLine(list,"Último contacto: "+versionDate(u.optLong("at")),11,MUTED,false,4);if(System.currentTimeMillis()/1000-u.optLong("at")>86400)addLine(list,"Sin reporte reciente (+24 h)",11,ORANGE,true,8);else spacer(list,4);}else spacer(list,8);appendCard(sections[0],list,8);
         }
-        if(count==0)addLine(list,"No hay conductores habilitados para informar versiones.",13,MUTED,false,0);appendCard(sections[0],list,8);
+        if(count==0)compactLine(sections[0],"No hay conductores habilitados para informar versiones.",13,MUTED,false,0);
     }
     private void openTraffic(){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
