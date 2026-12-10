@@ -22,7 +22,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -651,6 +651,31 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
     private static void setField(MainActivity activity,String name,Object value)throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField(name);field.setAccessible(true);field.set(activity,value);
     }
+    private void checkVersionCenterPremium()throws Throwable{
+        MainActivity a=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        final Throwable[] failure={null};final android.app.Dialog[] opened={null};
+        runOnMainSync(()->{try{
+            JSONObject active=new JSONObject().put("code",4166).put("version","0.1.3.9").put("builtAt",1796870000).put("notes","Actualización por canal privado.");
+            JSONObject candidate=new JSONObject().put("code",4168).put("version","0.1.4.0").put("notes","Centro de versiones premium.");
+            JSONObject old=new JSONObject().put("code",4160).put("version","0.1.3.6").put("notes","Histórica");
+            JSONObject recovery=new JSONObject().put("code",4167).put("version","0.1.3.8-rollback").put("notes","Recuperación privada");
+            JSONObject offered=new JSONObject().put("code",4166).put("version","0.1.3.9");
+            org.json.JSONArray devices=new org.json.JSONArray().put(new JSONObject().put("name","Cuenta QA A").put("role","admin").put("code",4162).put("version","0.1.3.7").put("offered",offered)).put(new JSONObject().put("name","Cuenta QA B").put("role","admin").put("code",4166).put("version","0.1.3.9").put("offered",offered));
+            JSONObject data=new JSONObject().put("active",active).put("releases",new org.json.JSONArray().put(active)).put("candidates",new org.json.JSONArray().put(old).put(candidate).put(recovery)).put("devices",devices);
+            java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("showVersionCenter",JSONObject.class,boolean.class);method.setAccessible(true);
+            opened[0]=(android.app.Dialog)method.invoke(a,data,true);View root=opened[0].getWindow().getDecorView();
+            require(find(root,"VERSIÓN INSTALADA")!=null&&find(root,"V1.4.0")!=null,"version center current and candidate");
+            require(find(root,"V1.3.6")==null,"obsolete candidate must not appear as new");
+            require(find(root,"↻  Actualizar catálogo")!=null,"fixed catalog refresh action");
+            require(find(root,"Versiones de los conductores")!=null&&find(root,"Recuperación y rollback")!=null&&find(root,"Historial de versiones")!=null,"all three subpages accessible");
+            opened[0].dismiss();opened[0]=null;
+            opened[0]=(android.app.Dialog)method.invoke(a,data,false);root=opened[0].getWindow().getDecorView();
+            require(find(root,"Suspender avisos")==null&&find(root,"V1.4.0")==null,"non-founder cannot distribute");
+            android.util.Log.i("ViaLayoutQA","VERSION_CENTER_PREMIUM_OK");
+        }catch(Throwable t){failure[0]=t;}finally{if(opened[0]!=null)opened[0].dismiss();a.finish();}});
+        if(failure[0]!=null)throw failure[0];
+    }
+
     private void checkCompactDashboard()throws Throwable{
         // The default debug package starts at login and never connects to production.
         android.content.Intent launch=new android.content.Intent(getTargetContext(),MainActivity.class);
