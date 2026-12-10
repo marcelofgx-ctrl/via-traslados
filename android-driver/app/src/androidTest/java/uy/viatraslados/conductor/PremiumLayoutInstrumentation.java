@@ -526,10 +526,22 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             require(pill.getVisibility()==View.VISIBLE&&pill.getText().toString().contains("1.2.0"),"authorized release visible during trip without interruption");
             busy[0]=false;require(pill.performClick(),"update pill action");require(requests.size()==3,"manual check after trip");
             requests.get(2).call(200,response,"");
-            android.app.AlertDialog offer=(android.app.AlertDialog)getField(flow,"dialog");
+            android.app.Dialog offer=(android.app.Dialog)getField(flow,"dialog");
             require(offer!=null&&offer.isShowing(),"authorized release shows offer");
-            require(offer.getButton(-1).getText().toString().equals("Actualizar ahora"),"primary update action");
-            require(offer.getButton(-2).performClick(),"snooze button click");
+            require(offer.getWindow().getDecorView().findViewWithTag("premium-update-dialog")!=null,"premium update offer card");
+            require(find(offer.getWindow().getDecorView(),"Actualizar ahora")!=null,"primary update action");
+            require(find(offer.getWindow().getDecorView(),"Más tarde").performClick(),"snooze button click");
+            PremiumUpdateDialog.Steps steps=new PremiumUpdateDialog.Steps(a);steps.p.show();
+            steps.set(1,37,"Descargando la APK…");require(steps.bar.getProgress()==37&&!steps.bar.isIndeterminate(),"real byte percentage");
+            require("✓ Completado".contentEquals(steps.states[0].getText())&&"En progreso".contentEquals(steps.states[1].getText()),"preparation complete and download active");
+            steps.set(2,-1,"Comprobando firma e integridad…");require(steps.bar.isIndeterminate()&&"✓ Completado".contentEquals(steps.states[1].getText()),"verification is indeterminate, never fake percentages");
+            steps.p.dialog.dismiss();
+            PremiumUpdateDialog guide=new PremiumUpdateDialog(a,"Instalar actualización","Si Android muestra «Abrir con», elegí:","layers");
+            guide.example(guide.body,"update_chooser.webp.b64","Instalador de paquetes",165);
+            require(guide.body.getChildAt(0) instanceof android.widget.ImageView,"real chooser image must decode");
+            guide.buttons("Cancelar",null,"Continuar",null);guide.show();
+            require(find(guide.dialog.getWindow().getDecorView(),"Continuar")!=null,"guide primary action");
+            guide.dialog.dismiss();android.util.Log.i("ViaUpdateQA","PREMIUM_UPDATE_DIALOGS_OK");
         }catch(Throwable t){failure[0]=t;}});
         // AlertDialog posts its button callback to the main Looper. Drain it before checking preferences.
         waitForIdleSync();
