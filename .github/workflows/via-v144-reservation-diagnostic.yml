@@ -1,0 +1,28 @@
+name: Via reservations read-only aggregate diagnostic
+on:
+  push:
+    branches: [via-v144-reservation-premium-20261210]
+    paths: ['.github/workflows/via-v144-reservation-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify aggregate reservation counts without reading personal data
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          def read(sql):
+           assert sql.startswith('SELECT ')
+           req=urllib.request.Request(url,data=json.dumps({'sql':sql,'params':[]}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=40) as r:j=json.load(r)
+           assert j['success'] and j['result'][0]['success'];return j['result'][0]['results']
+          sql="SELECT CASE WHEN EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_soft_delete:'||b.id) THEN 'hidden' WHEN EXISTS(SELECT 1 FROM service_settings s WHERE s.setting_key='reservation_archive:'||b.id) THEN 'archived' ELSE 'visible' END AS category,COUNT(*) AS count FROM bookings b GROUP BY category"
+          print('RESERVATION_AGGREGATES',json.dumps(read(sql)),flush=True)
+          PY
