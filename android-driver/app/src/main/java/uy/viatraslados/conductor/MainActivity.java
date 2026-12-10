@@ -3327,10 +3327,49 @@ public final class MainActivity extends Activity {
         Dialog panel=premiumPage("","Configuración operativa","Preparación de toda la flota","",sections);
         OperationalCenter.preparation(this,sections,panel,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&account.equals(staffUserId)&&canManageRoles);
     }
+    private Dialog approvedReservationPage(LinearLayout[] sections){
+        ReservationPremiumUi ui=new ReservationPremiumUi(this);Dialog d=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
+        LinearLayout page=column();page.setTag("approved-reservation-center");page.setBackground(ui.grad(0xfffbfefd,0xffeef8f5,0,0));
+        LinearLayout brand=row();brand.setGravity(Gravity.CENTER_VERTICAL);brand.setPadding(dp(9),dp(4),dp(9),dp(4));brand.setBackground(ui.waves());
+        View menu=ui.iconButton("menu","Volver al centro de operaciones",d::dismiss);brand.addView(menu,new LinearLayout.LayoutParams(dp(35),dp(38)));
+        LinearLayout identity=row();identity.setGravity(Gravity.CENTER);android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);identity.addView(logo,new LinearLayout.LayoutParams(dp(30),dp(30)));
+        TextView name=ui.text("Vía Traslados",17,0xff005e4e,true);name.setPadding(dp(5),0,0,0);identity.addView(name);brand.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+        View bell=ui.iconButton("bell","Diagnóstico de alertas",()->{d.dismiss();if(canManageRoles&&staffToken!=null)openAlertDiagnostics();});brand.addView(bell,new LinearLayout.LayoutParams(dp(33),dp(38)));
+        View profile=ui.iconButton("person","Mi perfil",()->{d.dismiss();if(staffToken!=null&&driverProfile!=null)driverProfile.open();});LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(dp(34),dp(38));pp.leftMargin=dp(5);brand.addView(profile,pp);page.addView(brand);
+        LinearLayout hero=row();hero.setGravity(Gravity.CENTER_VERTICAL);hero.setPadding(dp(8),dp(5),dp(8),dp(5));hero.setBackground(ui.waves());
+        hero.addView(ui.iconButton("back","Volver",d::dismiss),new LinearLayout.LayoutParams(dp(32),dp(40)));
+        LinearLayout words=column();words.setPadding(dp(6),0,0,0);compactLine(words,"Centro de reservas",18,ReservationPremiumUi.INK,true,2);compactLine(words,"Supervisión y gestión operativa",10.5f,MUTED,false,0);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        android.widget.ImageView suv=new android.widget.ImageView(this);suv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);suv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        try(java.io.InputStream in=getAssets().open("trip_hero.webp.b64")){java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);byte[] raw=android.util.Base64.decode(out.toByteArray(),android.util.Base64.DEFAULT);suv.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(raw,0,raw.length));}catch(Exception ignored){}
+        hero.addView(suv,new LinearLayout.LayoutParams(dp(93),dp(49)));page.addView(hero);
+        ScrollView scroll=new ScrollView(this);scroll.setTag("approved-reservation-scroll");scroll.setVerticalScrollBarEnabled(false);scroll.setFillViewport(true);scroll.setClipToPadding(false);
+        LinearLayout body=column();body.setFocusableInTouchMode(true);body.setPadding(dp(8),dp(7),dp(8),dp(7));scroll.addView(body);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout footer=column();footer.setPadding(dp(6),dp(3),dp(6),dp(5));
+        String account=staffUserId;Runnable[] targets={()->{},()->openCompactTeam(),()->openReservationVehicles(),()->openOperationalPreparation()};
+        Runnable[] guarded=new Runnable[4];for(int i=0;i<4;i++){final int ix=i;guarded[i]=()->{if(ix==0)return;if(!d.isShowing()||!account.equals(staffUserId)||!canManageRoles||staffToken==null)return;d.dismiss();targets[ix].run();};}
+        footer.addView(ui.nav(new String[]{"Reservas","Conductores","Vehículos","Configuración"},new String[]{"calendar","people","car","settings"},guarded));page.addView(footer);
+        sections[0]=body;sections[1]=footer;d.setContentView(page);d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xfffbfefd));w.setLayout(-1,-1);w.setStatusBarColor(0xfffbfefd);w.setNavigationBarColor(0xffe8f7f2);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}return d;
+    }
+    private void openReservationVehicles(){
+        if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
+        final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];Dialog d=premiumPage("","Vehículos","Flota registrada en el equipo","",sections);LinearLayout body=sections[0];
+        compactLine(body,"Consultando flota…",13,MUTED,false,4);
+        api("GET","/api/admin/operational-roster",null,(code,response,error)->{
+            if(!d.isShowing()||!account.equals(staffUserId)||!canManageRoles)return;body.removeAllViews();
+            if(code!=200){compactLine(body,"No se pudo consultar la flota. Volvé a intentarlo.",13,ORANGE,true,4);return;}
+            try{JSONArray team=new JSONObject(response).getJSONArray("drivers");int shown=0;ReservationPremiumUi ui=new ReservationPremiumUi(this);
+                for(int i=0;i<team.length();i++){JSONObject member=team.optJSONObject(i);if(member==null)continue;JSONObject vehicle=member.optJSONObject("vehicle");if(vehicle==null||vehicle.isNull("plate")||vehicle.optString("plate").isEmpty())continue;shown++;
+                    LinearLayout tile=row();tile.setPadding(dp(10),dp(9),dp(10),dp(9));ui.surface(tile,Color.WHITE,0xffe5faf0,14,0xffd4e8df,2);tile.addView(ui.glyph("car",ReservationPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(40),dp(40)));
+                    LinearLayout info=column();info.setPadding(dp(10),0,0,0);compactLine(info,vehicle.optString("make","")+" "+vehicle.optString("model",""),15,INK,true,3);compactLine(info,vehicle.optString("plate")+" · "+member.optString("name"),12,MUTED,false,3);compactLine(info,vehicle.isNull("passengerCapacity")||vehicle.isNull("luggageCapacity")?"Capacidad no informada":vehicle.optInt("passengerCapacity")+" pax · "+vehicle.optInt("luggageCapacity")+" valijas",11,TEAL_DARK,true,0);tile.addView(info,new LinearLayout.LayoutParams(0,-2,1));appendCard(body,tile,7);
+                }if(shown==0)compactLine(body,"No hay vehículos registrados.",14,MUTED,false,4);
+            }catch(Exception e){compactLine(body,"Respuesta de flota inválida.",13,ORANGE,true,4);}
+        });
+        sections[1].addView(button("Volver a reservas",false,v->{d.dismiss();openReservationCenter();}),new LinearLayout.LayoutParams(-1,dp(46)));
+    }
     private void openReservationCenter(){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         final String account=staffUserId;LinearLayout[] sections=new LinearLayout[2];
-        Dialog panel=premiumPage("","Centro de reservas","Supervisión y gestión operativa","",sections);
+        Dialog panel=approvedReservationPage(sections);
         OperationalCenter.reservations(this,sections,panel,(method,path,payload,reply)->api(method,path,payload,reply::call),()->panel.isShowing()&&account.equals(staffUserId)&&canManageRoles);
     }
 
