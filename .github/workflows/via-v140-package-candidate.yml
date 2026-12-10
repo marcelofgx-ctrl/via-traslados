@@ -82,7 +82,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ matrix.source == 'candidate' && 'c00181df1328d831266b1f51766c5114758d3b57' || matrix.source }}
+          ref: ${{ matrix.source == 'candidate' && 'bc4c41c0d444a7e22861708c5a81688e80ac7bf0' || matrix.source }}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
