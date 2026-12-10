@@ -1882,6 +1882,14 @@ public final class MainActivity extends Activity {
         driverProfile.setAccount(staffUserId);if(idle&&(BuildConfig.VIA_PRODUCTION||!"admin".equals(staffRole)))driverProfile.checkReminder();
         scheduleProfileCheck(60000);
     }
+    private TextView updateReleasePill(boolean inHeader){
+        TextView pill=text("",inHeader?10:11,0xff075b49,true);
+        pill.setTag("update-release-pill");pill.setGravity(Gravity.CENTER);
+        pill.setSingleLine(!inHeader);if(inHeader)pill.setMaxLines(2);
+        pill.setIncludeFontPadding(false);pill.setPadding(dp(inHeader?5:10),dp(3),dp(inHeader?5:10),dp(3));
+        pill.setBackground(dashboardGradient(0xffe9fbf3,0xffc5eee0,18,0xff72bda7));pill.setMinHeight(dp(30));
+        pill.setVisibility(View.GONE);pill.setFocusable(true);return pill;
+    }
     private void dashboard() {
         if (operatorKey == null && staffToken == null) return;
         if(appUpdates!=null)appUpdates.account(staffToken==null?"":staffUserId);
@@ -1913,7 +1921,17 @@ public final class MainActivity extends Activity {
         addLine(brand, "ajustes".equals(tab)?"Ajustes":"historial".equals(tab)?"Historial":"viajes".equals(tab)?"Agenda de traslados":"admin".equals(staffRole) ? "Centro de operaciones" : "Mi espacio de conductor",
             12, MUTED, false, 0);
 
+        final boolean eligibleUpdate=appUpdates!=null&&staffToken!=null&&!staffUserId.isEmpty();
+        boolean hasAcceptedBadge=false;for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(r!=null&&"accepted".equals(r.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,System.currentTimeMillis()/1000))){hasAcceptedBadge=true;break;}}
+        final boolean inHeader=eligibleUpdate&&!hasAcceptedBadge&&AppUpdateFlow.headerFits(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
+        TextView headerUpdate=null;
+        if(inHeader){
+            headerUpdate=updateReleasePill(true);
+            LinearLayout.LayoutParams up=new LinearLayout.LayoutParams(dp(92),dp(38));up.rightMargin=dp(6);
+            header.addView(headerUpdate,up);
+        }
         TextView refresh = actionText("↻", TEAL_DARK, v -> {
+            if(appUpdates!=null)appUpdates.refreshRelease();
             routeProviderMissing=false;
             routeFailures.clear();
             routeLastFailureAt=0;
@@ -1939,14 +1957,12 @@ public final class MainActivity extends Activity {
         }
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         bookingSyncLabel=text("",10,MUTED,false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setPadding(dp(8),dp(2),dp(8),dp(2));
-        if(appUpdates!=null&&staffToken!=null&&!staffUserId.isEmpty()){
+        if(eligibleUpdate&&!inHeader){
             LinearLayout syncRow=row();syncRow.setGravity(Gravity.CENTER_VERTICAL);syncRow.setPadding(dp(10),0,dp(10),0);
             syncRow.addView(bookingSyncLabel,new LinearLayout.LayoutParams(0,-2,1));
-            TextView updatePill=text("",10,0xff523700,true);updatePill.setTag("update-release-pill");updatePill.setGravity(Gravity.CENTER);updatePill.setSingleLine(true);
-            updatePill.setPadding(dp(11),dp(5),dp(11),dp(5));updatePill.setBackground(bg(0xffffe3a3,18,0xffd7a349));updatePill.setMinHeight(dp(30));
-            updatePill.setVisibility(View.GONE);updatePill.setFocusable(true);syncRow.addView(updatePill,new LinearLayout.LayoutParams(-2,-2));
-            root.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));appUpdates.bindIndicator(updatePill);
-        }else{root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));if(appUpdates!=null)appUpdates.bindIndicator(null);}
+            TextView updatePill=updateReleasePill(false);syncRow.addView(updatePill,new LinearLayout.LayoutParams(-2,-2));
+            root.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));appUpdates.bindIndicator(updatePill,false);
+        }else{root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));if(appUpdates!=null)appUpdates.bindIndicator(headerUpdate,inHeader);}
         renderBookingSync();
         monitorStatusLabel=null;externalPermissionLabel=null;
         if(!"ajustes".equals(tab)&&!"historial".equals(tab))addRequestAvailability();
@@ -6051,7 +6067,7 @@ public final class MainActivity extends Activity {
     }
     private void versionChange(Dialog d,String action,int code,String mode){
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
-        try{api("PATCH","/api/admin/app-versions",new JSONObject().put("action",action).put("code",code).put("mode",mode),(status,body,error)->{if(status==200){d.dismiss();openAppVersions();}else message(error.isEmpty()?"No se pudo modificar la distribución":error);});}catch(Exception e){message("No se pudo preparar la operación.");}
+        try{api("PATCH","/api/admin/app-versions",new JSONObject().put("action",action).put("code",code).put("mode",mode),(status,body,error)->{if(status==200){if(appUpdates!=null)appUpdates.refreshRelease();d.dismiss();openAppVersions();}else message(error.isEmpty()?"No se pudo modificar la distribución":error);});}catch(Exception e){message("No se pudo preparar la operación.");}
     }
     private void confirmDriverStatus(String id,String name,String target) {
         boolean block="blocked".equals(target);
