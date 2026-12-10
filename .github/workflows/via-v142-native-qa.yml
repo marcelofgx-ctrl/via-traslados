@@ -1,0 +1,125 @@
+name: Via 1.4.2 premium update dialogs and installer guidance and inherited regression QA
+on:
+  push:
+    branches: [via-v142-premium-update-flow-20261210]
+    paths: ['.github/workflows/via-v142-native-qa.yml', 'android-driver/app/src/main/java/uy/viatraslados/conductor/AppUpdateFlow.java', 'android-driver/app/src/main/java/uy/viatraslados/conductor/MainActivity.java', 'android-driver/app/src/androidTest/java/uy/viatraslados/conductor/PremiumLayoutInstrumentation.java']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  alert-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28,32,35,36]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Use previously validated Google-hosted Maven Central mirror
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/settings.gradle')
+          s=p.read_text()
+          old='''        maven {
+                      url = uri("https://repo1.maven.org/maven2")
+                      content {
+                          includeModule("org.jetbrains.kotlinx", "kotlinx-coroutines-android")
+                          includeModule("com.google.guava", "listenablefuture")
+                      }
+                  }'''
+          # Preserve all dependency versions; use the validated full Central mirror.
+          import re
+          pattern=r'        maven \{\s*url = uri\("https://repo1\.maven\.org/maven2"\)\s*content \{[^}]+\}\s*\}'
+          s,n=re.subn(pattern,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',s)
+          assert n==1
+          s=s.replace('repositories { google(); mavenCentral(); gradlePluginPortal() }','repositories { google(); maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() }')
+          p.write_text(s)
+          PY
+      - name: Validate candidate backend modules syntax
+        run: |
+          node --input-type=module --check < backend/operational-v121.js
+          node --input-type=module --check < backend/worker.js
+          node --input-type=module --check < backend/customer-auth.js
+      - name: Build isolated QA app and instrumentation
+        run: |
+          set -euo pipefail
+          gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --offline || gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio
+          script: |
+            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if test "${{ matrix.api }}" -ge 33; then adb shell pm grant uy.viatraslados.conductor.autoprecalcqa android.permission.POST_NOTIFICATIONS; fi
+            adb shell cmd notification set_dnd all || true
+            adb shell media volume --stream 5 --set 5 || true
+            adb shell am instrument -w -e alert_signal true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-alert-tests.txt
+            if ! grep -F 'ALERT_SIGNAL_OK' /tmp/via-alert-tests.txt; then adb logcat -d -s ViaAlertQA:I AndroidRuntime:E | tail -150; exit 1; fi
+            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-regression.txt
+            if ! grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-regression.txt; then adb logcat -d -s ViaLayoutQA:I AndroidRuntime:E | tail -150; exit 1; fi
+            mkdir -p refined-evidence
+            adb shell wm density 360
+            adb shell wm size 900x1845
+            adb shell settings put system font_scale 1.0
+            adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined.txt
+            grep -F 'REFINED_TRIP_OK' /tmp/via-refined.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/normal.png
+            test -s refined-evidence/normal.png
+            adb shell wm size 720x1440
+            adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined-compact.txt
+            grep -F 'REFINED_TRIP_OK' /tmp/via-refined-compact.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/compact.png
+            test -s refined-evidence/compact.png
+            adb shell wm size 972x2160
+            adb shell settings put system font_scale 1.3
+            adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined-largefont.txt
+            grep -F 'REFINED_TRIP_OK' /tmp/via-refined-largefont.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/largefont.png
+            test -s refined-evidence/largefont.png
+            adb shell settings put system font_scale 1.0
+            adb shell wm size 720x1440
+            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-compact.txt
+            grep -F 'QUOTE_V137_OK' /tmp/via-quote-compact.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-compact.png
+            test -s refined-evidence/quote-compact.png
+            adb shell wm size 900x1890
+            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-normal.txt
+            grep -F 'QUOTE_V137_OK' /tmp/via-quote-normal.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-normal.png
+            test -s refined-evidence/quote-normal.png
+            adb shell wm size 972x2160
+            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-large.txt
+            grep -F 'QUOTE_V137_OK' /tmp/via-quote-large.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-large.png
+            test -s refined-evidence/quote-large.png
+            adb shell settings put system font_scale 1.3
+            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-largefont.txt
+            grep -F 'QUOTE_V137_OK' /tmp/via-quote-largefont.txt
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-largefont.png
+            test -s refined-evidence/quote-largefont.png
+            adb shell wm size reset
+            adb shell wm density reset
+            adb shell settings put system font_scale 1.0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v142-native-regression-android-${{ matrix.api }}
+          path: refined-evidence/
+          if-no-files-found: warn
