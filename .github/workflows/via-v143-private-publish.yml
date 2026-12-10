@@ -269,7 +269,19 @@ jobs:
           def latest(p):
            d=call(p+'/versions');d=d['items'] if isinstance(d,dict) else d
            return d[0]['id']
-          target=latest(dl);assert target!=old_dl and target in pathlib.Path('/tmp/stage.txt').read_text()
+          import re
+          stage=pathlib.Path('/tmp/stage.txt').read_text()
+          ids=re.findall(r'Worker Version ID:\s*([0-9a-fA-F-]{36})',stage)
+          assert len(ids)==1 and ids[0]!=old_dl,'Unambiguous uploaded version required'
+          target=ids[0]
+          # Cloudflare's version listing can lag a successful upload.
+          for attempt in range(24):
+           observed=latest(dl)
+           if observed==target:break
+           print('WAITING_FOR_UPLOADED_VERSION',target,observed,flush=True)
+           time.sleep(5)
+          else:raise AssertionError('Uploaded version not visible; refuse deployment')
+          assert active(dl)==old_dl and active(api)==old_api and active(web)==old_web,'Concurrent production change'
           preview='https://'+target[:8]+'-via-traslados-apk-v129.marcelof-gx.workers.dev/'
           def guard(expected):
            assert active(dl)==expected and active(api)==old_api and active(web)==old_web
