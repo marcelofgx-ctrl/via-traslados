@@ -5913,8 +5913,10 @@ public final class MainActivity extends Activity {
             int installed=u.optInt("code");JSONObject offered=u.optJSONObject("offered"),event=u.optJSONObject("update");
             addLine(list,installed>0?"Instalada: "+AppUpdateFlow.displayVersion(u.optString("version"))+" · "+installed:"Sin informe todavía",12,MUTED,false,3);
             if(offered!=null){
-                int target=offered.optInt("code");addLine(list,"Disponible: "+AppUpdateFlow.displayVersion(offered.optString("version"))+" · "+target,12,MUTED,false,3);
-                String state="Actualización pendiente";int tone=ORANGE;
+                int target=offered.optInt("code");boolean bridge=u.optBoolean("bridgeRequired");addLine(list,(bridge?"Paso de compatibilidad: ":"Disponible: ")+AppUpdateFlow.displayVersion(offered.optString("version"))+" · "+target,12,MUTED,false,3);
+                JSONObject finalTarget=u.optJSONObject("finalTarget");if(bridge&&finalTarget!=null)addLine(list,"Después actualizará a "+AppUpdateFlow.displayVersion(finalTarget.optString("version")),11,TEAL_DARK,true,4);
+                JSONObject bridgeUpdate=u.optJSONObject("bridgeUpdate");if(bridgeUpdate!=null&&bridgeUpdate.optBoolean("confirmed"))addLine(list,"✓ Compatibilidad instalada",11,TEAL_DARK,true,3);
+                String state=installed<=0?"Sin informe de instalación":bridge?"Compatibilidad pendiente":"Actualización pendiente";int tone=ORANGE;
                 if(installed>=target){state=event!=null&&event.optBoolean("confirmed")&&installed==target?"Instalación confirmada":"Al día";tone=TEAL_DARK;}
                 else if(event!=null&&event.optInt("target")==target){
                     tone=0xff2874a6;
@@ -5930,7 +5932,7 @@ public final class MainActivity extends Activity {
                         case "verification_error":state="Error de verificación";tone=0xffb3261e;break;
                     }
                     JSONObject hits=event.optJSONObject("hits");
-                    if(hits!=null&&hits.has("download_verified")&&!"download_verified".equals(event.optString("stage")))addLine(list,"Hito: descarga verificada",11,TEAL_DARK,false,3);
+                    if(hits!=null){String[][] milestones={{"detected","Detectada"},{"notice_posted","Notificación emitida"},{"screen_presented","Aviso presentado"},{"download_started","Descarga iniciada"},{"download_verified","Archivo verificado"},{"installer_opened","Instalador abierto"}};for(String[] milestone:milestones){long ts=hits.optLong(milestone[0]);if(ts>0)addLine(list,"✓ "+milestone[1]+" · "+versionDate(ts),10,TEAL_DARK,false,2);}}
                     if(event.optLong("at")>0)addLine(list,"Último evento: "+versionDate(event.optLong("at")),11,MUTED,false,3);
                 }
                 list.addView(versionChip(state,tone,tone==TEAL_DARK?0xffd5f5e5:tone==ORANGE?0xffffedcb:0xffe8f1f6));
