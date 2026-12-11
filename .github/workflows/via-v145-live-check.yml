@@ -42,6 +42,8 @@ jobs:
           matches=[part.get_payload(decode=True) for part in msg.iter_parts() if (part.get_filename() or part.get_param('name',header='content-disposition'))=='index.mjs']
           assert len(matches)==1
           source=matches[0].decode('utf-8')
+          assert version(api)=='db8557cd-04a0-45ca-b644-dcfac55d7dd2'
+          assert hashlib.sha256(source.encode()).hexdigest()=='d18d169d73683b0376723d4ec7d0b6b94a5d27539f9bc2e45b9e70ad1df64d47'
           print('API_SHA',hashlib.sha256(source.encode()).hexdigest())
           print('PRIVATE_GATEWAY',source.count('const __viaV138PrivateWrapper'),source.count('const __viaV144ReservationWrapper'))
           import json
@@ -52,5 +54,6 @@ jobs:
            assert j['success'] and j['result'][0]['success'];return j['result'][0]['results']
           print('CATALOG',read("SELECT setting_key,json_extract(setting_value,'$.code') code,json_extract(setting_value,'$.sha256') hash FROM service_settings WHERE setting_key IN ('driver_app_active','driver_app_candidate:4178','driver_app_candidate:4179','driver_app_release:4178','driver_app_release:4179')"))
           print('INSTALLED',read("SELECT CAST(json_extract(setting_value,'$.code') AS INTEGER) code,count(*) n FROM service_settings WHERE setting_key LIKE 'driver_app_seen:%' GROUP BY 1"))
+          print('V145_PILOT_EVENTS',read("SELECT json_extract(setting_value,'$.stage') stage,count(*) n FROM service_settings WHERE setting_key LIKE 'driver_app_pilot145:%' GROUP BY 1"))
           print('EVENTS',read("SELECT CAST(json_extract(setting_value,'$.target') AS INTEGER) target,count(*) n FROM service_settings WHERE setting_key LIKE 'driver_app_update:%' GROUP BY 1"))
           PY
