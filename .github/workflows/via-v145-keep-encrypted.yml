@@ -1,0 +1,55 @@
+name: Preserve seven verified encrypted APK pairs for 30 days
+on:
+  push:
+    branches: [via-apk-retention-readonly-20261211]
+    paths: ['.github/workflows/via-v145-keep-encrypted.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  preserve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: [{"v":"v145","id":16516171222,"digest":"e8c53f1469ffd02dc3f178789a78b685cc97a9590ac184b0dceaf1d866ff3dc2"},{"v":"v139","id":16359506191,"digest":"aabe357c39af76509b27ee8468b113b59c3462a42174fc1e3dae7159795190a1"},{"v":"v140","id":16397415871,"digest":"a3bf35543ddb2cdc8a1fa64a0a9f64d88f77f9bc65629799ca5d3e54773f9e9d"},{"v":"v141","id":16408897814,"digest":"4ea14dde13019bfaef339a1563f59379dbd77f1e765fd4327a88c3d8580c0719"},{"v":"v142","id":16412434575,"digest":"e62909775d68bc5389012a54a9ad067de2ef873745832eae0d52685419a1bba4"},{"v":"v143","id":16421550859,"digest":"6a25cb562fa55bbb60977c0c1e49dabde0cddcc65c80967d834af715fae73ed3"},{"v":"v144","id":16465325212,"digest":"e92769f115ff8fea8a5ba478b9c1ead6ba8ba1d0d173c6db2bd24f2e403485e1"}]
+    steps:
+      - name: Verify original archive and retain only the encrypted envelope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/${{ github.repository }}/actions/artifacts/${{ matrix.id }}/zip > original.zip
+          echo "${{ matrix.digest }}  original.zip" | sha256sum -c -
+          python - <<'PY'
+          import zipfile,pathlib
+          name='${{ matrix.v }}-signed.via'
+          with zipfile.ZipFile('original.zip') as z:
+           assert z.namelist()==[name]
+           blob=z.read(name)
+           assert blob.startswith(b'VIA139E1') and len(blob)>200000000
+           pathlib.Path(name).write_bytes(blob)
+          PY
+          sha256sum *.via > "$RUNNER_TEMP/original.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: copy
+        with:
+          name: via-${{ matrix.v }}-and-recovery-encrypted
+          path: ${{ matrix.v }}-signed.via
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Restore and compare the exact ciphertext
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir verify && cd verify
+          for n in 1 2 3 4; do
+            if gh api repos/${{ github.repository }}/actions/artifacts/${{ steps.copy.outputs.artifact-id }}/zip > check.zip; then break; fi
+            sleep 5
+          done
+          unzip -p check.zip '${{ matrix.v }}-signed.via' > '${{ matrix.v }}-signed.via'
+          sha256sum -c "$RUNNER_TEMP/original.sha256"
