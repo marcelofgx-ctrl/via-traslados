@@ -1,0 +1,98 @@
+name: Via 145 authenticated founder pilot
+on:
+  push:
+    branches: [via-v145-requests-premium-20261211]
+    paths: ['.github/workflows/via-v145-founder-api.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qa:
+    concurrency:
+      group: via-v30-poi-prod-api-web-atomic
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Retrieve exact immutable source without production writes
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach /tmp/via-api-audit 00611bbde4333203e1b2809863099293c572ce83
+          mkdir -p /tmp/via-soft-delete
+          cd /tmp/via-api-audit
+          python - <<'PY'
+          import runpy,hashlib,os,urllib.request,email,pathlib
+          from email import policy
+          m=runpy.run_path('scripts/via-resilience-api-build.py')
+          api=m['API'];web=m['WEB'];version=m['M']['version'];p=m['P']
+          assert version(api)=='8d1855cf-89bb-4ef6-9265-81afd87b61b1' and version(web)=='5cea6598-356e-4515-9991-dcd2e88d11e6'
+          assert p['latest_uploaded_version'](api)==version(api)
+          u='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api
+          req=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+          with urllib.request.urlopen(req,timeout=25) as res:
+           mime=res.headers.get('Content-Type','');raw=res.read()
+          msg=email.message_from_bytes(('Content-Type: '+mime+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=policy.default)
+          matches=[part.get_payload(decode=True) for part in msg.iter_parts() if (part.get_filename() or part.get_param('name',header='content-disposition'))=='index.mjs']
+          assert len(matches)==1
+          source=matches[0].decode('utf-8')
+          assert hashlib.sha256(source.encode()).hexdigest()=='b20e17203899b225e8b089dc147ecad2cc90a321b1946626e6827f79a3fd1eea'
+          pathlib.Path('/tmp/via-soft-delete/baseline.mjs').write_text(source)
+          PY
+      - name: Add private route wrapper to exact live bundle and verify syntax
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import re,pathlib,hashlib
+          out=pathlib.Path('/tmp/via-soft-delete')
+          source=(out/'baseline.mjs').read_text()
+          def module(v):
+           s=pathlib.Path('backend/private-apk-v'+v+'.js').read_text()
+           s=re.sub(r'^export (?=(?:async )?function )','',s,flags=re.M)
+           assert not re.search(r'^\s*(?:import|export)\s',s,re.M)
+           return s
+          old,new=module('138'),module('145')
+          assert source.count(old)==1,'Live private module does not match'
+          final=source.replace(old,new)
+          assert final.replace(new,old)==source
+          (out/'index.mjs').write_text(final)
+          print('V145_BUNDLE',hashlib.sha256(final.encode()).hexdigest())
+          PY
+          node --experimental-default-type=module --experimental-sqlite tests/via-v143-update-bridge.mjs
+          node --experimental-default-type=module --experimental-sqlite tests/via-v144-reservation-premium.mjs
+          node --check /tmp/via-soft-delete/index.mjs
+          node --experimental-default-type=module tests/via-v138-private-apk.mjs
+          node tests/via-v138-download-origin.mjs
+          sed 's/private-apk-v138/private-apk-v145/' tests/via-v138-private-apk.mjs > tests/pilot-regression.mjs
+          node tests/pilot-regression.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-v145-and-recovery-encrypted
+          run-id: 48770621313
+          github-token: ${{ github.token }}
+          path: encrypted
+      - name: Extract verified signed candidate on runner only
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node scripts/v139-artifact-envelope.cjs decrypt encrypted/v145-signed.via /tmp/via145-test.tar
+          mkdir -p /tmp/via145-test
+          tar -C /tmp/via145-test -xf /tmp/via145-test.tar
+          (cd /tmp/via145-test && sha256sum -c SHA256SUMS.txt)
+      - name: Test scoped access against signed bytes and exact API using synthetic accounts
+        run: |
+          set -euo pipefail
+          apk=/tmp/via145-test/via-traslados-conductor-v145.apk
+          node --experimental-sqlite tests/via-v145-pilot.mjs "$apk"
+          node --experimental-sqlite tests/via-v145-exact.mjs "$apk" /tmp/via-soft-delete/index.mjs 2>/tmp/pilot-error || { grep -E '^(Error|TypeError|ReferenceError|AssertionError|SyntaxError|RangeError|    at |  actual:|  expected:)' /tmp/pilot-error | cut -c1-150 | head -16; exit 1; }
+      - name: Clean source
+        if: always()
+        run: rm -rf /tmp/via145-test /tmp/via145-test.tar /tmp/pilot-error /tmp/via-soft-delete /tmp/via-parser /tmp/via-v138-stage.py /tmp/via-v138-upload.log
