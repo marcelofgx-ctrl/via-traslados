@@ -1,4 +1,4 @@
-name: Via 145 authenticated founder pilot
+name: Via 145 authenticated founder pilot QA
 on:
   push:
     branches: [via-v145-requests-premium-20261211]
