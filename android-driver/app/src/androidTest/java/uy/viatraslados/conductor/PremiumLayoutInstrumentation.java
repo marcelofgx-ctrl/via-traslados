@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 /** Measures actual Android views; no server, accounts or real bookings. */
 public final class PremiumLayoutInstrumentation extends Instrumentation {
