@@ -1,0 +1,55 @@
+name: Preserve signed 1.4.6 encrypted APK pair for 30 days
+on:
+  push:
+    branches: [via-release-contract-20261211]
+    paths: ['.github/workflows/via-v146-keep-encrypted.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  preserve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: [{"v":"v146","id":16524917794,"digest":"ff97c35d5970e74ef099ef328b15ab6c1c09e189ecee76088465583d54ecf9dc"}]
+    steps:
+      - name: Verify original archive and retain only the encrypted envelope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/${{ github.repository }}/actions/artifacts/${{ matrix.id }}/zip > original.zip
+          echo "${{ matrix.digest }}  original.zip" | sha256sum -c -
+          python - <<'PY'
+          import zipfile,pathlib
+          name='${{ matrix.v }}-signed.via'
+          with zipfile.ZipFile('original.zip') as z:
+           assert z.namelist()==[name]
+           blob=z.read(name)
+           assert blob.startswith(b'VIA139E1') and len(blob)>200000000
+           pathlib.Path(name).write_bytes(blob)
+          PY
+          sha256sum *.via > "$RUNNER_TEMP/original.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: copy
+        with:
+          name: via-${{ matrix.v }}-and-recovery-encrypted
+          path: ${{ matrix.v }}-signed.via
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Restore and compare the exact ciphertext
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir verify && cd verify
+          for n in 1 2 3 4; do
+            if gh api repos/${{ github.repository }}/actions/artifacts/${{ steps.copy.outputs.artifact-id }}/zip > check.zip; then break; fi
+            sleep 5
+          done
+          unzip -p check.zip '${{ matrix.v }}-signed.via' > '${{ matrix.v }}-signed.via'
+          sha256sum -c "$RUNNER_TEMP/original.sha256"
