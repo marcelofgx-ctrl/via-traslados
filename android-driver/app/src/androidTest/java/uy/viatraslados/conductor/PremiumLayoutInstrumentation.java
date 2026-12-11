@@ -22,7 +22,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkPremiumRequests();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -707,6 +707,49 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(failure[0]!=null)throw failure[0];
     }
 
+    private void checkPremiumRequests()throws Throwable{
+        final MainActivity activity=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            uiStep("request presentation dates and real observed events",()->{
+                long now=java.time.Instant.parse("2026-12-11T10:05:00Z").getEpochSecond();
+                JSONObject a=new JSONObject().put("id","QA-A").put("status","requested").put("date","2026-12-12").put("time","10:00").put("created_at","2026-12-11 10:03:00").put("updated_at","2026-12-11T10:03:00Z");
+                JSONObject b=new JSONObject(a.toString()).put("id","QA-B").put("date","2026-12-15").put("created_at",now-3600);
+                require(RequestPresentation.receipt(a).contains("07:03"),"UTC receipt converted to Uruguay");require("Hace 2 min".equals(RequestPresentation.age(a,now)),"real receipt age");
+                require(RequestPresentation.urgency(a,now)==0&&RequestPresentation.urgency(b,now)==2,"age thresholds");require(RequestPresentation.epoch(null)==-1&&RequestPresentation.received(new JSONObject())==-1,"unknown receipt stays unknown");
+                require("2026-12-11".equals(RequestPresentation.day(a,true))&&"2026-12-12".equals(RequestPresentation.day(a,false)),"distinct date grouping");
+                require("Mañana".equals(RequestPresentation.relativeDay("2026-12-12",now)),"relative day Uruguay");
+                java.util.List<JSONObject> list=java.util.Arrays.asList(b,a);require(RequestPresentation.sorted(list,false,false).get(0)==a,"trip ascending");require(RequestPresentation.sorted(list,true,false).get(0)==b,"receipt ascending");require(RequestPresentation.sorted(list,true,true).get(0)==a,"receipt descending");
+                RequestPresentation.Fold fold=new RequestPresentation.Fold();fold.everything(false);require(!fold.open("x",true),"collapse all");fold.set("x",true);require(fold.open("x",false),"independent expansion");fold.everything(true);require(fold.open("y",false),"expand all");
+                RequestPresentation.Feed feed=new RequestPresentation.Feed();feed.account("qa");org.json.JSONArray rows=new org.json.JSONArray().put(a).put(b);feed.update(rows,now);require(feed.unread()==2,"two real observed notices");feed.update(rows,now+20);require(feed.unread()==2,"no repeated notices");feed.markAll();require(feed.unread()==0,"mark all");
+                JSONObject cancelled=new JSONObject(a.toString()).put("status","cancelled").put("updated_at",now+20);feed.update(new org.json.JSONArray().put(cancelled),now+20);require(feed.unread()==1&&feed.rows().size()==3,"explicit cancellation only, no disappearance event");feed.account("other");require(feed.unread()==0&&feed.rows().isEmpty(),"account isolated");
+            });
+            uiStep("native month day and independent card folds",()->{
+                setField(activity,"staffRole","admin");setField(activity,"staffToken","synthetic-layout-only");setField(activity,"staffUserId","qa-requests");setField(activity,"tab","solicitudes");setField(activity,"subtab","nuevas");
+                JSONObject one=new JSONObject().put("id","VIA-QA-REQ-1").put("status","requested").put("canQuote",true).put("date","2026-12-12").put("time","10:00").put("created_at","2026-12-11T10:03:00Z").put("origin","Calle de ensayo, Canelones").put("destination","Aeropuerto de ensayo").put("passengers",1).put("bags",2).put("route",new JSONObject().put("distanceKm",2.9).put("durationMinutes",13));
+                JSONObject two=new JSONObject(one.toString()).put("id","VIA-QA-REQ-2").put("time","15:30").put("destination","Punta del Este");
+                JSONObject three=new JSONObject(one.toString()).put("id","VIA-QA-REQ-3").put("date","2026-12-15").put("canQuote",false);
+                setField(activity,"bookings",new org.json.JSONArray().put(one).put(two).put(three));
+                LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
+                java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("premiumRequests",LinearLayout.class);method.setAccessible(true);method.invoke(activity,body);
+                require(find(body,"Diciembre 2026")!=null&&find(body,"12 dic.")!=null&&find(body,"15 dic.")!=null,"calendar groups");
+                require(find(body,"VIA-QA-REQ-1")!=null&&find(body,"VIA-QA-REQ-2")!=null&&find(body,"VIA-QA-REQ-3")==null,"first day only");
+                View collapse=findDescription(body,"Contraer todo");require(collapse!=null&&collapse.performClick()&&find(body,"12 dic.")==null,"collapse month");
+                View expand=findDescription(body,"Expandir todo");require(expand!=null&&expand.performClick()&&find(body,"VIA-QA-REQ-3")!=null,"expand all");
+                require(find(body,"Sugerir precio  →")!=null,"authorized quote action");
+                LinearLayout results=(LinearLayout)getField(activity,"premiumRequestResults");require(results!=null,"live results");
+                java.lang.reflect.Method refresh=MainActivity.class.getDeclaredMethod("showBookings",LinearLayout.class,String.class);refresh.setAccessible(true);refresh.invoke(activity,results,"solicitudes");require(find(body,"VIA-QA-REQ-3")!=null,"fold survives refresh");
+                require(findDescription(body,"Opciones de VIA-QA-REQ-1")!=null,"contextual menu");
+                for(int width:new int[]{320,360,384,411}){
+                    float den=activity.getResources().getDisplayMetrics().density;int px=Math.round((width-24)*den);body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());
+                    require(find(body,"Solicitudes").getWidth()>0,"title width");
+                    require(find(body,"Nuevas (3)").getWidth()>0,"segmented count");
+                    if(width==384){android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas c=new android.graphics.Canvas(bmp);c.drawColor(0xfff0faf8);body.draw(c);queueImage(activity,bmp,"requests-v145-native.png");}
+                }
+                android.util.Log.i("ViaLayoutQA","REQUESTS_V145_NATIVE_OK");
+            });
+            flushImages();
+        }finally{runOnMainSync(()->{try{setField(activity,"staffToken",null);setField(activity,"staffUserId","");}catch(Exception ignored){}activity.finish();});}
+    }
     private void checkCompactDashboard()throws Throwable{
         // The default debug package starts at login and never connects to production.
         android.content.Intent launch=new android.content.Intent(getTargetContext(),MainActivity.class);
