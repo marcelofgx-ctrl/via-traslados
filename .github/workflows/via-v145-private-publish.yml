@@ -25,7 +25,8 @@ jobs:
             if test "$(echo "$result" | jq -r .status)" = completed; then
               echo "$result" | jq -e '.conclusion=="success"' >/dev/null
               gh api repos/${{ github.repository }}/actions/runs/48770621313/jobs | jq -e '[.jobs[]] | length==6 and all(.[]; .conclusion=="success")' >/dev/null
-              gh api repos/${{ github.repository }}/actions/runs/48770621313/artifacts | jq -e '[.artifacts[]|select(.name=="via-v145-and-recovery-encrypted" and .expired==false)]|length==1' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48781742529 | jq -e '.head_sha=="997c7984eeb42aee0f21e52a7e59b1dbd960b4d5" and .conclusion=="success"' >/dev/null
+              gh api repos/${{ github.repository }}/actions/runs/48781742529/artifacts | jq -e '[.artifacts[]|select(.expired==false)|.name] | sort==["via-v139-and-recovery-encrypted","via-v140-and-recovery-encrypted","via-v141-and-recovery-encrypted","via-v142-and-recovery-encrypted","via-v143-and-recovery-encrypted","via-v144-and-recovery-encrypted","via-v145-and-recovery-encrypted"]' >/dev/null
               exit 0
             fi
             sleep 25
@@ -43,7 +44,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: via-v145-and-recovery-encrypted
-          run-id: 48770621313
+          run-id: 48781742529
           github-token: ${{ github.token }}
           path: encrypted
       - name: Decrypt verified official packages only inside release runner
@@ -61,7 +62,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: via-v139-and-recovery-encrypted
-          run-id: 48456794679
+          run-id: 48781742529
           github-token: ${{ github.token }}
           path: predecessor
       - name: Preserve the previous private pair without public exposure
@@ -81,7 +82,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: via-v140-and-recovery-encrypted
-          run-id: 48526950745
+          run-id: 48781742529
           github-token: ${{ github.token }}
           path: predecessor140
       - name: Preserve the previous private pair without public exposure
@@ -101,7 +102,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: via-v141-and-recovery-encrypted
-          run-id: 48553895235
+          run-id: 48781742529
           github-token: ${{ github.token }}
           path: predecessor141
       - name: Preserve the previous private pair without public exposure
@@ -121,7 +122,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: via-v142-and-recovery-encrypted
-          run-id: 48563422791
+          run-id: 48781742529
           github-token: ${{ github.token }}
           path: predecessor142
       - name: Preserve the previous private pair without public exposure
@@ -141,7 +142,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: via-v143-and-recovery-encrypted
-          run-id: 48578322735
+          run-id: 48781742529
           github-token: ${{ github.token }}
           path: predecessor143
       - name: Preserve the previous private pair without public exposure
@@ -161,7 +162,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: via-v144-and-recovery-encrypted
-          run-id: 48654125947
+          run-id: 48781742529
           github-token: ${{ github.token }}
           path: predecessor144
       - name: Preserve the previous private pair without public exposure
