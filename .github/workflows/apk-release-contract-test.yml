@@ -1,0 +1,20 @@
+name: APK release contract - offline unit tests
+on:
+  push:
+    branches: [via-release-contract-20261211]
+    paths:
+      - 'scripts/apk-release-contract.cjs'
+      - 'tests/apk-release-contract.cjs'
+      - '.github/workflows/apk-release-contract-test.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test pure metadata and privacy contract
+        run: node --test tests/apk-release-contract.cjs
