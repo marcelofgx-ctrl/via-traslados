@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict');
+const plan=require('../scripts/apk-retention-plan.cjs');
+const sample={complete:true,asOf:2000000,active:[4176],previousStable:[4174],productionRecovery:[4177],candidate:[4178],candidateRecovery:[4179],installed:[4174],offered:[4178],pending:[],referenced:[],workflowDependencies:[4172],pinned:[],packages:[4170,4172,4174,4176,4177,4178,4179].map(code=>({code,builtAt:1,bytes:64000000,sha256:'a'.repeat(64),commit:'b'.repeat(40),historyPreserved:true,exactArchiveVerified:true}))};
+assert.equal(plan(sample).review,1);
+assert.equal(plan(sample).potentialBytes,64000000);
+assert.equal(plan({...sample,complete:false}).review,0);
+assert.equal(plan({...sample,installed:[9999]}).review,0);
+assert.equal(plan({...sample,packages:sample.packages.map(p=>({...p,exactArchiveVerified:false}))}).review,0);
+assert.equal(plan({...sample,workflowDependencies:[4172,4170]}).review,0);
+console.log('APK_RETENTION_PLAN_OK');
