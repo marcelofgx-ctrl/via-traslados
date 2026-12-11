@@ -9,11 +9,14 @@ const env={DB:{prepare(sql){return{bind(...args){return{first:async()=>db.prepar
 
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const founder=hash('test-session-founder-145'),admin=hash('test-session-other-admin'),driver=hash('test-session-driver-145');
-const active={code:4176,version:'0.1.4.4',sha256:'cdef01a0800cfcf91c1d2e2b56abc3c684a4f30d1d24dcd64e76bf003cad1b45',url:'https://via-traslados-apk-v129.marcelof-gx.workers.dev/via-traslados-conductor-v144.apk'};
-const candidate={code:4178,version:'0.1.4.5',sha256:'14b22226cc57a6a248261310de9e8d399cd1135184af8918ee6eae42244b46fe',url:active.url.replace('144','145'),notes:'Pilot'};
+const snapshot=JSON.parse(fs.readFileSync(process.argv[4],'utf8'));
+const active=snapshot.active;
+const candidate=snapshot.candidate;
+assert.equal(active.code,4176);assert.equal(candidate.code,4178);
+assert.equal(candidate.sha256,'14b22226cc57a6a248261310de9e8d399cd1135184af8918ee6eae42244b46fe');
 const set=(key,v)=>db.prepare('INSERT OR REPLACE INTO service_settings(setting_key,setting_value) VALUES(?,?)').run(key,JSON.stringify(v));
 const key='driver_app_candidate:4178';
-set('driver_app_active',active);set(key,candidate);
+set('driver_app_active',active);set('driver_app_release:4176',active);set(key,candidate);
 const ids=[];
 for(const session of [founder,admin,driver]){
  const id=crypto.randomUUID();ids.push(id);
@@ -21,17 +24,6 @@ for(const session of [founder,admin,driver]){
  db.prepare('INSERT INTO staff_sessions VALUES(?,?,NULL,unixepoch()+900)').run(id,hash(session));
  set('driver_app_seen:'+id,active);
 }
-let can=true;
-const base={fetch:async req=>{
- const path=new URL(req.url).pathname;
- if(path==='/api/admin/app-versions'){
-  assert.equal(req.method,'GET');assert.ok(!req.headers.has('X-Via-Download-Token'));
-  const allowed=can&&req.headers.get('Authorization')==='Bearer '+founder;
-  return Response.json(allowed?{active,candidates:[candidate],catalogAvailable:true,canDistribute:true}:{canDistribute:false});
- }
- if(path==='/api/app/version')return Response.json({release:JSON.parse(db.prepare("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'").get().setting_value)});
- return Response.json({},409);
-}};
 const bytes=process.argv[2]?fs.readFileSync(process.argv[2]):Buffer.from('synthetic');
 env.VIA_PRIVATE_APKS={async fetch(req){
  assert.equal(req.url,candidate.url);
