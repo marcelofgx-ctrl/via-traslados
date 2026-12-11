@@ -111,6 +111,16 @@ public final class MainActivity extends Activity {
     private String bookingSyncState="initial";
     private TextView bookingSyncLabel;
     private boolean personalAgenda=true;
+    private final RequestPresentation.Fold tripFold=new RequestPresentation.Fold();
+    private String tripAgendaAccount="",tripState="all",tripDate="all",tripSearch="";
+    private boolean tripDescending=false,tripUnassigned=false,tripSearchVisible=false;
+    private LinearLayout tripAgendaResults;
+    private TextView[] tripAgendaCounts;
+    private boolean tripsPremium(){return "viajes".equals(tab)&&!BuildConfig.VIA_DRIVER_PROFILE_QA&&staffToken!=null&&!staffUserId.isEmpty();}
+    private boolean waveDashboard(){return requestsPremium()||tripsPremium();}
+    private void ensureTripAgendaAccount(){String account=staffToken==null?"":staffUserId;if(!account.equals(tripAgendaAccount)){tripAgendaAccount=account;resetTripAgendaFilters();}}
+    private void resetTripAgendaFilters(){tripFold.clear();tripState="all";tripDate="all";tripSearch="";tripDescending=false;tripUnassigned=false;tripSearchVisible=false;}
+
     private boolean visible = false;
     private final java.util.ArrayList<Dialog> versionWindows=new java.util.ArrayList<>();
     private long versionRequestGeneration;
@@ -1404,7 +1414,7 @@ public final class MainActivity extends Activity {
                     if(review){reviewRequestsOnRefresh=false;tab="solicitudes";subtab="nuevas";requestFilter="all";requestSearch="";}
                     if (login || review || !result.equals(lastPayload)) {
                         lastPayload = result;
-                        if(!login&&!review&&requestsPremium()&&premiumRequestResults!=null&&premiumRequestResults.isAttachedToWindow())refreshRequestsInPlace();else dashboard();
+                        if(!login&&!review&&requestsPremium()&&premiumRequestResults!=null&&premiumRequestResults.isAttachedToWindow())refreshRequestsInPlace();else if(!login&&!review&&tripsPremium()&&tripAgendaResults!=null&&tripAgendaResults.isAttachedToWindow())renderTripAgenda();else dashboard();
                     } else {
                         requestVisibleRoutes();
                     }
@@ -1798,7 +1808,7 @@ public final class MainActivity extends Activity {
         boolean on=RequestMonitorService.desired(this,staffUserId),running=RequestMonitorService.runningFor(staffUserId);
         LinearLayout panel=column();panel.setPadding(dp(12),dp(2),dp(12),dp(4));
         LinearLayout hero=row();hero.setPadding(dp(10),dp(5),dp(9),dp(5));hero.setMinimumHeight(dp(62));
-        if(requestsPremium())new RequestsPremiumUi(this).surface(hero,on,15,2);else{hero.setBackground(dashboardGradient(on?0xff008b78:0xfff1f6f7,on?0xff063c50:0xffdce8eb,15,on?0xff55c5ad:0xffb6cdd1));hero.setElevation(dp(2));}
+        if(waveDashboard())new RequestsPremiumUi(this).surface(hero,on,15,2);else{hero.setBackground(dashboardGradient(on?0xff008b78:0xfff1f6f7,on?0xff063c50:0xffdce8eb,15,on?0xff55c5ad:0xffb6cdd1));hero.setElevation(dp(2));}
         LinearLayout emblem=column();emblem.setGravity(Gravity.CENTER);GradientDrawable halo=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{on?0xff087b65:0xffe7eff1,on?0xff05483f:0xffcbdde0});halo.setShape(GradientDrawable.OVAL);halo.setStroke(dp(2),on?0xff92ef8a:0xff94aeb3);emblem.setBackground(halo);
         emblem.addView(new AlertGlyph(this,"car",on?Color.WHITE:TEAL_DARK),new LinearLayout.LayoutParams(dp(27),dp(27)));hero.addView(emblem,new LinearLayout.LayoutParams(dp(43),dp(43)));
         LinearLayout words=column();words.setPadding(dp(9),0,dp(4),0);
@@ -1807,7 +1817,7 @@ public final class MainActivity extends Activity {
         compactLine(words,on?(running&&inHours&&requestNotificationPermission()?"Recibiendo nuevas solicitudes":!inHours?AlertHours.load(this,staffUserId).currentStatus():"Monitoreo en preparación"):"Solicitudes sin aviso automático",11,on?0xffd6f3e9:MUTED,false,0);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);toggle.setShowText(false);toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff42c86b,0xff849da5}));
         toggle.setContentDescription("Disponibilidad para recibir solicitudes");toggle.setOnCheckedChangeListener((v,checked)->changeRequestAvailability(checked));hero.addView(toggle,new LinearLayout.LayoutParams(dp(53),dp(48)));appendCard(panel,hero,5);
-        LinearLayout controls=row();controls.setPadding(dp(6),dp(3),dp(6),dp(3));if(requestsPremium())new RequestsPremiumUi(this).surface(controls,false,13,1);else controls.setBackground(dashboardGradient(Color.WHITE,0xffe7f4f4,12,0xffc4dcda));
+        LinearLayout controls=row();controls.setPadding(dp(6),dp(3),dp(6),dp(3));if(waveDashboard())new RequestsPremiumUi(this).surface(controls,false,13,1);else controls.setBackground(dashboardGradient(Color.WHITE,0xffe7f4f4,12,0xffc4dcda));
         monitorStatusLabel=text(monitorStatusText(),10,TEAL_DARK,true);monitorStatusLabel.setMaxLines(2);monitorStatusLabel.setGravity(Gravity.CENTER);monitorStatusLabel.setContentDescription("Reactivar monitoreo externo");monitorStatusLabel.setOnClickListener(v->{lastMonitorAttempt=0;if(!requestNotificationPermission())requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},354);else if(on)startRequestMonitor();});
         controls.addView(monitorStatusLabel,new LinearLayout.LayoutParams(0,dp(44),1.1f));
         View separator=new View(this);separator.setBackgroundColor(0xffb9d7d6);controls.addView(separator,new LinearLayout.LayoutParams(dp(1),dp(28)));
@@ -1948,7 +1958,8 @@ public final class MainActivity extends Activity {
         routeCardBookings.clear();
         root.removeAllViews();
         ensureRequestAccount();premiumRequestResults=null;premiumRequestTabCounts=null;requestBellBadge=null;requestAgeViews.clear();
-        root.setBackgroundColor(requestsPremium()?0xfff0faf8:premiumManagement()?0xfff2f8f6:LIGHT);
+        ensureTripAgendaAccount();tripAgendaResults=null;tripAgendaCounts=null;
+        root.setBackgroundColor(waveDashboard()?0xfff0faf8:premiumManagement()?0xfff2f8f6:LIGHT);
 
         LinearLayout header = row();
         header.setPadding(dp(compactManagement()?12:17), dp(compactManagement()?4:premiumManagement()?6:9), dp(compactManagement()?12:17), dp(compactManagement()?4:premiumManagement()?6:9));
@@ -1958,7 +1969,7 @@ public final class MainActivity extends Activity {
         emblem.setImageResource(R.drawable.driver_icon);emblem.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         emblem.setContentDescription("Vía Traslados");
         header.addView(emblem,new LinearLayout.LayoutParams(dp(39),dp(39)));
-        if(requestsPremium())header.setBackground(dashboardBackdrop(0xfffbfffe,0xffc5f0e8,0,0,"requests-car"));else if(premiumManagement())header.setBackground(dashboardBackdrop(Color.WHITE,0xffdceff1,0,0));
+        if(waveDashboard())header.setBackground(dashboardBackdrop(0xfffbfffe,0xffc5f0e8,0,0,"requests-car"));else if(premiumManagement())header.setBackground(dashboardBackdrop(Color.WHITE,0xffdceff1,0,0));
 
         LinearLayout brand = column();
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1);
@@ -2314,6 +2325,7 @@ public final class MainActivity extends Activity {
 
     private void lists(LinearLayout body, String mode) {
         if("solicitudes".equals(mode)&&requestsPremium()){premiumRequests(body);return;}
+        if("viajes".equals(mode)&&tripsPremium()){premiumTrips(body);return;}
         if("solicitudes".equals(mode)){
             addLine(body,"Solicitudes",20,INK,true,7);
             LinearLayout tabs=row();
@@ -2412,6 +2424,80 @@ public final class MainActivity extends Activity {
         LinearLayout results=column();
         body.addView(results,new LinearLayout.LayoutParams(-1,-2));
         showBookings(results,mode);
+    }
+
+    private void premiumTrips(LinearLayout body){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);ensureTripAgendaAccount();body.setClipChildren(false);body.setClipToPadding(false);
+        final boolean admin="admin".equals(staffRole);
+        if(admin)ui.append(body,ui.segment(new String[]{"Mi agenda","Todos los viajes"},new String[]{"calendar","layers"},personalAgenda?0:1,i->{if(personalAgenda!=(i==0)){personalAgenda=i==0;resetTripAgendaFilters();dashboard();}},null),42,6);
+        LinearLayout heading=ui.row();heading.addView(ui.glyph("calendar",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(27),dp(27)));
+        LinearLayout title=ui.col();title.setPadding(dp(6),0,0,0);ui.line(title,!admin||personalAgenda?"Mi agenda":"Todos los viajes",20,RequestsPremiumUi.INK,true);
+        ui.line(title,"Próximos servicios · hora de Uruguay",11,RequestsPremiumUi.MUTED,false);heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        heading.addView(ui.icon("more","Opciones de agenda",()->tripAgendaOptions()),new LinearLayout.LayoutParams(dp(42),dp(42)));ui.append(body,heading,-2,6);
+        LinearLayout totals=ui.row();tripAgendaCounts=new TextView[4];
+        String[] labels={"Programados","En curso","Por revisar","Por confirmar"},keys={"scheduled","running","review","accepted"};
+        String[] glyphs={"calendar","route","clock","check"};
+        for(int i=0;i<labels.length;i++){final String key=keys[i];LinearLayout metric=ui.col();metric.setPadding(dp(6),dp(6),dp(6),dp(6));ui.surface(metric,key.equals(tripState),12,1);
+            if(!key.equals(tripState)&&i==2)metric.setBackground(ui.gradient(0xfffffdf8,0xffffefd7,12,0xffe8d8bb));
+            int ink=key.equals(tripState)?Color.WHITE:i==2?0xff92601b:RequestsPremiumUi.GREEN;
+            LinearLayout h=ui.row();h.addView(ui.glyph(glyphs[i],ink),new LinearLayout.LayoutParams(dp(17),dp(17)));TextView value=ui.text("0",18,ink,true);value.setPadding(dp(3),0,0,0);h.addView(value);metric.addView(h);tripAgendaCounts[i]=value;
+            TextView label=ui.text(labels[i],10,key.equals(tripState)?Color.WHITE:RequestsPremiumUi.INK,true);label.setMaxLines(2);metric.addView(label);metric.setContentDescription(labels[i]);metric.setFocusable(true);metric.setOnClickListener(v->{tripState=key.equals(tripState)?"all":key;dashboard();});LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);if(i>0)p.leftMargin=dp(5);totals.addView(metric,p);
+        }ui.append(body,totals,-2,6);
+        LinearLayout tools=ui.row();String dateLabel="today".equals(tripDate)?"Hoy":"tomorrow".equals(tripDate)?"Mañana":"week".equals(tripDate)?"7 días":"Fecha";
+        String stateLabel="scheduled".equals(tripState)?"Programados":"running".equals(tripState)?"En curso":"review".equals(tripState)?"Por revisar":"accepted".equals(tripState)?"Por confirmar":"Estado";
+        View[] controls={ui.action("calendar",dateLabel,false,()->tripDateOptions()),ui.action("check",stateLabel,false,()->tripStateOptions()),ui.action("filter",tripUnassigned?"Sin asignar":"Filtro",false,()->tripAgendaOptions())};
+        for(View c:controls){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(42),1);if(tools.getChildCount()>0)p.leftMargin=dp(4);tools.addView(c,p);}
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(42),dp(42));sp.leftMargin=dp(4);tools.addView(ui.icon("search",tripSearchVisible?"Cerrar búsqueda":"Buscar viaje",()->{tripSearchVisible=!tripSearchVisible;if(!tripSearchVisible)tripSearch="";dashboard();}),sp);ui.append(body,tools,-2,6);
+        if(tripSearchVisible){LinearLayout find=ui.row();ui.surface(find,false,12,0);EditText input=new EditText(this);input.setSingleLine(true);input.setTextSize(13);input.setHint("Ruta, pasajero o número");input.setText(tripSearch);input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(9),0,0,0);find.addView(input,new LinearLayout.LayoutParams(0,dp(44),1));find.addView(ui.icon("cancel","Limpiar búsqueda",()->input.setText("")),new LinearLayout.LayoutParams(dp(42),dp(42)));ui.append(body,find,46,5);input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence x,int a,int c,int f){}public void onTextChanged(CharSequence x,int a,int b,int c){tripSearch=x.toString();renderTripAgenda();}public void afterTextChanged(android.text.Editable e){}});}
+        tripAgendaResults=ui.col();tripAgendaResults.setClipChildren(false);tripAgendaResults.setClipToPadding(false);body.addView(tripAgendaResults);renderTripAgenda();
+    }
+    private void tripDateOptions(){RequestsPremiumUi ui=new RequestsPremiumUi(this);String[] keys={"all","today","tomorrow","week"};ui.choices("Fecha del traslado","Horario local de Uruguay",new String[]{"Todas las fechas","Hoy","Mañana","Próximos 7 días"},java.util.Arrays.asList(keys).indexOf(tripDate),i->{tripDate=keys[i];dashboard();});}
+    private void tripStateOptions(){RequestsPremiumUi ui=new RequestsPremiumUi(this);String[] keys={"all","scheduled","running","review","accepted"};ui.choices("Estado del traslado","Filtrá los servicios visibles",new String[]{"Todos","Programados","En curso","Por revisar","Por confirmar"},java.util.Arrays.asList(keys).indexOf(tripState),i->{tripState=keys[i];dashboard();});}
+    private void tripAgendaOptions(){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);LinearLayout body=ui.col();Dialog[] sheet={null};String account=staffUserId;
+        requestMenuAction(ui,body,sheet,"sort",tripDescending?"Orden: más recientes primero":"Orden: próximos primero",()->{if(account.equals(staffUserId)){tripDescending=!tripDescending;dashboard();}});
+        requestMenuAction(ui,body,sheet,"down","Expandir todo",()->{tripFold.everything(true);renderTripAgenda();});
+        requestMenuAction(ui,body,sheet,"up","Contraer todo",()->{tripFold.everything(false);renderTripAgenda();});
+        if("admin".equals(staffRole)&&!personalAgenda)requestMenuAction(ui,body,sheet,"person",tripUnassigned?"Mostrar todos los conductores":"Solo viajes sin asignar",()->{if(account.equals(staffUserId)){tripUnassigned=!tripUnassigned;dashboard();}});
+        requestMenuAction(ui,body,sheet,"cancel","Restablecer filtros",()->{resetTripAgendaFilters();dashboard();});
+        sheet[0]=ui.sheet("Opciones de viajes","Organizá tu agenda sin modificar las reservas.",body);
+    }
+    private void renderTripAgenda(){
+        if(tripAgendaResults==null||!tripsPremium())return;
+        routeLabels.clear();routeSpinners.clear();routeCredits.clear();routeCards.clear();routeCardBookings.clear();
+        LinearLayout container=tripAgendaResults;container.removeAllViews();RequestsPremiumUi ui=new RequestsPremiumUi(this);long now=System.currentTimeMillis()/1000;
+        java.util.List<JSONObject> all=TripAgendaPresentation.scope(bookings,staffUserId,"admin".equals(staffRole),personalAgenda,now),visibleRows=new java.util.ArrayList<>();
+        int[] counts=new int[4];for(JSONObject item:all){counts[TripAgendaPresentation.bucket(item,now)]++;if("accepted".equals(item.optString("status")))counts[3]++;if(TripAgendaPresentation.matches(item,tripState,tripDate,tripSearch,tripUnassigned,now))visibleRows.add(item);}
+        if(tripAgendaCounts!=null)for(int i=0;i<4;i++)tripAgendaCounts[i].setText(""+counts[i]);
+        java.util.LinkedHashMap<String,java.util.List<JSONObject>> groups=new java.util.LinkedHashMap<>();
+        for(JSONObject item:TripAgendaPresentation.sorted(visibleRows,now,tripDescending)){String key=TripAgendaPresentation.group(item,now);groups.computeIfAbsent(key,k->new java.util.ArrayList<>()).add(item);}
+        if(groups.isEmpty()){LinearLayout empty=ui.col();empty.setGravity(Gravity.CENTER);empty.setPadding(dp(12),dp(13),dp(12),dp(13));ui.surface(empty,false,16,1);empty.addView(ui.art("coast"),new LinearLayout.LayoutParams(dp(160),dp(80)));ui.gap(empty,5);ui.line(empty,all.isEmpty()?"No hay próximos servicios":"Sin viajes para mostrar",16,RequestsPremiumUi.INK,true);TextView msg=ui.text(all.isEmpty()?"Los traslados futuros aparecerán aquí.":"Probá cambiar la fecha, el estado o la búsqueda.",12,RequestsPremiumUi.MUTED,false);msg.setGravity(Gravity.CENTER);empty.addView(msg);ui.append(container,empty,-2,6);}
+        int index=0;for(java.util.Map.Entry<String,java.util.List<JSONObject>> entry:groups.entrySet()){String k=entry.getKey();String label="running".equals(k)?"En curso":"review".equals(k)?"Por revisar":RequestPresentation.relativeDay(k,now)+" · "+RequestPresentation.dayLabel(k);boolean expanded=tripFold.open("day|"+k,index++==0||"running".equals(k)||"review".equals(k));
+            ui.append(container,ui.heading(label,entry.getValue().size()+" servicio"+(entry.getValue().size()==1?"":"s"),true,expanded,()->{tripFold.set("day|"+k,!expanded);renderTripAgenda();}),38,5);
+            if(expanded)for(JSONObject item:entry.getValue())premiumTripAgendaCard(container,item,now,ui);
+        }
+        TextView footer=ui.text(visibleRows.size()+" servicios · Actualización cada 20 s",11,RequestsPremiumUi.MUTED,false);footer.setGravity(Gravity.CENTER);ui.append(container,footer,-2,6);handler.post(()->{if(!isFinishing())requestVisibleRoutes();});
+    }
+    private JSONObject currentAgendaTrip(String id,String account){if(!account.equals(staffUserId)||!tripsPremium())return null;JSONObject current=findTrip(bookings,id);if(current==null||!TripAgendaPresentation.active(current))return null;if(!"admin".equals(staffRole)||personalAgenda){if(!account.equals(current.optString("assignedDriverId")))return null;}return current;}
+    private void agendaOpen(String id,String account,boolean maps){JSONObject current=currentAgendaTrip(id,account);if(current==null){message("El traslado ya no está disponible en esta agenda.");return;}if(maps)openMaps(current);else details(current);}
+    private void premiumTripAgendaCard(LinearLayout parent,JSONObject item,long now,RequestsPremiumUi ui){
+        String id=item.optString("id"),account=staffUserId,status=item.optString("status"),key="trip|"+id;boolean expanded=tripFold.open(key,true),review=ReservationClock.review(item,now);
+        LinearLayout tile=ui.col();tile.setPadding(dp(9),dp(7),dp(9),dp(7));ui.surface(tile,false,15,1);LinearLayout head=ui.row();
+        head.addView(ui.glyph("calendar",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(24),dp(24)));LinearLayout words=ui.col();words.setPadding(dp(6),0,dp(3),0);ui.line(words,compactDate(item.optString("date"))+" · "+item.optString("time"),15,RequestsPremiumUi.INK,true);ui.line(words,id,10,RequestsPremiumUi.MUTED,false);head.addView(words,new LinearLayout.LayoutParams(0,-2,1));TextView statusChip=ui.chip(agendaStatus(item,now),review?0xff95621e:stateColor(status),review?0xffffefd3:stateTint(status));statusChip.setMaxLines(2);statusChip.setMaxWidth(dp(108));head.addView(statusChip);
+        head.addView(ui.icon("more","Opciones del viaje "+id,()->{LinearLayout menu=ui.col();Dialog[] sheet={null};requestMenuAction(ui,menu,sheet,"document","Ver detalle",()->agendaOpen(id,account,false));requestMenuAction(ui,menu,sheet,"route","Abrir ruta",()->agendaOpen(id,account,true));requestMenuAction(ui,menu,sheet,expanded?"up":"down",expanded?"Contraer tarjeta":"Expandir tarjeta",()->{tripFold.set(key,!expanded);renderTripAgenda();});sheet[0]=ui.sheet("Opciones del viaje",id,menu);}),new LinearLayout.LayoutParams(dp(40),dp(42)));tile.addView(head);
+        LinearLayout routeRow=ui.row();LinearLayout route=ui.col();premiumRequestPoint(ui,route,"A",prettyAddress(item.optString("origin")),true,expanded);premiumRequestPoint(ui,route,"B",prettyAddress(item.optString("destination")),false,expanded);routeRow.addView(route,new LinearLayout.LayoutParams(0,-2,1));
+        if(expanded){String address=(item.optString("origin")+" "+item.optString("destination")).toLowerCase(java.util.Locale.ROOT);routeRow.addView(ui.art(address.contains("aeropuerto")||address.contains("airport")?"airport":"coast"),new LinearLayout.LayoutParams(dp(88),dp(54)));}tile.addView(routeRow);
+        if(expanded){
+            LinearLayout metrics=ui.row();metrics.addView(ui.glyph("route",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(18),dp(18)));
+            android.widget.ProgressBar spin=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleSmall);spin.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(TEAL));metrics.addView(spin,new LinearLayout.LayoutParams(dp(12),dp(12)));
+            TextView value=ui.text("Calculando ruta…",11,RequestsPremiumUi.GREEN,true);value.setMaxLines(2);metrics.addView(value,new LinearLayout.LayoutParams(0,-2,1));metrics.addView(ui.glyph("person",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(17),dp(17)));metrics.addView(ui.text(item.optInt("passengers",1)+" pax ",11,RequestsPremiumUi.INK,true));metrics.addView(ui.glyph("bag",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(18),dp(18)));metrics.addView(ui.text(item.optInt("bags",0)+" val.",11,RequestsPremiumUi.INK,true));tile.addView(metrics);
+            TextView credit=ui.text("",9,RequestsPremiumUi.MUTED,false);String source="Powered by Geoapify · © OpenStreetMap contributors";android.text.SpannableString license=new android.text.SpannableString(source);license.setSpan(new android.text.style.URLSpan("https://www.geoapify.com/"),source.indexOf("Geoapify"),source.indexOf("Geoapify")+8,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);license.setSpan(new android.text.style.URLSpan("https://www.openstreetmap.org/copyright"),source.indexOf("© OpenStreetMap"),source.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);credit.setText(BuildConfig.VIA_PREVIEW||BuildConfig.VIA_ONLINE_QA?"Ruta de ensayo":license);credit.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());tile.addView(credit);
+            if(!id.isEmpty()){routeLabels.put(id,value);routeSpinners.put(id,spin);routeCredits.put(id,credit);routeCards.put(id,tile);routeCardBookings.put(id,item);JSONObject saved=item.optJSONObject("route");if(saved!=null&&saved.optDouble("distanceKm",0)>0&&saved.optInt("durationMinutes",0)>0)routeResults.put(id,saved);showRouteState(id);}else{spin.setVisibility(View.GONE);credit.setVisibility(View.GONE);value.setText("Ruta pendiente");}
+            if("admin".equals(staffRole)&&!personalAgenda){String assigned=item.optString("assignedDriverName","");ui.line(tile,assigned.isEmpty()||"null".equals(assigned)?"Sin conductor asignado":"Conductor: "+assigned,11,RequestsPremiumUi.MUTED,true);}
+            if(!review&&"confirmed".equals(status)&&account.equals(item.optString("assignedDriverId")))ui.line(tile,"Salida sugerida: "+DriverAgenda.suggested(item,TripReminderNotice.travel(this,account)+TripReminderNotice.margin(this,account)),11,RequestsPremiumUi.GREEN,true);
+            LinearLayout actions=ui.row();actions.addView(ui.action("document","Ver detalle",false,()->agendaOpen(id,account,false)),new LinearLayout.LayoutParams(0,dp(43),1));LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,dp(43),1);ap.leftMargin=dp(4);actions.addView(ui.action("route","Abrir ruta",false,()->agendaOpen(id,account,true)),ap);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(43),1.2f);bp.leftMargin=dp(4);actions.addView(ui.action("settings",review?"Revisar":"Gestionar",true,()->agendaOpen(id,account,false)),bp);ui.append(tile,actions,-2,4);
+        }else{TextView open=ui.text("Expandir viaje  ⌄",11,RequestsPremiumUi.GREEN,true);open.setGravity(Gravity.END);open.setOnClickListener(v->{tripFold.set(key,true);renderTripAgenda();});tile.addView(open);}
+        ui.append(parent,tile,-2,6);
     }
 
     private String historyFilter="all";
@@ -6944,7 +7030,7 @@ public final class MainActivity extends Activity {
             boolean active=next.equals(tab);
             LinearLayout slot=column();
             slot.setGravity(Gravity.CENTER);
-            if(requestsPremium())new RequestsPremiumUi(this).surface(slot,active,14,active?1:0);else slot.setBackground(premiumManagement()&&active?dashboardGradient(0xff008f7b,0xff075269,14,0xff6bbdb0):ripple(active?SOFT:Color.WHITE,0,12));
+            if(waveDashboard())new RequestsPremiumUi(this).surface(slot,active,14,active?1:0);else slot.setBackground(premiumManagement()&&active?dashboardGradient(0xff008f7b,0xff075269,14,0xff6bbdb0):ripple(active?SOFT:Color.WHITE,0,12));
             LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(compactManagement()?50:57),1);
             if(i>0)sp.leftMargin=dp(2);
 
