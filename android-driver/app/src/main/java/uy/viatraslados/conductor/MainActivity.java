@@ -94,6 +94,7 @@ public final class MainActivity extends Activity {
     private LinearLayout premiumRequestResults;
     private TextView[] premiumRequestTabCounts;
     private TextView requestBellBadge;
+    private Dialog requestOptionsDialog;
     private final java.util.Map<TextView,JSONObject> requestAgeViews=new java.util.LinkedHashMap<>();
     private boolean requestsPremium(){return "solicitudes".equals(tab)&&!BuildConfig.VIA_DRIVER_PROFILE_QA&&(BuildConfig.VIA_PRODUCTION||staffToken!=null);}
     private void ensureRequestAccount(){String account=staffToken==null?"":staffUserId;if(!account.equals(requestViewAccount)){requestViewAccount=account;requestFold.clear();requestFeed.account(account);requestAgeViews.clear();}}
@@ -1101,6 +1102,7 @@ public final class MainActivity extends Activity {
     private void loginScreen(){loginScreen(false);}
     private void loginScreen(boolean preserveMonitor) {
         closeVersionWindows();
+        if(requestOptionsDialog!=null){requestOptionsDialog.dismiss();requestOptionsDialog=null;}requestFold.clear();requestFeed.account("");requestViewAccount="";requestAgeViews.clear();premiumRequestResults=null;premiumRequestTabCounts=null;requestBellBadge=null;
         autoBiometricPending=false;biometricEnrollmentQueued=false;
         if(biometricOfferDialog!=null)biometricOfferDialog.dismiss();
         sessionGeneration++;
@@ -1749,6 +1751,7 @@ public final class MainActivity extends Activity {
         scheduleRequestAlerts();
     }
     private void configureExternalPopup(){
+        if(requestsPremium()&&requestNotificationPermission()&&overlayAllowed()){openPremiumExternalPopup();return;}
         if(requestNotificationPermission()&&overlayAllowed()){
             new AlertDialog.Builder(this).setTitle("Sonido y vibración")
                 .setMessage(AlertSignal.diagnostic(this)+"\n\nProbá una secuencia de aviso o revisá el canal de notificaciones.")
@@ -1758,6 +1761,7 @@ public final class MainActivity extends Activity {
         showAlertPermissionsGuide();
     }
     private void configureAlertMode(){
+        if(requestsPremium()){openPremiumAlertMode();return;}
         final String account=staffUserId;
         new AlertDialog.Builder(this).setTitle("Modo de alerta")
             .setSingleChoiceItems(new String[]{"Discreto · emergente inferior","Automático · abrir Vía Traslados"},RequestMonitorService.autoOpen(this,account)?1:0,(d,index)->{
@@ -1771,6 +1775,23 @@ public final class MainActivity extends Activity {
                       if(!android.provider.Settings.canDrawOverlays(this))configureExternalPopup();
                   }).show();
             }).setNegativeButton("Cerrar",null).show();
+    }
+    private void openPremiumExternalPopup(){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);LinearLayout body=ui.col();Dialog[] d={null};
+        ui.line(body,AlertSignal.diagnostic(this),12,RequestsPremiumUi.MUTED,false);ui.gap(body,9);
+        requestMenuAction(ui,body,d,"bell","Probar aviso",()->{boolean played=AlertSignal.replayExternal(this);if(!played)message(AlertSignal.diagnostic(this));handler.postDelayed(()->{if(newRequestDialog==null&&acceptanceDialog==null)AlertSignal.stop(this);},AlertSignal.REPEAT_MS);});
+        requestMenuAction(ui,body,d,"settings","Ajustes de Android",()->{try{startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,AlertSignal.CHANNEL));}catch(RuntimeException e){message("Revisá Ajustes > Aplicaciones > Vía Traslados > Notificaciones.");}});
+        d[0]=ui.sheet("Sonido y vibración","Monitoreo externo",body);requestOptionsDialog=d[0];
+    }
+    private void openPremiumAlertMode(){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);String account=staffUserId;
+        ui.choices("Modo de alerta","Elegí cómo se presentan las nuevas solicitudes.",new String[]{"Discreto · emergente inferior","Automático · abrir Vía Traslados"},RequestMonitorService.autoOpen(this,account)?1:0,index->{
+            if(!account.equals(staffUserId)||staffToken==null)return;
+            if(index==0){RequestMonitorService.setAutoOpen(this,account,false);dashboard();return;}
+            LinearLayout body=ui.col();Dialog[] d={null};ui.line(body,"Vía Traslados intentará pasar a primer plano al llegar un pedido. Puede interrumpir otras apps. Usá este modo solo cuando no estés conduciendo ni siguiendo una navegación.",13,RequestsPremiumUi.INK,false);ui.gap(body,10);
+            ui.append(body,ui.action("check","Activar apertura automática",true,()->{if(!account.equals(staffUserId)||staffToken==null)return;if(d[0]!=null)d[0].dismiss();RequestMonitorService.setAutoOpen(this,account,true);dashboard();if(!android.provider.Settings.canDrawOverlays(this))configureExternalPopup();}),48,0);
+            d[0]=ui.sheet("Apertura automática","Confirmación requerida",body);requestOptionsDialog=d[0];
+        });
     }
     private void addRequestAvailability(){
         if(!(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)||staffToken==null||staffUserId.isEmpty())return;
@@ -2076,12 +2097,12 @@ public final class MainActivity extends Activity {
         if(driverProfile!=null&&staffToken!=null&&"admin".equals(staffRole))requestMenuAction(ui,body,d,"document","Revisar fichas",()->{if(account.equals(staffUserId)&&"admin".equals(staffRole)&&staffToken!=null)driverProfile.reviewList();});
         requestMenuAction(ui,body,d,"refresh","Sincronizar ahora",()->{if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(true);});
         if(appUpdates!=null&&staffToken!=null)requestMenuAction(ui,body,d,"refresh","Buscar actualizaciones",()->appUpdates.check(true));
-        requestMenuAction(ui,body,d,"settings","Ajustes",()->{tab="ajustes";dashboard();});d[0]=ui.sheet("Centro de operaciones","Accesos rápidos",body);
+        requestMenuAction(ui,body,d,"settings","Ajustes",()->{tab="ajustes";dashboard();});d[0]=ui.sheet("Centro de operaciones","Accesos rápidos",body);requestOptionsDialog=d[0];
     }
     private void openRequestNotifications(){
         RequestsPremiumUi ui=new RequestsPremiumUi(this);LinearLayout body=ui.col();Dialog[] d={null};String account=staffUserId;
         int n=requestFeed.unread();ui.line(body,n+" aviso"+(n==1?"":"s")+" sin leer",14,RequestsPremiumUi.GREEN,true);ui.gap(body,5);
-        if(n>0)ui.append(body,ui.action("check","Marcar todo como leído",false,()->{requestFeed.markAll();updateRequestBell();if(d[0]!=null)d[0].dismiss();openRequestNotifications();}),44,6);
+        if(n>0)ui.append(body,ui.action("check","Marcar todo como leído",false,()->{if(!account.equals(staffUserId))return;requestFeed.markAll();updateRequestBell();if(d[0]!=null)d[0].dismiss();openRequestNotifications();}),44,6);
         if(requestFeed.rows().isEmpty())ui.line(body,"No hay avisos recibidos en esta sesión.",13,RequestsPremiumUi.MUTED,false);
         for(RequestPresentation.Feed.Notice notice:requestFeed.rows()){
             LinearLayout item=ui.col();ui.surface(item,false,13,1);item.setPadding(dp(10),dp(7),dp(10),dp(7));
@@ -2090,18 +2111,18 @@ public final class MainActivity extends Activity {
             item.setFocusable(true);item.setOnClickListener(v->{if(!account.equals(staffUserId)||staffToken==null)return;requestFeed.mark(notice.key);updateRequestBell();if(d[0]!=null)d[0].dismiss();JSONObject current=findTrip(bookings,notice.id);if(current!=null)details(current);else message("La reserva ya no está disponible para esta cuenta.");});ui.append(body,item,-2,6);
         }
         if(appUpdates!=null&&staffToken!=null)ui.append(body,ui.action("refresh","Comprobar actualizaciones",false,()->{if(d[0]!=null)d[0].dismiss();appUpdates.check(true);}),48,4);
-        d[0]=ui.sheet("Notificaciones","Avisos reales recibidos por esta cuenta en la sesión",body);
+        d[0]=ui.sheet("Notificaciones","Avisos reales recibidos por esta cuenta en la sesión",body);requestOptionsDialog=d[0];
     }
     private void premiumRequests(LinearLayout body){
         RequestsPremiumUi ui=new RequestsPremiumUi(this);body.setClipChildren(false);body.setClipToPadding(false);
         LinearLayout title=ui.row();title.addView(ui.glyph("layers",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(26),dp(26)));TextView t=ui.text("Solicitudes",20,RequestsPremiumUi.INK,true);t.setPadding(dp(5),0,dp(4),0);title.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout expand=ui.action("down","Expandir todo",false,()->{requestFold.everything(true);if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");});
         LinearLayout collapse=ui.action("up","Contraer todo",false,()->{requestFold.everything(false);if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");});
-        for(LinearLayout v:new LinearLayout[]{expand,collapse}){TextView label=(TextView)v.getChildAt(v.getChildCount()-1);label.setTextSize(9.5f);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(38));p.leftMargin=dp(3);title.addView(v,p);}ui.append(body,title,42,5);
+        for(LinearLayout v:new LinearLayout[]{expand,collapse}){TextView label=(TextView)v.getChildAt(v.getChildCount()-1);label.setTextSize(9.5f);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(85),dp(38));p.leftMargin=dp(3);title.addView(v,p);}ui.append(body,title,42,5);
         premiumRequestTabCounts=new TextView[2];ui.append(body,ui.segment(new String[]{"Nuevas ("+count("requested")+")",("admin".equals(staffRole)?"Con ofertas (":"Mis ofertas (")+count("quoted")+")"},new String[]{"bell","tag"},"nuevas".equals(subtab)?0:1,i->{String next=i==0?"nuevas":"ofertas";if(!next.equals(subtab)){subtab=next;dashboard();}},premiumRequestTabCounts),43,6);
         LinearLayout tools=ui.row();LinearLayout order=ui.action("calendar",("created".equals(requestOrder)?"Fecha de recepción":"Fecha del viaje")+(requestDescending?" ↓":" ↑"),false,()->selectPremiumRequestOrder());
         tools.addView(order,new LinearLayout.LayoutParams(0,dp(42),1.35f));
-        LinearLayout filter=ui.action("settings","all".equals(requestFilter)?"Filtro":"airport".equals(requestFilter)?"Aeropuerto":"Equipaje",false,()->selectPremiumRequestFilter());LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(0,dp(42),1);fp.leftMargin=dp(5);tools.addView(filter,fp);
+        LinearLayout filter=ui.action("filter","all".equals(requestFilter)?"Filtro":"airport".equals(requestFilter)?"Aeropuerto":"Equipaje",false,()->selectPremiumRequestFilter());LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(0,dp(42),1);fp.leftMargin=dp(5);tools.addView(filter,fp);
         FrameLayout search=ui.icon("search",requestSearchVisible?"Cerrar búsqueda":"Buscar solicitud",()->{requestSearchVisible=!requestSearchVisible;if(!requestSearchVisible)requestSearch="";dashboard();});LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(43),dp(42));sp.leftMargin=dp(5);tools.addView(search,sp);ui.append(body,tools,42,7);
         if(requestSearchVisible){LinearLayout find=ui.row();ui.surface(find,false,12,0);EditText input=new EditText(this);input.setSingleLine(true);input.setTextSize(13);input.setTextColor(RequestsPremiumUi.INK);input.setHint("Dirección, pasajero o número");input.setText(requestSearch);input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(10),0,dp(5),0);input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);find.addView(input,new LinearLayout.LayoutParams(0,dp(44),1));find.addView(ui.icon("cancel","Limpiar búsqueda",()->input.setText("")),new LinearLayout.LayoutParams(dp(42),dp(42)));ui.append(body,find,46,6);input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence x,int a,int c,int f){}public void onTextChanged(CharSequence x,int a,int b,int c){requestSearch=x.toString();if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");}public void afterTextChanged(android.text.Editable e){}});}
         premiumRequestResults=ui.col();premiumRequestResults.setClipChildren(false);premiumRequestResults.setClipToPadding(false);body.addView(premiumRequestResults);showBookings(premiumRequestResults,"solicitudes");
@@ -2157,9 +2178,9 @@ public final class MainActivity extends Activity {
     private void openRequestCardMenu(JSONObject item){
         RequestsPremiumUi ui=new RequestsPremiumUi(this);LinearLayout body=ui.col();Dialog[] d={null};String id=item.optString("id"),account=staffUserId;requestMenuAction(ui,body,d,"document","Ver detalle",()->{if(account.equals(staffUserId))openCurrentRequest(id,false);});
         if("requested".equals(item.optString("status"))&&item.optBoolean("canQuote",BuildConfig.VIA_PREVIEW||"admin".equals(staffRole)))requestMenuAction(ui,body,d,"tag","Sugerir precio",()->{if(account.equals(staffUserId))openCurrentRequest(id,true);});
-        requestMenuAction(ui,body,d,"document","Copiar identificador",()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cb!=null){cb.setPrimaryClip(android.content.ClipData.newPlainText("Reserva",id));message("Identificador copiado.");}});
-        requestMenuAction(ui,body,d,"down","Expandir / contraer solicitud",()->{String key=subtab+"|"+requestOrder+"|r:"+id;requestFold.set(key,!requestFold.open(key,true));if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");});
-        d[0]=ui.sheet("Opciones de solicitud",id,body);
+        requestMenuAction(ui,body,d,"document","Copiar identificador",()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cb!=null&&account.equals(staffUserId)){cb.setPrimaryClip(android.content.ClipData.newPlainText("Reserva",id));message("Identificador copiado.");}});
+        requestMenuAction(ui,body,d,"down","Expandir / contraer solicitud",()->{if(!account.equals(staffUserId))return;String key=subtab+"|"+requestOrder+"|r:"+id;requestFold.set(key,!requestFold.open(key,true));if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");});
+        d[0]=ui.sheet("Opciones de solicitud",id,body);requestOptionsDialog=d[0];
     }
 
     private void renderBookingSync(){
