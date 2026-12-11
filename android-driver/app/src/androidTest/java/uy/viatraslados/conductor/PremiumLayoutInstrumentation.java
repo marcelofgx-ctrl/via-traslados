@@ -22,7 +22,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkPremiumRequests();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkPremiumRequests();checkPremiumTrips();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -753,6 +753,41 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     if(width==384){android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas c=new android.graphics.Canvas(bmp);c.drawColor(0xfff0faf8);body.draw(c);queueImage(activity,bmp,"requests-v145-native.png");}
                 }
                 android.util.Log.i("ViaLayoutQA","REQUESTS_V145_NATIVE_OK");
+            });
+            flushImages();
+        }finally{runOnMainSync(()->{try{setField(activity,"staffToken",null);setField(activity,"staffUserId","");}catch(Exception ignored){}activity.finish();});}
+    }
+    private void checkPremiumTrips()throws Throwable{
+        final MainActivity activity=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            uiStep("premium trip agenda scope, native cards and search",()->{
+                long now=System.currentTimeMillis()/1000;
+                String today=java.time.Instant.ofEpochSecond(now).atZone(RequestPresentation.UY).toLocalDate().toString();
+                String tomorrow=java.time.LocalDate.parse(today).plusDays(1).toString();
+                String later=java.time.LocalDate.parse(today).plusDays(3).toString();
+                JSONObject a=new JSONObject().put("id","VIA-QA-TRIP-A").put("status","confirmed").put("assignedDriverId","qa-trips").put("date",tomorrow).put("time","10:00").put("origin","Shangrilá").put("destination","Aeropuerto de ensayo").put("passengers",1).put("bags",1).put("route",new JSONObject().put("distanceKm",2.9).put("durationMinutes",13));
+                JSONObject b=new JSONObject(a.toString()).put("id","VIA-QA-TRIP-B").put("date",later).put("status","accepted").put("destination","Montevideo");
+                JSONObject c=new JSONObject(a.toString()).put("id","VIA-QA-TRIP-C").put("assignedDriverId","other");
+                JSONObject d=new JSONObject(a.toString()).put("id","VIA-QA-TRIP-D").put("assignedDriverId",JSONObject.NULL);
+                JSONObject e=new JSONObject(a.toString()).put("id","VIA-QA-TRIP-E").put("status","completed");
+                JSONArray data=new JSONArray().put(a).put(b).put(c).put(d).put(e);
+                require(TripAgendaPresentation.scope(data,"qa-trips",false,false,now).size()==2,"driver cannot view fleet");
+                require(TripAgendaPresentation.scope(data,"qa-trips",true,false,now).size()==4,"admin fleet excludes closed trips");
+                require(TripAgendaPresentation.matches(a,"scheduled","tomorrow","shangrila",false,now),"accent-insensitive search and Uruguay tomorrow");
+                require(!TripAgendaPresentation.matches(a,"running","all","",false,now),"state filter");
+                require(TripAgendaPresentation.matches(d,"all","all","",true,now)&&!TripAgendaPresentation.matches(a,"all","all","",true,now),"unassigned filter");
+                setField(activity,"staffRole","admin");setField(activity,"staffToken","synthetic-layout-only");setField(activity,"staffUserId","qa-trips");setField(activity,"tab","viajes");setField(activity,"personalAgenda",true);setField(activity,"bookings",data);
+                LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
+                java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("premiumTrips",LinearLayout.class);render.setAccessible(true);render.invoke(activity,body);
+                require(find(body,"Mi agenda")!=null&&find(body,"Todos los viajes")!=null,"agenda tabs");
+                require(find(body,"VIA-QA-TRIP-A")!=null&&find(body,"VIA-QA-TRIP-C")==null&&find(body,"VIA-QA-TRIP-E")==null,"native visible scope");
+                require(findDescription(body,"Abrir ruta")!=null&&findDescription(body,"Gestionar")!=null,"native actions");
+                RequestPresentation.Fold fold=(RequestPresentation.Fold)getField(activity,"tripFold");fold.everything(true);
+                java.lang.reflect.Method refresh=MainActivity.class.getDeclaredMethod("renderTripAgenda");refresh.setAccessible(true);refresh.invoke(activity);
+                require(find(body,"VIA-QA-TRIP-B")!=null,"expand groups persists in refresh");
+                for(int width:new int[]{320,360,384,411}){float den=activity.getResources().getDisplayMetrics().density;int px=Math.round((width-24)*den);body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());require(find(body,"Mi agenda").getWidth()>0,"agenda visible");if(width==384){android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas canvas=new android.graphics.Canvas(bmp);canvas.drawColor(0xfff0faf8);body.draw(canvas);queueImage(activity,bmp,"trips-v146-native.png");}}
+                setField(activity,"tripSearch","montevideo");refresh.invoke(activity);require(find(body,"VIA-QA-TRIP-B")!=null&&find(body,"VIA-QA-TRIP-A")==null,"search updates results in place");
+                android.util.Log.i("ViaLayoutQA","TRIPS_V146_NATIVE_OK");
             });
             flushImages();
         }finally{runOnMainSync(()->{try{setField(activity,"staffToken",null);setField(activity,"staffUserId","");}catch(Exception ignored){}activity.finish();});}
