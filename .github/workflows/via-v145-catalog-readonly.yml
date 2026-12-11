@@ -1,0 +1,107 @@
+name: Via 145 private catalog and encrypted dependency audit
+on:
+  push:
+    branches: [via-apk-retention-readonly-20261211]
+    paths: ['.github/workflows/via-v145-catalog-readonly.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Inspect signed artifacts and require completed private publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node tests/apk-retention-plan.cjs
+          python3 - <<'PY'
+          import json,subprocess,re,datetime,pathlib
+          def get(path):
+              return json.loads(subprocess.check_output(['gh','api','repos/${{ github.repository }}/actions/runs/'+path]))
+          source=pathlib.Path('.github/workflows/via-v145-private-publish.yml').read_text()
+          refs=re.findall(r'name: (via-v\d+-and-recovery-encrypted)\s+run-id: (\d+)',source)
+          assert len(refs)==7
+          total=0
+          for name,run in sorted(refs):
+              a,=[x for x in get(run+'/artifacts')['artifacts'] if x['name']==name and not x['expired']]
+              assert re.fullmatch('sha256:[a-f0-9]{64}',a['digest'])
+              total+=a['size_in_bytes']
+              expiry=datetime.datetime.fromisoformat(a['expires_at'])
+              print('KEEP_WORKFLOW_DEPENDENCY',name,a['id'],a['size_in_bytes'],expiry.isoformat())
+              if (expiry-datetime.datetime.now(datetime.timezone.utc)).days<7:
+                  print('::warning::Encrypted dependency expires within seven days '+name)
+          print('PROTECTED_ENCRYPTED_BYTES',total)
+          PY
+          for attempt in {1..70}; do
+            run=$(gh api repos/${{ github.repository }}/actions/runs/48779692780)
+            jq -e '.head_sha=="7554ea227eb05dca8fb5055812d091db992c4ac8"' <<< "$run" >/dev/null
+            if jq -e '.status=="completed"' <<< "$run" >/dev/null; then
+              jq -e '.conclusion=="success"' <<< "$run" >/dev/null
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - name: Read only release catalog data from D1
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,hashlib
+          base='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']
+          def call(p,data=None):
+           req=urllib.request.Request(base+p,data=json.dumps(data).encode() if data is not None else None,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=45) as r:j=json.load(r)
+           assert j['success'];return j['result']
+          def query(sql):
+           assert sql.startswith('SELECT ')
+           r=call('/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',{'sql':sql,'params':[]})
+           assert all(x['success'] for x in r);return r[0]['results']
+          active,=query("SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active'")
+          candidates=query("SELECT setting_key,setting_value FROM service_settings WHERE setting_key LIKE 'driver_app_candidate:%' ORDER BY updated_at DESC LIMIT 100")
+          releases=query("SELECT setting_key,setting_value FROM service_settings WHERE setting_key LIKE 'driver_app_release:%' ORDER BY updated_at DESC LIMIT 500")
+          with open(os.environ['RUNNER_TEMP']+'/catalog.json','w') as f:
+              json.dump(dict(active=active,candidates=candidates,releases=releases),f)
+          PY
+      - name: Verify founder and non-founder views in isolation using actual catalog records
+        run: |
+          set -euo pipefail
+          node --input-type=module - "$RUNNER_TEMP/catalog.json" <<'JS'
+          import {versionRoutes} from './backend/admin-v38.js';
+          import {privateRelease} from './backend/private-apk-v138.js';
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const {active,candidates,releases}=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          // Isolated response projection. No session, personal information or live writes.
+          const env={DB:{prepare(sql){
+           assert.ok(sql.startsWith('SELECT '));
+           if(sql.includes('WHERE setting_key=?'))return {bind(k){assert.equal(k,'driver_app_active');return {first:async()=>active}}};
+           const results=sql.includes('driver_app_candidate:')?candidates:sql.includes('driver_app_release:')?releases:[];
+           return {all:async()=>({results})};
+          }}};
+          const get=founder=>versionRoutes({method:'GET'},env,'/api/admin/app-versions',x=>x,()=>assert.fail(),{role:'admin',status:'approved'},founder);
+          const view=await get(true);
+          assert.ok(view.catalogAvailable&&view.canDistribute);
+          assert.equal(view.active.code,4176);
+          assert.equal(view.active.sha256,'cdef01a0800cfcf91c1d2e2b56abc3c684a4f30d1d24dcd64e76bf003cad1b45');
+          assert.equal((await get(false)).candidates,undefined);
+          const all=[...view.candidates,...view.releases].sort((a,b)=>b.code-a.code);
+          for(const [code,version,hash] of [[4178,'0.1.4.5','14b22226cc57a6a248261310de9e8d399cd1135184af8918ee6eae42244b46fe'],[4179,'0.1.4.4-rollback','e1e7d9e716b54b08fcb30cba7da9d1e5e00205179c0ec31a7a6f8ea7e6af5cc7']]){
+           const r=all.find(v=>v.version.endsWith('-rollback')===version.endsWith('-rollback'));
+           assert.equal(r.code,code);
+           assert.equal(r.version,version);
+           assert.equal(r.sha256,hash);
+           assert.ok(privateRelease(r)&&view.candidates.includes(r));
+           assert.equal(r.url.split('/').pop(),'via-traslados-conductor-v145'+(code===4179?'-recovery4179':'')+'.apk');
+           console.log('FOUNDER_CATALOG_PROJECTION_OK',code,hash);
+          }
+          console.log('ACTIVE_UNCHANGED',view.active.code,'NON_FOUNDER_CANDIDATES_HIDDEN');
+          JS
