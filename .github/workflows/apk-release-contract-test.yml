@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/apk-release-contract.cjs'
       - 'tests/apk-release-contract.cjs'
+      - 'scripts/apk-rotation-plan.cjs'
+      - 'tests/apk-rotation-plan.cjs'
       - '.github/workflows/apk-release-contract-test.yml'
 permissions:
   contents: read
@@ -17,4 +19,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Test pure metadata and privacy contract
-        run: node --test tests/apk-release-contract.cjs
+        run: node --test tests/apk-release-contract.cjs tests/apk-rotation-plan.cjs
