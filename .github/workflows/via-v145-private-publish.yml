@@ -253,7 +253,7 @@ jobs:
            with p.open('rb') as f:
             while b:=f.read(chunk):
              n=p.name+'.part'+str(len(parts));(assets/n).write_bytes(b);parts.append(n)
-           manifest[p.name]={'sha':hashlib.file_digest(p.open('rb'),'sha256').hexdigest(),'size':p.stat().st_size,'chunk':chunk,'parts':parts,**({'private':True} if p.parent.name in ('new','previous-private','previous-private140','previous-private141','previous-private142','previous-private143') else {})}
+           manifest[p.name]={'sha':hashlib.file_digest(p.open('rb'),'sha256').hexdigest(),'size':p.stat().st_size,'chunk':chunk,'parts':parts,**({'private':True} if p.parent.name in ('new','previous-private','previous-private140','previous-private141','previous-private142','previous-private143','previous-private144') else {})}
           assert set(manifest)==expected
           (root/'manifest.json').write_text(json.dumps(manifest))
           (root/'wrangler.jsonc').write_text(json.dumps({'name':'via-traslados-apk-v129','main':'worker.mjs','compatibility_date':'2026-11-10','workers_dev':True,'assets':{'directory':'./assets','binding':'ASSETS','run_worker_first':True}}))
@@ -429,4 +429,4 @@ jobs:
           if-no-files-found: error
       - name: Remove decrypted signed APKs from temporary runner
         if: always()
-        run: rm -rf new previous-private previous-private140 previous-private141 previous-private142 previous-private143 previous-private144 consolidated /tmp/via145-signed.tar /tmp/via139-predecessor.tar /tmp/via140-predecessor.tar /tmp/via141-predecessor.tar /tmp/via142-predecessor.tar /tmp/via143-predecessor.tar
+        run: rm -rf new previous-private previous-private140 previous-private141 previous-private142 previous-private143 previous-private144 consolidated /tmp/via145-signed.tar /tmp/via139-predecessor.tar /tmp/via140-predecessor.tar /tmp/via141-predecessor.tar /tmp/via142-predecessor.tar /tmp/via143-predecessor.tar /tmp/via144-predecessor.tar
