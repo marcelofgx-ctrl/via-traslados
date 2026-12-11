@@ -1,7 +1,7 @@
 name: APK release contract - offline unit tests
 on:
   push:
-    branches: [via-release-contract-20261211]
+    branches: [via-release-contract-20261211, via-v146-consolidation-20261211]
     paths:
       - 'scripts/apk-release-contract.cjs'
       - 'tests/apk-release-contract.cjs'
