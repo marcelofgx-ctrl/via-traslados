@@ -151,7 +151,7 @@ jobs:
           set +x
           set -euo pipefail
           umask 077
-          node scripts/v139-artifact-envelope.cjs decrypt predecessor143/v143-signed.via /tmp/via143-predecessor.tar /tmp/via144-predecessor.tar
+          node scripts/v139-artifact-envelope.cjs decrypt predecessor143/v143-signed.via /tmp/via143-predecessor.tar
           mkdir -p previous-private143
           tar -C previous-private143 -xf /tmp/via143-predecessor.tar
           rm -f /tmp/via143-predecessor.tar
@@ -174,7 +174,6 @@ jobs:
           node scripts/v139-artifact-envelope.cjs decrypt predecessor144/v144-signed.via /tmp/via144-predecessor.tar
           mkdir -p previous-private144
           tar -C previous-private144 -xf /tmp/via144-predecessor.tar
-          rm -f /tmp/via144-predecessor.tar
           rm -f /tmp/via144-predecessor.tar
           (cd previous-private144 && sha256sum -c SHA256SUMS.txt)
           echo 'cdef01a0800cfcf91c1d2e2b56abc3c684a4f30d1d24dcd64e76bf003cad1b45  previous-private144/via-traslados-conductor-v144.apk' | sha256sum -c -
@@ -205,9 +204,9 @@ jobs:
           927d77e44ef28b6bd550e5316371072006f6c63bd2498dc94fc20b25ab98ca04  via-traslados-conductor-v138.apk
           28550fe11c031e4447c0e441dc83e28a0500356e48c2e2e6b9a1029186939f39  via-traslados-conductor-v138-recovery4165.apk
           SUMS
-          for apk in $(awk '{print $2}' old/SHA256SUMS.txt); do
-            curl -fLsS --retry 5 --retry-all-errors --max-time 180 "https://via-traslados-apk-v129.marcelof-gx.workers.dev/$apk" -o "old/$apk"
-          done
+          awk '{print $2}' old/SHA256SUMS.txt | xargs -P 3 -n 1 bash -ec '
+            curl -fLsS --retry 5 --retry-all-errors --max-time 180 "https://via-traslados-apk-v129.marcelof-gx.workers.dev/$1" -o "old/$1"
+          ' fetch-apk
       - name: Preserve original downloads and verify new signed artifacts
         run: |
           set -euo pipefail
@@ -224,7 +223,8 @@ jobs:
           python3 - <<'PY'
           import pathlib,urllib.request,time,uuid,hashlib
           root='https://via-traslados-apk-v129.marcelof-gx.workers.dev/'
-          for apk in sorted(pathlib.Path('old').glob('*.apk')):
+          from concurrent.futures import ThreadPoolExecutor
+          def verify_ranges(apk):
            size=apk.stat().st_size;digest=hashlib.sha256()
            with apk.open('rb') as local:
             for start in range(0,size,16*1024*1024):
@@ -242,6 +242,8 @@ jobs:
                time.sleep(min(20,2+attempt*2))
            with apk.open('rb') as local:assert digest.hexdigest()==hashlib.file_digest(local,'sha256').hexdigest()
            print('EXISTING_DOWNLOAD_REVERIFIED',apk.name,digest.hexdigest())
+          with ThreadPoolExecutor(max_workers=3) as pool:
+           list(pool.map(verify_ranges,sorted(pathlib.Path('old').glob('*.apk'))))
           PY
           python3 - <<'PY'
           import hashlib,json,pathlib
@@ -249,12 +251,16 @@ jobs:
           manifest={};chunk=16*1024*1024
           expected={'via-traslados-conductor-v129.apk','via-traslados-conductor-v129-recovery4147.apk','via-traslados-conductor-v130.apk','via-traslados-conductor-v130-recovery4149.apk','via-traslados-conductor-v131.apk','via-traslados-conductor-v131-recovery4151.apk','via-traslados-conductor-v132.apk','via-traslados-conductor-v132-recovery4153.apk','via-traslados-conductor-v133.apk','via-traslados-conductor-v133-recovery4155.apk','via-traslados-conductor-v134.apk','via-traslados-conductor-v134-recovery4157.apk','via-traslados-conductor-v135.apk','via-traslados-conductor-v135-recovery4159.apk','via-traslados-conductor-v136.apk','via-traslados-conductor-v136-recovery4161.apk','via-traslados-conductor-v137.apk','via-traslados-conductor-v137-recovery4163.apk','via-traslados-conductor-v138.apk','via-traslados-conductor-v138-recovery4165.apk','via-traslados-conductor-v139.apk','via-traslados-conductor-v139-recovery4167.apk','via-traslados-conductor-v140.apk','via-traslados-conductor-v140-recovery4169.apk','via-traslados-conductor-v141.apk','via-traslados-conductor-v141-recovery4171.apk','via-traslados-conductor-v142.apk','via-traslados-conductor-v142-recovery4173.apk','via-traslados-conductor-v143.apk','via-traslados-conductor-v143-recovery4175.apk','via-traslados-conductor-v144.apk','via-traslados-conductor-v144-recovery4177.apk','via-traslados-conductor-v145.apk','via-traslados-conductor-v145-recovery4179.apk'}
           for p in [*pathlib.Path('old').glob('*.apk'),*pathlib.Path('previous-private').glob('*.apk'),*pathlib.Path('previous-private140').glob('*.apk'),*pathlib.Path('previous-private141').glob('*.apk'),*pathlib.Path('previous-private142').glob('*.apk'),*pathlib.Path('previous-private143').glob('*.apk'),*pathlib.Path('previous-private144').glob('*.apk'),*pathlib.Path('new').glob('*.apk')]:
-           parts=[]
+           assert p.name not in manifest, 'Duplicate APK'
+           parts=[];digest=hashlib.sha256()
            with p.open('rb') as f:
             while b:=f.read(chunk):
+             digest.update(b)
              n=p.name+'.part'+str(len(parts));(assets/n).write_bytes(b);parts.append(n)
-           manifest[p.name]={'sha':hashlib.file_digest(p.open('rb'),'sha256').hexdigest(),'size':p.stat().st_size,'chunk':chunk,'parts':parts,**({'private':True} if p.parent.name in ('new','previous-private','previous-private140','previous-private141','previous-private142','previous-private143') else {})}
+           manifest[p.name]={'sha':digest.hexdigest(),'size':p.stat().st_size,'chunk':chunk,'parts':parts,**({'private':True} if p.parent.name!='old' else {})}
           assert set(manifest)==expected
+          public_names={line.split()[1] for line in pathlib.Path('old/SHA256SUMS.txt').read_text().splitlines()}
+          assert len(public_names)==20 and public_names=={n for n,m in manifest.items() if not m.get('private')}
           (root/'manifest.json').write_text(json.dumps(manifest))
           (root/'wrangler.jsonc').write_text(json.dumps({'name':'via-traslados-apk-v129','main':'worker.mjs','compatibility_date':'2026-11-10','workers_dev':True,'assets':{'directory':'./assets','binding':'ASSETS','run_worker_first':True}}))
           PY
@@ -429,4 +435,4 @@ jobs:
           if-no-files-found: error
       - name: Remove decrypted signed APKs from temporary runner
         if: always()
-        run: rm -rf new previous-private previous-private140 previous-private141 previous-private142 previous-private143 previous-private144 consolidated /tmp/via145-signed.tar /tmp/via139-predecessor.tar /tmp/via140-predecessor.tar /tmp/via141-predecessor.tar /tmp/via142-predecessor.tar /tmp/via143-predecessor.tar
+        run: rm -rf new previous-private previous-private140 previous-private141 previous-private142 previous-private143 previous-private144 consolidated /tmp/via145-signed.tar /tmp/via139-predecessor.tar /tmp/via140-predecessor.tar /tmp/via141-predecessor.tar /tmp/via142-predecessor.tar /tmp/via143-predecessor.tar /tmp/via144-predecessor.tar
