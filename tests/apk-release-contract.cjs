@@ -17,3 +17,30 @@ test('reject rollback of wrong version',()=>{const x=fixture();x.recovery.versio
 test('reject failed or incomplete signature validation',()=>{const x=fixture();x.signing.jobs['validate (28)']='failure';assert.throws(()=>inspectRelease(x),/missing successful check/);delete x.signing.jobs['validate (28)'];assert.throws(()=>inspectRelease(x),/missing successful check/);});
 test('reject duplicate code and reused candidate',()=>{const x=fixture();x.inventory.push(x.previous);assert.throws(()=>inspectRelease(x),/duplicate/);x.inventory.pop();x.inventory.push(x.candidate);assert.throws(()=>inspectRelease(x),/already in inventory/);});
 test('reject incorrect filename/hash/rollback code',()=>{const x=fixture();assert.throws(()=>packageInfo({...x.candidate,name:'via-traslados-conductor-v147.apk'}),/filename\/version/);assert.throws(()=>packageInfo({...x.candidate,sha256:'bad'}),/invalid package/);assert.throws(()=>packageInfo({...x.recovery,code:4182}),/recovery filename\/code/);});
+
+test('replaying a complete immutable pair preserves the inventory',()=>{
+ const input=fixture();
+ input.inventory=inspectRelease(input).proposedInventory;
+ const replay=inspectRelease(input);
+ assert.equal(replay.state,'already-present');
+ assert.deepEqual(replay.proposedInventory,input.inventory);
+ input.inventory.at(-1).bytes++;
+ assert.throws(()=>inspectRelease(input),/conflicting/);
+});
+test('candidate and recovery must explicitly require authenticated storage',()=>{
+ const input=fixture();
+ input.recovery.private=false;
+ assert.throws(()=>inspectRelease(input),/explicitly private/);
+});
+
+test('future build uses a new pair and sealed 4180 cannot be rebuilt',()=>{
+ const makePlan=require('../scripts/apk-build-plan.cjs');
+ const ledger=structuredClone(require('../releases/android/ledger.json'));
+ const existing=ledger.releases.at(-1);
+ assert.throws(()=>makePlan(ledger,existing.code),/already exists/);
+ const future={version:'0.1.4.7',code:4182,source:'f'.repeat(40),recoveryCode:4183,
+   recoveryVersion:existing.version+'-rollback',recoverySource:existing.source,channel:'founder'};
+ ledger.releases.push(future);
+ assert.deepEqual(makePlan(ledger,4182).include.map(p=>p.name),['v147','v147-recovery4183']);
+ future.code=4181;assert.throws(()=>makePlan(ledger,4181),/Reused/);
+});

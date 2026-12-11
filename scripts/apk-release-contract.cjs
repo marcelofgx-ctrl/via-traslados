@@ -7,7 +7,7 @@ const semver=/^0\.(\d+)\.(\d+)\.(\d+)(-rollback)?$/;
 function packageInfo(p){
  assert(p&&Number.isSafeInteger(p.code)&&p.code>0,'invalid versionCode');
  const m=file.exec(p.name||''),v=semver.exec(p.version||'');
- assert(m&&v&&sha.test(p.sha256||''),'invalid package metadata');
+ assert(m&&v&&typeof p.sha256==='string'&&sha.test(p.sha256),'invalid package metadata');
  assert(!m[2]||Number(m[2])===p.code,'recovery filename/code mismatch');
  assert(Boolean(m[2])===Boolean(v[4]),'recovery version mismatch');
  if(!m[2])assert(m[1]===v.slice(1,4).join(''),'filename/version mismatch');
@@ -18,12 +18,12 @@ function inspectRelease(input){
  assert(input&&Array.isArray(input.inventory),'verified inventory required');
  const {candidate,recovery,previous,signing}=input;
  const c=packageInfo(candidate),r=packageInfo(recovery),p=packageInfo(previous);
- assert(c.private&&r.private,'new APKs must be private');
+ assert(c.private&&r.private&&candidate.private===true&&recovery.private===true,'new APKs must be explicitly private');
  assert(!c.version.endsWith('-rollback')&&!p.version.endsWith('-rollback'),'ordinary release expected');
  assert(r.version===p.version+'-rollback','rollback does not restore predecessor version');
  assert(r.name===c.name.replace('.apk','-recovery'+r.code+'.apk'),'rollback filename mismatch');
  assert(p.code<c.code&&r.code===c.code+1,'non-monotonic release pair');
- assert(c.sha256!==r.sha256&&c.sha256!==p.sha256,'unexpected identical APK hash');
+ assert(new Set([c.sha256,r.sha256,p.sha256]).size===3,'unexpected identical APK hash');
  assert(signing&&Number.isSafeInteger(signing.runId)&&signing.runId>0&&/^[a-f0-9]{40}$/.test(signing.sourceCommit||''),'signing provenance missing');
  assert(signing.conclusion==='success','signing run incomplete');
  const jobs=signing.jobs||{};
@@ -37,8 +37,15 @@ function inspectRelease(input){
  }
  const old=byName.get(p.name);
  assert(old&&old.code===p.code&&old.sha256===p.sha256&&old.version===p.version&&old.bytes===p.bytes,'predecessor missing or changed');
- assert(!codes.has(c.code)&&!codes.has(r.code)&&!byName.has(c.name)&&!byName.has(r.name),'release identity already in inventory');
+ const existing=[c,r].map(item=>byName.get(item.name));
+ const same=(left,right)=>left&&left.name===right.name&&left.code===right.code&&left.bytes===right.bytes&&left.sha256===right.sha256&&left.version===right.version&&left.private===right.private;
+ let proposedInventory=[...byName.values()];
+ if(existing.every((item,i)=>same(item,[c,r][i]))){
+  return {mode:'READ_ONLY',state:'already-present',candidate:c,recovery:r,previous:p,signingRun:signing.runId,existingCount:byName.size,proposedCount:byName.size,protectedCount:proposedInventory.filter(x=>x.private).length,proposedInventory};
+ }
+ assert(!codes.has(c.code)&&!codes.has(r.code)&&existing.every(item=>!item),'partial or conflicting release already in inventory');
  assert([...codes].every(code=>code<c.code),'candidate must exceed all retained version codes');
- return {mode:'READ_ONLY',candidate:c,recovery:r,previous:p,signingRun:signing.runId,existingCount:byName.size,proposedCount:byName.size+2,protectedCount:[...byName.values(),c,r].filter(x=>x.private).length,proposedInventory:[...byName.values(),c,r]};
+ proposedInventory.push(c,r);
+ return {mode:'READ_ONLY',state:'new',candidate:c,recovery:r,previous:p,signingRun:signing.runId,existingCount:byName.size,proposedCount:proposedInventory.length,protectedCount:proposedInventory.filter(x=>x.private).length,proposedInventory};
 }
 module.exports={packageInfo,inspectRelease};

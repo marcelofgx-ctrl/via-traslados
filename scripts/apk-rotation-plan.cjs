@@ -2,7 +2,7 @@
 // Read-only rotation proposal. Does not access production or delete anything.
 // Inventory and references must be complete and independently verified.
 const {packageInfo}=require('./apk-release-contract.cjs');
-const references=['active','installed','offered','pending','candidate','requiredRecovery','workflowDependencies','pinned'];
+const references=['active','installed','offered','pending','candidate','requiredRecovery','workflowDependencies','pinned','downloadsInProgress'];
 function rotation(input){
  if(!input||!Array.isArray(input.packages))throw Error('inventory required');
  const rows=input.packages.map(p=>({...p,...packageInfo(p),reasons:[]}));
@@ -29,6 +29,11 @@ function rotation(input){
   const p=byCode.get(code);if(!p)missing.push(key+':'+code);else add(p,key);
  }
  const active=Array.isArray(input.active)?byCode.get(input.active[0]):null;
+ if(active&&!active.version.endsWith('-rollback')){
+  const recovery=byCode.get(active.code+1);
+  if(recovery&&recovery.name===active.name.replace('.apk','-recovery'+(active.code+1)+'.apk')&&recovery.version.endsWith('-rollback'))add(recovery,'active-recovery');
+  else missing.push('active-recovery:'+active.code);
+ }
  if(active&&active.version.endsWith('-rollback')){
   const original=ordinary.find(p=>p.version===active.version.replace(/-rollback$/,''));
   if(original)add(original,'active-recovery-target');else missing.push('active-recovery-target');
