@@ -20,11 +20,11 @@ final class RequestsPremiumUi {
  void append(LinearLayout p,View v,int h,int gap){base.append(p,v,h,gap);}
  GradientDrawable gradient(int from,int to,int r,int edge){return base.grad(from,to,r,edge);}
  void surface(View v,boolean primary,int radius,int shadow){v.setBackground(new Wave(primary,radius));v.setElevation(dp(shadow));}
- View glyph(String kind,int ink){return new AlertGlyph(a,kind,ink);}
+ View glyph(String kind,int ink){if("up".equals(kind)){View v=new AlertGlyph(a,"down",ink);v.setRotation(180);return v;}if(java.util.Arrays.asList("more","filter","search","sort","cancel").contains(kind))return base.glyph(kind,ink);return new AlertGlyph(a,kind,ink);}
  LinearLayout action(String kind,String title,boolean primary,Runnable run){
   LinearLayout box=row();box.setGravity(Gravity.CENTER);box.setPadding(dp(6),0,dp(6),0);box.setBackground(base.touch(primary?0xff02be93:0xfffcfffe,primary?0xff006c58:0xffe2f5f2,18,primary?0xff7ee4c6:LINE));box.setElevation(dp(1));
   if(!kind.isEmpty())box.addView(glyph(kind,primary?Color.WHITE:GREEN),new LinearLayout.LayoutParams(dp(20),dp(20)));
-  TextView t=text(title,12,primary?Color.WHITE:INK,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(4),0,dp(3),0);t.setMaxLines(2);box.addView(t,new LinearLayout.LayoutParams(-2,-2));
+  TextView t=text(title,12,primary?Color.WHITE:INK,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(4),0,dp(3),0);t.setMaxLines(2);box.addView(t,new LinearLayout.LayoutParams(0,-2,1));
   box.setContentDescription(title);box.setFocusable(true);box.setOnClickListener(v->run.run());return box;
  }
  FrameLayout icon(String kind,String title,Runnable run){
@@ -38,18 +38,18 @@ final class RequestsPremiumUi {
  LinearLayout segment(String[] labels,String[] icons,int selected,java.util.function.IntConsumer choose,TextView[] values){
   LinearLayout bar=row();bar.setBackground(gradient(0xfff8fffc,0xffd8f1ed,20,LINE));bar.setClipToOutline(true);
   for(int i=0;i<labels.length;i++){final int index=i;boolean on=selected==i;LinearLayout part=row();part.setGravity(Gravity.CENTER);if(on){GradientDrawable g=gradient(0xff00b791,0xff00785c,0,0);float r=dp(20);g.setCornerRadii(i==0?new float[]{r,r,0,0,0,0,r,r}:new float[]{0,0,r,r,r,r,0,0});part.setBackground(g);}
-   part.addView(glyph(icons[i],on?0xffe2ff9a:GREEN),new LinearLayout.LayoutParams(dp(20),dp(20)));TextView t=text(labels[i],13,on?Color.WHITE:INK,true);t.setPadding(dp(5),0,0,0);t.setGravity(Gravity.CENTER);part.addView(t);if(values!=null)values[i]=t;part.setSelected(on);part.setFocusable(true);part.setOnClickListener(v->choose.accept(index));bar.addView(part,new LinearLayout.LayoutParams(0,-1,1));}
+   part.addView(glyph(icons[i],on?0xffe2ff9a:GREEN),new LinearLayout.LayoutParams(dp(20),dp(20)));TextView t=text(labels[i],13,on?Color.WHITE:INK,true);t.setPadding(dp(5),0,0,0);t.setGravity(Gravity.CENTER);part.addView(t,new LinearLayout.LayoutParams(-2,-2));if(values!=null)values[i]=t;part.setSelected(on);part.setContentDescription(labels[i]);part.setFocusable(true);part.setOnClickListener(v->choose.accept(index));bar.addView(part,new LinearLayout.LayoutParams(0,-1,1));}
   return bar;
  }
  TextView chip(String label,int fg,int bg){TextView t=text(label,10,fg,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(6),dp(4),dp(6),dp(4));t.setBackground(gradient(bg,bg,14,0));return t;}
  Dialog sheet(String title,String subtitle,LinearLayout body){
-  Dialog d=new Dialog(a,android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+  Dialog d=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
   LinearLayout p=col();p.setPadding(dp(15),dp(9),dp(15),dp(14));surface(p,false,23,0);
   View grip=new View(a);grip.setBackground(gradient(0xffa7c9c2,0xffa7c9c2,6,0));LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(dp(36),dp(4));gp.gravity=Gravity.CENTER_HORIZONTAL;p.addView(grip,gp);gap(p,10);
   line(p,title,19,INK,true);if(!subtitle.isEmpty())line(p,subtitle,11,MUTED,false);gap(p,10);
   ScrollView scroll=new ScrollView(a);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);
   int width=Math.max(dp(220),a.getResources().getDisplayMetrics().widthPixels-dp(30));body.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));int max=Math.round(a.getResources().getDisplayMetrics().heightPixels*.64f);
-  p.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(body.getMeasuredHeight(),max)));gap(p,9);append(p,action("left","Cerrar",false,d::dismiss),46,0);d.setContentView(p);d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-2);w.setGravity(Gravity.BOTTOM);}return d;
+  p.addView(scroll,new LinearLayout.LayoutParams(-1,Math.max(dp(48),Math.min(body.getMeasuredHeight(),max))));gap(p,9);append(p,action("left","Cerrar",false,d::dismiss),46,0);d.setContentView(p);d.show();Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(-1,-2);w.setGravity(Gravity.BOTTOM);}return d;
  }
  void choices(String title,String subtitle,String[] labels,int current,java.util.function.IntConsumer select){
   LinearLayout items=col();final Dialog[] d={null};
