@@ -731,14 +731,21 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 setField(activity,"bookings",new org.json.JSONArray().put(one).put(two).put(three));
                 LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
                 java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("premiumRequests",LinearLayout.class);method.setAccessible(true);method.invoke(activity,body);
-                require(find(body,"Diciembre 2026")!=null&&find(body,"12 dic.")!=null&&find(body,"15 dic.")!=null,"calendar groups");
+                require(find(body,"Diciembre 2026")!=null&&find(body,RequestPresentation.dayLabel("2026-12-12"))!=null&&find(body,RequestPresentation.dayLabel("2026-12-15"))!=null,"calendar groups");
                 require(find(body,"VIA-QA-REQ-1")!=null&&find(body,"VIA-QA-REQ-2")!=null&&find(body,"VIA-QA-REQ-3")==null,"first day only");
-                View collapse=findDescription(body,"Contraer todo");require(collapse!=null&&collapse.performClick()&&find(body,"12 dic.")==null,"collapse month");
+                View collapse=findDescription(body,"Contraer todo");require(collapse!=null&&collapse.performClick()&&find(body,RequestPresentation.dayLabel("2026-12-12"))==null,"collapse month");
                 View expand=findDescription(body,"Expandir todo");require(expand!=null&&expand.performClick()&&find(body,"VIA-QA-REQ-3")!=null,"expand all");
                 require(find(body,"Sugerir precio  →")!=null,"authorized quote action");
                 LinearLayout results=(LinearLayout)getField(activity,"premiumRequestResults");require(results!=null,"live results");
                 java.lang.reflect.Method refresh=MainActivity.class.getDeclaredMethod("showBookings",LinearLayout.class,String.class);refresh.setAccessible(true);refresh.invoke(activity,results,"solicitudes");require(find(body,"VIA-QA-REQ-3")!=null,"fold survives refresh");
                 require(findDescription(body,"Opciones de VIA-QA-REQ-1")!=null,"contextual menu");
+                View foldCard=findDescription(body,"Contraer solicitud VIA-QA-REQ-1");require(foldCard!=null&&foldCard.performClick()&&findDescription(body,"Expandir solicitud VIA-QA-REQ-1")!=null,"individual card collapse");
+                require(findDescription(body,"Expandir solicitud VIA-QA-REQ-1").performClick(),"individual card expand");
+                require(findDescription(body,"Opciones de VIA-QA-REQ-1").performClick(),"open actual contextual menu");
+                android.app.Dialog opts=(android.app.Dialog)getField(activity,"requestOptionsDialog");require(opts!=null&&opts.isShowing()&&find(opts.getWindow().getDecorView(),"Sugerir precio")!=null,"authorized contextual action");opts.dismiss();
+                require(findDescription(body,"Opciones de VIA-QA-REQ-3").performClick(),"open restricted request menu");
+                opts=(android.app.Dialog)getField(activity,"requestOptionsDialog");require(find(opts.getWindow().getDecorView(),"Sugerir precio")==null,"no quote without permission");opts.dismiss();
+
                 for(int width:new int[]{320,360,384,411}){
                     float den=activity.getResources().getDisplayMetrics().density;int px=Math.round((width-24)*den);body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());
                     require(find(body,"Solicitudes").getWidth()>0,"title width");
