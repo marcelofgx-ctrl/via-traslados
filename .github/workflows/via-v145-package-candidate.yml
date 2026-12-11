@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           epoch=$(date +%s)
-          build_release() { gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true -PviaBuildEpoch="$epoch" --no-daemon "$@"; }
+          build_release() { gradle -p android-driver :app:assembleRelease -PviaProductionRelease=true -PviaBuildEpoch="$epoch" --no-daemon --build-cache "$@"; }
           if ! build_release --offline; then
             for attempt in 1 2 3; do
               if build_release; then break; fi
@@ -165,5 +165,6 @@ jobs:
         with:
           name: via-unsigned-${{ matrix.name }}
           path: unsigned/
+          compression-level: 0
           if-no-files-found: error
 
