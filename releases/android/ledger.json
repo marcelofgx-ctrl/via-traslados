@@ -1,0 +1,25 @@
+{
+  "lastHistoricalCode": 4179,
+  "releases": [
+    {
+      "code": 4180,
+      "version": "0.1.4.6",
+      "source": "0bffe54308b736f83d2ba00a245c3d5d32fe3d1b",
+      "recoveryCode": 4181,
+      "recoveryVersion": "0.1.4.5-rollback",
+      "recoverySource": "77a1b941b0845ee365867925be26ab0cd91197aa",
+      "channel": "founder",
+      "buildRun": 48790506745,
+      "signingRun": 48790681901,
+      "signingCommit": "68ab3d69db44718208cff64feea90526217c00c0",
+      "artifactId": 16524917794,
+      "artifactDigest": "ff97c35d5970e74ef099ef328b15ab6c1c09e189ecee76088465583d54ecf9dc",
+      "sha256": "5432047947b0d6a821703bf450e60808a1f13a0ed5c1a1dacde4029a0a6689f2",
+      "recoverySha256": "3ed16d0d03b30796536de1b4d1d497f799f597f1d91ceb38cdea32fca89d61e6",
+      "buildBranch": "via-v146-trips-premium-20261211",
+      "buildWorkflow": "via-v146-native-candidate.yml",
+      "signingWorkflow": "via-v146-production-signing.yml",
+      "artifactName": "via-v146-and-recovery-encrypted"
+    }
+  ]
+}
