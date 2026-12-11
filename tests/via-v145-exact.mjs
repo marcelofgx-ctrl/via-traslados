@@ -8,7 +8,7 @@ db.exec("CREATE TABLE service_settings(setting_key TEXT PRIMARY KEY,setting_valu
 const env={DB:{prepare(sql){return{bind(...args){return{first:async()=>db.prepare(sql).get(...args),all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:{changes:db.prepare(sql).run(...args).changes}})}} ,all:async()=>({results:db.prepare(sql).all()})}},batch:async qs=>{db.exec('BEGIN');try{const out=[];for(const q of qs)out.push(await q.run());db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}}};
 
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const founder='test-session-founder-145',admin='test-session-other-admin',driver='test-session-driver-145';
+const founder=hash('test-session-founder-145'),admin=hash('test-session-other-admin'),driver=hash('test-session-driver-145');
 const active={code:4176,version:'0.1.4.4',sha256:'cdef01a0800cfcf91c1d2e2b56abc3c684a4f30d1d24dcd64e76bf003cad1b45',url:'https://via-traslados-apk-v129.marcelof-gx.workers.dev/via-traslados-conductor-v144.apk'};
 const candidate={code:4178,version:'0.1.4.5',sha256:'14b22226cc57a6a248261310de9e8d399cd1135184af8918ee6eae42244b46fe',url:active.url.replace('144','145'),notes:'Pilot'};
 const set=(key,v)=>db.prepare('INSERT OR REPLACE INTO service_settings(setting_key,setting_value) VALUES(?,?)').run(key,JSON.stringify(v));
@@ -55,14 +55,14 @@ env.DB.prepare=sql=>{
 };
 globalThis.fetch=async()=>{throw Error('external requests disabled during isolated QA')};
 const worker=(await import(process.argv[3])).default;
-const api={fetch:async(req,env)=>worker.fetch(req,env,{waitUntil(p){p.catch(()=>{})}})};
-const call=(user,path='',payload,headers={})=>api.fetch(new Request('https://via-traslados-api.marcelof-gx.workers.dev/api/'+(path==='admin'?'admin/app-versions':'app/version'+path),{headers:{Authorization:'Bearer '+user,'User-Agent':'okhttp/4.12.0','Content-Type':'application/json',...headers},...(payload?{method:'POST',body:JSON.stringify(payload)}:{})}),env,{});
+const api={fetch:async(req,env)=>worker.fetch(Object.assign(req,{cf:{country:"UY"}}),env,{waitUntil(p){p.catch(()=>{})}})};
+const call=(user,path='',payload,headers={})=>api.fetch(new Request('https://via-traslados-api.marcelof-gx.workers.dev/api/'+(path==='admin'?'admin/app-versions':'app/version'+path),{headers:{Authorization:'Bearer '+user,'User-Agent':'okhttp/4.12.0','CF-IPCountry':'UY','Content-Type':'application/json',...headers},...(payload?{method:'POST',body:JSON.stringify(payload)}:{})}),env,{});
 const center=await call(founder,'admin');
 const view=await center.json();
-console.log('V145_EXACT_CENTER',center.status,view.canDistribute,view.catalogAvailable,view.candidates?.map(r=>r.code));
+console.log('V145_EXACT_CENTER',center.status,view.error,view.canDistribute,view.catalogAvailable,view.candidates?.map(r=>r.code));
 assert.equal(view.canDistribute,true);
 assert.ok(view.candidates.some(r=>r.code===4178));
-const code=async user=>{const r=await call(user);const j=await r.json();console.log('V145_EXACT_OFFER',r.status,j.release?.code);return j.release?.code};
+const code=async user=>{const r=await call(user);const j=await r.json();console.log('V145_EXACT_OFFER',r.status,j.error,j.release?.code);return j.release?.code};
 assert.equal(await code(founder),4178);
 for(const u of [admin,driver]){
  assert.equal(await code(u),4176);
