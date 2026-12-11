@@ -9,7 +9,9 @@ on:
       - 'tests/apk-rotation-plan.cjs'
       - 'backend/private-apk.js'
       - 'tests/apk-founder-offer.mjs'
-      - 'releases/android/ledger.json'
+      - 'releases/android/**'
+      - 'scripts/apk-private-catalog.cjs'
+      - 'tests/apk-private-catalog.cjs'
       - 'scripts/apk-build-plan.cjs'
       - 'scripts/apk-verify-signing.cjs'
       - '.github/workflows/apk-build.yml'
@@ -30,7 +32,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - name: Verify founder offer using SQLite
-        run: node --experimental-sqlite tests/apk-founder-offer.mjs
+        run: |
+          node --experimental-sqlite tests/apk-founder-offer.mjs
+          node --experimental-sqlite --test tests/apk-private-catalog.cjs
       - name: Verify GitHub records of the last sealed release
         env:
           GH_TOKEN: ${{ github.token }}

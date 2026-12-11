@@ -1,6 +1,7 @@
 'use strict';
 // Pure release metadata checks. No deployment, credentials, network, or catalog writes.
 const assert=require('node:assert/strict');
+const legacyPublic=require('../releases/android/legacy-public.json');
 const sha=/^[a-f0-9]{64}$/;
 const file=/^via-traslados-conductor-v([0-9]+)(?:-recovery([0-9]+))?\.apk$/;
 const semver=/^0\.(\d+)\.(\d+)\.(\d+)(-rollback)?$/;
@@ -12,7 +13,8 @@ function packageInfo(p){
  assert(Boolean(m[2])===Boolean(v[4]),'recovery version mismatch');
  if(!m[2])assert(m[1]===v.slice(1,4).join(''),'filename/version mismatch');
  assert(Number.isSafeInteger(p.bytes)&&p.bytes>0,'invalid APK size');
- return {name:p.name,code:p.code,version:p.version,sha256:p.sha256,bytes:p.bytes,private:Number(m[1])>=139};
+ assert(typeof p.private==='boolean'&&(p.private||legacyPublic[p.name]===p.sha256),'privacy classification mismatch: '+p.name);
+ return {name:p.name,code:p.code,version:p.version,sha256:p.sha256,bytes:p.bytes,private:p.private};
 }
 function inspectRelease(input){
  assert(input&&Array.isArray(input.inventory),'verified inventory required');

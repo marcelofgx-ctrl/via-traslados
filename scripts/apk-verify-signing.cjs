@@ -36,4 +36,7 @@ function verify(release) {
   assert.equal(artifact.expired,false);
   console.log('Verified GitHub build, signing jobs and encrypted artifact',release.code,release.recoveryCode,artifact.id);
 }
-verify(ledger.releases.filter(release=>release.signingRun).at(-1));
+const sealed=ledger.releases.filter(release=>release.signingRun);
+const selected=process.argv[2]?sealed.filter(release=>String(release.code)===process.argv[2]):sealed.slice(-1);
+assert.equal(selected.length,1,'No unique signed release record');
+verify(selected[0]);

@@ -1,0 +1,44 @@
+name: APK - verify private signed pair
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        type: string
+        description: Signed candidate versionCode
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.ref == 'refs/heads/via-production-release' && github.actor == github.repository_owner
+    environment: production-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Verify signing run and encrypted artifact provenance
+        env:
+          CODE: ${{ inputs.code }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+          node scripts/apk-verify-signing.cjs "$CODE"
+          jq -ec --argjson code "$CODE" '[.releases[] | select(.code == $code)] | select(length==1) | first' releases/android/ledger.json > "$RUNNER_TEMP/release.json"
+          artifact=$(jq -er '.artifactId | numbers' "$RUNNER_TEMP/release.json")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/official.zip"
+      - name: Check exact APK bytes, package, SDK, signature and certificate lineage
+        env:
+          VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python scripts/apk-read-signed-pair.py "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/official.zip" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Read aggregate catalog, unexpired tickets and current deployments
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python scripts/apk-live-inventory.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash -e -o pipefail {0}

@@ -32,6 +32,7 @@ def stage(rows, source, output, tools):
         raise ValueError('Expected complete desired inventory')
     if output.exists():
         raise FileExistsError(output)
+    legacy_public = json.loads((ROOT / 'releases/android/legacy-public.json').read_text())
     codes = set()
     manifest = {}
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
@@ -43,7 +44,7 @@ def stage(rows, source, output, tools):
             match = NAME.fullmatch(name)
             if not match or name in manifest or type(row['code']) is not int or row['code'] <= 0 or row['code'] in codes:
                 raise ValueError('Invalid or duplicate APK identity')
-            if type(row['private']) is not bool or (int(match[1]) >= 139 and not row['private']):
+            if type(row['private']) is not bool or (not row['private'] and legacy_public.get(name) != row['sha256']):
                 raise ValueError('Missing or inconsistent privacy metadata')
             if match[2] and int(match[2]) != row['code']:
                 raise ValueError('Recovery code mismatch')

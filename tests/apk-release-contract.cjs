@@ -6,7 +6,7 @@ function pkg(v,code,version,hash,recovery=false){return {name:'via-traslados-con
 function fixture(){
  const previous=pkg(145,4178,'0.1.4.5','a');
  return {previous,candidate:pkg(146,4180,'0.1.4.6','b'),recovery:pkg(146,4181,'0.1.4.5-rollback','c',true),
- inventory:[pkg(138,4164,'0.1.3.8','d'),pkg(144,4176,'0.1.4.4','e'),previous,pkg(145,4179,'0.1.4.4-rollback','f',true)],
+ inventory:[{...pkg(138,4164,'0.1.3.8','d'),sha256:require('../releases/android/legacy-public.json')['via-traslados-conductor-v138.apk']},pkg(144,4176,'0.1.4.4','e'),previous,pkg(145,4179,'0.1.4.4-rollback','f',true)],
  signing:{runId:123,sourceCommit:'a'.repeat(40),conclusion:'success',jobs:Object.fromEntries(['candidate-verified','sign','validate (28)','validate (32)','validate (35)','validate (36)'].map(n=>[n,'success']))}};
 }
 test('preserve inventory and append exactly two private APKs',()=>{const x=fixture(),before=JSON.stringify(x);const r=inspectRelease(x);assert.equal(r.mode,'READ_ONLY');assert.equal(r.proposedCount,6);assert.equal(r.protectedCount,5);assert.deepEqual(r.proposedInventory.slice(0,4),x.inventory);assert.equal(JSON.stringify(x),before);});
@@ -30,7 +30,7 @@ test('replaying a complete immutable pair preserves the inventory',()=>{
 test('candidate and recovery must explicitly require authenticated storage',()=>{
  const input=fixture();
  input.recovery.private=false;
- assert.throws(()=>inspectRelease(input),/explicitly private/);
+ assert.throws(()=>inspectRelease(input),/privacy classification|explicitly private/);
 });
 
 test('future build uses a new pair and sealed 4180 cannot be rebuilt',()=>{

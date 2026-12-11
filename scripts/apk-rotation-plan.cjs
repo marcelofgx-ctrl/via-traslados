@@ -3,7 +3,7 @@
 // Inventory and references must be complete and independently verified.
 const {packageInfo}=require('./apk-release-contract.cjs');
 const references=['active','installed','offered','pending','candidate','requiredRecovery','workflowDependencies','pinned','downloadsInProgress'];
-function rotation(input){
+function rotation(input,now=Math.floor(Date.now()/1000)){
  if(!input||!Array.isArray(input.packages))throw Error('inventory required');
  const rows=input.packages.map(p=>({...p,...packageInfo(p),reasons:[]}));
  const byCode=new Map(),byName=new Map();
@@ -24,9 +24,18 @@ function rotation(input){
   if(!recovery||recovery.code!==current.code+1||recovery.version!==previous.version+'-rollback')missing.push('recovery:'+current.code);
   else add(recovery,'cycle-recovery');
  }
- let complete=input.complete===true&&Number.isSafeInteger(input.asOf)&&input.asOf>0&&input.asOf<10000000000&&references.every(k=>Array.isArray(input[k])&&input[k].every(n=>Number.isSafeInteger(n)&&n>0))&&input.active.length===1;
+ let complete=input.complete===true&&Number.isSafeInteger(input.asOf)&&input.asOf>0&&input.asOf<=now&&now-input.asOf<=900&&references.every(k=>Array.isArray(input[k])&&input[k].every(n=>Number.isSafeInteger(n)&&n>0))&&input.active.length===1;
  for(const key of references)for(const code of (Array.isArray(input[key])?input[key]:[])){
-  const p=byCode.get(code);if(!p)missing.push(key+':'+code);else add(p,key);
+  const p=byCode.get(code);
+  if(!p){missing.push(key+':'+code);continue;}
+  if(key==='installed'&&Array.isArray(input.verifiedUpgrades)){
+   const target=byCode.get(input.active?.[0]);
+   const proven=target&&target.code>code&&input.verifiedUpgrades.some(u=>
+    u.from===code&&u.fromSha256===p.sha256&&u.to===target.code&&u.toSha256===target.sha256&&
+    Number.isSafeInteger(u.runId)&&u.runId>0&&[28,32,35,36].every(api=>u.validatedApis?.includes(api)));
+   if(proven)continue;
+  }
+  add(p,key);
  }
  const active=Array.isArray(input.active)?byCode.get(input.active[0]):null;
  if(active&&!active.version.endsWith('-rollback')){
@@ -42,8 +51,8 @@ function rotation(input){
  for(const p of rows){
   if(!complete)add(p,'inventory-incomplete');
   if(p.historyPreserved!==true||!/^[a-f0-9]{40}$/.test(p.commit||''))add(p,'history-not-verified');
-  // A short safety window is independent of generation rotation.
-  if(!Number.isSafeInteger(p.builtAt)||p.builtAt<=0||input.asOf-p.builtAt<7*86400)add(p,'safety-window');
+  if(!Number.isSafeInteger(p.builtAt)||p.builtAt<=0||p.builtAt>input.asOf)add(p,'invalid-build-time');
+  if(p.protectUntil!==undefined&&(!Number.isSafeInteger(p.protectUntil)||p.protectUntil>input.asOf))add(p,'explicit-hold');
   // Exact binary recovery must be verified before a live package is withdrawn.
   if(p.exactArchiveVerified!==true)add(p,'archive-not-verified');
  }
