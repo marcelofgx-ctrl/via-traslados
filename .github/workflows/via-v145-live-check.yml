@@ -1,0 +1,56 @@
+name: Via 145 read-only live update channel check
+on:
+  push:
+    branches: [via-v145-requests-premium-20261211]
+    paths: ['.github/workflows/via-v145-live-check.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qa:
+    concurrency:
+      group: via-v30-poi-prod-api-web-atomic
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Retrieve exact immutable source without production writes
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach /tmp/via-api-audit 00611bbde4333203e1b2809863099293c572ce83
+          mkdir -p /tmp/via-soft-delete
+          cd /tmp/via-api-audit
+          python - <<'PY'
+          import runpy,hashlib,os,urllib.request,email,pathlib
+          from email import policy
+          m=runpy.run_path('scripts/via-resilience-api-build.py')
+          api=m['API'];web=m['WEB'];version=m['M']['version'];p=m['P']
+          print('DEPLOYED',version(api),version(web),version('via-traslados-apk-v129'))
+          print('IS_LATEST',p['latest_uploaded_version'](api)==version(api))
+          u='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api
+          req=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']})
+          with urllib.request.urlopen(req,timeout=25) as res:
+           mime=res.headers.get('Content-Type','');raw=res.read()
+          msg=email.message_from_bytes(('Content-Type: '+mime+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=policy.default)
+          matches=[part.get_payload(decode=True) for part in msg.iter_parts() if (part.get_filename() or part.get_param('name',header='content-disposition'))=='index.mjs']
+          assert len(matches)==1
+          source=matches[0].decode('utf-8')
+          print('API_SHA',hashlib.sha256(source.encode()).hexdigest())
+          print('PRIVATE_GATEWAY',source.count('const __viaV138PrivateWrapper'),source.count('const __viaV144ReservationWrapper'))
+          import json
+          def read(sql):
+           assert sql.startswith('SELECT ')
+           req=urllib.request.Request(u.split('/workers/scripts')[0]+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query',data=json.dumps({'sql':sql,'params':[]}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+           with urllib.request.urlopen(req,timeout=30) as r:j=json.load(r)
+           assert j['success'] and j['result'][0]['success'];return j['result'][0]['results']
+          print('CATALOG',read("SELECT setting_key,json_extract(setting_value,'$.code') code,json_extract(setting_value,'$.sha256') hash FROM service_settings WHERE setting_key IN ('driver_app_active','driver_app_candidate:4178','driver_app_candidate:4179','driver_app_release:4178','driver_app_release:4179')"))
+          print('INSTALLED',read("SELECT CAST(json_extract(setting_value,'$.code') AS INTEGER) code,count(*) n FROM service_settings WHERE setting_key LIKE 'driver_app_seen:%' GROUP BY 1"))
+          print('EVENTS',read("SELECT CAST(json_extract(setting_value,'$.target') AS INTEGER) target,count(*) n FROM service_settings WHERE setting_key LIKE 'driver_app_update:%' GROUP BY 1"))
+          PY
