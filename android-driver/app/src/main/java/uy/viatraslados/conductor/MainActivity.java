@@ -87,6 +87,21 @@ public final class MainActivity extends Activity {
     private String tab = "solicitudes";
     private String subtab = "nuevas";
     private String requestOrder = "trip";
+    private boolean requestDescending=false;
+    private final RequestPresentation.Fold requestFold=new RequestPresentation.Fold();
+    private final RequestPresentation.Feed requestFeed=new RequestPresentation.Feed();
+    private String requestViewAccount="";
+    private LinearLayout premiumRequestResults;
+    private TextView[] premiumRequestTabCounts;
+    private TextView requestBellBadge;
+    private final java.util.Map<TextView,JSONObject> requestAgeViews=new java.util.LinkedHashMap<>();
+    private boolean requestsPremium(){return "solicitudes".equals(tab)&&!BuildConfig.VIA_DRIVER_PROFILE_QA&&(BuildConfig.VIA_PRODUCTION||staffToken!=null);}
+    private void ensureRequestAccount(){String account=staffToken==null?"":staffUserId;if(!account.equals(requestViewAccount)){requestViewAccount=account;requestFold.clear();requestFeed.account(account);requestAgeViews.clear();}}
+    private void refreshRequestAges(){long now=System.currentTimeMillis()/1000;for(java.util.Map.Entry<TextView,JSONObject> e:requestAgeViews.entrySet()){if(!e.getKey().isAttachedToWindow())continue;styleRequestAge(e.getKey(),e.getValue(),now);}}
+    private void styleRequestAge(TextView t,JSONObject j,long now){int urgency=RequestPresentation.urgency(j,now);int fg=urgency==2?0xffa52338:urgency==1?0xff99500a:0xff076b48;int bgc=urgency==2?0xffffe0e5:urgency==1?0xffffedd2:0xffd8f8e4;t.setText(RequestPresentation.age(j,now));t.setTextColor(fg);t.setBackground(dashboardGradient(bgc,bgc,12,0));}
+    private void updateRequestBell(){if(requestBellBadge!=null){int n=requestFeed.unread();requestBellBadge.setText(n>99?"99+":""+n);requestBellBadge.setVisibility(n==0?View.GONE:View.VISIBLE);}}
+    private void refreshRequestsInPlace(){if(!requestsPremium()||premiumRequestResults==null||!premiumRequestResults.isAttachedToWindow()){dashboard();return;}if(premiumRequestTabCounts!=null){premiumRequestTabCounts[0].setText("Nuevas ("+count("requested")+")");premiumRequestTabCounts[1].setText(("admin".equals(staffRole)?"Con ofertas (":"Mis ofertas (")+count("quoted")+")");}updateRequestBell();showBookings(premiumRequestResults,"solicitudes");}
+
     private String requestFilter = "all";
     private String requestSearch = "";
     private boolean requestSearchVisible = false;
@@ -120,7 +135,7 @@ public final class MainActivity extends Activity {
     private static final String GUIDE_PREF="via_alert_permissions_setup_v359";
     private boolean permissionsGuideActive=false;
     private final Runnable initialPermissionsGuide=()->maybeGuideAlertPermissions();
-    private final Runnable monitorStatusTick=new Runnable(){ public void run(){ if(!visible)return; if(monitorStatusLabel!=null)monitorStatusLabel.setText(monitorStatusText());if(externalPermissionLabel!=null)externalPermissionLabel.setText(externalPermissionText());renderBookingSync(); handler.postDelayed(this,1500); }};
+    private final Runnable monitorStatusTick=new Runnable(){ public void run(){ if(!visible)return; if(monitorStatusLabel!=null)monitorStatusLabel.setText(monitorStatusText());if(externalPermissionLabel!=null)externalPermissionLabel.setText(externalPermissionText());renderBookingSync(); refreshRequestAges(); updateRequestBell(); handler.postDelayed(this,1500); }};
     private final Runnable advanceRequestAlerts=()->{notifyAcceptedProposals(bookings);notifyTripReminder(bookings);notifyNewRequests(bookings);};
     private void scheduleRequestAlerts(){
         handler.removeCallbacks(advanceRequestAlerts);
@@ -1378,6 +1393,7 @@ public final class MainActivity extends Activity {
                             routeProviderMissing=false;
                         }
                     }
+                    ensureRequestAccount();requestFeed.update(next,System.currentTimeMillis()/1000);
                     bookings = next;
                     bookingSyncAt=android.os.SystemClock.elapsedRealtime();bookingSyncState="ok";renderBookingSync();
                     restoredSession=false;lastSessionRenewal=0;
@@ -1386,7 +1402,7 @@ public final class MainActivity extends Activity {
                     if(review){reviewRequestsOnRefresh=false;tab="solicitudes";subtab="nuevas";requestFilter="all";requestSearch="";}
                     if (login || review || !result.equals(lastPayload)) {
                         lastPayload = result;
-                        dashboard();
+                        if(!login&&!review&&requestsPremium()&&premiumRequestResults!=null&&premiumRequestResults.isAttachedToWindow())refreshRequestsInPlace();else dashboard();
                     } else {
                         requestVisibleRoutes();
                     }
@@ -1761,7 +1777,7 @@ public final class MainActivity extends Activity {
         boolean on=RequestMonitorService.desired(this,staffUserId),running=RequestMonitorService.runningFor(staffUserId);
         LinearLayout panel=column();panel.setPadding(dp(12),dp(2),dp(12),dp(4));
         LinearLayout hero=row();hero.setPadding(dp(10),dp(5),dp(9),dp(5));hero.setMinimumHeight(dp(62));
-        hero.setBackground(dashboardGradient(on?0xff008b78:0xfff1f6f7,on?0xff063c50:0xffdce8eb,15,on?0xff55c5ad:0xffb6cdd1));hero.setElevation(dp(2));
+        if(requestsPremium())new RequestsPremiumUi(this).surface(hero,on,15,2);else{hero.setBackground(dashboardGradient(on?0xff008b78:0xfff1f6f7,on?0xff063c50:0xffdce8eb,15,on?0xff55c5ad:0xffb6cdd1));hero.setElevation(dp(2));}
         LinearLayout emblem=column();emblem.setGravity(Gravity.CENTER);GradientDrawable halo=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{on?0xff087b65:0xffe7eff1,on?0xff05483f:0xffcbdde0});halo.setShape(GradientDrawable.OVAL);halo.setStroke(dp(2),on?0xff92ef8a:0xff94aeb3);emblem.setBackground(halo);
         emblem.addView(new AlertGlyph(this,"car",on?Color.WHITE:TEAL_DARK),new LinearLayout.LayoutParams(dp(27),dp(27)));hero.addView(emblem,new LinearLayout.LayoutParams(dp(43),dp(43)));
         LinearLayout words=column();words.setPadding(dp(9),0,dp(4),0);
@@ -1770,7 +1786,7 @@ public final class MainActivity extends Activity {
         compactLine(words,on?(running&&inHours&&requestNotificationPermission()?"Recibiendo nuevas solicitudes":!inHours?AlertHours.load(this,staffUserId).currentStatus():"Monitoreo en preparación"):"Solicitudes sin aviso automático",11,on?0xffd6f3e9:MUTED,false,0);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);toggle.setShowText(false);toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff42c86b,0xff849da5}));
         toggle.setContentDescription("Disponibilidad para recibir solicitudes");toggle.setOnCheckedChangeListener((v,checked)->changeRequestAvailability(checked));hero.addView(toggle,new LinearLayout.LayoutParams(dp(53),dp(48)));appendCard(panel,hero,5);
-        LinearLayout controls=row();controls.setPadding(dp(6),dp(3),dp(6),dp(3));controls.setBackground(dashboardGradient(Color.WHITE,0xffe7f4f4,12,0xffc4dcda));
+        LinearLayout controls=row();controls.setPadding(dp(6),dp(3),dp(6),dp(3));if(requestsPremium())new RequestsPremiumUi(this).surface(controls,false,13,1);else controls.setBackground(dashboardGradient(Color.WHITE,0xffe7f4f4,12,0xffc4dcda));
         monitorStatusLabel=text(monitorStatusText(),10,TEAL_DARK,true);monitorStatusLabel.setMaxLines(2);monitorStatusLabel.setGravity(Gravity.CENTER);monitorStatusLabel.setContentDescription("Reactivar monitoreo externo");monitorStatusLabel.setOnClickListener(v->{lastMonitorAttempt=0;if(!requestNotificationPermission())requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},354);else if(on)startRequestMonitor();});
         controls.addView(monitorStatusLabel,new LinearLayout.LayoutParams(0,dp(44),1.1f));
         View separator=new View(this);separator.setBackgroundColor(0xffb9d7d6);controls.addView(separator,new LinearLayout.LayoutParams(dp(1),dp(28)));
@@ -1910,7 +1926,8 @@ public final class MainActivity extends Activity {
         routeCards.clear();
         routeCardBookings.clear();
         root.removeAllViews();
-        root.setBackgroundColor(premiumManagement()?0xfff2f8f6:LIGHT);
+        ensureRequestAccount();premiumRequestResults=null;premiumRequestTabCounts=null;requestBellBadge=null;requestAgeViews.clear();
+        root.setBackgroundColor(requestsPremium()?0xfff0faf8:premiumManagement()?0xfff2f8f6:LIGHT);
 
         LinearLayout header = row();
         header.setPadding(dp(compactManagement()?12:17), dp(compactManagement()?4:premiumManagement()?6:9), dp(compactManagement()?12:17), dp(compactManagement()?4:premiumManagement()?6:9));
@@ -1920,7 +1937,7 @@ public final class MainActivity extends Activity {
         emblem.setImageResource(R.drawable.driver_icon);emblem.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         emblem.setContentDescription("Vía Traslados");
         header.addView(emblem,new LinearLayout.LayoutParams(dp(39),dp(39)));
-        if(premiumManagement())header.setBackground(dashboardBackdrop(Color.WHITE,0xffdceff1,0,0));
+        if(requestsPremium())header.setBackground(dashboardBackdrop(0xfffbfffe,0xffc5f0e8,0,0,"road"));else if(premiumManagement())header.setBackground(dashboardBackdrop(Color.WHITE,0xffdceff1,0,0));
 
         LinearLayout brand = column();
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1);
@@ -1932,7 +1949,7 @@ public final class MainActivity extends Activity {
 
         final boolean eligibleUpdate=appUpdates!=null&&staffToken!=null&&!staffUserId.isEmpty();
         boolean hasAcceptedBadge=false;for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(r!=null&&"accepted".equals(r.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,System.currentTimeMillis()/1000))){hasAcceptedBadge=true;break;}}
-        final boolean inHeader=eligibleUpdate&&!hasAcceptedBadge&&AppUpdateFlow.headerFits(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
+        final boolean inHeader=eligibleUpdate&&!requestsPremium()&&!hasAcceptedBadge&&AppUpdateFlow.headerFits(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
         TextView headerUpdate=null;
         if(inHeader){
             headerUpdate=updateReleasePill(true);
@@ -1949,9 +1966,9 @@ public final class MainActivity extends Activity {
         refresh.setTextSize(21);
         refresh.setBackground(dashboardGradient(0xfffaffff,0xffd5eeea,12,0xffc2e0da));
         refresh.setContentDescription("Actualizar solicitudes");
-        header.addView(refresh, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        if(requestsPremium())addPremiumRequestHeaderActions(header);else header.addView(refresh, new LinearLayout.LayoutParams(dp(38), dp(38)));
         int acceptedCount=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(r!=null&&"accepted".equals(r.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,now)))acceptedCount++;}
-        if (acceptedCount>0) {
+        if (acceptedCount>0&&!requestsPremium()) {
             TextView badge=text(acceptedCount+" aceptada"+(acceptedCount==1?"":"s"),10,TEAL_DARK,true);
             badge.setGravity(Gravity.CENTER);
             badge.setPadding(dp(8),dp(5),dp(8),dp(5));
@@ -1973,10 +1990,11 @@ public final class MainActivity extends Activity {
             root.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));appUpdates.bindIndicator(updatePill,false);
         }else{root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));if(appUpdates!=null)appUpdates.bindIndicator(headerUpdate,inHeader);}
         renderBookingSync();
+        if(requestsPremium()&&driverProfile!=null&&staffToken!=null)scheduleProfileCheck(800);
         monitorStatusLabel=null;externalPermissionLabel=null;
         if(!"ajustes".equals(tab)&&!"historial".equals(tab))addRequestAvailability();
         if(driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty())driverProfile.setAccount(staffUserId);
-        if(!"ajustes".equals(tab)&&!"historial".equals(tab)&&!"viajes".equals(tab)&&driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty()){
+        if(!requestsPremium()&&!"ajustes".equals(tab)&&!"historial".equals(tab)&&!"viajes".equals(tab)&&driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty()){
             driverProfile.setAccount(staffUserId);
             LinearLayout profileActions=row();profileActions.setPadding(dp(14),dp(3),dp(14),dp(3));
             if(BuildConfig.VIA_PRODUCTION||!"admin".equals(staffRole))profileActions.addView(compactManagement()?compactProfile("person","Mi perfil",()->driverProfile.open()):button("Mi perfil",false,v->driverProfile.open()),new LinearLayout.LayoutParams(0,dp(compactManagement()?48:45),1));
@@ -2039,6 +2057,109 @@ public final class MainActivity extends Activity {
         // Consultar solo tarjetas visibles: no realizar decenas de llamadas
         // si la lista contiene muchos viajes o se actualiza cada 30 segundos.
         handler.post(()->{if(!isFinishing())requestVisibleRoutes();});
+    }
+
+    private void addPremiumRequestHeaderActions(LinearLayout header){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);
+        FrameLayout bell=ui.icon("bell","Centro de notificaciones",()->openRequestNotifications());
+        requestBellBadge=ui.chip("",Color.WHITE,0xff00a65e);FrameLayout.LayoutParams badge=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);requestBellBadge.setTextSize(9);requestBellBadge.setPadding(dp(3),dp(1),dp(3),dp(1));bell.addView(requestBellBadge,badge);
+        header.addView(bell,new LinearLayout.LayoutParams(dp(37),dp(40)));updateRequestBell();
+        FrameLayout menu=ui.icon("more","Menú de operaciones",()->openRequestMenu());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(37),dp(40));p.leftMargin=dp(5);header.addView(menu,p);
+    }
+    private void requestMenuAction(RequestsPremiumUi ui,LinearLayout body,Dialog[] sheet,String glyph,String label,Runnable action){
+        ui.append(body,ui.action(glyph,label,false,()->{if(sheet[0]!=null)sheet[0].dismiss();action.run();}),48,6);
+    }
+    private void openRequestMenu(){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);LinearLayout body=ui.col();Dialog[] d={null};String account=staffUserId;
+        Runnable profile=()->{if(staffToken!=null&&account.equals(staffUserId)&&driverProfile!=null)driverProfile.open();};
+        if(driverProfile!=null&&staffToken!=null)requestMenuAction(ui,body,d,"person","Mi perfil",profile);
+        if(driverProfile!=null&&staffToken!=null&&"admin".equals(staffRole))requestMenuAction(ui,body,d,"document","Revisar fichas",()->{if(account.equals(staffUserId)&&"admin".equals(staffRole)&&staffToken!=null)driverProfile.reviewList();});
+        requestMenuAction(ui,body,d,"refresh","Sincronizar ahora",()->{if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(true);});
+        if(appUpdates!=null&&staffToken!=null)requestMenuAction(ui,body,d,"refresh","Buscar actualizaciones",()->appUpdates.check(true));
+        requestMenuAction(ui,body,d,"settings","Ajustes",()->{tab="ajustes";dashboard();});d[0]=ui.sheet("Centro de operaciones","Accesos rápidos",body);
+    }
+    private void openRequestNotifications(){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);LinearLayout body=ui.col();Dialog[] d={null};String account=staffUserId;
+        int n=requestFeed.unread();ui.line(body,n+" aviso"+(n==1?"":"s")+" sin leer",14,RequestsPremiumUi.GREEN,true);ui.gap(body,5);
+        if(n>0)ui.append(body,ui.action("check","Marcar todo como leído",false,()->{requestFeed.markAll();updateRequestBell();if(d[0]!=null)d[0].dismiss();openRequestNotifications();}),44,6);
+        if(requestFeed.rows().isEmpty())ui.line(body,"No hay avisos recibidos en esta sesión.",13,RequestsPremiumUi.MUTED,false);
+        for(RequestPresentation.Feed.Notice notice:requestFeed.rows()){
+            LinearLayout item=ui.col();ui.surface(item,false,13,1);item.setPadding(dp(10),dp(7),dp(10),dp(7));
+            LinearLayout line=ui.row();TextView title=ui.text(notice.label,14,RequestsPremiumUi.INK,true);line.addView(title,new LinearLayout.LayoutParams(0,-2,1));if(!requestFeed.read.contains(notice.key))line.addView(ui.chip("Nuevo",0xff00674a,0xffd1f7e3));item.addView(line);
+            ui.line(item,notice.id+" · "+java.time.Instant.ofEpochSecond(notice.at).atZone(RequestPresentation.UY).format(java.time.format.DateTimeFormatter.ofPattern("d MMM · HH:mm",RequestPresentation.ES)),11,RequestsPremiumUi.MUTED,false);
+            item.setFocusable(true);item.setOnClickListener(v->{if(!account.equals(staffUserId)||staffToken==null)return;requestFeed.mark(notice.key);updateRequestBell();if(d[0]!=null)d[0].dismiss();JSONObject current=findTrip(bookings,notice.id);if(current!=null)details(current);else message("La reserva ya no está disponible para esta cuenta.");});ui.append(body,item,-2,6);
+        }
+        if(appUpdates!=null&&staffToken!=null)ui.append(body,ui.action("refresh","Comprobar actualizaciones",false,()->{if(d[0]!=null)d[0].dismiss();appUpdates.check(true);}),48,4);
+        d[0]=ui.sheet("Notificaciones","Avisos reales recibidos por esta cuenta en la sesión",body);
+    }
+    private void premiumRequests(LinearLayout body){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);body.setClipChildren(false);body.setClipToPadding(false);
+        LinearLayout title=ui.row();title.addView(ui.glyph("layers",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(26),dp(26)));TextView t=ui.text("Solicitudes",20,RequestsPremiumUi.INK,true);t.setPadding(dp(5),0,dp(4),0);title.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout expand=ui.action("down","Expandir todo",false,()->{requestFold.everything(true);if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");});
+        LinearLayout collapse=ui.action("up","Contraer todo",false,()->{requestFold.everything(false);if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");});
+        for(LinearLayout v:new LinearLayout[]{expand,collapse}){TextView label=(TextView)v.getChildAt(v.getChildCount()-1);label.setTextSize(9.5f);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(38));p.leftMargin=dp(3);title.addView(v,p);}ui.append(body,title,42,5);
+        premiumRequestTabCounts=new TextView[2];ui.append(body,ui.segment(new String[]{"Nuevas ("+count("requested")+")",("admin".equals(staffRole)?"Con ofertas (":"Mis ofertas (")+count("quoted")+")"},new String[]{"bell","tag"},"nuevas".equals(subtab)?0:1,i->{String next=i==0?"nuevas":"ofertas";if(!next.equals(subtab)){subtab=next;dashboard();}},premiumRequestTabCounts),43,6);
+        LinearLayout tools=ui.row();LinearLayout order=ui.action("calendar",("created".equals(requestOrder)?"Fecha de recepción":"Fecha del viaje")+(requestDescending?" ↓":" ↑"),false,()->selectPremiumRequestOrder());
+        tools.addView(order,new LinearLayout.LayoutParams(0,dp(42),1.35f));
+        LinearLayout filter=ui.action("settings","all".equals(requestFilter)?"Filtro":"airport".equals(requestFilter)?"Aeropuerto":"Equipaje",false,()->selectPremiumRequestFilter());LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(0,dp(42),1);fp.leftMargin=dp(5);tools.addView(filter,fp);
+        FrameLayout search=ui.icon("search",requestSearchVisible?"Cerrar búsqueda":"Buscar solicitud",()->{requestSearchVisible=!requestSearchVisible;if(!requestSearchVisible)requestSearch="";dashboard();});LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(43),dp(42));sp.leftMargin=dp(5);tools.addView(search,sp);ui.append(body,tools,42,7);
+        if(requestSearchVisible){LinearLayout find=ui.row();ui.surface(find,false,12,0);EditText input=new EditText(this);input.setSingleLine(true);input.setTextSize(13);input.setTextColor(RequestsPremiumUi.INK);input.setHint("Dirección, pasajero o número");input.setText(requestSearch);input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(10),0,dp(5),0);input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);find.addView(input,new LinearLayout.LayoutParams(0,dp(44),1));find.addView(ui.icon("cancel","Limpiar búsqueda",()->input.setText("")),new LinearLayout.LayoutParams(dp(42),dp(42)));ui.append(body,find,46,6);input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence x,int a,int c,int f){}public void onTextChanged(CharSequence x,int a,int b,int c){requestSearch=x.toString();if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");}public void afterTextChanged(android.text.Editable e){}});}
+        premiumRequestResults=ui.col();premiumRequestResults.setClipChildren(false);premiumRequestResults.setClipToPadding(false);body.addView(premiumRequestResults);showBookings(premiumRequestResults,"solicitudes");
+    }
+    private void selectPremiumRequestOrder(){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);int current="created".equals(requestOrder)?(requestDescending?3:2):(requestDescending?1:0);
+        ui.choices("Ordenar solicitudes","La agrupación utiliza la misma fecha que el orden elegido.",new String[]{"Fecha del viaje · próximas primero","Fecha del viaje · más lejanas primero","Fecha de recepción · antiguas primero","Fecha de recepción · recientes primero"},current,i->{requestOrder=i>=2?"created":"trip";requestDescending=i%2==1;dashboard();});
+    }
+    private void selectPremiumRequestFilter(){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);ui.choices("Filtrar solicitudes","Elegí qué solicitudes querés visualizar.",new String[]{"Todas las solicitudes","Con aeropuerto","Con equipaje"},"airport".equals(requestFilter)?1:"luggage".equals(requestFilter)?2:0,i->{requestFilter=i==1?"airport":i==2?"luggage":"all";dashboard();});
+    }
+    private void renderPremiumRequestGroups(LinearLayout container,java.util.List<JSONObject> rows){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);requestAgeViews.clear();boolean reception="created".equals(requestOrder);String prefix=subtab+"|"+requestOrder+"|";
+        java.util.LinkedHashMap<String,java.util.LinkedHashMap<String,java.util.List<JSONObject>>> months=new java.util.LinkedHashMap<>();
+        for(JSONObject item:RequestPresentation.sorted(rows,reception,requestDescending)){String day=RequestPresentation.day(item,reception),month=RequestPresentation.month(day);months.computeIfAbsent(month,k->new java.util.LinkedHashMap<>()).computeIfAbsent(day,k->new java.util.ArrayList<>()).add(item);}
+        if(rows.isEmpty()){LinearLayout empty=ui.col();empty.setGravity(Gravity.CENTER);empty.setPadding(dp(12),dp(18),dp(12),dp(18));ui.surface(empty,false,18,1);empty.addView(ui.art("coast"),new LinearLayout.LayoutParams(dp(170),dp(84)));ui.gap(empty,9);TextView label=ui.text("Sin solicitudes para mostrar",17,RequestsPremiumUi.INK,true);label.setGravity(Gravity.CENTER);empty.addView(label);TextView msg=ui.text("all".equals(requestFilter)&&requestSearch.isEmpty()?"Las solicitudes que ingresen aparecerán automáticamente.":"Probá quitar los filtros o cambiar la búsqueda.",12,RequestsPremiumUi.MUTED,false);msg.setGravity(Gravity.CENTER);empty.addView(msg);ui.append(container,empty,-2,8);}
+        int dayCount=0;boolean firstMonth=true;long now=System.currentTimeMillis()/1000;
+        for(java.util.Map.Entry<String,java.util.LinkedHashMap<String,java.util.List<JSONObject>>> month:months.entrySet()){
+            String mk=prefix+"m:"+month.getKey();int total=0;for(java.util.List<JSONObject> day:month.getValue().values())total+=day.size();dayCount+=month.getValue().size();boolean monthOpen=requestFold.open(mk,firstMonth);boolean monthDefault=firstMonth;firstMonth=false;
+            ui.append(container,ui.heading(RequestPresentation.monthLabel(month.getKey()),total+" solicitud"+(total==1?"":"es"),true,monthOpen,()->{requestFold.set(mk,!monthOpen);showBookings(container,"solicitudes");}),40,6);
+            if(!monthOpen)continue;boolean firstDay=true;
+            for(java.util.Map.Entry<String,java.util.List<JSONObject>> day:month.getValue().entrySet()){
+                String dk=prefix+"d:"+day.getKey();boolean dayOpen=requestFold.open(dk,monthDefault&&firstDay);firstDay=false;int size=day.getValue().size();
+                ui.append(container,ui.heading(RequestPresentation.dayLabel(day.getKey()),RequestPresentation.relativeDay(day.getKey(),now)+" · "+size+" solicitud"+(size==1?"":"es"),false,dayOpen,()->{requestFold.set(dk,!dayOpen);showBookings(container,"solicitudes");}),38,6);
+                if(dayOpen)for(JSONObject item:day.getValue())premiumRequestCard(container,item,prefix,ui);
+            }
+        }
+        TextView footer=ui.text(rows.size()+" solicitud"+(rows.size()==1?"":"es")+" en "+dayCount+" fecha"+(dayCount==1?"":"s")+" · Actualización cada 20 s",11,RequestsPremiumUi.MUTED,false);footer.setGravity(Gravity.CENTER);footer.setPadding(0,dp(3),0,dp(5));container.addView(footer);
+    }
+    private void premiumRequestCard(LinearLayout parent,JSONObject item,String prefix,RequestsPremiumUi ui){
+        String id=item.optString("id"),status=item.optString("status"),key=prefix+"r:"+id;boolean expanded=requestFold.open(key,true);
+        LinearLayout tile=ui.col();tile.setPadding(dp(9),dp(7),dp(9),dp(7));ui.surface(tile,false,14,2);tile.setClipChildren(false);tile.setClipToPadding(false);
+        LinearLayout head=ui.row();head.addView(ui.glyph("calendar",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(25),dp(25)));LinearLayout words=ui.col();words.setPadding(dp(6),0,dp(3),0);ui.line(words,"Traslado programado",10,RequestsPremiumUi.MUTED,false);ui.line(words,compactDate(item.optString("date"))+" · "+item.optString("time"),16,RequestsPremiumUi.INK,true);head.addView(words,new LinearLayout.LayoutParams(0,-2,1));head.addView(ui.chip("requested".equals(status)?"Nueva":"Con oferta","requested".equals(status)?0xff245c14:0xff14569b,"requested".equals(status)?0xffddf9bb:0xffd6edff));
+        TextView age=ui.chip("",RequestsPremiumUi.GREEN,0xffd8f8e4);age.setTextSize(10);styleRequestAge(age,item,System.currentTimeMillis()/1000);requestAgeViews.put(age,item);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-2,-2);ap.leftMargin=dp(4);head.addView(age,ap);
+        FrameLayout more=ui.icon("more","Opciones de "+id,()->openRequestCardMenu(item));LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(32),dp(40));mp.leftMargin=dp(3);head.addView(more,mp);tile.addView(head);head.setFocusable(true);head.setOnClickListener(v->{requestFold.set(key,!expanded);if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");});
+        LinearLayout received=ui.row();TextView ref=ui.text(id,10,RequestsPremiumUi.MUTED,false);received.addView(ref,new LinearLayout.LayoutParams(0,-2,1));TextView receipt=ui.text("Recibida: "+RequestPresentation.receipt(item),10,RequestsPremiumUi.MUTED,false);receipt.setGravity(Gravity.END);received.addView(receipt);tile.addView(received);ui.gap(tile,4);
+        LinearLayout route=ui.row();LinearLayout stops=ui.col();stops.setPadding(0,0,dp(4),0);
+        premiumRequestPoint(ui,stops,"A",prettyAddress(item.optString("origin")),true,expanded);ui.gap(stops,3);premiumRequestPoint(ui,stops,"B",prettyAddress(item.optString("destination")),false,expanded);route.addView(stops,new LinearLayout.LayoutParams(0,-2,1));
+        if(expanded){String dest=item.optString("destination").toLowerCase(java.util.Locale.ROOT);if(dest.contains("aeropuerto")||dest.contains("airport")||dest.contains("punta del este"))route.addView(ui.art(dest.contains("aeropuerto")||dest.contains("airport")?"airport":"coast"),new LinearLayout.LayoutParams(dp(92),dp(60)));}tile.addView(route);
+        if(expanded){
+            ui.gap(tile,6);LinearLayout metrics=ui.row();metrics.addView(ui.glyph("route",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(18),dp(18)));android.widget.ProgressBar spinner=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleSmall);spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(TEAL));metrics.addView(spinner,new LinearLayout.LayoutParams(dp(12),dp(12)));TextView routeValue=ui.text("Calculando ruta…",11,RequestsPremiumUi.GREEN,true);routeValue.setMaxLines(2);metrics.addView(routeValue,new LinearLayout.LayoutParams(0,-2,1));metrics.addView(ui.glyph("person",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(17),dp(17)));metrics.addView(ui.text(item.optInt("passengers",1)+" pax",11,RequestsPremiumUi.INK,true));metrics.addView(ui.glyph("bag",RequestsPremiumUi.GREEN),new LinearLayout.LayoutParams(dp(18),dp(18)));metrics.addView(ui.text(item.optInt("bags",0)+" val.",11,RequestsPremiumUi.INK,true));tile.addView(metrics);
+            TextView attribution=ui.text("",9,RequestsPremiumUi.MUTED,false);String source="Powered by Geoapify · © OpenStreetMap contributors";android.text.SpannableString license=new android.text.SpannableString(source);int geo=source.indexOf("Geoapify"),osm=source.indexOf("© OpenStreetMap");license.setSpan(new android.text.style.URLSpan("https://www.geoapify.com/"),geo,geo+8,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);license.setSpan(new android.text.style.URLSpan("https://www.openstreetmap.org/copyright"),osm,source.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);attribution.setText(BuildConfig.VIA_PREVIEW||BuildConfig.VIA_ONLINE_QA?"Ruta de ensayo":license);attribution.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());tile.addView(attribution);if(!id.isEmpty()){routeLabels.put(id,routeValue);routeSpinners.put(id,spinner);routeCredits.put(id,attribution);routeCards.put(id,tile);routeCardBookings.put(id,item);JSONObject saved=item.optJSONObject("route");if(saved!=null&&saved.optDouble("distanceKm",0)>0&&saved.optInt("durationMinutes",0)>0)routeResults.put(id,saved);showRouteState(id);}else{spinner.setVisibility(View.GONE);attribution.setVisibility(View.GONE);routeValue.setText("Ruta pendiente");}
+            if("quoted".equals(status)&&item.optInt("price",0)>0)ui.line(tile,"Oferta: $ "+String.format(RequestPresentation.ES,"%,d",item.optInt("price"))+" UYU",12,RequestsPremiumUi.GREEN,true);
+            ui.gap(tile,5);LinearLayout actions=ui.row();LinearLayout see=ui.action("document","Ver detalle",false,()->openCurrentRequest(id,false));actions.addView(see,new LinearLayout.LayoutParams(0,dp(43),1));
+            if("requested".equals(status)&&item.optBoolean("canQuote",BuildConfig.VIA_PREVIEW||"admin".equals(staffRole))){LinearLayout q=ui.action("tag","Sugerir precio  →",true,()->openCurrentRequest(id,true));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(43),1.45f);p.leftMargin=dp(6);actions.addView(q,p);}tile.addView(actions);
+        }else{TextView open=ui.text("Expandir solicitud  ⌄",10,RequestsPremiumUi.GREEN,true);open.setGravity(Gravity.END);open.setPadding(0,dp(4),0,dp(4));open.setOnClickListener(v->{requestFold.set(key,true);if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");});tile.addView(open);}
+        ui.append(parent,tile,-2,8);
+    }
+    private void premiumRequestPoint(RequestsPremiumUi ui,LinearLayout parent,String mark,String address,boolean origin,boolean expanded){
+        LinearLayout line=ui.row();line.setGravity(Gravity.TOP);TextView circle=ui.text(mark,12,Color.WHITE,true);circle.setGravity(Gravity.CENTER);circle.setBackground(dashboardGradient(origin?0xff00977d:0xff00b95e,origin?0xff00695a:0xff009344,30,0));line.addView(circle,new LinearLayout.LayoutParams(dp(23),dp(23)));TextView t=ui.text(address,12,RequestsPremiumUi.INK,true);t.setPadding(dp(6),dp(3),0,dp(2));if(!expanded){t.setMaxLines(1);t.setEllipsize(android.text.TextUtils.TruncateAt.END);}line.addView(t,new LinearLayout.LayoutParams(0,-2,1));parent.addView(line);
+    }
+    private void openCurrentRequest(String id,boolean quoteAction){JSONObject current=findTrip(bookings,id);if(current==null){message("La solicitud ya no está disponible.");return;}if(quoteAction){if(!"requested".equals(current.optString("status"))||!current.optBoolean("canQuote",BuildConfig.VIA_PREVIEW||"admin".equals(staffRole))){message("La solicitud ya no admite cotización.");return;}quote(current);}else details(current);}
+    private void openRequestCardMenu(JSONObject item){
+        RequestsPremiumUi ui=new RequestsPremiumUi(this);LinearLayout body=ui.col();Dialog[] d={null};String id=item.optString("id"),account=staffUserId;requestMenuAction(ui,body,d,"document","Ver detalle",()->{if(account.equals(staffUserId))openCurrentRequest(id,false);});
+        if("requested".equals(item.optString("status"))&&item.optBoolean("canQuote",BuildConfig.VIA_PREVIEW||"admin".equals(staffRole)))requestMenuAction(ui,body,d,"tag","Sugerir precio",()->{if(account.equals(staffUserId))openCurrentRequest(id,true);});
+        requestMenuAction(ui,body,d,"document","Copiar identificador",()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cb!=null){cb.setPrimaryClip(android.content.ClipData.newPlainText("Reserva",id));message("Identificador copiado.");}});
+        requestMenuAction(ui,body,d,"down","Expandir / contraer solicitud",()->{String key=subtab+"|"+requestOrder+"|r:"+id;requestFold.set(key,!requestFold.open(key,true));if(premiumRequestResults!=null)showBookings(premiumRequestResults,"solicitudes");});
+        d[0]=ui.sheet("Opciones de solicitud",id,body);
     }
 
     private void renderBookingSync(){
@@ -2141,6 +2262,7 @@ public final class MainActivity extends Activity {
                     ||"en_route".equals(state)||"arrived".equals(state)||"in_progress".equals(state);
             if(include)rows.add(item);
         }
+        if("solicitudes".equals(mode)&&requestsPremium()){renderPremiumRequestGroups(container,rows);handler.post(()->{if(!isFinishing())requestVisibleRoutes();});return;}
         if("solicitudes".equals(mode)){
             if("created".equals(requestOrder)){
                 rows.sort((a,b)->Long.compare(b.optLong("created_at",0),
@@ -2170,6 +2292,7 @@ public final class MainActivity extends Activity {
     }
 
     private void lists(LinearLayout body, String mode) {
+        if("solicitudes".equals(mode)&&requestsPremium()){premiumRequests(body);return;}
         if("solicitudes".equals(mode)){
             addLine(body,"Solicitudes",20,INK,true,7);
             LinearLayout tabs=row();
@@ -6800,7 +6923,7 @@ public final class MainActivity extends Activity {
             boolean active=next.equals(tab);
             LinearLayout slot=column();
             slot.setGravity(Gravity.CENTER);
-            slot.setBackground(premiumManagement()&&active?dashboardGradient(0xff008f7b,0xff075269,14,0xff6bbdb0):ripple(active?SOFT:Color.WHITE,0,12));
+            if(requestsPremium())new RequestsPremiumUi(this).surface(slot,active,14,active?1:0);else slot.setBackground(premiumManagement()&&active?dashboardGradient(0xff008f7b,0xff075269,14,0xff6bbdb0):ripple(active?SOFT:Color.WHITE,0,12));
             LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(compactManagement()?50:57),1);
             if(i>0)sp.leftMargin=dp(2);
 
