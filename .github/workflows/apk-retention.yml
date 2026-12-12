@@ -1,0 +1,71 @@
+name: APK - rotate private release storage
+on:
+  workflow_call:
+    inputs:
+      publication:
+        type: string
+        required: true
+  push:
+    branches: [via-production-release]
+    paths: [releases/android/retention.json]
+  workflow_dispatch:
+    inputs:
+      publication:
+        description: Successful protected private publication run ID
+        required: true
+        type: string
+      apply:
+        description: Apply the verified retention plan
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rotate:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.ref == 'refs/heads/via-production-release' && github.ref_protected && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    continue-on-error: ${{ inputs.publication == format('{0}', github.run_id) }}
+    timeout-minutes: 35
+    environment: production-signing
+    concurrency:
+      group: via-v30-poi-prod-api-web-atomic
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Resolve approved publication
+        id: select
+        env:
+          PUBLICATION: ${{ inputs.publication }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PUBLICATION" && "$GITHUB_EVENT_NAME" = push ]]; then
+            PUBLICATION=$(jq -er '.publicationRun | numbers' releases/android/retention.json)
+          fi
+          [[ "$PUBLICATION" =~ ^[1-9][0-9]+$ ]]
+          echo "publication=$PUBLICATION" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == push || "$APPLY" == true || "$PUBLICATION" == "$GITHUB_RUN_ID" ]]; then
+            echo 'apply=--apply' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Compare encrypted archives and verify any deletions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PUBLICATION: ${{ steps.select.outputs.publication }}
+          APPLY: ${{ steps.select.outputs.apply }}
+        run: python scripts/apk-retention.py archives "$PUBLICATION" ${APPLY:+"$APPLY"}
+      - name: Rotate files and preserve catalog history
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PUBLICATION: ${{ steps.select.outputs.publication }}
+          APPLY: ${{ steps.select.outputs.apply }}
+        run: python scripts/apk-retention.py origin "$PUBLICATION" ${APPLY:+"$APPLY"}
