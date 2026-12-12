@@ -155,6 +155,21 @@ final class CommercialShareFlow {
             }
         }catch(Exception e){Toast.makeText(a,"No se pudo abrir el selector de envío. Intentá nuevamente.",Toast.LENGTH_LONG).show();}
     }
+    static byte[] vcfArchive(byte[] vcard)throws IOException{
+        ByteArrayOutputStream buffer=new ByteArrayOutputStream();
+        try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(buffer)){
+            zip.putNextEntry(new java.util.zip.ZipEntry("Via_Traslados.vcf"));zip.write(vcard);zip.closeEntry();
+        }
+        return buffer.toByteArray();
+    }
+    void shareArchive(Bitmap photo){
+        if(!current.getAsBoolean())return;
+        try{
+            byte[] full=vcf(name,phone,image(photo,Bitmap.CompressFormat.JPEG)).getBytes(StandardCharsets.UTF_8);
+            File file=write("Contacto_Via_"+java.util.UUID.randomUUID().toString().substring(0,8)+".zip",vcfArchive(full));
+            launchWhatsApp(attachment(file,"application/zip",null));
+        }catch(Exception e){Toast.makeText(a,"No se pudo preparar el documento ZIP.",Toast.LENGTH_LONG).show();}
+    }
     void shareCompact(){
         if(!current.getAsBoolean())return;
         try{
@@ -223,9 +238,9 @@ final class CommercialShareFlow {
     void smallAction(LinearLayout row,String icon,String title,Runnable run,boolean first){
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ui.dp(47),1);if(!first)lp.leftMargin=ui.dp(8);row.addView(ui.action(icon,title,false,run),lp);
     }
-    void open(boolean contact){
-        if(!current.getAsBoolean())return;
-        if(contact&&!validContact(name,phone)){new android.app.AlertDialog.Builder(a).setTitle("Contacto no disponible").setMessage("No encontramos un teléfono válido en tu sesión. Volvé a ingresar con tu cuenta.").setPositiveButton("Entendido",null).show();return;}
+    Dialog open(boolean contact){
+        if(!current.getAsBoolean())return null;
+        if(contact&&!validContact(name,phone)){new android.app.AlertDialog.Builder(a).setTitle("Contacto no disponible").setMessage("No encontramos un teléfono válido en tu sesión. Volvé a ingresar con tu cuenta.").setPositiveButton("Entendido",null).show();return null;}
         try{
             Bitmap qr=officialQr(),card=card(qr,contact),photo=contact?photo(qr):null;
             LinearLayout body=ui.col();
@@ -243,7 +258,7 @@ final class CommercialShareFlow {
                 LinearLayout photoRow=ui.row();photoRow.setGravity(Gravity.CENTER_VERTICAL);
                 ImageView avatar=new ImageView(a);avatar.setImageBitmap(photo);avatar.setScaleType(ImageView.ScaleType.FIT_CENTER);avatar.setContentDescription("Foto incluida en el VCF: logo y QR");photoRow.addView(avatar,new LinearLayout.LayoutParams(ui.dp(65),ui.dp(65)));
                 LinearLayout photoWords=ui.col();photoWords.setPadding(ui.dp(8),0,0,0);ui.line(photoWords,"Foto de contacto incluida",12,INK,true);ui.line(photoWords,"La agenda puede recortarla. El enlace web se conserva.",11,RequestsPremiumUi.MUTED,false);photoRow.addView(photoWords,new LinearLayout.LayoutParams(0,-2,1));ui.append(info,photoRow,-2,8);ui.append(body,info,-2,10);
-                LinearLayout extras=panel();label(extras,"document","Otras formas de compartir");ui.append(extras,ui.action("send","Enviar también mi tarjeta por WhatsApp",false,()->send(card,null,false,msg.getText().toString())),46,8);ui.append(extras,ui.action("person","Contacto básico sin foto",false,this::shareCompact),46,5);ui.append(body,extras,-2,10);
+                LinearLayout extras=panel();label(extras,"document","Otras formas de compartir");ui.append(extras,ui.action("send","Enviar también mi tarjeta por WhatsApp",false,()->send(card,null,false,msg.getText().toString())),46,8);ui.append(extras,ui.action("document","Enviar VCF en ZIP si WhatsApp lo rechaza",false,()->shareArchive(photo)),46,5);ui.append(extras,ui.action("person","Contacto básico sin foto",false,this::shareCompact),46,5);ui.append(body,extras,-2,10);
             }else{
                 LinearLayout note=panel();label(note,"edit","Mensaje sugerido");ui.append(note,msg,-2,8);ui.append(body,note,-2,10);
             }
@@ -260,6 +275,7 @@ final class CommercialShareFlow {
             actions.addView(secondary);
             ui.append(actions,ui.action("send",contact?"Enviar VCF por WhatsApp":"Enviar por WhatsApp",true,()->{String number=recipientField.getText().toString().trim();if(!number.isEmpty())directChat(card,photo,contact,number,msg.getText().toString());else send(card,photo,contact,msg.getText().toString());}),51,8);
             root.addView(actions,new LinearLayout.LayoutParams(-1,-2));root.setFocusableInTouchMode(true);root.requestFocus();page.setContentView(root);page.show();Window w=page.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xfff2f8f6);w.setNavigationBarColor(0xfff2f8f6);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
-        }catch(Exception e){Toast.makeText(a,"No se pudo preparar la tarjeta. No se enviará un QR incorrecto.",Toast.LENGTH_LONG).show();}
+            return page;
+        }catch(Exception e){Toast.makeText(a,"No se pudo preparar la tarjeta. No se enviará un QR incorrecto.",Toast.LENGTH_LONG).show();return null;}
     }
 }
