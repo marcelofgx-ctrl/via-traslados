@@ -113,7 +113,11 @@ final class CommercialShareFlow {
             if(contact){
                 ui.line(body,"Tu archivo VCF incluye",15,INK,true);
                 for(String s:new String[]{"Nombre completo: "+name,"Teléfono: "+phone,"Vía Traslados · Conductor","Sitio web y foto corporativa con QR"}){ui.gap(body,5);ui.line(body,"✓  "+s,13,GREEN,false);}
-                ui.gap(body,8);ui.line(body,"La agenda del destinatario puede recortar u omitir la foto. El enlace web siempre queda incluido.",12,RequestsPremiumUi.MUTED,false);
+                ui.gap(body,10);
+                LinearLayout photoRow=ui.row();photoRow.setGravity(Gravity.CENTER_VERTICAL);photoRow.setPadding(ui.dp(8),ui.dp(8),ui.dp(8),ui.dp(8));ui.surface(photoRow,false,14,1);
+                ImageView avatar=new ImageView(a);avatar.setImageBitmap(photo);avatar.setScaleType(ImageView.ScaleType.FIT_CENTER);avatar.setContentDescription("Foto incluida en el VCF: logo y QR");photoRow.addView(avatar,new LinearLayout.LayoutParams(ui.dp(84),ui.dp(84)));
+                LinearLayout photoWords=ui.col();photoWords.setPadding(ui.dp(10),0,0,0);ui.line(photoWords,"Foto de contacto incluida",13,INK,true);ui.line(photoWords,"La agenda puede recortarla u omitirla. El enlace web siempre queda incluido.",12,RequestsPremiumUi.MUTED,false);photoRow.addView(photoWords,new LinearLayout.LayoutParams(0,-2,1));ui.append(body,photoRow,-2,6);
+                ui.append(body,ui.action("send","Enviar también mi tarjeta por WhatsApp",false,()->send(card,null,false,"Hola, soy "+name+", conductor de Vía Traslados. "+WEB)),48,5);
             }else{ui.line(body,"Mensaje sugerido · editable",14,INK,true);ui.append(body,msg,-2,8);ui.line(body,"Elegí el destinatario y confirmá el envío en WhatsApp.",12,RequestsPremiumUi.MUTED,false);}
             ui.gap(body,10);
             Dialog page=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
