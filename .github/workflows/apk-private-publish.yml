@@ -7,6 +7,13 @@ on:
         type: string
         required: true
         description: Approved signed versionCode
+      offer:
+        type: choice
+        description: Founder offer to activate
+        options:
+          - candidate
+          - recovery
+        default: candidate
 permissions:
   contents: read
   actions: read
@@ -25,6 +32,7 @@ jobs:
       - name: Stage verified private bytes and register founder offer
         env:
           APPROVED_CODE: ${{ inputs.code }}
+          OFFER: ${{ inputs.offer }}
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -32,4 +40,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$APPROVED_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
-          python -u scripts/apk-publish.py "$APPROVED_CODE"
+          case "$OFFER" in
+            candidate) python -u scripts/apk-publish.py "$APPROVED_CODE" ;;
+            recovery) python -u scripts/apk-publish.py "$APPROVED_CODE" --recovery ;;
+            *) exit 2 ;;
+          esac
