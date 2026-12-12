@@ -23,7 +23,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkPremiumRequests();checkPremiumTrips();checkPremiumHistory();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkPremiumRequests();checkPremiumTrips();checkPremiumHistory();checkCommercialShare();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -824,6 +824,32 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             flushImages();
         }finally{runOnMainSync(()->{try{setField(activity,"staffToken",null);setField(activity,"staffUserId","");}catch(Exception ignored){}activity.finish();});}
     }
+    private void checkCommercialShare()throws Throwable{
+        final MainActivity a=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            uiStep("official QR and commercial exports without sharing externally",()->{
+                CommercialShareFlow flow=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true);
+                android.graphics.Bitmap qr=flow.officialQr(),card=flow.card(qr,false),personal=flow.card(qr,true),photo=flow.photo(qr);
+                require(qr.getWidth()==396&&qr.getHeight()==396,"original pinned institutional QR");
+                require(card.getWidth()==1200&&card.getHeight()==690&&personal.getWidth()==1200&&photo.getWidth()==720&&photo.getHeight()==720,"export proportions");
+                byte[] jpg=CommercialShareFlow.image(photo,android.graphics.Bitmap.CompressFormat.JPEG);
+                String v=CommercialShareFlow.vcf("Álvaro Ensayo","+59899000000",jpg),unfolded=v.replace("\r\n ","");
+                require(unfolded.contains("FN:Álvaro Ensayo\r\n")&&unfolded.contains("TEL;TYPE=CELL,VOICE:+59899000000\r\n")&&unfolded.contains("URL:https://viatraslados.com\r\n")&&unfolded.contains("ORG:Vía Traslados\r\n"),"contact name phone website and organization");
+                String encoded=unfolded.split("PHOTO;ENCODING=b;TYPE=JPEG:",2)[1].split("\r\n",2)[0];
+                require(java.util.Arrays.equals(jpg,android.util.Base64.decode(encoded,android.util.Base64.DEFAULT)),"embedded logo and QR photo bytes");
+                for(String line:v.split("\r\n"))require(line.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=75,"vCard UTF-8 line folding");
+                require(!CommercialShareFlow.validContact("Álvaro","099000000")&&!CommercialShareFlow.validContact("", "+59899000000"),"reject missing or noncanonical contact");
+                java.io.File file=flow.write("qa-contact.vcf",v.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",file);
+                require("content".equals(uri.getScheme())&&file.isFile(),"private cache attachment URI");
+                require(file.delete(),"remove synthetic vCard");
+                queueImage(a,card,"commercial-card-v149.png");queueImage(a,personal,"commercial-contact-v149.png");
+                android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V149_NATIVE_OK");
+            });
+            flushImages();
+        }finally{runOnMainSync(a::finish);}
+    }
+
     private void checkCompactDashboard()throws Throwable{
         // The default debug package starts at login and never connects to production.
         android.content.Intent launch=new android.content.Intent(getTargetContext(),MainActivity.class);
