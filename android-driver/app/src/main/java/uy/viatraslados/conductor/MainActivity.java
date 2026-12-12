@@ -1385,10 +1385,19 @@ public final class MainActivity extends Activity {
         });
     }
 
+    // A successful reservation mutation is not a new login. Keep the current UI/session
+    // through a transient read failure; a real server-side revocation is still enforced.
+    private void refreshAfterReservationMutation(){
+        fetchBookings(false);
+    }
+
     private void fetchBookings(boolean login) {
         if ((operatorKey == null && staffToken == null) || loading || renewingSession) return;
         loading = true;bookingSyncState="loading";renderBookingSync();
-        api("GET", "/api/operator/requests", null, (status, result, error) -> {
+        api("GET", "/api/operator/requests", null, (status, result, error) -> handleBookingsReply(login,status,result,error));
+    }
+
+    private void handleBookingsReply(boolean login,int status,String result,String error){
             loading = false;
             if (status == 200) {
                 try {
@@ -1466,7 +1475,6 @@ public final class MainActivity extends Activity {
                     else loginScreen();
                 }
             }
-        });
     }
 
     // Acceptance is a separate event, scoped to the assigned driver and acknowledged by action.
@@ -3354,7 +3362,7 @@ public final class MainActivity extends Activity {
                                 if(status==200){
                                     panel.dismiss();
                                     message("Solicitud liberada.");
-                                    fetchBookings(true);
+                                    refreshAfterReservationMutation();
                                 }else message(error.isEmpty()?
                                     "No se pudo liberar la solicitud.":error);
                             })).show());
@@ -3512,7 +3520,7 @@ public final class MainActivity extends Activity {
                         gateway.call("PATCH",endpoint,payload,(status,response,failure)->{
                             if(!panel.isShowing()||!account.equals(staffUserId))return;
                             boolean hidden=false;try{hidden=status==200&&new JSONObject(response).optBoolean("softDeleted",false);}catch(Exception ignored){}
-                            if(hidden){panel.dismiss();message("Reserva dada de baja.");fetchBookings(true);}
+                            if(hidden){panel.dismiss();message("Reserva dada de baja.");refreshAfterReservationMutation();}
                             else{yes.setEnabled(true);no.setEnabled(true);note.setText("No se aplicó la baja. Actualizá y reintentá.");}
                         });
                     }catch(Exception e){yes.setEnabled(true);no.setEnabled(true);note.setText("No se pudo validar la reserva.");}
@@ -4109,7 +4117,7 @@ public final class MainActivity extends Activity {
         api("PATCH",path,patch,(status,result,error)->{
             if (status==200) {
                 message("Solicitud actualizada.");
-                fetchBookings(true);
+                refreshAfterReservationMutation();
             } else {
                 message(error.isEmpty()?"No fue posible guardar el cambio.":error);
                 fetchBookings(false);
