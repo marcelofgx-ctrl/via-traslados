@@ -384,15 +384,30 @@ def promote(worker,previous,desired):
     raise RuntimeError('Deployment did not converge')
 
 
-def registration(record,items,active_raw,selector_raw,packages):
+def successor_policy(record,active_raw,selector_raw,mode='candidate'):
     general=json.loads(active_raw)
-    # The general-to-candidate path must be explicitly covered by official installation QA.
-    require(general['version']+'-rollback'==record['recoveryVersion'] and
-            general['code']==record['testedPreviousCode'] and general['sha256']==record['testedPreviousSha256'],
-            'General release differs from the tested upgrade predecessor')
+    prior=setting('driver_app_candidate:'+str(record['testedPreviousCode'])) if general['code']!=record['testedPreviousCode'] else None
+    rows=json.loads((ROOT/'releases/android/ledger.json').read_text())['releases']
+    args=dict(rows=rows,code=record['code'],general=general,offer=json.loads(selector_raw) if selector_raw else None,
+              previous=json.loads(prior) if prior else None,mode=mode)
+    node="const policy=require('./scripts/apk-private-successor.cjs');console.log(JSON.stringify(policy(JSON.parse(require('fs').readFileSync(0,'utf8')))))"
+    return json.loads(subprocess.check_output(['node','-e',node],cwd=ROOT,input=json.dumps(args),text=True))
+
+
+def check_predecessor(plan,packages):
+    p=plan['privatePredecessor']
+    if p:
+        item=packages.get(p['name']) if packages else None
+        require(item and item['private'] and item['sha']==p['sha256'] and item['size']==p['bytes'],
+                'Tested private predecessor missing from verified origin')
+
+
+def registration(record,items,active_raw,selector_raw,packages,plan):
+    require(successor_policy(record,active_raw,selector_raw)==plan,'Tested predecessor changed during preparation')
+    check_predecessor(plan,packages)
     proof={p['name']:{'sha256':packages[p['name']]['sha'],'bytes':packages[p['name']]['size'],'private':packages[p['name']]['private']} for p in items}
     args={'activeRaw':active_raw,'previousOfferRaw':selector_raw,'candidate':items[0],'recovery':items[1],
-          'apiFromCodes':[general['code']],'verifiedOrigin':proof}
+          'apiFromCodes':plan['from'],'verifiedOrigin':proof}
     node="const reg=require('./scripts/apk-private-catalog.cjs');console.log(JSON.stringify(reg(JSON.parse(require('fs').readFileSync(0,'utf8')))))"
     return json.loads(subprocess.check_output(['node','-e',node],cwd=ROOT,input=json.dumps(args),text=True))
 
@@ -403,9 +418,11 @@ def perform(code):
     general=setting('driver_app_active')
     previous_offer=setting('driver_app_founder_offer')
     g=json.loads(general)
-    require(g['code']==record['testedPreviousCode'] and g['sha256']==record['testedPreviousSha256'],
-            'General release changed before publication')
+    plan=successor_policy(record,general,previous_offer)
     initial={w:active(w) for w in (API,ORIGIN,WEB)}
+    if plan['privatePredecessor']:
+        index=read_index(initial[ORIGIN])
+        check_predecessor(plan,index['packages'] if index else None)
     check_gateway(live_url(API))
     with tempfile.TemporaryDirectory() as tmp:
         new_api=gateway_stage(initial[API])
@@ -414,7 +431,7 @@ def perform(code):
         new_origin,items,packages=origin_stage(initial[ORIGIN],record,Path(tmp))
         print('Staged private origin',new_origin,flush=True)
         check_origin(live_url(ORIGIN,new_origin if new_origin!=initial[ORIGIN] else None),packages,True)
-        stmt=registration(record,items,general,previous_offer,packages)
+        stmt=registration(record,items,general,previous_offer,packages,plan)
         keys=dict(stmt['entries'])
         before={k:setting(k) for k in keys}
         require(all(before[k] is None or before[k]==v for k,v in keys.items() if k!='driver_app_founder_offer'),
@@ -454,13 +471,12 @@ def offer_recovery(code):
     selector=setting('driver_app_founder_offer')
     general=json.loads(current)
     old=json.loads(selector)
-    require(general['code']==record['testedPreviousCode'] and general['sha256']==record['testedPreviousSha256'] and
-            old['channel']=='founder' and old['activeCode']==general['code'] and old['activeSha256']==general['sha256'],
-            'General version or founder selector changed')
+    plan=successor_policy(record,current,selector,'recovery')
     require((old['code'],old['sha256']) in [(record['code'],record['sha256']),(record['recoveryCode'],record['recoverySha256'])],
             'Selector belongs to a different release')
     index=read_index(before[ORIGIN])
     require(index is not None,'Verified versioned origin required')
+    check_predecessor(plan,index['packages'])
     keys=[]
     for n,sha in [(record['code'],record['sha256']),(record['recoveryCode'],record['recoverySha256'])]:
         key='driver_app_candidate:'+str(n)
