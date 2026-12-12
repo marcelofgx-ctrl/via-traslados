@@ -447,8 +447,54 @@ def perform(code):
                           'releaseHashes':[p['sha256'] for p in items]}))
 
 
+def offer_recovery(code):
+    record=select_record(code)
+    before={w:active(w) for w in (API,ORIGIN)}
+    current=setting('driver_app_active')
+    selector=setting('driver_app_founder_offer')
+    general=json.loads(current)
+    old=json.loads(selector)
+    require(general['code']==record['testedPreviousCode'] and general['sha256']==record['testedPreviousSha256'] and
+            old['channel']=='founder' and old['activeCode']==general['code'] and old['activeSha256']==general['sha256'],
+            'General version or founder selector changed')
+    require((old['code'],old['sha256']) in [(record['code'],record['sha256']),(record['recoveryCode'],record['recoverySha256'])],
+            'Selector belongs to a different release')
+    index=read_index(before[ORIGIN])
+    require(index is not None,'Verified versioned origin required')
+    keys=[]
+    for n,sha in [(record['code'],record['sha256']),(record['recoveryCode'],record['recoverySha256'])]:
+        key='driver_app_candidate:'+str(n)
+        raw=setting(key)
+        row=json.loads(raw)
+        name=row['url'].removeprefix(live_url(ORIGIN))
+        item=index['packages'].get(name)
+        require(row['code']==n and row['sha256']==sha and item and item['private'] and item['sha']==sha and
+                item['size']==row['bytes'],'Private recovery catalog differs from verified origin')
+        check_origin(live_url(ORIGIN),{name:item},False)
+        keys.extend([key,raw])
+    source=files_on_worker(API,before[API])['index.mjs'].decode()
+    require(source.count(module('apk-prepare-gateway.py')['embedded'](ROOT/'backend/private-apk.js'))==1,
+            'Expected founder authorization gateway unavailable')
+    require(all(active(w)==vid for w,vid in before.items()),'Concurrent deployment')
+    wanted=json.dumps(dict(channel='founder',activeCode=general['code'],activeSha256=general['sha256'],
+                           code=record['recoveryCode'],sha256=record['recoverySha256'],**{'from':[record['code'],record['recoveryCode']]}),
+                      separators=(',',':'))
+    sql("""UPDATE service_settings SET setting_value=?, updated_at=unixepoch(),updated_by='system'
+        WHERE setting_key='driver_app_founder_offer' AND setting_value=? AND setting_value<>?
+        AND (SELECT setting_value FROM service_settings WHERE setting_key='driver_app_active')=?
+        AND (SELECT setting_value FROM service_settings WHERE setting_key=?)=?
+        AND (SELECT setting_value FROM service_settings WHERE setting_key=?)=?""",[wanted,selector,wanted,current,*keys])
+    require(setting('driver_app_founder_offer')==wanted and setting('driver_app_active')==current,'Concurrent catalog change')
+    print('Founder recovery selected',record['recoveryCode'],'general',general['code'])
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('code')
+    parser.add_argument('--recovery',action='store_true')
+    args=parser.parse_args()
     os.umask(0o077)
-    perform(parser.parse_args().code)
+    if args.recovery:
+        offer_recovery(args.code)
+    else:
+        perform(args.code)
