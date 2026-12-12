@@ -407,7 +407,7 @@ def registration(record,items,active_raw,selector_raw,packages,plan):
     check_predecessor(plan,packages)
     proof={p['name']:{'sha256':packages[p['name']]['sha'],'bytes':packages[p['name']]['size'],'private':packages[p['name']]['private']} for p in items}
     args={'activeRaw':active_raw,'previousOfferRaw':selector_raw,'candidate':items[0],'recovery':items[1],
-          'apiFromCodes':plan['from'],'verifiedOrigin':proof}
+          'apiFromCodes':plan['from'],'testedPreviousCode':record['testedPreviousCode'],'verifiedOrigin':proof}
     node="const reg=require('./scripts/apk-private-catalog.cjs');console.log(JSON.stringify(reg(JSON.parse(require('fs').readFileSync(0,'utf8')))))"
     return json.loads(subprocess.check_output(['node','-e',node],cwd=ROOT,input=json.dumps(args),text=True))
 
