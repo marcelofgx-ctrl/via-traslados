@@ -36,7 +36,10 @@ test('candidate and recovery must explicitly require authenticated storage',()=>
 test('future build uses a new pair and sealed 4180 cannot be rebuilt',()=>{
  const makePlan=require('../scripts/apk-build-plan.cjs');
  const ledger=structuredClone(require('../releases/android/ledger.json'));
+ // Freeze this historical test fixture; real reservations must not change its expectation.
+ ledger.releases=ledger.releases.filter(r=>r.code<=4180);
  const existing=ledger.releases.at(-1);
+ assert.equal(existing.code,4180);
  assert.throws(()=>makePlan(ledger,existing.code),/already exists/);
  const future={version:'0.1.4.7',code:4182,source:'f'.repeat(40),recoveryCode:4183,
    recoveryVersion:existing.version+'-rollback',recoverySource:existing.source,channel:'founder'};
