@@ -50,6 +50,7 @@ final class CommercialShareFlow {
         Matcher m=Pattern.compile("<img\\b[^>]*src=\"data:image/png;base64,([A-Za-z0-9+/=]+)\"[^>]*alt=\"Escaneá para cotizar\"[^>]*>").matcher(html);
         if(!m.find())throw new IOException("QR institucional no disponible");
         byte[] bytes=Base64.decode(m.group(1),Base64.DEFAULT);
+        try{byte[] digest=java.security.MessageDigest.getInstance("SHA-256").digest(bytes);StringBuilder hash=new StringBuilder();for(byte v:digest)hash.append(String.format(java.util.Locale.ROOT,"%02x",v&255));if(!"7f1676b9dd70c4726b14c6c22ade5f5add4b32a1a8439923d0efd865deb0d0f2".equals(hash.toString()))throw new IOException("QR institucional no coincide");}catch(java.security.NoSuchAlgorithmException e){throw new IOException("No se pudo verificar el QR",e);}
         Bitmap qr=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
         if(qr==null||qr.getWidth()!=qr.getHeight()||qr.getWidth()<21)throw new IOException("QR institucional inválido");
         return qr;
@@ -97,7 +98,8 @@ final class CommercialShareFlow {
             share.setClipData(ClipData.newUri(a.getContentResolver(),file.getName(),uri));
             if(!contact&&!message.trim().isEmpty())share.putExtra(Intent.EXTRA_TEXT,message.trim());
             if(!contact){for(String pkg:new String[]{"com.whatsapp","com.whatsapp.w4b"}){try{a.startActivity(new Intent(share).setPackage(pkg));return;}catch(android.content.ActivityNotFoundException ignored){}}}
-            a.startActivity(Intent.createChooser(share,contact?"Compartir contacto":"Compartir tarjeta"));
+            if(contact)a.startActivity(Intent.createChooser(share,"Compartir contacto"));
+            else new android.app.AlertDialog.Builder(a).setTitle("WhatsApp no disponible").setMessage("Podés compartir la tarjeta con otra aplicación.").setNegativeButton("Cancelar",null).setPositiveButton("Otras aplicaciones",(d,w)->{if(current.getAsBoolean())try{a.startActivity(Intent.createChooser(share,"Compartir tarjeta"));}catch(Exception e){Toast.makeText(a,"No hay una aplicación disponible.",Toast.LENGTH_LONG).show();}}).show();
         }catch(Exception e){Toast.makeText(a,"No se pudo preparar el envío. Intentá nuevamente.",Toast.LENGTH_LONG).show();}
     }
     void open(boolean contact){
