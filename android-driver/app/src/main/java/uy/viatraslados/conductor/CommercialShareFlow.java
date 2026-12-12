@@ -74,7 +74,7 @@ final class CommercialShareFlow {
         p.setColor(0xffc9e6df);c.drawRect(64,211,1136,214,p);
         if(personal){words(c,name,66,309,49,INK,true,650);words(c,"Conductor · Vía Traslados",68,363,30,GREEN,false,650);words(c,phone,68,430,40,INK,true,650);}
         else{words(c,"Aeropuerto · Hoteles",68,300,40,INK,true,650);words(c,"Traslados ejecutivos",68,359,35,INK,false,650);words(c,"Eventos y empresas",68,414,35,INK,false,650);words(c,"Viajes nacionales",68,469,35,INK,false,650);}
-        qr(c,qr,795,231,335);words(c,"viatraslados.com",802,600,27,INK,true,330);
+        qr(c,qr,795,231,315);p.setColor(Color.WHITE);c.drawRoundRect(795,546,1110,584,8,8,p);words(c,"viatraslados.com",808,574,27,INK,true,290);
         words(c,"Reservá con anticipación",67,651,31,Color.WHITE,true,710);
         return b;
     }
@@ -114,9 +114,16 @@ final class CommercialShareFlow {
                 ui.gap(body,8);ui.line(body,"La agenda del destinatario puede recortar u omitir la foto. El enlace web siempre queda incluido.",12,RequestsPremiumUi.MUTED,false);
             }else{ui.line(body,"Mensaje sugerido · editable",14,INK,true);ui.append(body,msg,-2,8);ui.line(body,"Elegí el destinatario y confirmá el envío en WhatsApp.",12,RequestsPremiumUi.MUTED,false);}
             ui.gap(body,10);
-            ui.append(body,ui.action("document","Ver tarjeta",false,()->{if(!current.getAsBoolean())return;ImageView full=new ImageView(a);full.setImageBitmap(card);full.setAdjustViewBounds(true);new android.app.AlertDialog.Builder(a).setTitle("Tarjeta Vía Traslados").setView(full).setPositiveButton("Cerrar",null).show();}),48,6);
-            ui.append(body,ui.action("send",contact?"Compartir contacto (VCF)":"Enviar por WhatsApp",true,()->send(card,photo,contact,msg.getText().toString())),50,0);
-            ui.sheet(contact?"Compartir mi contacto (VCF)":"Enviar tarjeta por WhatsApp",contact?"Tu contacto profesional, listo para guardar.":"Una presentación de Vía Traslados para tus clientes.",body);
+            Dialog page=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
+            LinearLayout root=ui.col();root.setBackgroundColor(0xfff2f8f6);root.setPadding(ui.dp(14),ui.dp(8),ui.dp(14),ui.dp(12));
+            LinearLayout heading=ui.row();heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(ui.icon("left","Volver",page::dismiss),new LinearLayout.LayoutParams(ui.dp(42),ui.dp(42)));
+            LinearLayout title=ui.col();title.setPadding(ui.dp(10),0,0,0);ui.line(title,contact?"Compartir mi contacto (VCF)":"Enviar tarjeta por WhatsApp",18,INK,true);ui.line(title,"Vía Traslados",12,RequestsPremiumUi.MUTED,false);heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));root.addView(heading);ui.gap(root,14);
+            ui.line(root,contact?"Tu contacto profesional, listo para guardar.":"Una presentación de Vía Traslados para tus clientes.",13,RequestsPremiumUi.MUTED,false);ui.gap(root,12);
+            ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+            LinearLayout actions=ui.col();ui.gap(actions,8);
+            ui.append(actions,ui.action("document","Ver tarjeta",false,()->{if(!current.getAsBoolean())return;ImageView full=new ImageView(a);full.setImageBitmap(card);full.setAdjustViewBounds(true);new android.app.AlertDialog.Builder(a).setTitle("Tarjeta Vía Traslados").setView(full).setPositiveButton("Cerrar",null).show();}),48,6);
+            ui.append(actions,ui.action("send",contact?"Compartir contacto (VCF)":"Enviar por WhatsApp",true,()->send(card,photo,contact,msg.getText().toString())),50,0);
+            root.addView(actions,new LinearLayout.LayoutParams(-1,-2));page.setContentView(root);page.show();Window w=page.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xfff2f8f6);w.setNavigationBarColor(0xfff2f8f6);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}
         }catch(Exception e){Toast.makeText(a,"La tarjeta institucional no está disponible. No se enviará un QR incorrecto.",Toast.LENGTH_LONG).show();}
     }
 }
