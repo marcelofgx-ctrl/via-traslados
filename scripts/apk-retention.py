@@ -204,6 +204,37 @@ def rotate(apply):
                  physicalStorageFreed='not reported by Cloudflare'))
 
 
+
+def channel_evidence():
+    """Read-only aggregate diagnostics; never print actor IDs, tickets or credentials."""
+    general=json.loads(setting('driver_app_active') or 'null')
+    offer=json.loads(setting('driver_app_founder_offer') or 'null')
+    require(isinstance(general,dict) and isinstance(offer,dict),'Missing distribution channel')
+    records=json.loads((ROOT/'releases/android/ledger.json').read_text())['releases']
+    expected=max(r['code'] for r in records if r.get('channel')=='founder' and r.get('signingRun'))
+    candidate=json.loads(setting('driver_app_candidate:'+str(expected)) or 'null')
+    counts=sql("""SELECT
+      (SELECT count(*) FROM service_settings WHERE setting_key GLOB 'driver_app_seen:*'
+        AND json_extract(setting_value,'$.code')=?) AS seen_expected,
+      (SELECT count(*) FROM service_settings WHERE setting_key GLOB 'driver_app_update:*'
+        AND json_extract(setting_value,'$.target')=? AND json_extract(setting_value,'$.hits.download_started')>0) AS download_started,
+      (SELECT count(*) FROM service_settings WHERE setting_key GLOB 'driver_app_update:*'
+        AND json_extract(setting_value,'$.target')=? AND json_extract(setting_value,'$.hits.download_verified')>0) AS download_verified,
+      (SELECT count(*) FROM service_settings WHERE setting_key GLOB 'driver_app_update:*'
+        AND json_extract(setting_value,'$.target')=? AND json_extract(setting_value,'$.hits.download_error')>0) AS download_error,
+      (SELECT count(*) FROM service_settings WHERE setting_key GLOB 'driver_app_update:*'
+        AND json_extract(setting_value,'$.target')=? AND json_extract(setting_value,'$.hits.installer_opened')>0) AS installer_opened
+      """,[expected]*5)
+    summary(dict(mode='channel-diagnostic',generalCode=general.get('code'),
+                 offerCode=offer.get('code'),offerBaselineCode=offer.get('activeCode'),
+                 founderChannel=offer.get('channel')=='founder',
+                 baselineCodeMatches=offer.get('activeCode')==general.get('code'),
+                 baselineHashMatches=bool(general.get('sha256')) and offer.get('activeSha256')==general.get('sha256'),
+                 expectedCode=expected,expectedCandidatePresent=isinstance(candidate,dict),
+                 offerHashMatchesExpected=isinstance(candidate,dict) and bool(candidate.get('sha256')) and offer.get('sha256')==candidate.get('sha256'),
+                 telemetry=counts[0]))
+
+
 def guarded_publication(run_id):
     require(run_id.isdigit(),'A successful private publication run is required')
     run=gh('actions/runs/'+run_id)
@@ -216,6 +247,7 @@ def guarded_publication(run_id):
     active=P['active'](ORIGIN)
     index=P['read_index'](active)
     require(index is not None and P['active'](ORIGIN)==active,'Expected the verified incremental origin')
+    channel_evidence()
     return index
 
 
