@@ -2001,7 +2001,7 @@ public final class MainActivity extends Activity {
             routeProviderMissing=false;
             routeFailures.clear();
             routeLastFailureAt=0;
-            fetchBookings(true);
+            fetchBookings(false);
         });
         refresh.setTextSize(21);
         refresh.setBackground(dashboardGradient(0xfffaffff,0xffd5eeea,12,0xffc2e0da));
@@ -2114,7 +2114,7 @@ public final class MainActivity extends Activity {
         Runnable profile=()->{if(staffToken!=null&&account.equals(staffUserId)&&driverProfile!=null)driverProfile.open();};
         if(driverProfile!=null&&staffToken!=null)requestMenuAction(ui,body,d,"person","Mi perfil",profile);
         if(driverProfile!=null&&staffToken!=null&&"admin".equals(staffRole))requestMenuAction(ui,body,d,"document","Revisar fichas",()->{if(account.equals(staffUserId)&&"admin".equals(staffRole)&&staffToken!=null)driverProfile.reviewList();});
-        requestMenuAction(ui,body,d,"refresh","Sincronizar ahora",()->{if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(true);});
+        requestMenuAction(ui,body,d,"refresh","Sincronizar ahora",()->{if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(false);});
         if(appUpdates!=null&&staffToken!=null)requestMenuAction(ui,body,d,"refresh","Buscar actualizaciones",()->appUpdates.check(true));
         requestMenuAction(ui,body,d,"settings","Ajustes",()->{tab="ajustes";dashboard();});d[0]=ui.sheet("Centro de operaciones","Accesos rápidos",body);requestOptionsDialog=d[0];
     }
@@ -2213,7 +2213,7 @@ public final class MainActivity extends Activity {
         else if(bookingSyncAt==0){value="Sin datos sincronizados";color=MUTED;}
         else if(age>60){value="Última sincronización · "+since;color=0xffa67525;}
         else{value="● Sincronizado · "+since;color=0xff197763;}
-        bookingSyncLabel.setText(value);bookingSyncLabel.setTextColor(color);if(requestsPremium()){bookingSyncLabel.setOnClickListener(v->{if(appUpdates!=null)appUpdates.refreshRelease();routeFailures.clear();routeProviderMissing=false;routeLastFailureAt=0;fetchBookings(true);});bookingSyncLabel.setContentDescription(value+". Sincronizar ahora");}
+        bookingSyncLabel.setText(value);bookingSyncLabel.setTextColor(color);if(requestsPremium()){bookingSyncLabel.setOnClickListener(v->{if(appUpdates!=null)appUpdates.refreshRelease();routeFailures.clear();routeProviderMissing=false;routeLastFailureAt=0;fetchBookings(false);});bookingSyncLabel.setContentDescription(value+". Sincronizar ahora");}
     }
 
     private int count(String status) {
@@ -3430,7 +3430,7 @@ public final class MainActivity extends Activity {
                         JSONObject patch=new JSONObject().put("status",finalState);
                         api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,(code,result,error)->{
                             if(!pickupWatch.account.equals(staffUserId))return;
-                            if(code==200){if(pickupWatch.submit instanceof SlideConfirmButton)((SlideConfirmButton)pickupWatch.submit).showConfirmed();TripConfirmation.play(this);new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(!pickupWatch.account.equals(staffUserId))return;panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");fetchBookings(true);},330);}
+                            if(code==200){if(pickupWatch.submit instanceof SlideConfirmButton)((SlideConfirmButton)pickupWatch.submit).showConfirmed();TripConfirmation.play(this);new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(!pickupWatch.account.equals(staffUserId))return;panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");refreshAfterReservationMutation();},330);}
                             else{pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message(error.isEmpty()?"No se confirmó el cambio. Actualizá el viaje.":error);fetchBookings(false);}
                         });
                     }catch(Exception ex){pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message("No se pudo registrar el cambio.");}
@@ -4071,7 +4071,7 @@ public final class MainActivity extends Activity {
                             if(status==200){
                                 panel.dismiss();
                                 message("Propuesta enviada. El viaje quedó asignado a tu cuenta.");
-                                fetchBookings(true);
+                                refreshAfterReservationMutation();
                             }else if(BuildConfig.VIA_PRODUCTION){
                                 // Do not re-enable from a rejected write before checking current state.
                                 api("GET","/api/operator/requests",null,(code,bodyText,problem)->{
@@ -6691,7 +6691,7 @@ public final class MainActivity extends Activity {
                                 booking.put("assignedDriverName",
                                     driverId==null?JSONObject.NULL:driverName);
                             }catch(Exception ignored){}
-                            fetchBookings(true);
+                            refreshAfterReservationMutation();
                             premiumAssignmentResult(booking,driverName,removing);
                         }else{
                             save.setEnabled(true);
@@ -7003,7 +7003,7 @@ public final class MainActivity extends Activity {
         addLine(info,"Vía Traslados",17,INK,true,7);
         addLine(info,"Versión "+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME)+" · "+BuildConfig.VERSION_CODE+" · "+versionDate(BuildConfig.VIA_BUILD_EPOCH),12,MUTED,false,3);
         addLine(info,"Sincronización automática · 20 s / 5 s en viaje",11,MUTED,false,6);
-        info.addView(settingsAction("screen","Comprobar conexión",0xffdcefe9,TEAL_DARK,()->fetchBookings(true)),new LinearLayout.LayoutParams(-1,-2));
+        info.addView(settingsAction("screen","Comprobar conexión",0xffdcefe9,TEAL_DARK,()->fetchBookings(false)),new LinearLayout.LayoutParams(-1,-2));
         appendCard(body,info,13);
 
         addLine(body,"Vía Traslados funciona de forma independiente de cualquier otra aplicación.",
