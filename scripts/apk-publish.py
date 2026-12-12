@@ -208,8 +208,8 @@ def read_index(active_origin):
     if active_origin==LEGACY['workerVersion']:
         return None
     deployed=files_on_worker(ORIGIN,active_origin)
-    if 'origin-index.json' in deployed:
-        return json.loads(deployed['origin-index.json'])
+    if 'origin-index.txt' in deployed:
+        return json.loads(deployed['origin-index.txt'])
     require(active_origin==LEGACY['workerVersion'],'Unknown legacy origin, refusing to replace contents')
     return None
 
@@ -273,7 +273,7 @@ def origin_stage(old,record,directory):
         meta=version(ORIGIN,last)
         require(meta.get('annotations',{}).get('workers/message')==mark,'Unrelated staged origin')
         parts=files_on_worker(ORIGIN,old,last)
-        index=json.loads(parts['origin-index.json'])
+        index=json.loads(parts['origin-index.txt'])
         require(all(index['packages'].get(k)==v for k,v in pair.items()),'Staged pair differs')
         if old==LEGACY['workerVersion']:
             prior={**PUBLIC,**LEGACY['privateHashes']}
@@ -301,10 +301,10 @@ def origin_stage(old,record,directory):
           'compatibility_flags':runtime.get('compatibility_flags') or [],'bindings':[{'name':'ASSETS','type':'assets'}],
           'annotations':{'workers/message':mark},'assets':{'jwt':token,'config':{'run_worker_first':True}}}
     source=(stage/'worker.mjs').read_text().replace("import manifest from './manifest.json';",
-        "import index from './origin-index.json';\nconst manifest=index.packages;")
-    require('const manifest=index.packages;' in source,'Unknown origin module')
+        "import rawIndex from './origin-index.txt';\nconst manifest=JSON.parse(rawIndex).packages;")
+    require('const manifest=JSON.parse(rawIndex).packages;' in source,'Unknown origin module')
     vid=staged_version(ORIGIN,meta,{'worker.mjs':('application/javascript+module',source.encode()),
-        'origin-index.json':('application/json',json.dumps(full,separators=(',',':')).encode())})
+        'origin-index.txt':('text/plain',json.dumps(full,separators=(',',':')).encode())})
     return vid,items,full['packages']
 
 
