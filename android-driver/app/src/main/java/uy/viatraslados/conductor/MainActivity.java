@@ -578,8 +578,27 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Volver",null).show();
     }
 
+    private static final int COMMERCIAL_DOCUMENT=14961;
+    private byte[] commercialPendingBytes;
+    private java.util.function.BooleanSupplier commercialPendingOwner;
+    private Runnable commercialPendingAfter;
+    void saveCommercialDocument(byte[] bytes,String filename,String mime,java.util.function.BooleanSupplier owner,Runnable after){
+        if(!owner.getAsBoolean())return;
+        commercialPendingBytes=bytes;commercialPendingOwner=owner;commercialPendingAfter=after;
+        try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,filename),COMMERCIAL_DOCUMENT);}
+        catch(Exception e){commercialPendingBytes=null;commercialPendingOwner=null;commercialPendingAfter=null;Toast.makeText(this,"No se pudo abrir el selector de archivos.",Toast.LENGTH_LONG).show();}
+    }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==COMMERCIAL_DOCUMENT){
+            byte[] bytes=commercialPendingBytes;java.util.function.BooleanSupplier owner=commercialPendingOwner;Runnable after=commercialPendingAfter;
+            commercialPendingBytes=null;commercialPendingOwner=null;commercialPendingAfter=null;
+            if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&bytes!=null&&owner!=null&&owner.getAsBoolean()){
+                try{try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new java.io.IOException("Archivo no disponible");out.write(bytes);}Toast.makeText(this,"Archivo guardado.",Toast.LENGTH_SHORT).show();if(after!=null&&owner.getAsBoolean())after.run();}
+                catch(Exception e){Toast.makeText(this,"No se pudo guardar el archivo.",Toast.LENGTH_LONG).show();}
+            }
+            return;
+        }
         if(driverProfile!=null&&driverProfile.onResult(requestCode,resultCode,data))return;
         if(requestCode==GUIDE_OVERLAY&&(BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)){
             finishPermissionsGuide();
