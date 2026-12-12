@@ -23,7 +23,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkPremiumRequests();checkPremiumTrips();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkPremiumRequests();checkPremiumTrips();checkPremiumHistory();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -790,6 +790,36 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 for(int width:new int[]{320,360,384,411}){float den=activity.getResources().getDisplayMetrics().density;int px=Math.round((width-24)*den);body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());require(find(body,"Mi agenda").getWidth()>0,"agenda visible");if(width==384){android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas canvas=new android.graphics.Canvas(bmp);canvas.drawColor(0xfff0faf8);body.draw(canvas);queueImage(activity,bmp,"trips-v146-native.png");}}
                 setField(activity,"tripSearch","montevideo");refresh.invoke(activity);require(find(body,"VIA-QA-TRIP-B")!=null&&find(body,"VIA-QA-TRIP-A")==null,"search updates results in place");
                 android.util.Log.i("ViaLayoutQA","TRIPS_V146_NATIVE_OK");
+            });
+            flushImages();
+        }finally{runOnMainSync(()->{try{setField(activity,"staffToken",null);setField(activity,"staffUserId","");}catch(Exception ignored){}activity.finish();});}
+    }
+
+    private void checkPremiumHistory()throws Throwable{
+        final MainActivity activity=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            uiStep("premium history real states, truthful figures and adaptive layout",()->{
+                JSONObject a=new JSONObject().put("id","VIA-QA-HISTORY-A").put("status","completed").put("date","2026-12-29").put("time","10:00").put("origin","Shangrilá, Canelones").put("destination","Aeropuerto de ensayo, Ciudad de la Costa").put("passengers",1).put("bags",1).put("price",850).put("completedAt","2026-12-03T10:27:00Z").put("route",new JSONObject().put("distanceKm",2.9).put("durationMinutes",13));
+                JSONObject b=new JSONObject(a.toString()).put("id","VIA-QA-HISTORY-B").put("status","cancelled").put("date","2026-11-20").put("completedAt",JSONObject.NULL).put("price",JSONObject.NULL);
+                JSONObject c=new JSONObject(a.toString()).put("id","VIA-QA-HISTORY-C").put("status","confirmed");
+                JSONArray data=new JSONArray().put(b).put(c).put(a);
+                require(HistoryPresentation.rows(data,"all").size()==2&&HistoryPresentation.rows(data,"all").get(0)==a,"closed scope and order");
+                require(HistoryPresentation.rows(data,"cancelled").get(0)==b&&HistoryPresentation.rows(data,"completed").get(0)==a,"history status filters");
+                require(HistoryPresentation.early(a,HistoryPresentation.closure(a))&&HistoryPresentation.date(HistoryPresentation.closure(a)).contains("07:27"),"real UTC closure converted to Uruguay; never schedule plus estimate");
+                require(HistoryPresentation.closure(b)==null&&HistoryPresentation.fare(b).equals("Sin importe"),"missing closure and fare remain missing");
+                require(HistoryPresentation.fromEvents(b,new JSONArray().put(new JSONObject().put("newStatus","cancelled").put("createdAt","2026-11-19 17:40:00"))).equals(java.time.Instant.parse("2026-11-19T17:40:00Z")),"cancelled event read");
+                setField(activity,"staffRole","admin");setField(activity,"staffToken","synthetic-layout-only");setField(activity,"staffUserId","qa-history");setField(activity,"tab","historial");setField(activity,"bookings",data);
+                LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
+                java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("premiumHistory",LinearLayout.class);render.setAccessible(true);render.invoke(activity,body);
+                require(find(body,"VIA-QA-HISTORY-A")!=null&&find(body,"VIA-QA-HISTORY-B")!=null&&find(body,"VIA-QA-HISTORY-C")==null,"native history scope");
+                require(find(body,"Importe acordado")!=null&&find(body,"Método de pago")!=null&&find(body,"Sin registro")!=null&&find(body,"Importe cobrado")==null,"do not claim collection");
+                require(findDescription(body,"Ver detalle")!=null&&findDescription(body,"Ver resumen  →")!=null,"native history actions");
+                String month=HistoryPresentation.monthTitle("2026-12");View fold=findDescription(body,month+", 1, contraer");require(fold!=null&&fold.performClick(),"native month collapse");
+                require(find(body,"VIA-QA-HISTORY-A")==null&&find(body,"VIA-QA-HISTORY-B")!=null,"collapse only selected month");
+                View open=findDescription(body,month+", 1, expandir");require(open!=null&&open.performClick(),"native month expand");require(find(body,"VIA-QA-HISTORY-A")!=null,"expanded history");
+                for(int width:new int[]{320,360,384,411}){float den=activity.getResources().getDisplayMetrics().density;int px=Math.round((width-24)*den);body.measure(View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));body.layout(0,0,px,body.getMeasuredHeight());require(find(body,"Importe acordado").getWidth()>0&&findDescription(body,"Ver resumen  →").getWidth()>0,"history labels and actions fit");if(width==384){android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas canvas=new android.graphics.Canvas(bmp);canvas.drawColor(0xfff0faf8);body.draw(canvas);queueImage(activity,bmp,"historial-v148-native.png");}}
+                body.removeAllViews();setField(activity,"historyFilter","cancelled");render.invoke(activity,body);require(find(body,"VIA-QA-HISTORY-A")==null&&find(body,"VIA-QA-HISTORY-B")!=null,"cancelled native filter");
+                android.util.Log.i("ViaLayoutQA","HISTORY_V148_NATIVE_OK");
             });
             flushImages();
         }finally{runOnMainSync(()->{try{setField(activity,"staffToken",null);setField(activity,"staffUserId","");}catch(Exception ignored){}activity.finish();});}
