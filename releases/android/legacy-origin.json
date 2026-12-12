@@ -1,0 +1,56 @@
+{
+  "workerVersion": "4ebb60e8-774a-45bf-9bc6-e8fb8e8dec45",
+  "archives": {
+    "v142": {
+      "artifact": 16522225353,
+      "digest": "0042bb971f6c4d933817f243df4cfbfcef541e4b7514eea92ecd3bbe16d5a386",
+      "run": 48781742529
+    },
+    "v139": {
+      "artifact": 16522130500,
+      "digest": "df75c355ab95d0da9fc54829e05b5a62d66a1c415e9135671ad46538a9216f62",
+      "run": 48781742529
+    },
+    "v140": {
+      "artifact": 16521831433,
+      "digest": "41866f8e49edbc2a5a91c9946d9ef8fd69d27b33593f0206f6baa2625cdb7e13",
+      "run": 48781742529
+    },
+    "v141": {
+      "artifact": 16521388842,
+      "digest": "bde79f8669798de5fe8b86ef642c4825eda7a3a7f413e452c31ba881b2b3946f",
+      "run": 48781742529
+    },
+    "v143": {
+      "artifact": 16521222198,
+      "digest": "8c4ff1ad1a4675cf2ff50716fcd7c3cca7305a43613ef375baf7e39352ff7928",
+      "run": 48781742529
+    },
+    "v145": {
+      "artifact": 16520602009,
+      "digest": "c8f3b0745881773d7fc9c61f4969e21702b15f4a06d0fcf9b690b6e33065c04e",
+      "run": 48781742529
+    },
+    "v144": {
+      "artifact": 16520142714,
+      "digest": "27a5b3c7c12e12b614b7f3ca1b66b6b95aaf94067c1fdb0cdef06dbdf3360511",
+      "run": 48781742529
+    }
+  },
+  "privateHashes": {
+    "via-traslados-conductor-v139-recovery4167.apk": "168853a58ae3e79db13b89a771ab741fab6b1377066f8fc08038d52fe3619f5c",
+    "via-traslados-conductor-v139.apk": "2090165cea5c6bc349cf74793800c3ea5401f47a0fa590106167456002b84d61",
+    "via-traslados-conductor-v140-recovery4169.apk": "dd2f02867fecf2469072a5b7cfea53d7e5c456dff834527d48f61b2d80bcbc57",
+    "via-traslados-conductor-v140.apk": "45ab10022aca186e10912e56a6133094ec5a86b7e95bc613cdbce23a1cf6eb19",
+    "via-traslados-conductor-v141-recovery4171.apk": "cc2b9f28db9b79a9efeb9db3ea9f3e9ce6a4295abf26a26d26ac1e51b645521a",
+    "via-traslados-conductor-v141.apk": "3a8e01827386d05b16c74b211d342e9be7582b11854cfc074ff6f9f77781a415",
+    "via-traslados-conductor-v142-recovery4173.apk": "4ee63a947c10c28024716c6e24b5c6323ab691cfb89d4f8c115bbb6d6bf28ffa",
+    "via-traslados-conductor-v142.apk": "b3c24b91552eb18a625dbc9071592df6bb578ac7f566844ad182e8dc8a356e06",
+    "via-traslados-conductor-v143-recovery4175.apk": "e630f68aed5ccb4d0ae8fe104e7dca06d5c97fcfdf3cdd01b9b268ea60ffe883",
+    "via-traslados-conductor-v143.apk": "9b670300286b222e5d628fb06d938257cd36d93b7ad927cea00b1879da1d19c1",
+    "via-traslados-conductor-v144-recovery4177.apk": "7638f2d281dd00243bbd62c3b4a7d3e3cab4dd5f4285e041f8edfc3969a1d998",
+    "via-traslados-conductor-v144.apk": "cdef01a0800cfcf91c1d2e2b56abc3c684a4f30d1d24dcd64e76bf003cad1b45",
+    "via-traslados-conductor-v145-recovery4179.apk": "e1e7d9e716b54b08fcb30cba7da9d1e5e00205179c0ec31a7a6f8ea7e6af5cc7",
+    "via-traslados-conductor-v145.apk": "14b22226cc57a6a248261310de9e8d399cd1135184af8918ee6eae42244b46fe"
+  }
+}

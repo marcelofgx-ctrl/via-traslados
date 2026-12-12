@@ -19,7 +19,9 @@
       "buildBranch": "via-v146-trips-premium-20261211",
       "buildWorkflow": "via-v146-native-candidate.yml",
       "signingWorkflow": "via-v146-production-signing.yml",
-      "artifactName": "via-v146-and-recovery-encrypted"
+      "artifactName": "via-v146-and-recovery-encrypted",
+      "testedPreviousCode": 4178,
+      "testedPreviousSha256": "14b22226cc57a6a248261310de9e8d399cd1135184af8918ee6eae42244b46fe"
     }
   ]
 }
