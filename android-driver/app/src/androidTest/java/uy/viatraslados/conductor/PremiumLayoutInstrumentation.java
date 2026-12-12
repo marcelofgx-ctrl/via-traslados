@@ -859,6 +859,15 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 android.net.Uri imageUri=media.getClipData().getItemAt(0).getUri();
                 try(java.io.InputStream in=a.getContentResolver().openInputStream(imageUri)){android.graphics.Bitmap read=android.graphics.BitmapFactory.decodeStream(in);require(read!=null&&read.getWidth()==1200&&read.getHeight()==690,"JPEG readable through content provider");}
                 require(jpgFile.delete(),"remove synthetic image");
+                for(android.graphics.Bitmap bitmap:new android.graphics.Bitmap[]{card,personal}){
+                    android.content.Intent png=flow.cardAttachment(bitmap,"Mensaje breve QA");
+                    require(android.content.Intent.ACTION_SEND.equals(png.getAction())&&"image/png".equals(png.getType()),"actual card action uses PNG");
+                    require("Mensaje breve QA".equals(png.getStringExtra(android.content.Intent.EXTRA_TEXT)),"brief caption attached");
+                    android.net.Uri stream=png.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
+                    require(stream!=null&&"content".equals(stream.getScheme())&&stream.equals(png.getClipData().getItemAt(0).getUri())&&(png.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0,"private readable PNG attachment");
+                    try(java.io.InputStream in=a.getContentResolver().openInputStream(stream)){android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeStream(in);require(decoded!=null&&decoded.getWidth()==1200&&decoded.getHeight()==690&&decoded.sameAs(bitmap),"lossless full-size PNG");}
+                    try(java.io.InputStream in=a.getContentResolver().openInputStream(stream)){require(in.read()==137&&in.read()==80&&in.read()==78&&in.read()==71,"PNG signature");}
+                }
                 try(java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(CommercialShareFlow.vcfArchive(v.getBytes(java.nio.charset.StandardCharsets.UTF_8))))){
                     require("Via_Traslados.vcf".equals(z.getNextEntry().getName()),"ZIP fallback contains vCard");
                     java.io.ByteArrayOutputStream extracted=new java.io.ByteArrayOutputStream();byte[] buf=new byte[2048];int count;while((count=z.read(buf))!=-1)extracted.write(buf,0,count);
@@ -866,7 +875,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 }
                 require(file.delete(),"remove synthetic vCard");
                 queueImage(a,card,"commercial-card-v149.png");queueImage(a,personal,"commercial-contact-v149.png");
-                android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1410_EXPORT_OK");
+                android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1411_EXPORT_OK");
             });
             for(boolean contact:new boolean[]{false,true}){
                 final android.app.Dialog[] dialog={null};
@@ -874,17 +883,19 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 waitForIdleSync();
                 uiStep("inspect live commercial actions "+contact,()->{
                     View root=dialog[0].getWindow().getDecorView();
-                    View send=findDescription(root,contact?"Enviar VCF por WhatsApp":"Enviar por WhatsApp");
-                    View download=findDescription(root,contact?"Descargar VCF":"Descargar tarjeta");
+                    View send=findDescription(root,"Enviar por WhatsApp");
+                    View download=findDescription(root,"Descargar tarjeta");
                     View preview=findDescription(root,"Ver tarjeta");
                     require(send!=null&&download!=null&&preview!=null&&send.isClickable()&&download.isClickable()&&preview.isClickable(),"three distinct native actions");
                     require(send.getWidth()>0&&send.getHeight()>0&&download.getWidth()>0&&download.getHeight()>0,"visible measured send/download actions");
-                    require(findDescription(root,"Teléfono del destinatario") instanceof android.widget.EditText,"editable recipient in both tools");
+                    require(findDescription(root,"Mensaje de la tarjeta") instanceof android.widget.EditText,"editable brief caption in both tools");
+                    require(findDescription(root,"Teléfono del destinatario")==null,"select recipient with attachment in WhatsApp");
+                    if(contact)require(findDescription(root,"Enviar VCF por WhatsApp")!=null&&findDescription(root,"Descargar VCF")!=null,"separate contact export retained");
                     android.graphics.Bitmap screenshot=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(screenshot));queueImage(a,screenshot,contact?"commercial-vcf-v1410.png":"commercial-whatsapp-v1410.png");
                     dialog[0].dismiss();
                 });
             }
-            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1410_NATIVE_OK");
+            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1411_NATIVE_OK");
             flushImages();
         }finally{runOnMainSync(a::finish);}
     }
