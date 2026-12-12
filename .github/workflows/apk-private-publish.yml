@@ -65,3 +65,12 @@ jobs:
             recovery) python -u scripts/apk-publish.py "$APPROVED_CODE" --recovery ;;
             *) exit 2 ;;
           esac
+  retention:
+    needs: publish
+    if: needs.publish.result == 'success' && (github.event_name == 'push' || inputs.offer == 'candidate')
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/apk-retention.yml
+    with:
+      publication: ${{ format('{0}', github.run_id) }}
