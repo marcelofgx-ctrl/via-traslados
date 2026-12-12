@@ -22,6 +22,15 @@
       "artifactName": "via-v146-and-recovery-encrypted",
       "testedPreviousCode": 4178,
       "testedPreviousSha256": "14b22226cc57a6a248261310de9e8d399cd1135184af8918ee6eae42244b46fe"
+    },
+    {
+      "code": 4182,
+      "version": "0.1.4.7",
+      "source": "75e436445fdc5609d88a8c9b8ceaccf4223eec2a",
+      "recoveryCode": 4183,
+      "recoveryVersion": "0.1.4.6-rollback",
+      "recoverySource": "0bffe54308b736f83d2ba00a245c3d5d32fe3d1b",
+      "channel": "founder"
     }
   ]
 }
