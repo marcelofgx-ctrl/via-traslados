@@ -842,6 +842,23 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 java.io.File file=flow.write("qa-contact.vcf",v.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",file);
                 require("content".equals(uri.getScheme())&&file.isFile(),"private cache attachment URI");
+                require(CommercialShareFlow.recipient("099 123 456").equals("+59899123456"),"normalize domestic number");
+                require(CommercialShareFlow.recipient("0059899123456").equals("+59899123456")&&CommercialShareFlow.recipient("+34 612 345 678").equals("+34612345678"),"normalize international number");
+                require(CommercialShareFlow.recipient("099").isEmpty()&&CommercialShareFlow.recipient("099123456<script>").isEmpty(),"reject invalid recipient");
+                android.net.Uri chat=CommercialShareFlow.chatUri("099123456","Hola, Álvaro & Vía");
+                require("wa.me".equals(chat.getHost())&&"/59899123456".equals(chat.getPath())&&"Hola, Álvaro & Vía".equals(chat.getQueryParameter("text")),"official encoded chat link");
+                android.content.Intent doc=flow.attachment(file,"application/octet-stream",null);
+                require(android.content.Intent.ACTION_SEND.equals(doc.getAction())&&"application/octet-stream".equals(doc.getType())&&doc.getClipData()!=null&&(doc.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0,"full vCard document handoff");
+                require(uri.equals(doc.getParcelableExtra(android.content.Intent.EXTRA_STREAM))&&uri.equals(doc.getClipData().getItemAt(0).getUri()),"matching attachment and granted URI");
+                try(java.io.InputStream in=a.getContentResolver().openInputStream(uri)){require(in!=null&&in.read()=='B',"read exported VCF using granted provider");}
+                String simple=CommercialShareFlow.compactVcf("Álvaro Ensayo","+59899000000");
+                require(simple.contains("FN:Álvaro Ensayo\r\n")&&simple.contains("TEL;TYPE=CELL:+59899000000")&&!simple.contains("PHOTO"),"explicit compact fallback only");
+                java.io.File jpgFile=flow.write("qa-card.jpg",CommercialShareFlow.image(card,android.graphics.Bitmap.CompressFormat.JPEG));
+                android.content.Intent media=flow.attachment(jpgFile,"image/jpeg","Mensaje QA");
+                require("image/jpeg".equals(media.getType())&&"Mensaje QA".equals(media.getStringExtra(android.content.Intent.EXTRA_TEXT))&&media.getClipData()!=null,"image handoff through native chooser");
+                android.net.Uri imageUri=media.getClipData().getItemAt(0).getUri();
+                try(java.io.InputStream in=a.getContentResolver().openInputStream(imageUri)){android.graphics.Bitmap read=android.graphics.BitmapFactory.decodeStream(in);require(read!=null&&read.getWidth()==1200&&read.getHeight()==690,"JPEG readable through content provider");}
+                require(jpgFile.delete(),"remove synthetic image");
                 require(file.delete(),"remove synthetic vCard");
                 queueImage(a,card,"commercial-card-v149.png");queueImage(a,personal,"commercial-contact-v149.png");
                 android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V149_NATIVE_OK");
