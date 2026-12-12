@@ -1,0 +1,53 @@
+name: Vía - recent reservation quote audit (read only)
+on:
+  push:
+    branches: [via-production-release]
+    paths: [.github/workflows/via-recent-quote-readonly.yml]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.ref == 'refs/heads/via-production-release' && github.ref_protected && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    environment: production-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: via-v30-poi-prod-api-web-atomic
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Read recent quote and assignment evidence (no contacts or addresses)
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, runpy
+          from datetime import datetime, timezone
+          p=runpy.run_path('scripts/apk-publish.py')
+          rows=p['sql']("""
+          SELECT b.id,b.status,b.trip_date,b.trip_time,b.price_uyu,b.created_at,b.updated_at,
+                 q.price_uyu AS quote_price,datetime(q.created_at,'unixepoch') AS quoted_utc,
+                 CASE WHEN q.driver_id IS NULL THEN 'none'
+                      WHEN lower(u.display_name) LIKE '%marcelo%' THEN 'Marcelo'
+                      WHEN lower(u.display_name) LIKE '%alvaro%' OR lower(u.display_name) LIKE '%álvaro%' THEN 'Alvaro'
+                      ELSE 'other' END AS quoted_by,
+                 CASE WHEN a.driver_id IS NULL THEN 'none'
+                      WHEN lower(v.display_name) LIKE '%marcelo%' THEN 'Marcelo'
+                      WHEN lower(v.display_name) LIKE '%alvaro%' OR lower(v.display_name) LIKE '%álvaro%' THEN 'Alvaro'
+                      ELSE 'other' END AS assigned_to,
+                 CASE WHEN lower(b.customer_name) LIKE '%alvaro%' OR lower(b.customer_name) LIKE '%álvaro%' THEN 1 ELSE 0 END AS alvaro_request,
+                 (SELECT group_concat(e.new_status, '>') FROM
+                   (SELECT new_status FROM booking_events WHERE booking_id=b.id ORDER BY id) e) AS events,
+                 (SELECT count(*) FROM bookings x WHERE x.trip_date>b.trip_date OR (x.trip_date=b.trip_date AND x.trip_time>b.trip_time)) AS later_scheduled_count
+          FROM bookings b LEFT JOIN booking_quotes q ON q.booking_id=b.id
+          LEFT JOIN driver_assignments a ON a.booking_id=b.id
+          LEFT JOIN staff_users u ON u.id=q.driver_id LEFT JOIN staff_users v ON v.id=a.driver_id
+          WHERE b.created_at>=datetime('now','-3 hours') OR b.updated_at>=datetime('now','-3 hours')
+             OR q.created_at>=unixepoch()-10800
+          ORDER BY max(coalesce(q.created_at,0),coalesce(unixepoch(b.updated_at),0),coalesce(unixepoch(b.created_at),0)) DESC
+          LIMIT 10
+          """)
+          print(json.dumps({'checked_utc':datetime.now(timezone.utc).isoformat(),'recent':rows},ensure_ascii=False))
+          PY
