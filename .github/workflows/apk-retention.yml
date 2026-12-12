@@ -49,7 +49,13 @@ jobs:
           fi
           [[ "$PUBLICATION" =~ ^[1-9][0-9]+$ ]]
           echo "publication=$PUBLICATION" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == push || "$APPLY" == true || "$PUBLICATION" == "$GITHUB_RUN_ID" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$PUBLICATION" != "$GITHUB_RUN_ID" ]]; then
+            PLAN_ONLY=$(jq -r 'if has("planOnly") then .planOnly else false end' releases/android/retention.json)
+            [[ "$PLAN_ONLY" == true || "$PLAN_ONLY" == false ]]
+            if [[ "$PLAN_ONLY" == false ]]; then
+              echo 'apply=--apply' >> "$GITHUB_OUTPUT"
+            fi
+          elif [[ "$APPLY" == true || "$PUBLICATION" == "$GITHUB_RUN_ID" ]]; then
             echo 'apply=--apply' >> "$GITHUB_OUTPUT"
           fi
       - name: Compare encrypted archives and verify any deletions
