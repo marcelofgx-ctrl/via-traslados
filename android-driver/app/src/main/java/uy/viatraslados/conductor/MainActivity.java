@@ -117,7 +117,8 @@ public final class MainActivity extends Activity {
     private LinearLayout tripAgendaResults;
     private TextView[] tripAgendaCounts;
     private boolean tripsPremium(){return "viajes".equals(tab)&&!BuildConfig.VIA_DRIVER_PROFILE_QA&&staffToken!=null&&!staffUserId.isEmpty();}
-    private boolean waveDashboard(){return requestsPremium()||tripsPremium();}
+    private boolean historyPremium(){return "historial".equals(tab)&&!BuildConfig.VIA_DRIVER_PROFILE_QA&&staffToken!=null&&!staffUserId.isEmpty();}
+    private boolean waveDashboard(){return requestsPremium()||tripsPremium()||historyPremium();}
     private void ensureTripAgendaAccount(){String account=staffToken==null?"":staffUserId;if(!account.equals(tripAgendaAccount)){tripAgendaAccount=account;resetTripAgendaFilters();}}
     private void resetTripAgendaFilters(){tripFold.clear();tripState="all";tripDate="all";tripSearch="";tripDescending=false;tripUnassigned=false;tripSearchVisible=false;}
 
@@ -1964,6 +1965,8 @@ public final class MainActivity extends Activity {
         routeCredits.clear();
         routeCards.clear();
         routeCardBookings.clear();
+        int restoreHistoryY=historyPremium()&&historyScroll!=null&&historyScroll.isAttachedToWindow()&&historyGeneration==sessionGeneration?historyScroll.getScrollY():0;
+        ensureHistoryAccount();historyScroll=null;historyClosureLabels.clear();
         root.removeAllViews();
         ensureRequestAccount();premiumRequestResults=null;premiumRequestTabCounts=null;requestBellBadge=null;requestAgeViews.clear();
         ensureTripAgendaAccount();tripAgendaResults=null;tripAgendaCounts=null;
@@ -2088,6 +2091,7 @@ public final class MainActivity extends Activity {
         LinearLayout content = column();
         content.setPadding(dp(compactManagement()?12:"solicitudes".equals(tab)?13:17),dp(compactManagement()?4:10),dp(compactManagement()?12:"solicitudes".equals(tab)?13:17),dp(compactManagement()?4:12));
         scroll.addView(content);
+        if(historyPremium()){historyScroll=scroll;if(restoreHistoryY>0)scroll.post(()->{if(historyScroll==scroll)scroll.scrollTo(0,restoreHistoryY);});}
         if ("administrar".equals(tab)) manage(content);
         else if ("ajustes".equals(tab)) settings(content);
         else if ("historial".equals(tab)) lists(content, "historial");
@@ -2315,6 +2319,7 @@ public final class MainActivity extends Activity {
                 });
             }
         }
+        if("historial".equals(mode)&&historyPremium()){renderPremiumHistory(container);handler.post(()->{if(!isFinishing())requestVisibleRoutes();});return;}
         if("historial".equals(mode))rows.sort((a,b)->(b.optString("date")+" "+b.optString("time")).compareTo(a.optString("date")+" "+a.optString("time")));
         if(rows.isEmpty()){
             LinearLayout empty=card();
@@ -2510,6 +2515,7 @@ public final class MainActivity extends Activity {
 
     private String historyFilter="all";
     private void showHistory(LinearLayout body){
+        if(historyPremium()){premiumHistory(body);return;}
         LinearLayout title=row();title.addView(dashboardIcon("clock",false,32),new LinearLayout.LayoutParams(dp(32),dp(32)));LinearLayout words=column();words.setPadding(dp(7),0,0,0);compactLine(words,"Historial",21,INK,true,0);compactLine(words,"Registro de servicios cerrados",11,MUTED,false,0);title.addView(words,new LinearLayout.LayoutParams(0,-2,1));appendCard(body,title,7);
         int done=0,cancel=0;for(int i=0;i<bookings.length();i++){JSONObject item=bookings.optJSONObject(i);if(item==null)continue;if("completed".equals(item.optString("status")))done++;else if("cancelled".equals(item.optString("status")))cancel++;}
         LinearLayout metrics=row();String[] counts={""+(done+cancel),""+done,""+cancel},labels={"Total","Finalizados","Cancelados"};
@@ -2519,6 +2525,101 @@ public final class MainActivity extends Activity {
         for(int i=0;i<3;i++){final String key=keys[i];TextView filter=requestControl(names[i],v->{historyFilter=key;dashboard();});if(key.equals(historyFilter)){filter.setTextColor(Color.WHITE);filter.setBackground(dashboardGradient(0xff009582,0xff074c61,11,0));}LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(42),1);if(i>0)p.leftMargin=dp(4);filters.addView(filter,p);}
         appendCard(body,filters,7);
         LinearLayout results=column();body.addView(results);showBookings(results,"historial");
+    }
+
+
+    private final RequestPresentation.Fold historyFold=new RequestPresentation.Fold();
+    private final java.util.Map<String,java.time.Instant> historyClosures=new java.util.HashMap<>();
+    private final java.util.Map<String,Long> historyClosureRetry=new java.util.HashMap<>();
+    private final java.util.Map<String,TextView> historyClosureLabels=new java.util.HashMap<>();
+    private final java.util.Set<String> historyClosurePending=new java.util.HashSet<>();
+    private String historyAccount="";
+    private long historyGeneration=-1;
+    private ScrollView historyScroll;
+    private void ensureHistoryAccount(){
+        String account=staffToken==null?"":staffUserId;
+        if(!account.equals(historyAccount)||historyGeneration!=sessionGeneration){
+            historyAccount=account;historyGeneration=sessionGeneration;historyFilter="all";historyFold.clear();
+            historyClosures.clear();historyClosureRetry.clear();historyClosureLabels.clear();historyClosurePending.clear();historyScroll=null;
+        }
+    }
+    private java.time.Instant historyClosure(JSONObject r){
+        java.time.Instant at=HistoryPresentation.closure(r);return at!=null?at:historyClosures.get(HistoryPresentation.identity(r));
+    }
+    private JSONObject currentHistory(String id,String account,long generation){
+        if(staffToken==null||!account.equals(staffUserId)||generation!=sessionGeneration)return null;
+        JSONObject r=findTrip(bookings,id);return HistoryPresentation.closed(r)?r:null;
+    }
+    private void premiumHistory(LinearLayout body){
+        ensureHistoryAccount();HistoryPremiumUi h=new HistoryPremiumUi(this);
+        body.setClipChildren(false);body.setClipToPadding(false);
+        int done=0,cancelled=0;for(JSONObject r:HistoryPresentation.rows(bookings,"all")){if("completed".equals(r.optString("status")))done++;else cancelled++;}
+        h.ui.append(body,h.heading(),-2,7);h.ui.append(body,h.counters(done,cancelled),-2,7);
+        h.ui.append(body,h.filters(historyFilter,key->{if(!historyFilter.equals(key)){historyFilter=key;historyScroll=null;dashboard();}}),44,7);
+        LinearLayout results=column();results.setClipChildren(false);results.setClipToPadding(false);body.addView(results);
+        showBookings(results,"historial");
+    }
+    private void renderPremiumHistory(LinearLayout parent){
+        HistoryPremiumUi h=new HistoryPremiumUi(this);historyClosureLabels.clear();
+        java.util.Map<String,java.util.List<JSONObject>> groups=new java.util.LinkedHashMap<>();
+        for(JSONObject r:HistoryPresentation.rows(bookings,historyFilter))groups.computeIfAbsent(HistoryPresentation.month(r),x->new java.util.ArrayList<>()).add(r);
+        if(groups.isEmpty()){
+            LinearLayout empty=h.ui.col();empty.setPadding(dp(13),dp(12),dp(13),dp(12));h.ui.surface(empty,false,14,1);
+            h.ui.line(empty,"Sin movimientos para mostrar",15,RequestsPremiumUi.INK,true);h.ui.line(empty,"Elegí otro filtro para consultar los servicios cerrados.",12,RequestsPremiumUi.MUTED,false);h.ui.append(parent,empty,-2,6);return;
+        }
+        String account=staffUserId;long generation=sessionGeneration;
+        for(java.util.Map.Entry<String,java.util.List<JSONObject>> g:groups.entrySet()){
+            String key="history:"+g.getKey();boolean expanded=historyFold.open(key,true);
+            h.ui.append(parent,h.month(HistoryPresentation.monthTitle(g.getKey()),String.valueOf(g.getValue().size()),expanded,()->{historyFold.set(key,!expanded);showBookings(parent,"historial");}),34,6);
+            if(!expanded)continue;
+            for(JSONObject r:g.getValue()){
+                String id=r.optString("id");
+                HistoryPremiumUi.Card c=h.card(r,compactDate(r.optString("date"))+" · "+r.optString("time"),prettyAddress(r.optString("origin")),prettyAddress(r.optString("destination")),historyClosure(r),
+                    ()->{JSONObject item=currentHistory(id,account,generation);if(item==null){message("El traslado ya no está disponible.");return;}details(item);},
+                    ()->{JSONObject item=currentHistory(id,account,generation);if(item==null){message("El traslado ya no está disponible.");return;}openHistorySummary(item,account,generation);});
+                if(!id.isEmpty()){
+                    routeLabels.put(id,c.route);routeSpinners.put(id,c.spinner);routeCredits.put(id,c.credit);routeCards.put(id,c.view);routeCardBookings.put(id,r);
+                    JSONObject saved=r.optJSONObject("route");if(saved!=null&&saved.optDouble("distanceKm",0)>0&&saved.optInt("durationMinutes",0)>0)routeResults.put(id,saved);
+                    historyClosureLabels.put(id,c.closure);showRouteState(id);
+                    if(historyClosure(r)==null&&historyClosureRetry.containsKey(HistoryPresentation.identity(r)))h.closure(c.closure,r,null,"Sin registro");
+                }else{c.spinner.setVisibility(View.GONE);c.credit.setVisibility(View.GONE);c.route.setText("Ruta no disponible");}
+                h.ui.append(parent,c.view,-2,7);
+            }
+        }
+    }
+    private void openHistorySummary(JSONObject item,String account,long generation){
+        HistoryPremiumUi h=new HistoryPremiumUi(this);String id=item.optString("id");
+        HistoryPremiumUi.DialogSummary summary=h.summary(item,compactDate(item.optString("date"))+" · "+item.optString("time"),prettyAddress(item.optString("origin")),prettyAddress(item.optString("destination")),historyClosure(item),()->{
+            JSONObject current=currentHistory(id,account,generation);if(current==null){message("El traslado ya no está disponible.");return;}
+            openMaps(current);
+        });
+        if(historyClosure(item)==null)loadHistoryClosure(item,true,()->{
+            if(!summary.dialog.isShowing()||currentHistory(id,account,generation)==null)return;
+            java.time.Instant at=historyClosure(item);h.closure(summary.time,item,at,at==null?"Sin registro":null);
+            summary.note.setText("Finalización anterior al horario previsto.");summary.note.setVisibility(HistoryPresentation.early(item,at)?View.VISIBLE:View.GONE);
+        });
+    }
+    private void loadHistoryClosure(JSONObject item,boolean manual,Runnable after){
+        if(!historyPremium()||historyClosure(item)!=null){if(after!=null)after.run();return;}
+        String id=item.optString("id"),key=HistoryPresentation.identity(item),account=staffUserId;long generation=sessionGeneration;
+        boolean founder="admin".equals(staffRole)&&canManageRoles;
+        if(id.isEmpty()||(!founder&&!account.equals(item.optString("assignedDriverId")))){if(after!=null)after.run();return;}
+        if(historyClosurePending.contains(key)){if(after!=null)handler.postDelayed(()->{if(generation==sessionGeneration&&account.equals(staffUserId))after.run();},1500);return;}
+        if(!manual&&(!historyClosurePending.isEmpty()||historyClosureRetry.getOrDefault(key,0L)>android.os.SystemClock.elapsedRealtime()))return;
+        historyClosurePending.add(key);
+        String endpoint=(founder?"/api/admin/reservation-center/":"/api/staff/reservation-timeline/")+Uri.encode(id);
+        api("GET",endpoint,null,(code,body,error)->{
+            if(generation!=sessionGeneration||!account.equals(staffUserId))return;
+            historyClosurePending.remove(key);JSONObject current=currentHistory(id,account,generation);
+            if(current!=null&&key.equals(HistoryPresentation.identity(current))){
+                java.time.Instant at=null;
+                if(code==200)try{at=HistoryPresentation.fromEvents(current,new JSONObject(body).optJSONArray("events"));}catch(Exception ignored){}
+                if(at!=null){historyClosures.put(key,at);historyClosureRetry.remove(key);}else historyClosureRetry.put(key,android.os.SystemClock.elapsedRealtime()+120000L);
+                TextView label=historyClosureLabels.get(id);if(historyPremium()&&label!=null&&label.isAttachedToWindow())new HistoryPremiumUi(this).closure(label,current,at,"Sin registro");
+            }
+            if(after!=null)after.run();
+            if(historyPremium())handler.postDelayed(()->{if(!isFinishing()&&historyPremium())requestVisibleRoutes();},250);
+        });
     }
 
     private String agendaStatus(JSONObject item,long now){
@@ -2655,7 +2756,7 @@ public final class MainActivity extends Activity {
             View card=entry.getValue();
             if(card.getGlobalVisibleRect(visibleRect)&&visibleRect.height()>dp(20)){
                 JSONObject booking=routeCardBookings.get(entry.getKey());
-                if(booking!=null)requestRouteAutomatically(booking);
+                if(booking!=null){requestRouteAutomatically(booking);if(historyPremium()&&HistoryPresentation.closed(booking))loadHistoryClosure(booking,false,null);}
             }
         }
     }
@@ -7042,7 +7143,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(compactManagement()?50:57),1);
             if(i>0)sp.leftMargin=dp(2);
 
-            if(compactManagement()){
+            if(compactManagement()||historyPremium()){
                 String kind="administrar".equals(next)?"management":"solicitudes".equals(next)?"requests":"viajes".equals(next)?"trips":"historial".equals(next)?"clock":"settings";
                 slot.addView(new AlertGlyph(this,kind,active?Color.WHITE:MUTED),new LinearLayout.LayoutParams(dp(21),dp(21)));
             }else{
@@ -7051,7 +7152,7 @@ public final class MainActivity extends Activity {
                 slot.addView(icon);
             }
             spacer(slot,2);
-            TextView name=text(titles[i],admin?10:11,active?(premiumManagement()?Color.WHITE:TEAL_DARK):MUTED,active);
+            TextView name=text(titles[i],admin?10:11,active?(premiumManagement()||historyPremium()?Color.WHITE:TEAL_DARK):MUTED,active);
             name.setGravity(Gravity.CENTER);
             name.setSingleLine(true);
             slot.addView(name);
