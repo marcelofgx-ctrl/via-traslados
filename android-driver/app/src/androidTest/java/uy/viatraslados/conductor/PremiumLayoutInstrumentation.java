@@ -36,6 +36,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             uiStep("commercial sending",()->checkCommercialSending());
             // Keystore and synchronous preference writes are tested on the instrumentation thread.
             checkSessionVault();
+            checkReservationRefreshContinuity();
             for(int width:new int[]{320,360,384,411})for(float font:new float[]{1f,1.3f}){
                 uiStep("layout "+width+"/"+font,()->{for(boolean accepted:new boolean[]{false,true})check(width,font,accepted);});
                 uiStep("schedule "+width+"/"+font,()->{checkSchedule(width,font,false);checkSchedule(width,font,true);});
@@ -45,7 +46,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         }catch(Throwable t){error[0]=t;}
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle and encrypted session vault\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle, encrypted session vault and reservation refresh continuity\n");finish(-1,result);}
     }
 
     private void checkNativeQuote(){
@@ -943,6 +944,36 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         }finally{uiStep("biometric offer cleanup",()->{if(modal[0]!=null&&modal[0].isShowing())modal[0].dismiss();});}
         android.util.Log.i("ViaAuthQA","AUTH_MASKING_AND_ART_OK");
     }
+    private void checkReservationRefreshContinuity() throws Throwable{
+        MainActivity activity=(MainActivity)startActivitySync(new android.content.Intent(getTargetContext(),MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            uiStep("reservation refresh: transient failures retain the active session and screen",()->{
+                setField(activity,"staffToken","synthetic-layout-only");
+                setField(activity,"staffUserId","qa-session-continuity");
+                setField(activity,"staffRole","admin");
+                setField(activity,"tab","viajes");
+                setField(activity,"tripSearch","Montevideo");
+                setField(activity,"authFlow",false);
+                Object generation=getField(activity,"sessionGeneration");
+                ViewGroup root=(ViewGroup)getField(activity,"root");
+                View marker=new View(activity);root.removeAllViews();root.addView(marker);
+                java.lang.reflect.Method reply=MainActivity.class.getDeclaredMethod("handleBookingsReply",boolean.class,int.class,String.class,String.class);
+                reply.setAccessible(true);
+                for(int status:new int[]{0,429,500,503,200}){
+                    setField(activity,"loading",true);
+                    reply.invoke(activity,false,status,status==200?"not-json":"","synthetic transient failure");
+                    require("synthetic-layout-only".equals(getField(activity,"staffToken")),"refresh must not log out");
+                    require(generation.equals(getField(activity,"sessionGeneration")),"no new login generation");
+                    require("viajes".equals(getField(activity,"tab"))&&"Montevideo".equals(getField(activity,"tripSearch")),"preserve agenda and search");
+                    require(!Boolean.TRUE.equals(getField(activity,"authFlow"))&&root.getChildAt(0)==marker,"no authentication screen replacement");
+                    require(Boolean.FALSE.equals(getField(activity,"loading")),"release refresh loading guard");
+                }
+                require(new StaffSession.Result(401,"","",null).denied(),"explicit unauthorized renewal still denied");
+                require(new StaffSession.Result(403,"","",null).denied(),"explicit forbidden renewal still denied");
+            });
+        }finally{runOnMainSync(()->{try{setField(activity,"staffToken",null);setField(activity,"staffUserId","");}catch(Exception ignored){}activity.finish();});}
+    }
+
     private void checkSessionVault(){
         Context c=getTargetContext();
         String refresh=new String(new char[64]).replace('\0','a');
