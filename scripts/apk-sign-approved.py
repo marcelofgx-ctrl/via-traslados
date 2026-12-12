@@ -47,14 +47,16 @@ def select(code):
 def plan(code):
     row,prev,tag=select(code)
     run=gh('actions/runs/'+str(row['buildRun']))
-    require(run['repository']['id']==run['head_repository']['id']==1448189774 and
-            run['path']=='.github/workflows/apk-build.yml' and run['event']=='workflow_dispatch' and
-            run['head_branch']==row['buildBranch'] and run['head_sha']==row['buildCommit'] and
-            run['conclusion']=='success','Build provenance mismatch')
     from urllib.parse import quote
     workflow=gh('contents/.github/workflows/apk-build.yml?ref='+quote(row['buildCommit'],safe=''))
-    require(workflow['sha']==row['approvedBuildWorkflowBlob'] and
-            re.fullmatch('[a-f0-9]{40}',row['approvedBuildWorkflowBlob']),'Unreviewed compiler workflow')
+    manifest={}
+    if row.get('approvedBuildEvent')=='push':
+        record=gh('contents/releases/android/ledger.json?ref='+quote(row['buildCommit'],safe=''))
+        require(record.get('encoding')=='base64','Unexpected reservation encoding')
+        ledger=json.loads(base64.b64decode(record['content']))
+        manifest={'sha':record['sha'],'entry':ledger['releases'][-1]}
+    provenance=runpy.run_path(str(ROOT/'scripts/apk-build-provenance.py'))
+    provenance['validate_build'](row,run,workflow,manifest)
     jobs=gh(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
     names={j['name'] for j in jobs['jobs']}
     require(len(names)==jobs['total_count']==7 and all(j['conclusion']=='success' for j in jobs['jobs']) and
