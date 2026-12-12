@@ -69,10 +69,38 @@ jobs:
           esac
   retention:
     needs: publish
-    if: needs.publish.result == 'success' && (github.event_name == 'push' || inputs.offer == 'candidate')
+    if: needs.publish.result == 'success' && (github.event_name == 'push' || inputs.offer == 'candidate') && github.repository == 'marcelofgx-ctrl/via-traslados' && github.ref == 'refs/heads/via-production-release' && github.ref_protected && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 35
+    environment: production-signing
+    concurrency:
+      group: via-v30-poi-prod-api-web-atomic
+      cancel-in-progress: false
     permissions:
       contents: read
       actions: write
-    uses: ./.github/workflows/apk-retention.yml
-    with:
-      publication: ${{ format('{0}', github.run_id) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Compare encrypted archives and verify any deletions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing authorized Cloudflare account}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing authorized Cloudflare token}"
+          python scripts/apk-retention.py archives "$GITHUB_RUN_ID" --apply
+      - name: Rotate files and preserve catalog history
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing authorized Cloudflare account}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing authorized Cloudflare token}"
+          python scripts/apk-retention.py origin "$GITHUB_RUN_ID" --apply
