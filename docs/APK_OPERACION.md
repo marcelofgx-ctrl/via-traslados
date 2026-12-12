@@ -1,0 +1,26 @@
+# Operación de APK privadas
+
+La rama de control es `via-production-release`. El propietario incorpora allí los registros revisados mediante el procedimiento protegido de GitHub. El compilador se mantiene en las ramas de desarrollo. El registro de producción conserva el código, SHA, origen y evidencia de cada pareja. Un cambio de workflow se revisa por separado.
+
+## Ciclo habitual desde una conversación o GitHub
+
+1. Reservar códigos nuevos en la rama de desarrollo. El compilador existente se inicia mediante push y valida Android 28, 32, 35 y 36.
+2. Incorporar en una PR dirigida a la rama de control únicamente el cambio en `releases/android/ledger.json` que agrega la entrada con los binarios sin firmar aprobados. El merge del propietario genera el push de firma. La revisión sin secretos clasifica el cambio y la firma vuelve a comprobar el origen, los hashes y la reserva de códigos.
+3. Cuando terminen la firma y sus cuatro instalaciones, incorporar mediante otra PR de registro la evidencia firmada en esa misma entrada. Conservar todos sus campos aprobados. El merge inicia la publicación para el fundador desde el paquete cifrado. El selector comprueba la ascendencia firmada y la versión realmente probada como origen de instalación.
+4. En Android, con la sesión fundadora, abrir **Ajustes → Buscar actualizaciones → Actualizar**. El **Centro de versiones** muestra la oferta. La distribución general requiere una decisión separada del fundador.
+5. Revisar el trabajo de retención después de la publicación. Protege las tres generaciones recientes, la general y las dependencias identificadas. Antes de retirar una pareja privada verifica referencia de respaldo, D1, instalaciones, eventos pendientes, tickets y excepciones. Conserva las filas históricas y el despliegue anterior. Los APK públicos históricos requieren evidencia adicional de descargas directas. La deduplicación compara dos copias cifradas y conserva la de vencimiento posterior. El resumen registra solamente los bytes de artefactos retirados y verificados.
+
+En una conversación normal con acceso de escritura al repositorio se pueden preparar las PR de datos. La capacidad de fusionarlas depende de la identidad, las reglas de GitHub y las aprobaciones vigentes. La compilación, la firma, la distribución y la rotación se ejecutan en GitHub Actions después de los cambios aprobados. No se necesita crear un workflow por versión.
+
+## Contingencia desde el teléfono
+
+Desde Chrome, abrir el workflow correspondiente y tocar **Run workflow**. Elegir la rama **via-production-release**. Para publicar, indicar el código ordinario y **candidate**. Para ofrecer su rollback al fundador, usar el mismo código ordinario y elegir **recovery**. Antes de reintentar una firma, comprobar el registro protegido de reserva y el artefacto generado. Un intento ambiguo de firma requiere reconciliar la reserva antes de continuar.
+
+- [Compilación](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-build.yml)
+- [Firma y verificación de instalación](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-sign.yml)
+- [Publicación privada y selección de rollback](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-private-publish.yml)
+- [Verificación protegida de una pareja](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-private-verify.yml)
+
+## Última referencia de operación
+
+La publicación de 1.4.7 utilizó la pareja 4182/4183, con 4180 como predecesora privada probada y 4178 como general. La introducción del disparador por push no requiere modificar esta entrada. [Publicación 4182](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/48965914515) · [Firma y validación](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/48963598073).
