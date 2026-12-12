@@ -859,10 +859,32 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 android.net.Uri imageUri=media.getClipData().getItemAt(0).getUri();
                 try(java.io.InputStream in=a.getContentResolver().openInputStream(imageUri)){android.graphics.Bitmap read=android.graphics.BitmapFactory.decodeStream(in);require(read!=null&&read.getWidth()==1200&&read.getHeight()==690,"JPEG readable through content provider");}
                 require(jpgFile.delete(),"remove synthetic image");
+                try(java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(CommercialShareFlow.vcfArchive(v.getBytes(java.nio.charset.StandardCharsets.UTF_8))))){
+                    require("Via_Traslados.vcf".equals(z.getNextEntry().getName()),"ZIP fallback contains vCard");
+                    java.io.ByteArrayOutputStream extracted=new java.io.ByteArrayOutputStream();byte[] buf=new byte[2048];int count;while((count=z.read(buf))!=-1)extracted.write(buf,0,count);
+                    require(java.util.Arrays.equals(extracted.toByteArray(),v.getBytes(java.nio.charset.StandardCharsets.UTF_8)),"ZIP preserves full vCard bytes");
+                }
                 require(file.delete(),"remove synthetic vCard");
                 queueImage(a,card,"commercial-card-v149.png");queueImage(a,personal,"commercial-contact-v149.png");
-                android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V149_NATIVE_OK");
+                android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1410_EXPORT_OK");
             });
+            for(boolean contact:new boolean[]{false,true}){
+                final android.app.Dialog[] dialog={null};
+                uiStep("open commercial native screen "+contact,()->{dialog[0]=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true).open(contact);require(dialog[0]!=null&&dialog[0].isShowing(),"native commercial dialog opens");});
+                waitForIdleSync();
+                uiStep("inspect live commercial actions "+contact,()->{
+                    View root=dialog[0].getWindow().getDecorView();
+                    View send=findDescription(root,contact?"Enviar VCF por WhatsApp":"Enviar por WhatsApp");
+                    View download=findDescription(root,contact?"Descargar VCF":"Descargar tarjeta");
+                    View preview=findDescription(root,"Ver tarjeta");
+                    require(send!=null&&download!=null&&preview!=null&&send.isClickable()&&download.isClickable()&&preview.isClickable(),"three distinct native actions");
+                    require(send.getWidth()>0&&send.getHeight()>0&&download.getWidth()>0&&download.getHeight()>0,"visible measured send/download actions");
+                    require(findDescription(root,"Teléfono del destinatario") instanceof android.widget.EditText,"editable recipient in both tools");
+                    android.graphics.Bitmap screenshot=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(screenshot));queueImage(a,screenshot,contact?"commercial-vcf-v1410.png":"commercial-whatsapp-v1410.png");
+                    dialog[0].dismiss();
+                });
+            }
+            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1410_NATIVE_OK");
             flushImages();
         }finally{runOnMainSync(a::finish);}
     }
