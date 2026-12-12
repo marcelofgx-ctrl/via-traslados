@@ -88,19 +88,99 @@ final class CommercialShareFlow {
         File file=new File(folder,filename);try(FileOutputStream out=new FileOutputStream(file)){out.write(bytes);}return file;
     }
     static byte[] image(Bitmap b,Bitmap.CompressFormat format)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();if(!b.compress(format,95,out))throw new IOException("Imagen no disponible");return out.toByteArray();}
+    static String recipient(String raw){
+        if(raw==null)return "";
+        String n=raw.trim().replaceAll("[\\s().-]","");
+        if(n.matches("09[0-9]{7}"))n="+598"+n.substring(1);
+        else if(n.matches("5989[0-9]{7}"))n="+"+n;
+        else if(n.startsWith("00"))n="+"+n.substring(2);
+        if(!n.matches("\\+[1-9][0-9]{7,14}"))return "";
+        return n;
+    }
+    static Uri chatUri(String number,String text){
+        if(recipient(number).isEmpty())throw new IllegalArgumentException("Número inválido");
+        return Uri.parse("https://wa.me/"+recipient(number).substring(1)).buildUpon().appendQueryParameter("text",text==null?"":text).build();
+    }
+    static String compactVcf(String name,String phone){
+        if(!validContact(name,phone))throw new IllegalArgumentException("Invalid contact");
+        StringBuilder b=new StringBuilder();
+        for(String line:new String[]{"BEGIN:VCARD","VERSION:3.0","N:;"+escape(name)+";;;","FN:"+escape(name),"TEL;TYPE=CELL:"+phone,"ORG:Vía Traslados","URL:"+WEB,"END:VCARD"})line(b,line);
+        return b.toString();
+    }
+    Intent attachment(File file,String type,String message){
+        Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",file);
+        Intent intent=new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(ClipData.newUri(a.getContentResolver(),file.getName(),uri));
+        if(message!=null&&!message.trim().isEmpty())intent.putExtra(Intent.EXTRA_TEXT,message.trim());
+        return intent;
+    }
+    void chooser(Intent intent,String title){
+        a.startActivity(Intent.createChooser(intent,title));
+    }
     void send(Bitmap card,Bitmap photo,boolean contact,String message){
         if(!current.getAsBoolean()){Toast.makeText(a,"La sesión cambió. Volvé a abrir la herramienta.",Toast.LENGTH_LONG).show();return;}
         try{
             String suffix=java.util.UUID.randomUUID().toString().substring(0,8);
-            File file=contact?write("Via_Traslados_"+suffix+".vcf",vcf(name,phone,image(photo,Bitmap.CompressFormat.JPEG)).getBytes(StandardCharsets.UTF_8)):write("Via_Traslados_"+suffix+".png",image(card,Bitmap.CompressFormat.PNG));
-            Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",file);
-            Intent share=new Intent(Intent.ACTION_SEND).setType(contact?"text/x-vcard":"image/png").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            share.setClipData(ClipData.newUri(a.getContentResolver(),file.getName(),uri));
-            if(!contact&&!message.trim().isEmpty())share.putExtra(Intent.EXTRA_TEXT,message.trim());
-            if(!contact){for(String pkg:new String[]{"com.whatsapp","com.whatsapp.w4b"}){try{a.startActivity(new Intent(share).setPackage(pkg));return;}catch(android.content.ActivityNotFoundException ignored){}}}
-            if(contact)a.startActivity(Intent.createChooser(share,"Compartir contacto"));
-            else new android.app.AlertDialog.Builder(a).setTitle("WhatsApp no disponible").setMessage("Podés compartir la tarjeta con otra aplicación.").setNegativeButton("Cancelar",null).setPositiveButton("Otras aplicaciones",(d,w)->{if(current.getAsBoolean())try{a.startActivity(Intent.createChooser(share,"Compartir tarjeta"));}catch(Exception e){Toast.makeText(a,"No hay una aplicación disponible.",Toast.LENGTH_LONG).show();}}).show();
-        }catch(Exception e){Toast.makeText(a,"No se pudo preparar el envío. Intentá nuevamente.",Toast.LENGTH_LONG).show();}
+            if(contact){
+                // Deliver the full standard vCard as a document, rather than invoking WhatsApp's limited contact parser.
+                File file=write("Via_Traslados_"+suffix+".vcf",vcf(name,phone,image(photo,Bitmap.CompressFormat.JPEG)).getBytes(StandardCharsets.UTF_8));
+                chooser(attachment(file,"application/octet-stream",null),"Enviar archivo VCF completo");
+            }else{
+                File file=write("Via_Traslados_"+suffix+".jpg",image(card,Bitmap.CompressFormat.JPEG));
+                // System sharesheet grants the selected app temporary URI access, and supports both WhatsApp variants.
+                chooser(attachment(file,"image/jpeg",message),"Elegir WhatsApp y destinatario");
+            }
+        }catch(Exception e){Toast.makeText(a,"No se pudo abrir el selector de envío. Intentá nuevamente.",Toast.LENGTH_LONG).show();}
+    }
+    void shareCompact(){
+        if(!current.getAsBoolean())return;
+        try{
+            File file=write("Contacto_Via_"+java.util.UUID.randomUUID().toString().substring(0,8)+".vcf",compactVcf(name,phone).getBytes(StandardCharsets.UTF_8));
+            chooser(attachment(file,"text/x-vcard",null),"Compartir contacto básico");
+        }catch(Exception e){Toast.makeText(a,"No se pudo preparar el contacto.",Toast.LENGTH_LONG).show();}
+    }
+    void saveFullContact(Bitmap photo){
+        if(!current.getAsBoolean())return;
+        try{
+            if(android.os.Build.VERSION.SDK_INT<29){Toast.makeText(a,"En esta versión de Android usá Compartir archivo VCF.",Toast.LENGTH_LONG).show();return;}
+            saveMedia(vcf(name,phone,image(photo,Bitmap.CompressFormat.JPEG)).getBytes(StandardCharsets.UTF_8),"Via_Traslados_"+System.currentTimeMillis()+".vcf","text/x-vcard",false);
+            Toast.makeText(a,"VCF completo guardado en Descargas. Podés adjuntarlo como documento en WhatsApp.",Toast.LENGTH_LONG).show();
+        }catch(Exception e){Toast.makeText(a,"No se pudo guardar el VCF.",Toast.LENGTH_LONG).show();}
+    }
+    Uri saveMedia(byte[] bytes,String filename,String mime,boolean picture)throws IOException{
+        if(android.os.Build.VERSION.SDK_INT<29)throw new IOException("Android 10 required");
+        android.content.ContentResolver resolver=a.getContentResolver();
+        android.content.ContentValues values=new android.content.ContentValues();
+        values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,filename);
+        values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,mime);
+        values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,(picture?android.os.Environment.DIRECTORY_PICTURES:android.os.Environment.DIRECTORY_DOWNLOADS)+"/Via Traslados");
+        values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
+        Uri collection=picture?android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI:android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+        Uri uri=resolver.insert(collection,values);if(uri==null)throw new IOException("No se pudo guardar");
+        try{
+            try(OutputStream out=resolver.openOutputStream(uri)){if(out==null)throw new IOException("Archivo no disponible");out.write(bytes);}
+            values.clear();values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,0);
+            if(resolver.update(uri,values,null,null)!=1)throw new IOException("No se pudo publicar el archivo");
+            return uri;
+        }catch(Exception e){resolver.delete(uri,null,null);throw new IOException("No se pudo guardar",e);}
+    }
+    void directChat(Bitmap card,String raw,String message){
+        if(!current.getAsBoolean())return;
+        String number=recipient(raw);
+        if(number.isEmpty()){Toast.makeText(a,"Ingresá un celular uruguayo 09... o un número internacional con +.",Toast.LENGTH_LONG).show();return;}
+        if(android.os.Build.VERSION.SDK_INT<29){
+            new android.app.AlertDialog.Builder(a).setTitle("Abrir chat de WhatsApp").setMessage("En este Android primero abrí el chat y después volvé para compartir la imagen.").setNegativeButton("Cancelar",null).setPositiveButton("Abrir chat",(d,w)->launchChat(number,message)).show();return;
+        }
+        new android.app.AlertDialog.Builder(a).setTitle("Enviar a "+number).setMessage("Guardaremos la tarjeta en tu galería y abriremos el chat con el mensaje preparado. En WhatsApp adjuntá la imagen desde la galería y confirmá el envío.").setNegativeButton("Cancelar",null).setPositiveButton("Guardar y abrir chat",(d,w)->{
+            if(!current.getAsBoolean())return;
+            try{saveMedia(image(card,Bitmap.CompressFormat.JPEG),"Via_Traslados_"+System.currentTimeMillis()+".jpg","image/jpeg",true);launchChat(number,message);}
+            catch(Exception e){Toast.makeText(a,"No se pudo guardar la imagen. Usá el selector de WhatsApp.",Toast.LENGTH_LONG).show();}
+        }).show();
+    }
+    void launchChat(String number,String message){
+        if(!current.getAsBoolean())return;
+        try{a.startActivity(new Intent(Intent.ACTION_VIEW,chatUri(number,message)));}
+        catch(Exception e){Toast.makeText(a,"No se encontró una aplicación para abrir el chat.",Toast.LENGTH_LONG).show();}
     }
     void open(boolean contact){
         if(!current.getAsBoolean())return;
@@ -110,6 +190,7 @@ final class CommercialShareFlow {
             LinearLayout body=ui.col();
             ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setContentDescription("Tarjeta Vía Traslados con QR institucional");ui.append(body,preview,-2,9);
             EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(INK);msg.setText(MESSAGE);msg.setGravity(Gravity.TOP);msg.setMinLines(3);
+            EditText recipientField=new EditText(a);recipientField.setInputType(android.text.InputType.TYPE_CLASS_PHONE);recipientField.setSingleLine(true);recipientField.setTextSize(15);recipientField.setTextColor(INK);recipientField.setHint("099 123 456 o +598...");recipientField.setContentDescription("Teléfono del destinatario");recipientField.setPadding(ui.dp(12),ui.dp(10),ui.dp(12),ui.dp(10));recipientField.setBackground(ui.gradient(Color.WHITE,0xffe5f6f1,14,0xffc9e6df));
             if(contact){
                 ui.line(body,"Tu archivo VCF incluye",15,INK,true);
                 for(String s:new String[]{"Nombre completo: "+name,"Teléfono: "+phone,"Vía Traslados · Conductor","Sitio web y foto corporativa con QR"}){ui.gap(body,5);ui.line(body,"✓  "+s,13,GREEN,false);}
@@ -118,7 +199,13 @@ final class CommercialShareFlow {
                 ImageView avatar=new ImageView(a);avatar.setImageBitmap(photo);avatar.setScaleType(ImageView.ScaleType.FIT_CENTER);avatar.setContentDescription("Foto incluida en el VCF: logo y QR");photoRow.addView(avatar,new LinearLayout.LayoutParams(ui.dp(84),ui.dp(84)));
                 LinearLayout photoWords=ui.col();photoWords.setPadding(ui.dp(10),0,0,0);ui.line(photoWords,"Foto de contacto incluida",13,INK,true);ui.line(photoWords,"La agenda puede recortarla u omitirla. El enlace web siempre queda incluido.",12,RequestsPremiumUi.MUTED,false);photoRow.addView(photoWords,new LinearLayout.LayoutParams(0,-2,1));ui.append(body,photoRow,-2,6);
                 ui.append(body,ui.action("send","Enviar también mi tarjeta por WhatsApp",false,()->send(card,null,false,"Hola, soy "+name+", conductor de Vía Traslados. "+WEB)),48,5);
-            }else{ui.line(body,"Mensaje sugerido · editable",14,INK,true);ui.append(body,msg,-2,8);ui.line(body,"Elegí el destinatario y confirmá el envío en WhatsApp.",12,RequestsPremiumUi.MUTED,false);}
+                ui.append(body,ui.action("document","Guardar VCF completo en Descargas",false,()->saveFullContact(photo)),48,5);
+                ui.append(body,ui.action("person","Contacto básico sin foto (alternativa)",false,this::shareCompact),48,5);
+            }else{
+                ui.line(body,"Destinatario · opcional",14,INK,true);ui.append(body,recipientField,49,7);
+                ui.line(body,"Sin número: elegís el chat en WhatsApp. Con número: abrimos el chat y guardamos la tarjeta para adjuntarla.",12,RequestsPremiumUi.MUTED,false);ui.gap(body,10);
+                ui.line(body,"Mensaje sugerido · editable",14,INK,true);msg.setPadding(ui.dp(12),ui.dp(9),ui.dp(12),ui.dp(9));msg.setBackground(ui.gradient(Color.WHITE,0xffe8f7f3,14,0xffc9e6df));ui.append(body,msg,-2,8);
+            }
             ui.gap(body,10);
             Dialog page=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
             LinearLayout root=ui.col();root.setBackgroundColor(0xfff2f8f6);root.setPadding(ui.dp(14),ui.dp(8),ui.dp(14),ui.dp(12));
@@ -128,8 +215,8 @@ final class CommercialShareFlow {
             ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
             LinearLayout actions=ui.col();ui.gap(actions,8);
             ui.append(actions,ui.action("document","Ver tarjeta",false,()->{if(!current.getAsBoolean())return;ImageView full=new ImageView(a);full.setImageBitmap(card);full.setAdjustViewBounds(true);new android.app.AlertDialog.Builder(a).setTitle("Tarjeta Vía Traslados").setView(full).setPositiveButton("Cerrar",null).show();}),48,6);
-            ui.append(actions,ui.action("send",contact?"Compartir contacto (VCF)":"Enviar por WhatsApp",true,()->send(card,photo,contact,msg.getText().toString())),50,0);
-            root.addView(actions,new LinearLayout.LayoutParams(-1,-2));page.setContentView(root);page.show();Window w=page.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xfff2f8f6);w.setNavigationBarColor(0xfff2f8f6);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}
+            ui.append(actions,ui.action("send",contact?"Compartir archivo VCF":"Enviar por WhatsApp",true,()->{String number=recipientField.getText().toString().trim();if(!contact&&!number.isEmpty())directChat(card,number,msg.getText().toString());else send(card,photo,contact,msg.getText().toString());}),50,0);
+            root.addView(actions,new LinearLayout.LayoutParams(-1,-2));root.setFocusableInTouchMode(true);root.requestFocus();page.setContentView(root);page.show();Window w=page.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xfff2f8f6);w.setNavigationBarColor(0xfff2f8f6);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}
         }catch(Exception e){Toast.makeText(a,"La tarjeta institucional no está disponible. No se enviará un QR incorrecto.",Toast.LENGTH_LONG).show();}
     }
 }
