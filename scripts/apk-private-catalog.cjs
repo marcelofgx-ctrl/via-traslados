@@ -5,15 +5,17 @@ const origin = 'https://via-traslados-apk-v129.marcelof-gx.workers.dev/';
 
 // A single SQL statement publishes the whole pair and its founder selector.
 // The caller supplies a raw snapshot taken before staging the private origin.
-function registration({activeRaw, previousOfferRaw, candidate, recovery, apiFromCodes, verifiedOrigin}) {
+function registration({activeRaw, previousOfferRaw, candidate, recovery, apiFromCodes, verifiedOrigin, testedPreviousCode}) {
   const active = JSON.parse(activeRaw);
   const c = packageInfo(candidate), r = packageInfo(recovery);
   assert(active && Number.isSafeInteger(active.code) && active.code < c.code && /^[a-f0-9]{64}$/.test(active.sha256));
   assert(c.private && r.private && candidate.private === true && recovery.private === true);
   assert(!c.version.endsWith('-rollback') && r.version.endsWith('-rollback'));
   assert(r.code === c.code+1 && r.name === c.name.replace('.apk','-recovery'+r.code+'.apk'));
-  assert(Array.isArray(apiFromCodes) && apiFromCodes.includes(active.code));
-  assert(apiFromCodes.every(code=>Number.isSafeInteger(code) && code >= 4166 && code <= c.code));
+  const tested = testedPreviousCode ?? active.code;
+  assert(Number.isSafeInteger(tested) && tested >= active.code && tested < c.code,'Invalid tested source');
+  assert(Array.isArray(apiFromCodes) && apiFromCodes.length===1 && apiFromCodes[0]===tested,'Only the verified upgrade source may receive this offer');
+  assert(tested >= 4166,'Unsupported update protocol');
   assert(previousOfferRaw === null || typeof previousOfferRaw === 'string');
   const values = [candidate,recovery].map(p=>{
     const evidence=verifiedOrigin[p.name];
