@@ -1,9 +1,11 @@
 name: APK - publish signed founder candidate
-run-name: Private APK ${{ inputs.code }}
+run-name: Private APK ${{ inputs.code || '· protected push' }}
 on:
   push:
     branches: [via-production-release]
-    paths: [releases/android/ledger.json]
+    paths:
+      - releases/android/ledger.json
+      - .github/workflows/apk-private-publish.yml
   workflow_dispatch:
     inputs:
       code:
