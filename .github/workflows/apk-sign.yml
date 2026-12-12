@@ -1,6 +1,9 @@
 name: APK - sign approved candidate and validate recovery
 run-name: Sign reserved APK ${{ inputs.code }}
 on:
+  push:
+    branches: [via-production-release]
+    paths: [releases/android/ledger.json]
   workflow_dispatch:
     inputs:
       code:
@@ -14,19 +17,36 @@ concurrency:
   group: via-production-signing
   cancel-in-progress: false
 jobs:
+  release-stage:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.ref == 'refs/heads/via-production-release' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref_protected
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.select.outputs.code }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL_CODE: ${{ inputs.code }}
+        run: node scripts/apk-push-stage.cjs unsigned-record
   candidate-verified:
-    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.ref == 'refs/heads/via-production-release' && github.actor == github.repository_owner
+    needs: release-stage
+    if: needs.release-stage.outputs.code != ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - name: Verify approved build artifacts and job provenance
         env:
-          CODE: ${{ inputs.code }}
+          CODE: ${{ needs.release-stage.outputs.code }}
           GH_TOKEN: ${{ github.token }}
         run: python scripts/apk-sign-approved.py plan "$CODE"
   sign:
-    needs: candidate-verified
+    needs: [release-stage, candidate-verified]
     runs-on: ubuntu-24.04
     environment: production-signing
     outputs:
@@ -38,7 +58,7 @@ jobs:
         with: {persist-credentials: false}
       - id: sign
         env:
-          CODE: ${{ inputs.code }}
+          CODE: ${{ needs.release-stage.outputs.code }}
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -54,7 +74,7 @@ jobs:
           retention-days: 30
           if-no-files-found: error
   validate:
-    needs: sign
+    needs: [release-stage, sign]
     environment: production-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -67,7 +87,7 @@ jobs:
         with: {persist-credentials: false}
       - name: Check both encrypted packages and the pre-existing predecessor
         env:
-          CODE: ${{ inputs.code }}
+          CODE: ${{ needs.release-stage.outputs.code }}
           GH_TOKEN: ${{ github.token }}
           VIA_ARTIFACT_KEY: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CANDIDATE_SHA: ${{ needs.sign.outputs.candidate_sha }}

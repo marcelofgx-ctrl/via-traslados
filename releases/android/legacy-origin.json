@@ -4,37 +4,79 @@
     "v142": {
       "artifact": 16522225353,
       "digest": "0042bb971f6c4d933817f243df4cfbfcef541e4b7514eea92ecd3bbe16d5a386",
-      "run": 48781742529
+      "run": 48781742529,
+      "signing": {
+        "run": 48563422791,
+        "commit": "1713fa26eb9472d85d5697b0a7922124218f9ce0",
+        "originalId": 16412434575,
+        "originalDigest": "e62909775d68bc5389012a54a9ad067de2ef873745832eae0d52685419a1bba4"
+      }
     },
     "v139": {
       "artifact": 16522130500,
       "digest": "df75c355ab95d0da9fc54829e05b5a62d66a1c415e9135671ad46538a9216f62",
-      "run": 48781742529
+      "run": 48781742529,
+      "signing": {
+        "run": 48456794679,
+        "commit": "35cbba558a359abbf198f0ec17ba53aae654cd4e",
+        "originalId": 16359506191,
+        "originalDigest": "aabe357c39af76509b27ee8468b113b59c3462a42174fc1e3dae7159795190a1"
+      }
     },
     "v140": {
       "artifact": 16521831433,
       "digest": "41866f8e49edbc2a5a91c9946d9ef8fd69d27b33593f0206f6baa2625cdb7e13",
-      "run": 48781742529
+      "run": 48781742529,
+      "signing": {
+        "run": 48526950745,
+        "commit": "ecb6671d22c9dbd5238e14b8e33d7f7579d28996",
+        "originalId": 16397415871,
+        "originalDigest": "a3bf35543ddb2cdc8a1fa64a0a9f64d88f77f9bc65629799ca5d3e54773f9e9d"
+      }
     },
     "v141": {
       "artifact": 16521388842,
       "digest": "bde79f8669798de5fe8b86ef642c4825eda7a3a7f413e452c31ba881b2b3946f",
-      "run": 48781742529
+      "run": 48781742529,
+      "signing": {
+        "run": 48553895235,
+        "commit": "eac7e210ef9d0aa84438d72676d8aaa521e46ac2",
+        "originalId": 16408897814,
+        "originalDigest": "4ea14dde13019bfaef339a1563f59379dbd77f1e765fd4327a88c3d8580c0719"
+      }
     },
     "v143": {
       "artifact": 16521222198,
       "digest": "8c4ff1ad1a4675cf2ff50716fcd7c3cca7305a43613ef375baf7e39352ff7928",
-      "run": 48781742529
+      "run": 48781742529,
+      "signing": {
+        "run": 48578322735,
+        "commit": "e0705d834939dc00d3706d572ac0c924576a5154",
+        "originalId": 16421550859,
+        "originalDigest": "6a25cb562fa55bbb60977c0c1e49dabde0cddcc65c80967d834af715fae73ed3"
+      }
     },
     "v145": {
       "artifact": 16520602009,
       "digest": "c8f3b0745881773d7fc9c61f4969e21702b15f4a06d0fcf9b690b6e33065c04e",
-      "run": 48781742529
+      "run": 48781742529,
+      "signing": {
+        "run": 48770621313,
+        "commit": "c0233498063507b1d90e7d208c8255a08c90459c",
+        "originalId": 16516171222,
+        "originalDigest": "e8c53f1469ffd02dc3f178789a78b685cc97a9590ac184b0dceaf1d866ff3dc2"
+      }
     },
     "v144": {
       "artifact": 16520142714,
       "digest": "27a5b3c7c12e12b614b7f3ca1b66b6b95aaf94067c1fdb0cdef06dbdf3360511",
-      "run": 48781742529
+      "run": 48781742529,
+      "signing": {
+        "run": 48654125947,
+        "commit": "3cbbac8d174588b60884c0e7cbddf1abd0344f75",
+        "originalId": 16465325212,
+        "originalDigest": "e92769f115ff8fea8a5ba478b9c1ead6ba8ba1d0d173c6db2bd24f2e403485e1"
+      }
     }
   },
   "privateHashes": {
