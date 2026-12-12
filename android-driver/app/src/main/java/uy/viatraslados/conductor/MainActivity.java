@@ -2013,7 +2013,7 @@ public final class MainActivity extends Activity {
 
         final boolean eligibleUpdate=appUpdates!=null&&staffToken!=null&&!staffUserId.isEmpty();
         boolean hasAcceptedBadge=false;for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(r!=null&&"accepted".equals(r.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,System.currentTimeMillis()/1000))){hasAcceptedBadge=true;break;}}
-        final boolean inHeader=eligibleUpdate&&!requestsPremium()&&!hasAcceptedBadge&&AppUpdateFlow.headerFits(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
+        final boolean inHeader=eligibleUpdate&&!commercialHeader&&!requestsPremium()&&!hasAcceptedBadge&&AppUpdateFlow.headerFits(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
         TextView headerUpdate=null;
         if(inHeader){
             headerUpdate=updateReleasePill(true);
@@ -2033,6 +2033,7 @@ public final class MainActivity extends Activity {
         if(requestsPremium())addPremiumRequestHeaderActions(header);else header.addView(refresh, new LinearLayout.LayoutParams(dp(38), dp(38)));
         if(commercialHeader){RequestsPremiumUi ui=new RequestsPremiumUi(this);FrameLayout more=ui.icon("more","Herramientas comerciales",()->{});more.setOnClickListener(v->openCommercialMenu(more));LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(38),dp(38));mp.leftMargin=dp(5);header.addView(more,mp);}
         int acceptedCount=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(r!=null&&"accepted".equals(r.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,now)))acceptedCount++;}
+        TextView commercialAcceptedBadge=null;
         if (acceptedCount>0&&!requestsPremium()) {
             TextView badge=text(acceptedCount+" aceptada"+(acceptedCount==1?"":"s"),10,TEAL_DARK,true);
             badge.setGravity(Gravity.CENTER);
@@ -2044,15 +2045,16 @@ public final class MainActivity extends Activity {
             badge.setOnClickListener(v->{tab="viajes";dashboard();});
             LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(-2,dp(34));
             badgeParams.leftMargin=dp(7);
-            header.addView(badge,badgeParams);
+            if(commercialHeader)commercialAcceptedBadge=badge;else header.addView(badge,badgeParams);
         }
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         bookingSyncLabel=text("",10,MUTED,false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setPadding(dp(8),dp(2),dp(8),dp(2));
-        if(eligibleUpdate&&!inHeader){
+        if((eligibleUpdate&&!inHeader)||commercialAcceptedBadge!=null){
             LinearLayout syncRow=row();syncRow.setGravity(Gravity.CENTER_VERTICAL);syncRow.setPadding(dp(10),0,dp(10),0);
             syncRow.addView(bookingSyncLabel,new LinearLayout.LayoutParams(0,-2,1));
-            TextView updatePill=updateReleasePill(false);syncRow.addView(updatePill,new LinearLayout.LayoutParams(-2,-2));
-            root.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));appUpdates.bindIndicator(updatePill,false);
+            if(commercialAcceptedBadge!=null)syncRow.addView(commercialAcceptedBadge,new LinearLayout.LayoutParams(-2,dp(30)));
+            TextView updatePill=eligibleUpdate&&!inHeader?updateReleasePill(false):null;if(updatePill!=null)syncRow.addView(updatePill,new LinearLayout.LayoutParams(-2,-2));
+            root.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));if(appUpdates!=null)appUpdates.bindIndicator(updatePill,false);
         }else{root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));if(appUpdates!=null)appUpdates.bindIndicator(headerUpdate,inHeader);}
         renderBookingSync();
         if(requestsPremium()&&driverProfile!=null&&staffToken!=null)scheduleProfileCheck(800);
