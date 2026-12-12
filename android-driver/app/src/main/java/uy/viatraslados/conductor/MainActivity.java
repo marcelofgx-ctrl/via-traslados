@@ -2533,15 +2533,17 @@ public final class MainActivity extends Activity {
     private final java.util.Map<String,Long> historyClosureRetry=new java.util.HashMap<>();
     private final java.util.Map<String,TextView> historyClosureLabels=new java.util.HashMap<>();
     private final java.util.Set<String> historyClosurePending=new java.util.HashSet<>();
-    private String historyAccount="";
+    private final java.util.Map<String,java.util.List<Runnable>> historyClosureWaiters=new java.util.HashMap<>();
+    private String historyAccount="",historyRequestToken;
     private long historyGeneration=-1;
     private ScrollView historyScroll;
     private void ensureHistoryAccount(){
         String account=staffToken==null?"":staffUserId;
         if(!account.equals(historyAccount)||historyGeneration!=sessionGeneration){
             historyAccount=account;historyGeneration=sessionGeneration;historyFilter="all";historyFold.clear();
-            historyClosures.clear();historyClosureRetry.clear();historyClosureLabels.clear();historyClosurePending.clear();historyScroll=null;
+            historyClosures.clear();historyClosureRetry.clear();historyClosureLabels.clear();historyClosurePending.clear();historyClosureWaiters.clear();historyScroll=null;
         }
+        if(!java.util.Objects.equals(historyRequestToken,staffToken)){historyRequestToken=staffToken;historyClosurePending.clear();historyClosureWaiters.clear();}
     }
     private java.time.Instant historyClosure(JSONObject r){
         java.time.Instant at=HistoryPresentation.closure(r);return at!=null?at:historyClosures.get(HistoryPresentation.identity(r));
@@ -2594,19 +2596,20 @@ public final class MainActivity extends Activity {
             openMaps(current);
         });
         if(historyClosure(item)==null)loadHistoryClosure(item,true,()->{
-            if(!summary.dialog.isShowing()||currentHistory(id,account,generation)==null)return;
-            java.time.Instant at=historyClosure(item);h.closure(summary.time,item,at,at==null?"Sin registro":null);
+            JSONObject current=currentHistory(id,account,generation);if(!summary.dialog.isShowing()||current==null||!HistoryPresentation.identity(item).equals(HistoryPresentation.identity(current)))return;
+            java.time.Instant at=historyClosure(current);h.closure(summary.time,item,at,at==null?"Sin registro":null);
             summary.note.setText("Finalización anterior al horario previsto.");summary.note.setVisibility(HistoryPresentation.early(item,at)?View.VISIBLE:View.GONE);
         });
     }
     private void loadHistoryClosure(JSONObject item,boolean manual,Runnable after){
+        ensureHistoryAccount();
         if(!historyPremium()||historyClosure(item)!=null){if(after!=null)after.run();return;}
         String id=item.optString("id"),key=HistoryPresentation.identity(item),account=staffUserId;long generation=sessionGeneration;
         boolean founder="admin".equals(staffRole)&&canManageRoles;
         if(id.isEmpty()||(!founder&&!account.equals(item.optString("assignedDriverId")))){if(after!=null)after.run();return;}
-        if(historyClosurePending.contains(key)){if(after!=null)handler.postDelayed(()->{if(generation==sessionGeneration&&account.equals(staffUserId))after.run();},1500);return;}
+        if(historyClosurePending.contains(key)){if(after!=null)historyClosureWaiters.computeIfAbsent(key,k->new java.util.ArrayList<>()).add(after);return;}
         if(!manual&&(!historyClosurePending.isEmpty()||historyClosureRetry.getOrDefault(key,0L)>android.os.SystemClock.elapsedRealtime()))return;
-        historyClosurePending.add(key);
+        historyClosurePending.add(key);if(after!=null)historyClosureWaiters.computeIfAbsent(key,k->new java.util.ArrayList<>()).add(after);
         String endpoint=(founder?"/api/admin/reservation-center/":"/api/staff/reservation-timeline/")+Uri.encode(id);
         api("GET",endpoint,null,(code,body,error)->{
             if(generation!=sessionGeneration||!account.equals(staffUserId))return;
@@ -2617,7 +2620,7 @@ public final class MainActivity extends Activity {
                 if(at!=null){historyClosures.put(key,at);historyClosureRetry.remove(key);}else historyClosureRetry.put(key,android.os.SystemClock.elapsedRealtime()+120000L);
                 TextView label=historyClosureLabels.get(id);if(historyPremium()&&label!=null&&label.isAttachedToWindow())new HistoryPremiumUi(this).closure(label,current,at,"Sin registro");
             }
-            if(after!=null)after.run();
+            java.util.List<Runnable> waiters=historyClosureWaiters.remove(key);if(waiters!=null)for(Runnable waiter:waiters)waiter.run();
             if(historyPremium())handler.postDelayed(()->{if(!isFinishing()&&historyPremium())requestVisibleRoutes();},250);
         });
     }
