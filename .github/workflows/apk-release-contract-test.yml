@@ -15,6 +15,7 @@ on:
       - 'scripts/apk-build-plan.cjs'
       - 'scripts/apk-verify-signing.cjs'
       - 'scripts/apk-build-provenance.py'
+      - 'scripts/apk-review-unsigned.py'
       - 'tests/test_apk_build_provenance.py'
       - 'scripts/apk-sign-approved.py'
       - '.github/workflows/apk-build.yml'
@@ -44,3 +45,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/apk-verify-signing.cjs
+      - name: Verify existing unsigned pair for release review (no signing or publication)
+        if: github.ref == 'refs/heads/via-release-provenance-review-20261212'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/apk-review-unsigned.py 48960245094
