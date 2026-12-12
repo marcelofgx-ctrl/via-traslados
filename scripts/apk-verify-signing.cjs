@@ -23,7 +23,7 @@ function run(id, sha, branch, workflow) {
   return jobs.jobs.map(job=>job.name);
 }
 function verify(release) {
-  const build = run(release.buildRun,release.source,release.buildBranch,release.buildWorkflow);
+  const build = run(release.buildRun,release.buildWorkflow==='apk-build.yml' ? release.buildCommit : release.source,release.buildBranch,release.buildWorkflow);
   for(const api of [28,32,35,36]) assert(build.includes('alert-regression ('+api+')'));
   for(const code of [release.code,release.recoveryCode]) assert(build.some(name=>name.startsWith('build (')&&name.includes(', '+code+', ')));
   const signed = run(release.signingRun,release.signingCommit,'via-production-release',release.signingWorkflow);
