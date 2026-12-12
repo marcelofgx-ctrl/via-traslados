@@ -265,10 +265,19 @@ def duplicate_cleanup(index,apply):
             require(cipher(original)==cipher(preserved),'Encrypted payloads differ')
         require(json.loads(setting('driver_app_active'))==current and json.loads(setting('driver_app_founder_offer'))==founder
                 and not {n,n+1}&{r['code'] for r in references()},'Distribution changed before cleanup')
+        summary(dict(operation='verified-equivalent-before-deletion',artifact=original['id'],
+                     bytes=original['size_in_bytes'],preserved=preserved['id']))
         subprocess.run(['gh','api','--method','DELETE','repos/'+P['REPO']+'/actions/artifacts/'+str(original['id'])],check=True)
-        remaining=gh('actions/runs/'+str(orig['run'])+'/artifacts?per_page=100')
-        require(all(a['id']!=original['id'] for a in remaining['artifacts']) and
-                gh('actions/artifacts/'+str(preserved['id']))['digest']==preserved['digest'],'Deletion needs reconciliation')
+        def absent():
+            remaining=gh('actions/runs/'+str(orig['run'])+'/artifacts?per_page=100')
+            require(remaining['total_count']==len(remaining['artifacts']),'Incomplete post-delete inventory')
+            return all(a['id']!=original['id'] for a in remaining['artifacts'])
+        for delay in (0,2,4,8,16,24):
+            if delay:time.sleep(delay)
+            if absent():break
+        else:
+            raise RuntimeError('Deletion submitted. Reconcile the original ID before accounting for its size.')
+        require(gh('actions/artifacts/'+str(preserved['id']))['digest']==preserved['digest'],'Preserved backup differs')
         entry=dict(removed=original['id'],bytes=original['size_in_bytes'],equivalentCopy=preserved['id'])
         summary(entry)
         receipt.append(entry)

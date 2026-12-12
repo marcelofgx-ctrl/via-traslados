@@ -1,9 +1,11 @@
 name: APK - sign approved candidate and validate recovery
-run-name: Sign reserved APK ${{ inputs.code }}
+run-name: Sign reserved APK ${{ inputs.code || '· protected push' }}
 on:
   push:
     branches: [via-production-release]
-    paths: [releases/android/ledger.json]
+    paths:
+      - releases/android/ledger.json
+      - .github/workflows/apk-sign.yml
   workflow_dispatch:
     inputs:
       code:

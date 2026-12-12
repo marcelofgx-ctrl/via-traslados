@@ -19,8 +19,12 @@ Desde Chrome, abrir el workflow correspondiente y tocar **Run workflow**. Elegir
 - [Compilación](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-build.yml)
 - [Firma y verificación de instalación](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-sign.yml)
 - [Publicación privada y selección de rollback](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-private-publish.yml)
+- [Retención y conciliación](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-retention.yml)
 - [Verificación protegida de una pareja](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-private-verify.yml)
 
 ## Última referencia de operación
 
 La publicación de 1.4.7 utilizó la pareja 4182/4183, con 4180 como predecesora privada probada y 4178 como general. La introducción del disparador por push no requiere modificar esta entrada. [Publicación 4182](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/48965914515) · [Firma y validación](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/48963598073).
+
+
+La [rotación inicial](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/48985762724) retiró del origen 4166–4177, con 1.643.875.992 bytes de APK fuera del manifiesto activo. El nuevo origen es `0c2b012c-481f-4081-b633-2d0e2005bfee`. Permanecieron seis binarios privados y veinte públicos históricos. Los bytes retirados del manifiesto no expresan liberación física facturable en Cloudflare. Cuando GitHub demore en reflejar un borrado, consultar el ID original y la copia conservada. El recibo previo a la operación no cuenta como espacio liberado.
