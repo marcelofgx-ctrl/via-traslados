@@ -1,5 +1,11 @@
 name: APK - compile candidate and recovery
 on:
+  push:
+    branches:
+      - 'via-v*-*'
+    paths:
+      - 'releases/android/ledger.json'
+      - '.github/workflows/apk-build.yml'
   workflow_dispatch:
     inputs:
       code:
@@ -14,7 +20,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: apk-build-${{ inputs.code }}
+  group: apk-build-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   plan:
@@ -22,6 +28,8 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       source: ${{ steps.plan.outputs.source }}
+      code: ${{ steps.plan.outputs.code }}
+      ready: ${{ steps.plan.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -30,11 +38,26 @@ jobs:
           CODE: ${{ inputs.code }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            code=$(jq -er '.releases[-1].code' releases/android/ledger.json)
+            version=$(jq -er '.releases[-1].version' releases/android/ledger.json)
+            tag="v${version#0.}"
+            tag="${tag//./}"
+            if [[ "$GITHUB_REF_NAME" != "via-$tag-"* ]] || jq -e '.releases[-1] | has("buildRun") or has("signingRun") or has("artifactId") or has("sha256") or has("recoverySha256")' releases/android/ledger.json >/dev/null; then
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              echo "No pending reservation for this release branch"
+              exit 0
+            fi
+            CODE="$code"
+          fi
           matrix=$(node scripts/apk-build-plan.cjs "$CODE")
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "source=$(jq -er '.include[0].source' <<< "$matrix")" >> "$GITHUB_OUTPUT"
   alert-regression:
     needs: plan
+    if: needs.plan.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -157,12 +180,13 @@ jobs:
         if: always()
         with:
           retention-days: 7
-          name: native-regression-${{ inputs.code }}-android-${{ matrix.api }}
+          name: native-regression-${{ needs.plan.outputs.code }}-android-${{ matrix.api }}
           path: refined-evidence/
           if-no-files-found: warn
 
   build:
     needs: plan
+    if: needs.plan.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
