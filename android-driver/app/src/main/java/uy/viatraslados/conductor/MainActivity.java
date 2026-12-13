@@ -7315,7 +7315,52 @@ public final class MainActivity extends Activity {
             11,MUTED,false,5);
     }
 
+    // Independent frame layout for the reference dock. Fixed icon and caption regions
+    // avoid LinearLayout baseline/child clipping on measured and attached Android views.
+    private void referenceNavigation(){
+        LinearLayout dock=column();ManagementExperience.surface(dock,ManagementExperience.DOCK,0,"dock");
+        View divider=new View(this);divider.setBackgroundColor(0xffc4fffa);dock.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        LinearLayout bar=row();bar.setBaselineAligned(false);bar.setPadding(dp(8),dp(3),dp(8),dp(3));
+        String[] names=canManageRoles?new String[]{"Gestión","Solicitudes","Viajes","Historial","Ajustes"}:new String[]{"Solicitudes","Viajes","Gestión","Historial","Ajustes"};
+        String[] routes=canManageRoles?new String[]{"administrar","solicitudes","viajes","historial","ajustes"}:new String[]{"solicitudes","viajes","administrar","historial","ajustes"};
+        float scale=getResources().getConfiguration().fontScale;
+        int labelHeight=Math.max(dp(20),Math.round(dp(18)*scale)),slotHeight=dp(34)+labelHeight;
+        for(int n=0;n<names.length;n++){
+            final String next=routes[n];boolean active=next.equals(tab);
+            FrameLayout slot=new FrameLayout(this);
+            if(active){ManagementExperience.surface(slot,ManagementExperience.AVAILABLE,15,"active-nav");slot.setElevation(dp(2));}else slot.setBackgroundColor(Color.TRANSPARENT);
+            String kind="administrar".equals(next)?"layers":"solicitudes".equals(next)?"requests":"viajes".equals(next)?"car":"historial".equals(next)?"clock":"settings";
+            FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(dp(25),dp(25),Gravity.TOP|Gravity.CENTER_HORIZONTAL);ip.topMargin=dp(4);
+            slot.addView(ManagementReferenceArt.glyph(this,kind,Color.WHITE,active),ip);
+            TextView caption=new TextView(this){
+                @Override protected void onDraw(android.graphics.Canvas canvas){
+                    // The native TextView still owns its accessible text and measurement.
+                    // Render the single-line caption directly with its configured font
+                    // to avoid the platform's scrolling-text clip in the fixed dock.
+                    String value=getText().toString();if(value.isEmpty()||getWidth()==0||getHeight()==0)return;
+                    android.graphics.Paint paint=new android.graphics.Paint(getPaint());
+                    paint.setColor(Color.WHITE);paint.setAlpha(255);paint.setShader(null);paint.setColorFilter(null);
+                    paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                    float width=paint.measureText(value);float available=getWidth()-dp(2);
+                    if(width>available&&available>0)paint.setTextSize(paint.getTextSize()*available/width);
+                    android.graphics.Paint.FontMetrics metrics=paint.getFontMetrics();
+                    float baseline=getHeight()/2f-(metrics.ascent+metrics.descent)/2f;
+                    int saved=canvas.save();canvas.drawText(value,getWidth()/2f,baseline,paint);canvas.restoreToCount(saved);
+                }
+            };
+            caption.setText(names[n]);caption.setTextSize(11);caption.setTypeface(Typeface.DEFAULT,active?Typeface.BOLD:Typeface.NORMAL);
+            caption.setTextColor(Color.WHITE);caption.setGravity(Gravity.CENTER);caption.setIncludeFontPadding(false);caption.setSingleLine(true);
+            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,labelHeight,Gravity.BOTTOM);cp.bottomMargin=dp(3);slot.addView(caption,cp);
+            slot.setTag("management-nav-"+next);slot.setContentDescription("Ir a "+names[n]);slot.setFocusable(true);
+            ManagementExperience.click(slot,()->{tab=next;dashboard();});
+            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,slotHeight,1);if(n>0)sp.leftMargin=dp(2);bar.addView(slot,sp);
+        }
+        dock.addView(bar,new LinearLayout.LayoutParams(-1,slotHeight+dp(6)));root.addView(dock,new LinearLayout.LayoutParams(-1,-2));
+    }
+
     private void navigation() {
+        if(managementReferenceShown){referenceNavigation();return;}
         LinearLayout dock = column();
         dock.setBackgroundColor(liveManagement()?0xff093b48:Color.WHITE);if(managementReferenceShown)ManagementExperience.surface(dock,ManagementExperience.DOCK,0,"dock");
         View line = new View(this);
