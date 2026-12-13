@@ -100,7 +100,44 @@ final class CommercialShareFlow {
         Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setColor(color);pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(2.2f);pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);
         c.save();c.translate(x,y);c.scale(size/24,size/24);CommercialPremiumUi.draw(c,name,pen);c.restore();
     }
+    // Per-activity templates contain only public artwork, never account information.
+    // Android 9 may rasterize the same vector/gradient differently across renders.
+    // Copy the exact same fixed pixels for each card, then paint only the identity.
+    private static final java.util.WeakHashMap<MainActivity,CardTemplates> CARD_TEMPLATES=new java.util.WeakHashMap<>();
+    private static final class CardTemplates {
+        final Bitmap qr;
+        final Bitmap institutional,personal;
+        CardTemplates(Bitmap qr,Bitmap institutional,Bitmap personal){this.qr=qr;this.institutional=institutional;this.personal=personal;}
+    }
     Bitmap card(Bitmap qr,boolean personal)throws IOException{
+        final Bitmap base;
+        synchronized(CARD_TEMPLATES){
+            CardTemplates templates=CARD_TEMPLATES.get(a);
+            if(templates==null||!templates.qr.sameAs(qr)){
+                Bitmap institutional=cardTemplate(qr,false),own=cardTemplate(qr,true);
+                templates=new CardTemplates(qr.copy(Bitmap.Config.ARGB_8888,false),institutional,own);
+                CARD_TEMPLATES.put(a,templates);
+            }
+            base=personal?templates.personal:templates.institutional;
+        }
+        Bitmap result=base.copy(Bitmap.Config.ARGB_8888,true);
+        Canvas canvas=new Canvas(result);
+        // The identity is the only variable element and cannot touch the approved
+        // header, QR, service descriptions or footer.
+        canvas.save();
+        if(personal){
+            canvas.clipRect(54,302,755,477);
+            words(canvas,name,58,354,49,INK,true,690);
+            words(canvas,phone,121,468,40,INK,true,620);
+        }else{
+            canvas.clipRect(121,484,766,560);
+            words(canvas,name,126,516,31,INK,true,640);
+            words(canvas,phone,126,551,30,GREEN,true,640);
+        }
+        canvas.restore();
+        return result;
+    }
+    private Bitmap cardTemplate(Bitmap qr,boolean personal)throws IOException{
         Bitmap b=Bitmap.createBitmap(1200,690,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setShader(new LinearGradient(0,0,1200,690,new int[]{0xff003936,0xff005f56,0xff003a3d},null,Shader.TileMode.CLAMP));c.drawRect(0,0,1200,690,p);p.setShader(null);
         Bitmap vehicle=suv();p.setFilterBitmap(true);c.drawBitmap(vehicle,null,new RectF(650,0,1200,290),p);vehicle.recycle();
@@ -114,9 +151,8 @@ final class CommercialShareFlow {
         p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xffe2c069);Path line=new Path();line.moveTo(0,292);line.cubicTo(370,192,620,392,1200,267);c.drawPath(line,p);p.setStyle(Paint.Style.FILL);
         p.setColor(0xffbde2dc);c.drawRect(785,346,787,564,p);
         if(personal){
-            words(c,name,58,354,49,INK,true,690);
             words(c,"Conductor · Vía Traslados",60,402,31,INK,false,690);
-            cardIcon(c,"whatsapp",60,432,42,GREEN);words(c,phone,121,468,40,INK,true,620);
+            cardIcon(c,"whatsapp",60,432,42,GREEN);
             cardIcon(c,"globe",60,494,42,GREEN);words(c,"viatraslados.com",121,527,33,INK,false,620);
         }else{
             // Same approved card, same art, QR and footer. Only compact the left
@@ -125,8 +161,8 @@ final class CommercialShareFlow {
             cardIcon(c,"contact",59,369,42,GREEN);words(c,"Eventos y empresas",126,403,35,INK,true,640);
             cardIcon(c,"bag",59,418,42,GREEN);words(c,"Viajes nacionales",126,452,35,INK,true,640);
             words(c,"Traslados ejecutivos",126,482,26,GREEN,false,640);
-            cardIcon(c,"contact",64,488,33,GREEN);words(c,name,126,516,31,INK,true,640);
-            cardIcon(c,"whatsapp",64,524,33,GREEN);words(c,phone,126,551,30,GREEN,true,640);
+            cardIcon(c,"contact",64,488,33,GREEN);
+            cardIcon(c,"whatsapp",64,524,33,GREEN);
         }
         band(c,p,592,12,new int[]{0xff00564c,0xff009b78,0xff003a3d});
         band(c,p,630,-5,new int[]{0xff08b99d,0xff00584c,0xff00393c});
