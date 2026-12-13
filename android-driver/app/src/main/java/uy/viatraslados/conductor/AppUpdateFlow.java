@@ -113,6 +113,7 @@ final class AppUpdateFlow {
   try{return purpose+"_"+hex(MessageDigest.getInstance("SHA-256").digest(account.getBytes(java.nio.charset.StandardCharsets.UTF_8)))+"_"+code;}
   catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
  }
+ boolean hasAuthorizedOffer(){return !account.isEmpty()&&valid(active);}
  private boolean valid(JSONObject r){return validRelease(r,installed());}
  static boolean validRelease(JSONObject r,int installedCode){return r!=null&&r.optInt("code")>installedCode&&r.optString("sha256").matches("(?i)[a-f0-9]{64}")&&r.optString("version").matches("0\\.\\d+\\.\\d+(\\.\\d+)?(-rollback)?")&&validUrl(r.optString("url"))&&(r.optInt("code")<4166||r.optBoolean("privateDownload",false));}
  private static boolean validUrl(String url){return url.matches("https://github\\.com/marcelofgx-ctrl/via-traslados/releases/download/[a-zA-Z0-9._-]+/via-traslados-conductor-v[0-9]+(-rollback|-recovery\\d+)?\\.apk")||url.matches("https://via-traslados-apk-v\\d+\\.marcelof-gx\\.workers\\.dev/via-traslados-conductor-v\\d+(-rollback|-recovery\\d+)?\\.apk");}
