@@ -49,14 +49,20 @@ final class ManagementExperience {
     static boolean animations(Context c){return Settings.Global.getFloat(c.getContentResolver(),Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0;}
     static final class Surface extends Drawable {
         final Context context;final int[] colors;final float radius;final String art;
-        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         float pressed,busy=-1,success;
+        int pressGeneration,successGeneration;
+        private int drawableAlpha=255;
+        private ColorFilter colorFilter;
         Surface(Context c,int[] colors,int radius,String art){context=c;this.colors=colors;this.radius=dp(c,radius);this.art=art;}
         @Override public void draw(Canvas c){
             RectF b=new RectF(getBounds());if(b.isEmpty())return;
+            // A Paint carries its previous color alpha even after setShader(). Never
+            // reuse the translucent wave/stroke paint for the next base gradient.
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+            int outer=c.save();if(drawableAlpha!=255||colorFilter!=null){Paint composite=new Paint();composite.setAlpha(drawableAlpha);composite.setColorFilter(colorFilter);c.saveLayer(b,composite);}
             float w=b.width(),h=b.height(),x=b.left,y=b.top;
             Path clip=new Path();clip.addRoundRect(b,radius,radius,Path.Direction.CW);c.save();c.clipPath(clip);
-            p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(x,y,x+w,y+h,colors,null,Shader.TileMode.CLAMP));c.drawRect(b,p);p.setShader(null);
+            p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(new LinearGradient(x,y,x+w,y+h,colors,null,Shader.TileMode.CLAMP));c.drawRect(b,p);p.setShader(null);
             Bitmap image="hero".equals(art)&&context instanceof MainActivity?AuthArt.car((MainActivity)context):DashboardArt.bitmap(art);
             if(image!=null){float aw=w*("hero".equals(art)?.55f:.35f);RectF dst=new RectF(b.right-aw,y,b.right,b.bottom);
                 int layer=c.saveLayer(dst,null);p.setAlpha("hero".equals(art)?190:120);
@@ -65,21 +71,23 @@ final class ManagementExperience {
                 Rect src=new Rect(image.getWidth()-sw,(image.getHeight()-sh)/2,image.getWidth(),(image.getHeight()-sh)/2+sh);
                 c.drawBitmap(image,src,dst,p);p.setAlpha(255);p.setShader(new LinearGradient(dst.left,y,dst.left+aw*.55f,y,0x00ffffff,0xffffffff,Shader.TileMode.CLAMP));
                 p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));c.drawRect(dst,p);p.setXfermode(null);p.setShader(null);c.restoreToCount(layer);}
-            p.setShader(new LinearGradient(x,y,x,y+h*.70f,0x42ffffff,0x00ffffff,Shader.TileMode.CLAMP));c.drawRect(b,p);p.setShader(null);
+            p.setColor(Color.WHITE);p.setShader(new LinearGradient(x,y,x,y+h*.70f,0x42ffffff,0x00ffffff,Shader.TileMode.CLAMP));c.drawRect(b,p);p.setShader(null);
             Path wave=new Path();wave.moveTo(x+w*.35f,b.bottom);wave.cubicTo(x+w*.68f,y+h*.80f,x+w*.74f,y+h*.15f,b.right,y+h*.15f);wave.lineTo(b.right,b.bottom);wave.close();p.setColor(0x1fffffff);c.drawPath(wave,p);
             p.setColor(0x19000000);wave.reset();wave.moveTo(x+w*.68f,b.bottom);wave.cubicTo(x+w*.82f,y+h*.65f,x+w*.90f,y+h*.60f,b.right,y+h*.38f);wave.lineTo(b.right,b.bottom);wave.close();c.drawPath(wave,p);
             if(pressed>0){p.setColor(Color.argb((int)(85*pressed),100,255,222));c.drawRect(b,p);}
             if(success>0){p.setColor(Color.argb((int)(65*success),85,255,137));c.drawRect(b,p);}
             c.restore();
             RectF edge=new RectF(b);edge.inset(dp(context,1)*.5f,dp(context,1)*.5f);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(context,1));p.setShader(new LinearGradient(x,y,x+w,y+h,0xaaffffff,0x557edbd0,Shader.TileMode.CLAMP));c.drawRoundRect(edge,radius,radius,p);p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(context,1));p.setColor(Color.WHITE);p.setShader(new LinearGradient(x,y,x+w,y+h,0xaaffffff,0x557edbd0,Shader.TileMode.CLAMP));c.drawRoundRect(edge,radius,radius,p);p.setShader(null);
             if(pressed>0){p.setColor(Color.argb((int)(255*pressed),127,255,220));p.setStrokeWidth(dp(context,2));c.drawRoundRect(edge,radius,radius,p);}
             if(busy>=0){p.setColor(GOLD);p.setStrokeWidth(dp(context,2));c.drawRoundRect(edge,radius,radius,p);
                 p.setStrokeCap(Paint.Cap.ROUND);p.setColor(0xffffebad);float d=Math.min(h*.30f,dp(context,12));RectF ring=new RectF(b.right-d-dp(context,5),b.top+dp(context,4),b.right-dp(context,5),b.top+dp(context,4)+d);c.drawArc(ring,360*busy,250,false,p);p.setStrokeCap(Paint.Cap.BUTT);}
-            p.setStyle(Paint.Style.FILL);
+            p.setStyle(Paint.Style.FILL);c.restoreToCount(outer);
         }
-        @Override public void setAlpha(int a){}
-        @Override public void setColorFilter(ColorFilter f){}
+        @Override public void setAlpha(int a){if(drawableAlpha!=a){drawableAlpha=a;invalidateSelf();}}
+        @Override public int getAlpha(){return drawableAlpha;}
+        @Override public void setColorFilter(ColorFilter f){colorFilter=f;invalidateSelf();}
+        @Override public ColorFilter getColorFilter(){return colorFilter;}
         @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
         @Override public void getOutline(Outline o){o.setRoundRect(getBounds(),radius);}
     }
@@ -113,16 +121,24 @@ final class ManagementExperience {
             return false;
         });
         view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-            public void onViewAttachedToWindow(View v){}
-            public void onViewDetachedFromWindow(View v){v.animate().cancel();v.setScaleX(1);v.setScaleY(1);}
+            public void onViewAttachedToWindow(View v){resetTransient(v);}
+            public void onViewDetachedFromWindow(View v){resetTransient(v);}
         });
+    }
+    static void resetTransient(View v){
+        if(v.getBackground() instanceof Surface){Surface s=(Surface)v.getBackground();s.pressGeneration++;s.successGeneration++;s.pressed=0;s.success=0;s.invalidateSelf();}
+        v.animate().cancel();v.setPressed(false);v.setScaleX(1);v.setScaleY(1);v.invalidate();
+    }
+    static void restoreTree(View v){
+        if(v.getBackground() instanceof Surface)resetTransient(v);
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)restoreTree(g.getChildAt(i));}
     }
     static void press(View v,boolean down){
         Drawable d=v.getBackground();
-        if(d instanceof Surface){Surface s=(Surface)d;if(down){s.pressed=1;s.invalidateSelf();}else if(animations(v.getContext())){v.postDelayed(()->{if(!v.isPressed()){s.pressed=0;s.invalidateSelf();}},100);}else{s.pressed=0;s.invalidateSelf();}}
+        if(d instanceof Surface){Surface s=(Surface)d;int generation=++s.pressGeneration;if(down){s.pressed=1;s.invalidateSelf();}else if(animations(v.getContext())){v.postDelayed(()->{if(s.pressGeneration==generation){s.pressed=0;s.invalidateSelf();}},100);}else{s.pressed=0;s.invalidateSelf();}}
         if(animations(v.getContext()))v.animate().scaleX(down?.975f:1f).scaleY(down?.975f:1f).setDuration(down?85:160).setInterpolator(new DecelerateInterpolator()).start();
     }
-    static void click(View v,Runnable action){interactive(v);v.setOnClickListener(w->{sound(w.getContext());action.run();});}
+    static void click(View v,Runnable action){interactive(v);v.setOnClickListener(w->{sound(w.getContext());try{action.run();}finally{press(w,false);}});}
     static final class Wait {
         final View view;final Surface s;ValueAnimator animator;
         Wait(View view){this.view=view;this.s=view.getBackground() instanceof Surface?(Surface)view.getBackground():null;}
@@ -132,7 +148,7 @@ final class ManagementExperience {
             animator=ValueAnimator.ofFloat(0,1);animator.setDuration(1050);animator.setRepeatCount(ValueAnimator.INFINITE);animator.setInterpolator(new android.view.animation.LinearInterpolator());
             animator.addUpdateListener(a->{if(!view.isAttachedToWindow()){stop(false);return;}s.busy=(float)a.getAnimatedValue();s.invalidateSelf();});animator.start();
         }
-        void stop(boolean ok){if(animator!=null){animator.cancel();animator=null;}if(s==null)return;s.busy=-1;s.success=ok?1:0;s.invalidateSelf();if(ok)view.postDelayed(()->{s.success=0;s.invalidateSelf();},220);}
+        void stop(boolean ok){if(animator!=null){animator.cancel();animator=null;}if(s==null)return;int generation=++s.successGeneration;s.busy=-1;s.success=ok?1:0;s.invalidateSelf();if(ok)view.postDelayed(()->{if(s.successGeneration==generation){s.success=0;s.invalidateSelf();}},220);}
     }
     static void breathe(View v){
         if(!animations(v.getContext()))return;
