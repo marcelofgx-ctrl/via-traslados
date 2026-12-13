@@ -4,7 +4,6 @@ on:
   workflow_run:
     workflows:
       - APK - compile candidate and recovery
-      - APK - sign approved candidate and validate recovery
     types: [completed]
   push:
     branches: [main]
@@ -16,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: Build or signing run ID. Leave empty to compare the latest sealed pair.
+        description: Build run ID. Leave empty to compare the latest sealed build.
         type: string
         required: false
 permissions:
