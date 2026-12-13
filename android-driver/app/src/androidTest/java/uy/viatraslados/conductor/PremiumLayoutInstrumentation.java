@@ -879,23 +879,42 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             });
             for(boolean contact:new boolean[]{false,true}){
                 final android.app.Dialog[] dialog={null};
-                uiStep("open commercial native screen "+contact,()->{dialog[0]=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true).open(contact);require(dialog[0]!=null&&dialog[0].isShowing(),"native commercial dialog opens");});
-                waitForIdleSync();
-                uiStep("inspect live commercial actions "+contact,()->{
-                    View root=dialog[0].getWindow().getDecorView();
-                    View send=findDescription(root,"Enviar por WhatsApp");
-                    View download=findDescription(root,"Descargar tarjeta");
-                    View preview=findDescription(root,"Ver tarjeta");
-                    require(send!=null&&download!=null&&preview!=null&&send.isClickable()&&download.isClickable()&&preview.isClickable(),"three distinct native actions");
-                    require(send.getWidth()>0&&send.getHeight()>0&&download.getWidth()>0&&download.getHeight()>0,"visible measured send/download actions");
-                    require(findDescription(root,"Mensaje de la tarjeta") instanceof android.widget.EditText,"editable brief caption in both tools");
-                    require(findDescription(root,"Teléfono del destinatario")==null,"select recipient with attachment in WhatsApp");
-                    if(contact)require(findDescription(root,"Enviar VCF por WhatsApp")!=null&&findDescription(root,"Descargar VCF")!=null,"separate contact export retained");
-                    android.graphics.Bitmap screenshot=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(screenshot));queueImage(a,screenshot,contact?"commercial-vcf-v1410.png":"commercial-whatsapp-v1410.png");
-                    dialog[0].dismiss();
-                });
+                final java.util.ArrayList<android.content.Intent> outgoing=new java.util.ArrayList<>();
+                android.content.IntentFilter filter=new android.content.IntentFilter(android.content.Intent.ACTION_CHOOSER);
+                android.app.Instrumentation.ActivityMonitor monitor=addMonitor(filter,new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED,null),true);
+                try{
+                    uiStep("open commercial native screen "+contact,()->{dialog[0]=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true,intent->{outgoing.add(intent);a.startActivity(intent);}).open(contact);require(dialog[0]!=null&&dialog[0].isShowing(),"native commercial dialog opens");});
+                    waitForIdleSync();
+                    uiStep("click actual commercial send control "+contact,()->{
+                        View root=dialog[0].getWindow().getDecorView();
+                        View send=findDescription(root,"Enviar por WhatsApp");
+                        View download=findDescription(root,"Descargar tarjeta");
+                        View preview=findDescription(root,"Tarjeta Vía Traslados con QR institucional");
+                        require(send!=null&&download!=null&&preview!=null&&send.isClickable()&&download.isClickable()&&preview.isClickable(),"distinct native send download and preview");
+                        require(send.getWidth()>0&&send.getHeight()>0&&download.getWidth()>0&&download.getHeight()>0,"visible measured send/download actions");
+                        View message=findDescription(root,"Mensaje de la tarjeta");
+                        require(message instanceof android.widget.EditText,"editable brief caption in both tools");
+                        require(findDescription(root,"Teléfono del destinatario")==null&&findDescription(root,"Ver tarjeta")==null,"no redundant controls");
+                        require((findDescription(root,"Opciones de contacto")!=null)==contact,"separate contact menu retained");
+                        require(findDescription(root,"Enviar VCF por WhatsApp")==null&&findDescription(root,"Descargar VCF")==null,"no duplicate contact buttons");
+                        ((android.widget.EditText)message).setText("Tarjeta adjunta QA");
+                        require(send.performClick(),"actual send button invokes callback");
+                        require(outgoing.size()==1,"exactly one system chooser launched");
+                        android.content.Intent chooser=outgoing.get(0);
+                        require(android.content.Intent.ACTION_CHOOSER.equals(chooser.getAction())&&(chooser.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0&&chooser.getClipData()!=null,"native chooser carries read grant");
+                        android.content.Intent payload=chooser.getParcelableExtra(android.content.Intent.EXTRA_INTENT);
+                        require(payload!=null&&android.content.Intent.ACTION_SEND.equals(payload.getAction())&&payload.getPackage()==null&&"image/png".equals(payload.getType()),"unfiltered Android attachment share");
+                        require("Tarjeta adjunta QA".equals(payload.getStringExtra(android.content.Intent.EXTRA_TEXT)),"caption sent by actual button");
+                        android.net.Uri stream=payload.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
+                        require(stream!=null&&stream.equals(chooser.getClipData().getItemAt(0).getUri())&&stream.equals(payload.getClipData().getItemAt(0).getUri()),"same granted image on chooser and payload");
+                        try(java.io.InputStream in=a.getContentResolver().openInputStream(stream)){android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeStream(in);require(decoded!=null&&decoded.getWidth()==1200&&decoded.getHeight()==690,"actual button supplies full card image");}
+                        android.graphics.Bitmap screenshot=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(screenshot));queueImage(a,screenshot,contact?"commercial-vcf-v1410.png":"commercial-whatsapp-v1410.png");
+                        dialog[0].dismiss();
+                    });
+                    require(monitor.getHits()==1,"Android instrumentation intercepted one real startActivity call");
+                }finally{removeMonitor(monitor);}
             }
-            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1411_NATIVE_OK");
+            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1412_NATIVE_OK");
             flushImages();
         }finally{runOnMainSync(a::finish);}
     }
