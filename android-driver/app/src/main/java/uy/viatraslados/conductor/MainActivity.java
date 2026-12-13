@@ -80,20 +80,27 @@ public final class MainActivity extends Activity {
     private String commercialPhone = "", commercialActor = "";
     private void rememberCommercialContact(JSONObject user){commercialActor=user.optString("id","");commercialPhone=user.optString("phone","");}
     private boolean commercialAvailable(){return staffToken!=null&&!staffUserId.isEmpty()&&!"master".equals(staffUserId)&&!staffName.trim().isEmpty();}
-    private void openCommercialShare(boolean contact){
-        if(!commercialAvailable())return;
+    private CommercialShareFlow commercialFlow(){
         final String actor=staffUserId;final long generation=sessionGeneration;
-        new CommercialShareFlow(this,staffName,actor.equals(commercialActor)?commercialPhone:"",()->commercialAvailable()&&actor.equals(staffUserId)&&generation==sessionGeneration&&!isFinishing()&&!isDestroyed()).open(contact);
+        return new CommercialShareFlow(this,staffName,actor.equals(commercialActor)?commercialPhone:"",()->commercialAvailable()&&actor.equals(staffUserId)&&generation==sessionGeneration&&!isFinishing()&&!isDestroyed());
     }
+    private void openCommercialShare(boolean contact){if(commercialAvailable())commercialFlow().open(contact);}
+    String commercialHistoryKey(){return commercialAvailable()?AppUpdateFlow.preferenceKey(staffUserId,"commercial",0):"";}
+    void openCommercialSettings(){if(commercialAvailable()){tab="ajustes";dashboard();}}
+    void syncCommercialData(){if(!commercialAvailable())return;if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(false);}
+    void bindCommercialUpdate(TextView pill,Runnable close){if(appUpdates!=null&&commercialAvailable())appUpdates.bindCommercialIndicator(pill,close);}
+    void clearCommercialUpdate(TextView pill){if(appUpdates!=null)appUpdates.clearCommercialIndicator(pill);}
     private void openCommercialMenu(View anchor){
         if(!commercialAvailable())return;
         final String actor=staffUserId;final long generation=sessionGeneration;
-        RequestsPremiumUi ui=new RequestsPremiumUi(this);LinearLayout menu=ui.col();menu.setPadding(dp(10),dp(9),dp(10),dp(9));ui.surface(menu,false,17,0);
-        android.widget.PopupWindow popup=new android.widget.PopupWindow(menu,Math.min(dp(285),getResources().getDisplayMetrics().widthPixels-dp(24)),-2,true);
+        CommercialPremiumUi premium=new CommercialPremiumUi(this);RequestsPremiumUi ui=premium.ui;LinearLayout menu=ui.col();menu.setPadding(dp(9),dp(8),dp(9),dp(8));menu.setBackground(CommercialPremiumUi.finish(this,CommercialPremiumUi.LIGHT,17,false));
+        android.widget.PopupWindow popup=new android.widget.PopupWindow(menu,Math.min(dp(290),getResources().getDisplayMetrics().widthPixels-dp(24)),-2,true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));popup.setElevation(dp(8));popup.setOutsideTouchable(true);
-        ui.line(menu,"Hola, "+CommercialShareFlow.firstName(staffName),14,TEAL_DARK,true);ui.gap(menu,6);
-        ui.append(menu,ui.action("send","Enviar tarjeta por WhatsApp",false,()->{popup.dismiss();if(actor.equals(staffUserId)&&generation==sessionGeneration)openCommercialShare(false);}),50,6);
-        ui.append(menu,ui.action("person","Compartir mi contacto (VCF)",false,()->{popup.dismiss();if(actor.equals(staffUserId)&&generation==sessionGeneration)openCommercialShare(true);}),50,0);
+        java.util.function.BooleanSupplier allowed=()->commercialAvailable()&&actor.equals(staffUserId)&&generation==sessionGeneration;
+        ui.append(menu,premium.option("send","Compartir tarjeta","",CommercialPremiumUi.EMERALD,()->{popup.dismiss();if(allowed.getAsBoolean())openCommercialShare(false);}),50,0);
+        ui.append(menu,premium.option("contact","Compartir mi contacto","",CommercialPremiumUi.BLUE,()->{popup.dismiss();if(allowed.getAsBoolean())openCommercialShare(true);}),50,6);
+        ui.append(menu,premium.option("clock","Historial de envíos","",CommercialPremiumUi.GOLD,()->{popup.dismiss();if(allowed.getAsBoolean())commercialFlow().showHistory();}),50,6);
+        ui.append(menu,premium.option("settings","Configuración","",CommercialPremiumUi.VIOLET,()->{popup.dismiss();if(allowed.getAsBoolean())openCommercialSettings();}),50,6);
         popup.showAsDropDown(anchor,0,dp(5),Gravity.END);
     }
     private JSONArray approvedDrivers = new JSONArray();
@@ -2032,11 +2039,12 @@ public final class MainActivity extends Activity {
 
         final boolean eligibleUpdate=appUpdates!=null&&staffToken!=null&&!staffUserId.isEmpty();
         boolean hasAcceptedBadge=false;for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(r!=null&&"accepted".equals(r.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,System.currentTimeMillis()/1000))){hasAcceptedBadge=true;break;}}
-        final boolean inHeader=eligibleUpdate&&!commercialHeader&&!requestsPremium()&&!hasAcceptedBadge&&AppUpdateFlow.headerFits(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
+        final boolean inHeader=eligibleUpdate&&!requestsPremium()&&(!hasAcceptedBadge||commercialHeader)&&AppUpdateFlow.headerFits(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale)&&(!commercialHeader||getResources().getConfiguration().screenWidthDp>=360);
         TextView headerUpdate=null;
         if(inHeader){
             headerUpdate=updateReleasePill(true);
-            LinearLayout.LayoutParams up=new LinearLayout.LayoutParams(dp(92),dp(38));up.rightMargin=dp(6);
+            if(commercialHeader){headerUpdate.setSingleLine(true);headerUpdate.setMaxLines(1);}
+            LinearLayout.LayoutParams up=new LinearLayout.LayoutParams(dp(commercialHeader?82:92),dp(38));up.rightMargin=dp(6);
             header.addView(headerUpdate,up);
         }
         TextView refresh = actionText("↻", TEAL_DARK, v -> {
@@ -2049,8 +2057,8 @@ public final class MainActivity extends Activity {
         refresh.setTextSize(21);
         refresh.setBackground(dashboardGradient(0xfffaffff,0xffd5eeea,12,0xffc2e0da));
         refresh.setContentDescription("Actualizar solicitudes");
-        if(requestsPremium())addPremiumRequestHeaderActions(header);else header.addView(refresh, new LinearLayout.LayoutParams(dp(38), dp(38)));
-        if(commercialHeader){RequestsPremiumUi ui=new RequestsPremiumUi(this);FrameLayout more=ui.icon("more","Herramientas comerciales",()->{});more.setOnClickListener(v->openCommercialMenu(more));LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(38),dp(38));mp.leftMargin=dp(5);header.addView(more,mp);}
+        if(requestsPremium())addPremiumRequestHeaderActions(header);else if(!commercialHeader)header.addView(refresh,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        if(commercialHeader){CommercialPremiumUi ui=new CommercialPremiumUi(this);header.addView(ui.icon("refresh","Actualizar solicitudes",this::syncCommercialData),new LinearLayout.LayoutParams(dp(38),dp(38)));FrameLayout more=ui.icon("more","Herramientas comerciales",()->{});more.setOnClickListener(v->openCommercialMenu(more));LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(38),dp(38));mp.leftMargin=dp(5);header.addView(more,mp);}
         int acceptedCount=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(r!=null&&"accepted".equals(r.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,now)))acceptedCount++;}
         TextView commercialAcceptedBadge=null;
         if (acceptedCount>0&&!requestsPremium()) {
@@ -2073,7 +2081,7 @@ public final class MainActivity extends Activity {
             syncRow.addView(bookingSyncLabel,new LinearLayout.LayoutParams(0,-2,1));
             if(commercialAcceptedBadge!=null)syncRow.addView(commercialAcceptedBadge,new LinearLayout.LayoutParams(-2,dp(30)));
             TextView updatePill=eligibleUpdate&&!inHeader?updateReleasePill(false):null;if(updatePill!=null)syncRow.addView(updatePill,new LinearLayout.LayoutParams(-2,-2));
-            root.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));if(appUpdates!=null)appUpdates.bindIndicator(updatePill,false);
+            root.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));if(appUpdates!=null)appUpdates.bindIndicator(inHeader?headerUpdate:updatePill,inHeader);
         }else{root.addView(bookingSyncLabel,new LinearLayout.LayoutParams(-1,-2));if(appUpdates!=null)appUpdates.bindIndicator(headerUpdate,inHeader);}
         renderBookingSync();
         if(requestsPremium()&&driverProfile!=null&&staffToken!=null)scheduleProfileCheck(800);
