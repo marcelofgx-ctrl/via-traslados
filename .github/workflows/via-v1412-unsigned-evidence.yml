@@ -1,0 +1,38 @@
+name: APK 4192 - unsigned evidence
+on:
+  push:
+    branches: [via-v1412-share-fix-20261212]
+    paths: [.github/workflows/via-v1412-unsigned-evidence.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    if: github.actor == github.repository_owner && github.repository == 'marcelofgx-ctrl/via-traslados'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false, ref: 8fef4d536109e64c38de38d71d25fda0372266c8}
+      - name: Verify unsigned artifact bytes and ledger provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD:.github/workflows/apk-build.yml
+          git rev-parse HEAD:releases/android/ledger.json
+          for item in 16647518345:0440066833da8c134c9f2ab4c9b4a01fc90447d2ff28885845d0739ec1da2114 16647224566:e43833fe1f837cf36f096fe96ca80deed18cac2afcdbf7b0e000e4cc0778bdce; do
+            id=${item%%:*}; expected=${item#*:}
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$id.zip"
+            echo "$expected  $RUNNER_TEMP/$id.zip" | sha256sum -c -
+            python - "$RUNNER_TEMP/$id.zip" "$id" <<'PY'
+          import zipfile,hashlib,json,sys
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=[n for n in z.namelist() if n.endswith('.apk')]
+              assert len(names)==1
+              apk=z.read(names[0])
+              digest=hashlib.sha256(apk).hexdigest()
+              assert digest in z.read('SHA256SUMS.txt').decode()
+              print(json.dumps(dict(id=int(sys.argv[2]),apkSha256=digest,bytes=len(apk))))
+          PY
+          done
