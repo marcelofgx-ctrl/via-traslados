@@ -4,6 +4,11 @@ La rama de control es `via-production-release`. El propietario incorpora allí l
 
 ## Ciclo habitual desde una conversación o GitHub
 
+[Guía del conector y de los dos registros](https://github.com/marcelofgx-ctrl/via-traslados/blob/main/docs/APK_OPERACION.md). La [base Android verificada de 1.4.16](https://github.com/marcelofgx-ctrl/via-traslados/tree/via-v1416-verified-base-20261213) conserva el código de desarrollo y el registro ya sellado. Para versiones posteriores usar la última base validada y comprobar siempre el registro vigente de esta rama protegida.
+
+El revisor de compilaciones en `main` y el trabajo `review-signed` de esta rama producen `APK_EVIDENCE`. Solo una propuesta `REVIEW_ONLY` de la etapa correspondiente y con la base vigente sirve para preparar una PR. `REPLAY_MATCH` es una comparación histórica. Con `NO_TRANSITION` o trabajos omitidos no se presenta un registro nuevo. Si falla exclusivamente `review-signed`, revisar la causa y la reserva antes de reintentar solo la revisión. No repetir la firma ni relanzar el flujo completo para obtener la propuesta.
+
+
 1. Reservar códigos nuevos en la rama de desarrollo. El compilador existente se inicia mediante push y valida Android 28, 32, 35 y 36.
 2. Incorporar en una PR dirigida a la rama de control únicamente el cambio en `releases/android/ledger.json` que agrega la entrada con los binarios sin firmar aprobados. El merge del propietario genera el push de firma. La revisión sin secretos clasifica el cambio y la firma vuelve a comprobar el origen, los hashes y la reserva de códigos.
 3. Cuando terminen la firma y sus cuatro instalaciones, incorporar mediante otra PR de registro la evidencia firmada en esa misma entrada. Conservar todos sus campos aprobados. El merge inicia la publicación para el fundador desde el paquete cifrado. El selector comprueba la ascendencia firmada y la versión realmente probada como origen de instalación.
@@ -22,7 +27,15 @@ Desde Chrome, abrir el workflow correspondiente y tocar **Run workflow**. Elegir
 - [Retención y conciliación](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-retention.yml)
 - [Verificación protegida de una pareja](https://github.com/marcelofgx-ctrl/via-traslados/actions/workflows/apk-private-verify.yml)
 
-## Última referencia de operación
+## Verificación posterior a la publicación
+
+En la ejecución de publicación revisar también los pasos de `retention`. El flujo admite que este trabajo falle sin anular la publicación. El registro `private-offer-proof` comprueba versiones, hashes, tamaños, privacidad y orígenes de actualización. `prior_verified` acredita actividad privada anterior asociada a la versión de origen. `detected` acredita un informe de detección del nuevo código. `verified` refleja la comprobación de descarga por la app. Ninguno sustituye la revisión física del teléfono.
+
+El seguimiento debe consultar la reserva por su commit de desarrollo y la firma y publicación por los dos commits de fusión en la rama protegida. El SHA de la fuente Android por sí solo no identifica esas ejecuciones.
+
+La [publicación de 1.4.16](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/49144999946) usó 4198 → 4200 → 4201, con 4196 general. El [primer control independiente](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/49145470925) leyó el catálogo y el manifiesto privado. Para ofrecer la recuperación de este ejemplo se elige el código ordinario 4200 y la opción `recovery`. Esta acción queda reservada a una decisión expresa.
+
+## Referencias históricas
 
 La publicación de 1.4.7 utilizó la pareja 4182/4183, con 4180 como predecesora privada probada y 4178 como general. La introducción del disparador por push no requiere modificar esta entrada. [Publicación 4182](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/48965914515) · [Firma y validación](https://github.com/marcelofgx-ctrl/via-traslados/actions/runs/48963598073).
 
