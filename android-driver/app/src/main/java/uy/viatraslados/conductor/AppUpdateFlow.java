@@ -49,6 +49,18 @@ final class AppUpdateFlow {
   accountGeneration++;invalidateCheck();account=next;lastReport=0;active=null;lastPulse=-1;pulseCode=0;pulseOnResume=true;renderIndicator(false);ready=null;verified=null;installing=false;installGeneration++;ticketPending=false;ticketGeneration++;
   dismissUpdateDialog();downloadSteps=null;if(visible&&!account.isEmpty())check(false);
  }report();}
+ private TextView commercialPill;
+ void bindCommercialIndicator(TextView pill,Runnable close){
+  commercialPill=pill;
+  if(pill!=null){pill.setOnClickListener(v->{if(commercialPill==pill&&valid(active)&&!account.isEmpty()){close.run();check(true);}});renderCommercialIndicator();}
+ }
+ void clearCommercialIndicator(TextView pill){if(commercialPill==pill){commercialPill=null;pill.setVisibility(View.GONE);}}
+ private void renderCommercialIndicator(){
+  if(commercialPill==null)return;
+  boolean offered=!account.isEmpty()&&valid(active);
+  commercialPill.setVisibility(offered?View.VISIBLE:View.GONE);
+  if(offered){commercialPill.setText("↑ Actualizar");commercialPill.setContentDescription("Nueva versión disponible "+displayVersion(active.optString("version"))+". Actualizar Vía Traslados");}
+ }
  void bindIndicator(TextView pill){bindIndicator(pill,false);}
  void bindIndicator(TextView pill,boolean inHeader){
   if(updatePill!=pill&&updatePill!=null){updatePill.clearAnimation();updatePill.setAlpha(1f);updatePill.setScaleX(1f);updatePill.setScaleY(1f);}
@@ -72,10 +84,11 @@ final class AppUpdateFlow {
  static boolean headerFits(int widthDp,float fontScale){return widthDp>=360&&fontScale<=1.1f;}
  static boolean pulseDue(boolean resumed,int oldCode,int code,long last,long now){return resumed||oldCode!=code||last<0||now-last>=FOREGROUND_PULSE_INTERVAL;}
  private void renderIndicator(boolean confirmed){
+  renderCommercialIndicator();
   if(updatePill==null)return;
   if(account.isEmpty()||!valid(active)){stopPulse();updatePill.setVisibility(View.GONE);return;}
   int code=active.optInt("code");
-  updatePill.setText(headerPill?"¡Actualizá!\n↓ V"+displayVersion(active.optString("version")):"↓ ¡Actualizá a V"+displayVersion(active.optString("version"))+"!");
+  updatePill.setText(headerPill?(updatePill.getMaxLines()==1?"↑ Actualizar":"¡Actualizá!\n↓ V"+displayVersion(active.optString("version"))):"↓ ¡Actualizá a V"+displayVersion(active.optString("version"))+"!");
   updatePill.setContentDescription("Nueva versión disponible "+displayVersion(active.optString("version"))+". Actualizar Vía Traslados");
   updatePill.setVisibility(View.VISIBLE);
   long now=SystemClock.elapsedRealtime();
