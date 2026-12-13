@@ -834,7 +834,10 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 require(card.getWidth()==1200&&card.getHeight()==690&&personal.getWidth()==1200&&photo.getWidth()==720&&photo.getHeight()==720,"export proportions");
                 android.graphics.Bitmap expectedQr=android.graphics.Bitmap.createBitmap(307,307,android.graphics.Bitmap.Config.ARGB_8888);CommercialShareFlow.qr(new android.graphics.Canvas(expectedQr),qr,0,0,307);
                 for(android.graphics.Bitmap export:new android.graphics.Bitmap[]{card,personal})require(android.graphics.Bitmap.createBitmap(export,832,309,307,307).sameAs(expectedQr),"official QR unchanged in each premium card");
-                byte[] jpg=CommercialShareFlow.image(photo,android.graphics.Bitmap.CompressFormat.JPEG);
+                byte[] jpg=CommercialShareFlow.optimizedPhoto(photo);
+                CommercialShareFlow localNumber=new CommercialShareFlow(a,"Álvaro Ensayo","099 000 000",()->true);
+                require(localNumber.phone.equals("+59899000000"),"one normalized number for the card and vCard");
+                require(java.util.Arrays.equals(flow.fullVcfBytes(photo),localNumber.fullVcfBytes(photo)),"all full contact paths use the same normalized number");
                 String v=CommercialShareFlow.vcf("Álvaro Ensayo","+59899000000",jpg),unfolded=v.replace("\r\n ","");
                 require(unfolded.contains("FN:Álvaro Ensayo\r\n")&&unfolded.contains("TEL;TYPE=CELL:+59899000000\r\n")&&unfolded.contains("N:Ensayo;Álvaro;;;\r\n")&&unfolded.contains("URL:https://viatraslados.com\r\n")&&unfolded.contains("ORG:Vía Traslados\r\n"),"contact name phone website and organization");
                 String encoded=unfolded.split("PHOTO;ENCODING=b;TYPE=JPEG:",2)[1].split("\r\n",2)[0];
@@ -910,7 +913,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                         android.content.Intent chooser=outgoing.get(0);
                         require(android.content.Intent.ACTION_CHOOSER.equals(chooser.getAction())&&(chooser.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0&&chooser.getClipData()!=null,"native chooser carries read grant");
                         android.content.Intent payload=chooser.getParcelableExtra(android.content.Intent.EXTRA_INTENT);
-                        require(payload!=null&&android.content.Intent.ACTION_SEND.equals(payload.getAction())&&payload.getPackage()==null&&(contact?"text/x-vcard":"image/png").equals(payload.getType()),"correct native attachment type for each primary send action");
+                        require(payload!=null&&android.content.Intent.ACTION_SEND.equals(payload.getAction())&&payload.getPackage()==null&&(contact?"application/octet-stream":"image/png").equals(payload.getType()),"correct native attachment type for each primary send action");
                         android.net.Uri stream=payload.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
                         require(stream!=null&&stream.equals(chooser.getClipData().getItemAt(0).getUri())&&stream.equals(payload.getClipData().getItemAt(0).getUri()),"same granted URI on chooser and payload");
                         if(!contact){
@@ -923,7 +926,13 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                                 require(logical.contains("N:Ensayo;Álvaro;;;\r\n")&&logical.contains("FN:Álvaro Ensayo\r\n")&&logical.contains("TEL;TYPE=CELL:+59899000000\r\n")&&logical.contains("ORG:Vía Traslados\r\n")&&logical.contains("URL:https://viatraslados.com\r\n"),"native button sends full contact fields");
                                 String encoded=logical.split("PHOTO;ENCODING=b;TYPE=JPEG:",2)[1].split("\r\n",2)[0];
                                 byte[] image=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeByteArray(image,0,image.length);
-                                require(decoded!=null&&decoded.getWidth()==288&&decoded.getHeight()==288&&image.length<=65536,"embedded compact corporate JPEG");
+                                require(decoded!=null&&decoded.getWidth()==720&&decoded.getHeight()==720&&image.length<=512000,"full resolution corporate logo and QR JPEG");
+                                CommercialShareFlow reference=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true);
+                                android.graphics.Bitmap original=reference.photo(reference.officialQr());
+                                require(java.util.Arrays.equals(reference.fullVcfBytes(original),bytes.toByteArray()),"document action preserves exact corporate contact payload");
+                                android.content.Intent nativeContact=reference.richContactAttachment(original,false);
+                                require("text/x-vcard".equals(nativeContact.getType()),"native fallback retained");
+                                try(java.io.InputStream nativeStream=a.getContentResolver().openInputStream(nativeContact.getParcelableExtra(android.content.Intent.EXTRA_STREAM));java.io.ByteArrayOutputStream nativeBytes=new java.io.ByteArrayOutputStream()){byte[] nativeBuf=new byte[2048];int count;while((count=nativeStream.read(nativeBuf))!=-1)nativeBytes.write(nativeBuf,0,count);require(java.util.Arrays.equals(nativeBytes.toByteArray(),bytes.toByteArray()),"native and document paths use identical VCF");}
                                 for(String row:contactData.split("\r\n"))require(row.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=75,"Qt folding valid");
                             }
                         }
@@ -933,7 +942,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     require(monitor.getHits()==1,"Android intercepted exactly one native send per screen");
                 }finally{removeMonitor(monitor);}
             }
-            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1414_NATIVE_OK");
+            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1415_DOCUMENT_OK");
             flushImages();
         }finally{runOnMainSync(a::finish);}
     }
