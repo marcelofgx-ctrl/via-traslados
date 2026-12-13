@@ -78,10 +78,10 @@ final class ManagementReferenceArt {
         glow(c,b,x+w*.12f,y+h*.06f,w*.46f,light?0x7fffffff:0x5565e1e4);
         glow(c,b,x+w*.89f,b.bottom,w*.32f,light?0x38ffffff:0x3437b5bf);
         fill(c,b,new LinearGradient(x,y,x,b.bottom,new int[]{0x40ffffff,0x00ffffff,0x08000000,0x36ffffff},new float[]{0,.23f,.74f,1},Shader.TileMode.CLAMP));
-        if("available".equals(kind)||"active-nav".equals(kind)||"metric-document".equals(kind)||"people".equals(kind)||"calendar".equals(kind)||"layers".equals(kind)){
-            Path wave=new Path();wave.moveTo(x+w*.32f,b.bottom);wave.cubicTo(x+w*.60f,y+h*.77f,x+w*.58f,y+h*.12f,b.right,y+h*.60f);wave.cubicTo(x+w*.70f,y+h*.36f,x+w*.67f,b.bottom,x+w*.32f,b.bottom);wave.close();
+        if("available".equals(kind)){
+            Path wave=new Path();wave.moveTo(x+w*.32f,b.bottom);wave.cubicTo(x+w*.58f,y+h*.88f,x+w*.64f,y+h*.22f,x+w*.85f,y+h*.60f);wave.cubicTo(x+w*.64f,y+h*.41f,x+w*.67f,b.bottom,x+w*.32f,b.bottom);wave.close();
             int hue="available".equals(kind)?0xff62e68d:0xff88dcf1;
-            path(c,wave,new LinearGradient(x+w*.38f,b.bottom,x+w*.8f,y+h*.40f,new int[]{hue&0x00ffffff,hue,0x003dd3e6},null,Shader.TileMode.CLAMP));
+            path(c,wave,new LinearGradient(x+w*.38f,b.bottom,x+w*.8f,y+h*.40f,new int[]{hue&0x00ffffff,0xa862e68d,0x003dd3e6},null,Shader.TileMode.CLAMP));
         }
         if("metric-people".equals(kind)||"people".equals(kind)){
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(light?0x6645a68d:0x4a004d60);
@@ -99,12 +99,12 @@ final class ManagementReferenceArt {
     static void edge(Canvas c,RectF b,float radius,String kind,boolean strong){
         if("hero".equals(kind)||"nav-idle".equals(kind)||"dock".equals(kind))return;
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1,b.height()*.018f));
-        p.setShader(new LinearGradient(b.left,b.top,b.right,b.bottom,new int[]{0xdfffffff,0x8087c9c9,0xd4ffffff},null,Shader.TileMode.CLAMP));
+        p.setStrokeWidth(Math.max(1,b.height()*.012f));
+        p.setShader(new LinearGradient(b.left,b.top,b.right,b.bottom,new int[]{0xc8ffffff,0x5187c9c9,0xa8ffffff},null,Shader.TileMode.CLAMP));
         c.drawRoundRect(b,radius,radius,p);p.setShader(null);
         float inset=Math.max(1,b.height()*.028f);RectF inner=new RectF(b);inner.inset(inset,inset);if(inner.isEmpty())return;
-        p.setStrokeWidth(Math.max(1,b.height()*.02f));
-        p.setShader(new LinearGradient(inner.left,inner.top,inner.left,inner.bottom,new int[]{strong?0xff8fffee:0x87ffffff,0x00ffffff,strong?0xff86ffed:0x98ffffff},null,Shader.TileMode.CLAMP));c.drawRoundRect(inner,Math.max(0,radius-inset),Math.max(0,radius-inset),p);
+        p.setStrokeWidth(Math.max(1,b.height()*.012f));
+        p.setShader(new LinearGradient(inner.left,inner.top,inner.left,inner.bottom,new int[]{strong?0xff8fffee:0x48ffffff,0x00ffffff,strong?0xff86ffed:0x58ffffff},null,Shader.TileMode.CLAMP));c.drawRoundRect(inner,Math.max(0,radius-inset),Math.max(0,radius-inset),p);
         if(strong){p.setShader(null);p.setColor(0x6687ffeb);p.setStrokeWidth(Math.max(1,b.height()*.04f));c.drawRoundRect(inner,radius,radius,p);}
     }
     static View glyph(Context c,String kind,int color,boolean highlight){
@@ -115,7 +115,7 @@ final class ManagementReferenceArt {
                 super.onDraw(canvas);float s=Math.min(getWidth(),getHeight())/28f;int save=canvas.save();
                 canvas.translate((getWidth()-24*s)/2,(getHeight()-24*s)/2);canvas.scale(s,s);
                 p.setStrokeWidth(1.65f);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);p.setStyle(Paint.Style.STROKE);
-                if(highlight){p.setColor(0x805dd7e2);p.setStrokeWidth(3.0f);drawGlyph(canvas,kind,p);p.setStrokeWidth(1.65f);}
+                if(highlight){p.setColor(0x805dd7e2);p.setStrokeWidth(2.5f);drawGlyph(canvas,kind,p);p.setStrokeWidth(1.65f);}
                 p.setColor(color);drawGlyph(canvas,kind,p);canvas.restoreToCount(save);
             }
         };
