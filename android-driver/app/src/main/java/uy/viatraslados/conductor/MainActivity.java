@@ -272,10 +272,12 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
+        if(liveManagement()&&root!=null)ManagementExperience.restoreTree(root);
         if(focused){maybeAutoBiometric();maybeLaunchBiometricEnrollment();scheduleRequestAlerts();schedulePermissionsGuide();if(driverProfile!=null)scheduleProfileCheck(800);}
     }
     @Override protected void onPause() {
-        clearManagementWaits();hidePasswordControls();
+        if(liveManagement()&&root!=null)ManagementExperience.restoreTree(root);
+        hidePasswordControls();
         visible = false;
         UpdateCheckJob.foreground=false;
         if(appUpdates!=null)appUpdates.pause();
@@ -297,7 +299,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        closeVersionWindows();
+        clearManagementWaits();closeVersionWindows();
         if(appUpdates!=null)appUpdates.close();
         handler.removeCallbacks(profileCheck);if(driverProfile!=null)driverProfile.destroy();
         clearTripWatch();
