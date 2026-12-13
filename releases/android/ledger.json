@@ -178,6 +178,43 @@
       "recoveryCode": 4191,
       "recoveryVersion": "0.1.4.10-rollback",
       "recoverySource": "1432dd401186723c1eb827db914a09b0403fc549",
+      "channel": "founder",
+      "buildRun": 49033520564,
+      "buildBranch": "via-v1411-card-image-20261212",
+      "buildCommit": "8913dae14e1fc70a102248203682acc6ca1865a3",
+      "approvedBuildWorkflowBlob": "946b506e03a2150622ff24dfc94785e26a0432e5",
+      "approvedBuildEvent": "push",
+      "approvedBuildAttempt": 1,
+      "approvedBuildLedgerBlob": "b34b5cdbe344046b5ab524c8ceeeed7df3245f6d",
+      "buildWorkflow": "apk-build.yml",
+      "unsignedCandidate": {
+        "id": 16642301540,
+        "archiveSha256": "3382abad8ab642aaed2c60700adabca07c995a4581a38dd2ac96155bffc40ef9",
+        "apkSha256": "0c33437d9b25eeb78b1121592b1463a65eef536f6b3f8de6a0f2a7140fa4868c"
+      },
+      "unsignedRecovery": {
+        "id": 16641154369,
+        "archiveSha256": "35d2853beed8c0734d479c18a270904436c2f94dac423a10883786cdf3bd4ec7",
+        "apkSha256": "ee7d3c09971f20d327e894856c92949e63c75ca113f6b023e0ca63c3d1b733b3"
+      },
+      "signingRun": 49036878006,
+      "signingCommit": "d42be27fc032fa5fd8464eca67d18de5811af4f8",
+      "signingWorkflow": "apk-sign.yml",
+      "artifactId": 16642539055,
+      "artifactName": "via-v1411-and-recovery-encrypted",
+      "artifactDigest": "3821727ecd681f14a111ea2592e7abab9a2ab9a4c4a8b879703031ef83f52abd",
+      "sha256": "5ce3d413ac722d911376aaa7081ae236fff9b6f93bf8a42cb41ca329b192f11d",
+      "recoverySha256": "4928bfadfc4c9c50ad878ba37ce6ea267200c95092ffda1b1e8668e6cbe04b9c",
+      "testedPreviousCode": 4188,
+      "testedPreviousSha256": "2be8bbc7af54a6e474b1c73930212e86d2045ab342d8993a6d9ebd89296f9868"
+    },
+    {
+      "code": 4192,
+      "version": "0.1.4.12",
+      "source": "b2a5ff1093a29a6b1983ee26426b966e9ab097af",
+      "recoveryCode": 4193,
+      "recoveryVersion": "0.1.4.11-rollback",
+      "recoverySource": "d48b2a228e5586f4056390cff327fdeff6a4b246",
       "channel": "founder"
     }
   ]
