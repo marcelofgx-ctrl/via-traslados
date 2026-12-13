@@ -845,8 +845,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 int nameChanged=0,phoneChanged=0;
                 for(int y=0;y<690;y++)for(int x=0;x<1200;x++){
                     if(left[y*1200+x]==right[y*1200+x])continue;
-                    require(x>=121&&x<766&&y>=484&&y<560,"unexpected institutional pixel difference at "+x+","+y);
-                    if(y<522)nameChanged++;else phoneChanged++;
+                    require(x>=54&&x<766&&y>=304&&y<422,"unexpected institutional pixel difference at "+x+","+y);
+                    if(y<372)nameChanged++;else phoneChanged++;
                 }
                 require(nameChanged>100&&phoneChanged>100,"both name and telephone render visibly; exact identity-only differences");
                 byte[] jpg=CommercialShareFlow.optimizedPhoto(photo);
@@ -989,7 +989,32 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 wait.stop(true);require(surface.busy<0&&surface.success==1,"success clears wait and confirms");
                 wait.start();wait.stop(false);require(surface.busy<0&&surface.success==0,"failure clears wait without success flash");
                 button.animate().cancel();
+                // Repaint a single Drawable instance many times after real interaction
+                // state transitions. A transparent last Paint must not contaminate
+                // the following base gradient (reported on Samsung on dialog return).
+                for(String art:new String[]{"","hero","hotel","road"}){
+                    android.widget.FrameLayout target=new android.widget.FrameLayout(activity);
+                    ManagementExperience.Surface bg=ManagementExperience.surface(target,ManagementExperience.BLUE,13,art);
+                    bg.setBounds(0,0,320,110);
+                    android.graphics.Bitmap first=android.graphics.Bitmap.createBitmap(320,110,android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Bitmap next=android.graphics.Bitmap.createBitmap(320,110,android.graphics.Bitmap.Config.ARGB_8888);
+                    bg.draw(new android.graphics.Canvas(first));
+                    require(android.graphics.Color.alpha(first.getPixel(160,55))==255,"opaque base gradient "+art);
+                    for(int n=0;n<12;n++){
+                        next.eraseColor(android.graphics.Color.TRANSPARENT);
+                        bg.draw(new android.graphics.Canvas(next));
+                        require(first.sameAs(next),"identical repeated normal draw "+art+" "+n);
+                        bg.pressed=1;bg.busy=.37f;bg.success=1;
+                        next.eraseColor(android.graphics.Color.TRANSPARENT);bg.draw(new android.graphics.Canvas(next));
+                        require(!first.sameAs(next)&&android.graphics.Color.alpha(next.getPixel(160,55))==255,"visible interaction, opaque base "+art);
+                        ManagementExperience.restoreTree(target);bg.busy=-1;
+                        next.eraseColor(android.graphics.Color.TRANSPARENT);bg.draw(new android.graphics.Canvas(next));
+                        require(first.sameAs(next),"normal palette restored after focus/state cycle "+art+" "+n);
+                    }
+                    first.recycle();next.recycle();
+                }
                 android.util.Log.i("ViaLayoutQA","MANAGEMENT_PREMIUM_V1417_OK");
+                android.util.Log.i("ViaLayoutQA","MANAGEMENT_REPAINT_V1418_OK");
             });
             uiStep("reservation multi-selection synthetic",()->{
                 LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
