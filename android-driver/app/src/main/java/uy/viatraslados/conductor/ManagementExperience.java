@@ -19,18 +19,21 @@ import android.widget.TextView;
  *  Does not change actions, permission gates, alert sounds or network requests. */
 final class ManagementExperience {
     static final int WHITE=0xfff7fcff, INK=0xff173b43;
-    static final int[] TEAL={0xff268c8b,0xff14636d,0xff073d4d};
-    static final int[] BLUE={0xff448fa9,0xff265d85,0xff204368};
-    static final int[] INDIGO={0xff797eb8,0xff555b93,0xff363d73};
-    static final int[] AMBER={0xfff6e4b4,0xffe0c484,0xffae874b};
-    static final int[] ALERT={0xffc2857b,0xffa25257,0xff704963};
-    static final int[] SLATE={0xff82989d,0xff536b75,0xff364b58};
-    static final int[] GREEN={0xffd7f4e5,0xff9cd9ba,0xff69b5a4};
-    static final int[] IVORY={0xfffff8e7,0xfff3e5c5,0xffe2c88e};
-    static final int[] ICE={0xfff0fbff,0xffd1e9f1,0xffa8d3e0};
-    static final int[] AVAILABLE={0xff13846c,0xff075a54,0xff063c45};
-    static final int[] DANGER={0xffe5a17e,0xffc06059,0xff993e4b};
-    static final int[] DOCK={0xff155968,0xff093b48,0xff062e3c};
+    static final int[] TEAL={0xff279b9c,0xff116e77,0xff0a4e61};
+    static final int[] BLUE={0xff357a85,0xff19586b,0xff0b4254};
+    static final int[] INDIGO={0xff647bb8,0xff455c96,0xff3a4777};
+    static final int[] VIOLET={0xff8c85bd,0xff585385,0xff504477};
+    static final int[] DISPATCH={0xff3393ac,0xff176c85,0xff10435c};
+    static final int[] METRIC={0xff2497b2,0xff137a91,0xff155d72};
+    static final int[] AMBER={0xfffbf0d4,0xffefe3c6,0xffd9d3c4};
+    static final int[] ALERT={0xffcf8c85,0xffa75e66,0xff51496f};
+    static final int[] SLATE={0xff9aa9b0,0xff556c73,0xff344a56};
+    static final int[] GREEN={0xffc3f6e4,0xffadebd5,0xff7ed4b9};
+    static final int[] IVORY={0xffffedbd,0xfff9f2df,0xffe9d6b1};
+    static final int[] ICE={0xffecfbff,0xffdcecf0,0xffb6dce8};
+    static final int[] AVAILABLE={0xff08535d,0xff073a45,0xff052b39};
+    static final int[] DANGER={0xfff6ab63,0xffd87156,0xffb74951};
+    static final int[] DOCK={0xff0b3542,0xff073741,0xff085360};
     static final int GOLD=0xffe2ba66;
     private ManagementExperience(){}
     static int[] palette(String kind){
@@ -39,8 +42,8 @@ final class ManagementExperience {
             case "layers":return INDIGO;
             case "hotel":return AMBER;
             case "bell":return ALERT;
-            case "calculator":return BLUE;
-            case "calendar":return INDIGO;
+            case "calculator":return DISPATCH;
+            case "calendar":return VIOLET;
             case "settings":return SLATE;
             default:return TEAL;
         }
@@ -62,23 +65,13 @@ final class ManagementExperience {
             int outer=c.save();if(drawableAlpha!=255||colorFilter!=null){Paint composite=new Paint();composite.setAlpha(drawableAlpha);composite.setColorFilter(colorFilter);c.saveLayer(b,composite);}
             float w=b.width(),h=b.height(),x=b.left,y=b.top;
             Path clip=new Path();clip.addRoundRect(b,radius,radius,Path.Direction.CW);c.save();c.clipPath(clip);
-            p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShader(new LinearGradient(x,y,x+w,y+h,colors,null,Shader.TileMode.CLAMP));c.drawRect(b,p);p.setShader(null);
-            Bitmap image="hero".equals(art)&&context instanceof MainActivity?AuthArt.car((MainActivity)context):DashboardArt.bitmap(art);
-            if(image!=null){float aw=w*("hero".equals(art)?.55f:.35f);RectF dst=new RectF(b.right-aw,y,b.right,b.bottom);
-                int layer=c.saveLayer(dst,null);p.setAlpha("hero".equals(art)?190:120);
-                float scale=Math.max(dst.width()/image.getWidth(),dst.height()/image.getHeight());
-                int sw=Math.min(image.getWidth(),Math.round(dst.width()/scale)),sh=Math.min(image.getHeight(),Math.round(dst.height()/scale));
-                Rect src=new Rect(image.getWidth()-sw,(image.getHeight()-sh)/2,image.getWidth(),(image.getHeight()-sh)/2+sh);
-                c.drawBitmap(image,src,dst,p);p.setAlpha(255);p.setShader(new LinearGradient(dst.left,y,dst.left+aw*.55f,y,0x00ffffff,0xffffffff,Shader.TileMode.CLAMP));
-                p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));c.drawRect(dst,p);p.setXfermode(null);p.setShader(null);c.restoreToCount(layer);}
-            p.setColor(Color.WHITE);p.setShader(new LinearGradient(x,y,x,y+h*.70f,0x42ffffff,0x00ffffff,Shader.TileMode.CLAMP));c.drawRect(b,p);p.setShader(null);
-            Path wave=new Path();wave.moveTo(x+w*.35f,b.bottom);wave.cubicTo(x+w*.68f,y+h*.80f,x+w*.74f,y+h*.15f,b.right,y+h*.15f);wave.lineTo(b.right,b.bottom);wave.close();p.setColor(0x1fffffff);c.drawPath(wave,p);
-            p.setColor(0x19000000);wave.reset();wave.moveTo(x+w*.68f,b.bottom);wave.cubicTo(x+w*.82f,y+h*.65f,x+w*.90f,y+h*.60f,b.right,y+h*.38f);wave.lineTo(b.right,b.bottom);wave.close();c.drawPath(wave,p);
+            ManagementReferenceArt.backdrop(context,c,b,colors,art);
             if(pressed>0){p.setColor(Color.argb((int)(85*pressed),100,255,222));c.drawRect(b,p);}
             if(success>0){p.setColor(Color.argb((int)(65*success),85,255,137));c.drawRect(b,p);}
             c.restore();
             RectF edge=new RectF(b);edge.inset(dp(context,1)*.5f,dp(context,1)*.5f);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(context,1));p.setColor(Color.WHITE);p.setShader(new LinearGradient(x,y,x+w,y+h,0xaaffffff,0x557edbd0,Shader.TileMode.CLAMP));c.drawRoundRect(edge,radius,radius,p);p.setShader(null);
+            ManagementReferenceArt.edge(c,edge,radius,art,"active-nav".equals(art)||"refresh".equals(art)||pressed>0);
+            p.setStyle(Paint.Style.STROKE);
             if(pressed>0){p.setColor(Color.argb((int)(255*pressed),127,255,220));p.setStrokeWidth(dp(context,2));c.drawRoundRect(edge,radius,radius,p);}
             if(busy>=0){p.setColor(GOLD);p.setStrokeWidth(dp(context,2));c.drawRoundRect(edge,radius,radius,p);
                 p.setStrokeCap(Paint.Cap.ROUND);p.setColor(0xffffebad);float d=Math.min(h*.30f,dp(context,12));RectF ring=new RectF(b.right-d-dp(context,5),b.top+dp(context,4),b.right-dp(context,5),b.top+dp(context,4)+d);c.drawArc(ring,360*busy,250,false,p);p.setStrokeCap(Paint.Cap.BUTT);}
