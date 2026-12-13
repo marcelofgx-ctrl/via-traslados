@@ -73,8 +73,15 @@ final class CommercialShareFlow {
     }
     void logo(Canvas c,float x,float y,float size){android.graphics.drawable.Drawable d=a.getDrawable(R.drawable.driver_icon);if(d!=null){d.setBounds(Math.round(x),Math.round(y),Math.round(x+size),Math.round(y+size));d.draw(c);}}
     static void qr(Canvas c,Bitmap qr,float x,float y,float size){
-        Paint p=new Paint();p.setColor(Color.WHITE);c.drawRect(x,y,x+size,y+size,p);
-        float quiet=size*.08f; p.setFilterBitmap(false);c.drawBitmap(qr,null,new RectF(x+quiet,y+quiet,x+size-quiet,y+size-quiet),p);
+        // Render on an isolated opaque square before compositing, so the QR does not
+        // inherit canvas state or fractional sampling from the surrounding design.
+        int n=Math.round(size), pad=Math.round(n*.08f);
+        Bitmap tile=Bitmap.createBitmap(n,n,Bitmap.Config.ARGB_8888);
+        tile.eraseColor(Color.WHITE);
+        Paint p=new Paint();p.setColor(Color.WHITE);p.setFilterBitmap(false);p.setDither(false);
+        new Canvas(tile).drawBitmap(qr,null,new Rect(pad,pad,n-pad,n-pad),p);
+        c.drawBitmap(tile,null,new Rect(Math.round(x),Math.round(y),Math.round(x)+n,Math.round(y)+n),p);
+        tile.recycle();
     }
     Bitmap suv()throws IOException{
         try(InputStream in=a.getAssets().open("commercial_suv.webp.b64");ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -122,7 +129,7 @@ final class CommercialShareFlow {
         p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xffd7ba68);line.reset();line.moveTo(0,592);line.cubicTo(370,504,620,704,1200,567);c.drawPath(line,p);p.setStyle(Paint.Style.FILL);
         cardIcon(c,"calendar",58,617,45,Color.WHITE);words(c,"Reservá con anticipación",122,652,37,Color.WHITE,true,660);
         p.setColor(0xff72b9ac);c.drawRoundRect(813,304,1168,664,29,29,p);p.setColor(Color.WHITE);c.drawRoundRect(809,298,1164,658,28,28,p);
-        qr(c,qr,832,309,307);words(c,"viatraslados.com",846,636,28,INK,true,280);
+        qr(c,qr,832,309,307);words(c,"viatraslados.com",846,646,28,INK,true,280);
         return b;
     }
     Bitmap photo(Bitmap qr){
