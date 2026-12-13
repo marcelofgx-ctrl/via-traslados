@@ -15,7 +15,7 @@ jobs:
         api: [36]
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, ref: "290ae28f4a4f27a55cfb733eb7b3d07b9e877a1d"}
+        with: {persist-credentials: false, ref: "07a6c7f2984ea891182d3f6c91cef5d1ee84706f"}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
