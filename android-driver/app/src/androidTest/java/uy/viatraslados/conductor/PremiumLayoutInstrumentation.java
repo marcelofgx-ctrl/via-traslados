@@ -1076,7 +1076,20 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 require(findDescription(root,"Actualizar solicitudes")!=null&&findDescription(root,"Disponibilidad para recibir solicitudes") instanceof android.widget.Switch,"native real availability and sync");
                 require(findDescription(root,"Herramientas comerciales")!=null,"commercial menu preserved");
                 require(findDescription(root,"Ir a Gestión")!=null&&findDescription(root,"Ir a Ajustes")!=null,"real navigation preserved");
-                android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas c=new android.graphics.Canvas(image);c.drawColor(0xffdce9ea);root.draw(c);queueImage(activity,image,"management-reference-full-384x744.png");
+                android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas c=new android.graphics.Canvas(image);c.drawColor(0xffdce9ea);root.draw(c);
+                // Measuring a label is insufficient: verify bright text is actually painted
+                // inside each navigation caption, not clipped or hidden by a drawable.
+                for(String tab:new String[]{"administrar","solicitudes","viajes","historial","ajustes"}){
+                    ViewGroup slot=(ViewGroup)root.findViewWithTag("management-nav-"+tab);
+                    require(slot!=null,"navigation slot "+tab);
+                    TextView caption=(TextView)slot.getChildAt(slot.getChildCount()-1);
+                    android.graphics.Rect region=new android.graphics.Rect(0,0,caption.getWidth(),caption.getHeight());
+                    root.offsetDescendantRectToMyCoords(caption,region);
+                    require(region.top>=0&&region.bottom<=h&&region.left>=0&&region.right<=w,"navigation caption inside viewport "+tab);
+                    int bright=0;for(int y=region.top;y<region.bottom;y++)for(int x=region.left;x<region.right;x++){int pixel=image.getPixel(x,y);if(android.graphics.Color.red(pixel)>225&&android.graphics.Color.green(pixel)>225&&android.graphics.Color.blue(pixel)>225)bright++;}
+                    require(bright>Math.round(8*den*den),"painted white navigation caption "+tab+" pixels="+bright);
+                }
+                queueImage(activity,image,"management-reference-full-384x744.png");
                 // Compare ordered landmarks to the approved composition, with allowances
                 // for Android insets, real account/version data and native touch targets.
                 String[] landmarks={"Disponible","Mi perfil","Gestión de traslados","Por aprobar","WEB DE PASAJEROS","Tráfico y seguridad","Presentación a hoteles","Equipo y conductores","Centro de reservas","Administradores","Gestión"};
