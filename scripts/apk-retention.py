@@ -205,7 +205,7 @@ def rotate(apply):
 
 
 
-def channel_evidence():
+def channel_evidence(index):
     """Read-only aggregate diagnostics; never print actor IDs, tickets or credentials."""
     general=json.loads(setting('driver_app_active') or 'null')
     offer=json.loads(setting('driver_app_founder_offer') or 'null')
@@ -234,6 +234,10 @@ def channel_evidence():
                  offerHashMatchesExpected=isinstance(candidate,dict) and bool(candidate.get('sha256')) and offer.get('sha256')==candidate.get('sha256'),
                  telemetry=counts[0]))
 
+    record=next(r for r in records if r['code']==expected)
+    proof=runpy.run_path(str(ROOT/'scripts/apk-channel-proof.py'))['proof']
+    summary(proof(record,general,offer,index['packages'],setting,sql,P['live_url'](ORIGIN)))
+
 
 def guarded_publication(run_id):
     require(run_id.isdigit(),'A successful private publication run is required')
@@ -247,7 +251,7 @@ def guarded_publication(run_id):
     active=P['active'](ORIGIN)
     index=P['read_index'](active)
     require(index is not None and P['active'](ORIGIN)==active,'Expected the verified incremental origin')
-    channel_evidence()
+    channel_evidence(index)
     return index
 
 
