@@ -24,12 +24,13 @@ final class CommercialShareFlow {
     final String name,phone;
     final BooleanSupplier current;
     final RequestsPremiumUi ui;
+    final CommercialPremiumUi premium;
     final java.util.function.Consumer<Intent> activityLauncher;
     CommercialShareFlow(MainActivity a,String name,String phone,BooleanSupplier current){
         this(a,name,phone,current,a::startActivity);
     }
     CommercialShareFlow(MainActivity a,String name,String phone,BooleanSupplier current,java.util.function.Consumer<Intent> activityLauncher){
-        this.a=a;this.name=name==null?"":name.trim();this.phone=phone==null?"":phone.trim();this.current=current;this.activityLauncher=activityLauncher;ui=new RequestsPremiumUi(a);
+        this.a=a;this.name=name==null?"":name.trim();this.phone=phone==null?"":phone.trim();this.current=current;this.activityLauncher=activityLauncher;ui=new RequestsPremiumUi(a);premium=new CommercialPremiumUi(a);
     }
     static boolean validContact(String name,String phone){return name!=null&&!name.trim().isEmpty()&&phone!=null&&phone.matches("\\+[1-9][0-9]{7,14}");}
     static String firstName(String name){return name==null||name.trim().isEmpty()?"":name.trim().split("\\s+")[0];}
@@ -40,10 +41,15 @@ final class CommercialShareFlow {
             if(n+len>75){b.append("\r\n ");n=1;}b.append(x);n+=len;i+=Character.charCount(cp);}
         b.append("\r\n");
     }
+    static String structuredName(String name){String[] parts=name.trim().split("\\s+",2);return (parts.length==2?escape(parts[1]):"")+";"+escape(parts[0])+";;;";}
     static String vcf(String name,String phone,byte[] photo){
         if(!validContact(name,phone)||photo==null||photo.length==0)throw new IllegalArgumentException("Invalid contact");
         StringBuilder b=new StringBuilder();
-        for(String s:new String[]{"BEGIN:VCARD","VERSION:3.0","FN:"+escape(name),"N:;"+escape(name)+";;;","ORG:Vía Traslados","TITLE:Conductor","TEL;TYPE=CELL,VOICE:"+phone,"URL:"+WEB,"NOTE:Traslados privados con reserva previa","PHOTO;ENCODING=b;TYPE=JPEG:"+Base64.encodeToString(photo,Base64.NO_WRAP),"END:VCARD"})line(b,s);
+        for(String s:new String[]{"BEGIN:VCARD","VERSION:3.0","N:"+structuredName(name),"FN:"+escape(name.trim()),"ORG:Vía Traslados","TEL;TYPE=CELL:"+phone,"URL:"+WEB,"NOTE:Traslados privados con reserva previa"})line(b,s);
+        // Quick Trip: embedded JPEG, Base64 without wrapping, CRLF plus a space on continuation.
+        String encoded="PHOTO;ENCODING=b;TYPE=JPEG:"+Base64.encodeToString(photo,Base64.NO_WRAP);
+        for(int pos=0;pos<encoded.length();){int end=Math.min(pos+(pos==0?74:73),encoded.length());if(pos>0)b.append(' ');b.append(encoded,pos,end).append("\r\n");pos=end;}
+        line(b,"END:VCARD");
         return b.toString();
     }
     Bitmap officialQr() throws IOException {
@@ -70,21 +76,53 @@ final class CommercialShareFlow {
         Paint p=new Paint();p.setColor(Color.WHITE);c.drawRect(x,y,x+size,y+size,p);
         float quiet=size*.08f; p.setFilterBitmap(false);c.drawBitmap(qr,null,new RectF(x+quiet,y+quiet,x+size-quiet,y+size-quiet),p);
     }
-    Bitmap card(Bitmap qr,boolean personal){
+    Bitmap suv()throws IOException{
+        try(InputStream in=a.getAssets().open("commercial_suv.webp.b64");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+            byte[] bytes=Base64.decode(out.toByteArray(),Base64.DEFAULT);
+            Bitmap image=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+            if(image==null||image.getWidth()!=216||image.getHeight()!=114)throw new IOException("Ilustración comercial inválida");
+            return image;
+        }
+    }
+    static void band(Canvas c,Paint p,float y,float offset,int[] colors){
+        Path wave=new Path();wave.moveTo(0,y);wave.cubicTo(370,y-100+offset,620,y+100+offset,1200,y-25);wave.lineTo(1200,690);wave.lineTo(0,690);wave.close();
+        p.setShader(new LinearGradient(0,y-75,1200,690,colors,null,Shader.TileMode.CLAMP));c.drawPath(wave,p);p.setShader(null);
+    }
+    static void cardIcon(Canvas c,String name,float x,float y,float size,int color){
+        Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setColor(color);pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(2.2f);pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);
+        c.save();c.translate(x,y);c.scale(size/24,size/24);CommercialPremiumUi.draw(c,name,pen);c.restore();
+    }
+    Bitmap card(Bitmap qr,boolean personal)throws IOException{
         Bitmap b=Bitmap.createBitmap(1200,690,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new LinearGradient(0,0,1200,690,new int[]{0xffffffff,0xfff7fcfa,0xffe1f4ef},null,Shader.TileMode.CLAMP));c.drawRect(0,0,1200,690,p);p.setShader(null);
-        Path accent=new Path();accent.moveTo(730,0);accent.cubicTo(895,116,1040,65,1200,156);accent.lineTo(1200,0);accent.close();p.setColor(0xffd3eee8);c.drawPath(accent,p);
-        logo(c,60,55,108);words(c,"Vía Traslados",190,108,60,INK,true,950);words(c,"Traslados privados con reserva previa",194,153,29,GREEN,false,950);
-        p.setColor(0xffc6ded8);c.drawRect(62,194,1138,196,p);
-        words(c,personal?"TU CONDUCTOR":"SERVICIO PRIVADO",66,248,24,GREEN,true,670);
-        if(personal){words(c,name,64,322,49,INK,true,650);words(c,"Conductor · Vía Traslados",66,376,30,GREEN,false,650);words(c,phone,66,449,39,INK,true,650);}
-        else{words(c,"Aeropuerto · Hoteles",64,313,42,INK,true,690);words(c,"Traslados ejecutivos",66,371,35,INK,false,685);words(c,"Eventos y empresas",66,423,35,INK,false,685);words(c,"Viajes nacionales",66,475,35,INK,false,685);}
-        p.setColor(0xffd9e9e4);c.drawRoundRect(770,216,1140,586,26,26,p);p.setColor(Color.WHITE);c.drawRoundRect(774,214,1136,582,24,24,p);
-        qr(c,qr,798,224,314);words(c,"viatraslados.com",821,564,25,INK,true,300);
-        Path wave=new Path();wave.moveTo(0,568);wave.cubicTo(300,520,540,646,750,620);wave.cubicTo(920,606,1050,625,1200,588);wave.lineTo(1200,690);wave.lineTo(0,690);wave.close();
-        p.setShader(new LinearGradient(0,590,1200,690,0xff008e78,0xff00635c,Shader.TileMode.CLAMP));c.drawPath(wave,p);p.setShader(null);
-        p.setColor(0xffc5ae73);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);Path edge=new Path();edge.moveTo(0,568);edge.cubicTo(300,520,540,646,750,620);edge.cubicTo(920,606,1050,625,1200,588);c.drawPath(edge,p);p.setStyle(Paint.Style.FILL);
-        words(c,"Reservá con anticipación",64,649,31,Color.WHITE,true,700);
+        p.setShader(new LinearGradient(0,0,1200,690,new int[]{0xff003936,0xff005f56,0xff003a3d},null,Shader.TileMode.CLAMP));c.drawRect(0,0,1200,690,p);p.setShader(null);
+        Bitmap vehicle=suv();p.setFilterBitmap(true);c.drawBitmap(vehicle,null,new RectF(650,0,1200,290),p);vehicle.recycle();
+        p.setShader(new LinearGradient(570,0,865,0,new int[]{0xff034c47,0xff034c47,0x00034c47},null,Shader.TileMode.CLAMP));c.drawRect(520,0,865,295,p);p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.1f);p.setColor(0x30a0e8e5);
+        for(int n=0;n<10;n++){Path thread=new Path();thread.moveTo(0,240+n*8);thread.cubicTo(390,150+n*8,820,260+n*8,1200,90+n*8);c.drawPath(thread,p);}p.setStyle(Paint.Style.FILL);
+        logo(c,50,42,154);words(c,"Vía Traslados",234,106,65,Color.WHITE,true,470);
+        words(c,"Traslados privados",235,158,35,Color.WHITE,false,455);words(c,"con reserva previa",235,199,35,Color.WHITE,false,455);
+        band(c,p,275,-15,new int[]{0xff00a88d,0xff65f1d5,0xff007a6d});
+        band(c,p,292,0,new int[]{0xfffbffff,0xffe3f5f2,0xff9fdfd7});
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xffe2c069);Path line=new Path();line.moveTo(0,292);line.cubicTo(370,192,620,392,1200,267);c.drawPath(line,p);p.setStyle(Paint.Style.FILL);
+        p.setColor(0xffbde2dc);c.drawRect(785,346,787,564,p);
+        if(personal){
+            words(c,name,58,354,49,INK,true,690);
+            words(c,"Conductor · Vía Traslados",60,402,31,INK,false,690);
+            cardIcon(c,"whatsapp",60,432,42,GREEN);words(c,phone,121,468,40,INK,true,620);
+            cardIcon(c,"globe",60,494,42,GREEN);words(c,"viatraslados.com",121,527,33,INK,false,620);
+        }else{
+            cardIcon(c,"plane",59,326,49,GREEN);words(c,"Aeropuerto · Hoteles",126,365,37,INK,true,640);
+            cardIcon(c,"contact",59,393,49,GREEN);words(c,"Eventos y empresas",126,432,37,INK,true,640);
+            cardIcon(c,"bag",59,460,49,GREEN);words(c,"Viajes nacionales",126,499,37,INK,true,640);
+            words(c,"Traslados ejecutivos",126,546,27,GREEN,false,640);
+        }
+        band(c,p,592,12,new int[]{0xff00564c,0xff009b78,0xff003a3d});
+        band(c,p,630,-5,new int[]{0xff08b99d,0xff00584c,0xff00393c});
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xffd7ba68);line.reset();line.moveTo(0,592);line.cubicTo(370,504,620,704,1200,567);c.drawPath(line,p);p.setStyle(Paint.Style.FILL);
+        cardIcon(c,"calendar",58,617,45,Color.WHITE);words(c,"Reservá con anticipación",122,652,37,Color.WHITE,true,660);
+        p.setColor(0xff72b9ac);c.drawRoundRect(813,304,1168,664,29,29,p);p.setColor(Color.WHITE);c.drawRoundRect(809,298,1164,658,28,28,p);
+        qr(c,qr,832,309,307);words(c,"viatraslados.com",846,636,28,INK,true,280);
         return b;
     }
     Bitmap photo(Bitmap qr){
@@ -114,8 +152,7 @@ final class CommercialShareFlow {
     static String compactVcf(String name,String phone){
         if(!validContact(name,phone))throw new IllegalArgumentException("Invalid contact");
         StringBuilder b=new StringBuilder();
-        String[] parts=name.trim().split("\\s+",2);
-        String structured=(parts.length==2?escape(parts[1]):"")+";"+escape(parts[0])+";;;";
+        String structured=structuredName(name);
         for(String entry:new String[]{"BEGIN:VCARD","VERSION:3.0","N:"+structured,"FN:"+escape(name.trim()),"TEL;TYPE=CELL:"+phone,"END:VCARD"})line(b,entry);
         return b.toString();
     }
