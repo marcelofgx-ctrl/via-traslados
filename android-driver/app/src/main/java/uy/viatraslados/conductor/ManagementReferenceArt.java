@@ -123,6 +123,9 @@ final class ManagementReferenceArt {
     static void drawGlyph(Canvas c,String kind,Paint p){
         Path a=new Path();
         switch(kind){
+            case "bell":a.moveTo(3,18);a.lineTo(6,14);a.lineTo(6,9);a.cubicTo(6,4,9,3,12,3);a.cubicTo(15,3,18,4,18,9);a.lineTo(18,14);a.lineTo(21,18);a.close();c.drawPath(a,p);c.drawArc(8.5f,17.5f,15.5f,23,0,180,false,p);c.drawLine(12,1,12,3,p);break;
+            case "requests":for(int i=0;i<3;i++){c.drawCircle(3,5+i*7,1.1f,p);c.drawLine(8,5+i*7,22,5+i*7,p);}break;
+            case "file":c.drawRoundRect(4,2,20,22,2,2,p);for(int i=0;i<3;i++)c.drawLine(8,7+i*5,16,7+i*5,p);break;
             case "wifi":for(int i=0;i<3;i++){float d=9-i*3;c.drawArc(12-d,5+i*3,12+d,5+i*3+2*d,218,104,false,p);}c.drawCircle(12,18,1,p);break;
             case "leaf":a.moveTo(4,20);a.cubicTo(3,6,12,3,21,3);a.cubicTo(20,14,14,20,4,20);a.close();c.drawPath(a,p);c.drawLine(3,22,17,7,p);break;
             case "document":c.drawRoundRect(4,4,20,22,2,2,p);c.drawRoundRect(8,2,16,6,2,2,p);a.moveTo(8,13);a.lineTo(11,16);a.lineTo(17,10);c.drawPath(a,p);break;
