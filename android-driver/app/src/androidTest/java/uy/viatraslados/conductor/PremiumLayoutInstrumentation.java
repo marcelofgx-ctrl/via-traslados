@@ -977,6 +977,9 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             setField(activity,"managedOperationalRoster",new org.json.JSONArray().put(new JSONObject().put("role","admin").put("eligible",true)).put(new JSONObject().put("role","admin").put("eligible",true)).put(new JSONObject().put("role","driver").put("eligible",false)));
             setField(activity,"appUpdates",new AppUpdateFlow(activity,(method,path,payload,done)->{},()->false));
             });
+            uiStep("reference decorative asset integrity",()->{
+                for(String key:new String[]{"hero","hotel","laptop"})require(ManagementReferenceArt.bitmap(activity,key)!=null,"exact reference-derived image hash/dimensions: "+key);
+            });
             uiStep("management premium colors and native interaction states",()->{
                 require(!java.util.Arrays.equals(ManagementExperience.palette("shield"),ManagementExperience.palette("layers"))&&!java.util.Arrays.equals(ManagementExperience.palette("hotel"),ManagementExperience.palette("bell"))&&!java.util.Arrays.equals(ManagementExperience.palette("people"),ManagementExperience.palette("settings")),"distinct muted module palettes");
                 android.widget.FrameLayout button=new android.widget.FrameLayout(activity);
@@ -992,7 +995,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 // Repaint a single Drawable instance many times after real interaction
                 // state transitions. A transparent last Paint must not contaminate
                 // the following base gradient (reported on Samsung on dialog return).
-                for(String art:new String[]{"","hero","hotel","road"}){
+                for(String art:new String[]{"","hero","hotel","laptop","available","layers","active-nav"}){
                     android.widget.FrameLayout target=new android.widget.FrameLayout(activity);
                     ManagementExperience.Surface bg=ManagementExperience.surface(target,ManagementExperience.BLUE,13,art);
                     bg.setBounds(0,0,320,110);
@@ -1054,6 +1057,37 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 android.graphics.Bitmap navImage=android.graphics.Bitmap.createBitmap(px,nav.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);nav.draw(new android.graphics.Canvas(navImage));queueImage(activity,navImage,"reservation-nav-synthetic.png");
                 android.util.Log.i("ViaLayoutQA","RESERVATION_PREMIUM_NATIVE_OK");
             });
+            uiStep("full native reference dashboard on Samsung-like viewport",()->{
+                setField(activity,"visible",false);setField(activity,"tab","administrar");setField(activity,"staffName","Marcelo QA");setField(activity,"staffUserId","synthetic-reference-layout");
+                setField(activity,"driverProfile",new DriverProfileFlow(activity,(method,path,payload,done)->{}));
+                RequestMonitorService.setDesired(activity,"synthetic-reference-layout",true);
+                ViewGroup root=(ViewGroup)getField(activity,"root");root.removeAllViews();
+                java.lang.reflect.Method ref=MainActivity.class.getDeclaredMethod("renderManagementReference");ref.setAccessible(true);ref.invoke(activity);
+                float den=activity.getResources().getDisplayMetrics().density;int w=Math.round(384*den),h=Math.round(744*den);
+                root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);
+                for(String label:new String[]{"Disponible","Mi perfil","Revisar fichas","Gestión de traslados","Por aprobar","Habilitados","WEB DE PASAJEROS","Suspender solicitudes","Tráfico y seguridad","Centro de versiones","Presentación a hoteles","Alertas por conductor","Equipo y conductores","Despacho y tarifas","Centro de reservas","Configuración operativa","Administradores","Habilitados para conducir","Gestión","Solicitudes","Viajes","Historial","Ajustes"}){
+                    TextView view=find(root,label);require(view!=null&&view.getWidth()>0&&view.getHeight()>0,"reference dashboard native label "+label);
+                    android.text.Layout l=view.getLayout();require(l!=null&&l.getLineCount()>0,"measured reference label "+label);
+                    int last=l.getLineCount()-1;require(l.getEllipsisCount(last)==0&&l.getLineEnd(last)==view.getText().length(),"full reference label "+label);
+                }
+                View scroll=root.findViewWithTag("reference-management-scroll");
+                require(scroll instanceof android.widget.ScrollView,"native reference body");
+                require(!scroll.canScrollVertically(1),"normal Samsung-like viewport must not scroll: content="+((android.widget.ScrollView)scroll).getChildAt(0).getHeight()+" viewport="+scroll.getHeight());
+                require(findDescription(root,"Actualizar solicitudes")!=null&&findDescription(root,"Disponibilidad para recibir solicitudes") instanceof android.widget.Switch,"native real availability and sync");
+                require(findDescription(root,"Herramientas comerciales")!=null,"commercial menu preserved");
+                require(findDescription(root,"Ir a Gestión")!=null&&findDescription(root,"Ir a Ajustes")!=null,"real navigation preserved");
+                android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas c=new android.graphics.Canvas(image);c.drawColor(0xffdce9ea);root.draw(c);queueImage(activity,image,"management-reference-full-384x744.png");
+                // Compare ordered landmarks to the approved composition, with allowances
+                // for Android insets, real account/version data and native touch targets.
+                String[] landmarks={"Disponible","Mi perfil","Gestión de traslados","Por aprobar","WEB DE PASAJEROS","Tráfico y seguridad","Presentación a hoteles","Equipo y conductores","Centro de reservas","Administradores","Gestión"};
+                float[] expected={.15f,.30f,.39f,.45f,.52f,.60f,.67f,.74f,.81f,.88f,.96f};
+                for(int n=0;n<landmarks.length;n++){View v=find(root,landmarks[n]);android.graphics.Rect bounds=new android.graphics.Rect(0,0,v.getWidth(),v.getHeight());root.offsetDescendantRectToMyCoords(v,bounds);float actual=bounds.exactCenterY()/h;require(Math.abs(actual-expected[n])<.075f,"reference landmark "+landmarks[n]+" at "+actual+" expected "+expected[n]);android.util.Log.i("ViaManagementReference","LANDMARK "+landmarks[n]+" "+actual);}
+                ManagementExperience.restoreTree(root);
+                RequestMonitorService.setDesired(activity,"synthetic-reference-layout",false);
+                root.removeAllViews();setField(activity,"managementReferenceShown",false);setField(activity,"staffUserId","");setField(activity,"driverProfile",null);
+                android.util.Log.i("ViaLayoutQA","MANAGEMENT_REFERENCE_V1419_OK");
+            });
+            flushImages();
             java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("compactManage",LinearLayout.class);render.setAccessible(true);
             float density=activity.getResources().getDisplayMetrics().density;
             for(int width:new int[]{360,384,411}){
