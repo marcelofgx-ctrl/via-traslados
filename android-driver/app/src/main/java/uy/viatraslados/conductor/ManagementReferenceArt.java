@@ -141,6 +141,16 @@ final class ManagementReferenceArt {
             default:CommercialPremiumUi.draw(c,kind,p);
         }
     }
+    static android.graphics.drawable.Drawable compoundGlyph(Context c,String kind,int color,int dp){
+        return new android.graphics.drawable.Drawable(){
+            @Override public int getIntrinsicWidth(){return ManagementExperience.dp(c,dp);}
+            @Override public int getIntrinsicHeight(){return ManagementExperience.dp(c,dp);}
+            @Override public void draw(Canvas canvas){Rect b=getBounds();float s=Math.min(b.width(),b.height())/26f;int save=canvas.save();canvas.translate(b.left+(b.width()-24*s)/2,b.top+(b.height()-24*s)/2);canvas.scale(s,s);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);drawGlyph(canvas,kind,p);canvas.restoreToCount(save);}
+            @Override public void setAlpha(int alpha){}
+            @Override public void setColorFilter(ColorFilter filter){}
+            @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+        };
+    }
     static View medallion(Context c,String kind,int color,int inner,int edge,boolean luminous){
         FrameLayout frame=new FrameLayout(c);
         frame.setBackground(new android.graphics.drawable.Drawable(){
