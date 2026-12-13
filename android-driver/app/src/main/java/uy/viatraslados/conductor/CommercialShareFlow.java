@@ -192,14 +192,29 @@ final class CommercialShareFlow {
         File file=write("Contacto_Via_"+java.util.UUID.randomUUID().toString()+".vcf",compactVcf(name,phone).getBytes(StandardCharsets.UTF_8));
         return attachment(file,"text/x-vcard",null);
     }
+    static byte[] optimizedPhoto(Bitmap photo)throws IOException{
+        Bitmap scaled=Bitmap.createScaledBitmap(photo,288,288,true);
+        try{ByteArrayOutputStream out=new ByteArrayOutputStream();if(!scaled.compress(Bitmap.CompressFormat.JPEG,78,out))throw new IOException("Foto no disponible");
+            byte[] data=out.toByteArray();if(data.length<1024||data.length>65536)throw new IOException("Foto fuera de tamaño");return data;
+        }finally{if(scaled!=photo)scaled.recycle();}
+    }
+    Intent richContactAttachment(Bitmap photo)throws IOException{
+        File file=write("Contacto_Via_"+java.util.UUID.randomUUID().toString()+".vcf",vcf(name,phone,optimizedPhoto(photo)).getBytes(StandardCharsets.UTF_8));
+        return attachment(file,"text/x-vcard",null);
+    }
+    void sendRich(Bitmap photo){
+        if(!checkSession())return;
+        try{launchWhatsApp(richContactAttachment(photo));record("Contacto con imagen");}
+        catch(Exception e){Toast.makeText(a,"No se pudo preparar el contacto completo. Podés usar el contacto básico en Descargar archivos.",Toast.LENGTH_LONG).show();}
+    }
     void send(Bitmap card,Bitmap photo,boolean contact,String message){
         if(!checkSession())return;
         try{
             if(contact){
                 // A minimal contact, without embedded photo, folded base64 or extra fields.
-                launchWhatsApp(contactAttachment());
+                launchWhatsApp(contactAttachment());record("Contacto básico");
             }else{
-                launchWhatsApp(cardAttachment(card,message));
+                launchWhatsApp(cardAttachment(card,message));record("Tarjeta con mensaje");
             }
         }catch(Exception e){Toast.makeText(a,"No se pudo abrir el selector de envío. Intentá nuevamente.",Toast.LENGTH_LONG).show();}
     }
@@ -215,7 +230,7 @@ final class CommercialShareFlow {
         try{
             byte[] full=vcf(name,phone,image(photo,Bitmap.CompressFormat.JPEG)).getBytes(StandardCharsets.UTF_8);
             File file=write("Contacto_Via_"+java.util.UUID.randomUUID().toString().substring(0,8)+".zip",vcfArchive(full));
-            launchWhatsApp(attachment(file,"application/zip",null));
+            launchWhatsApp(attachment(file,"application/zip",null));record("Contacto completo en ZIP");
         }catch(Exception e){Toast.makeText(a,"No se pudo preparar el documento ZIP.",Toast.LENGTH_LONG).show();}
     }
     void shareCompact(){send(null,null,true,null);}
@@ -258,59 +273,96 @@ final class CommercialShareFlow {
         }catch(Exception e){resolver.delete(uri,null,null);throw new IOException("No se pudo guardar",e);}
     }
     LinearLayout panel(){
-        LinearLayout p=ui.col();p.setPadding(ui.dp(13),ui.dp(12),ui.dp(13),ui.dp(12));p.setBackground(ui.gradient(Color.WHITE,0xfff6fcf9,18,0xffcce5dd));p.setElevation(ui.dp(2));return p;
+        LinearLayout p=ui.col();p.setPadding(ui.dp(12),ui.dp(9),ui.dp(12),ui.dp(9));p.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,15,false));p.setElevation(ui.dp(2));return p;
     }
     void label(LinearLayout body,String icon,String title){
-        LinearLayout r=ui.row();r.setGravity(Gravity.CENTER_VERTICAL);r.addView(ui.glyph(icon,GREEN),new LinearLayout.LayoutParams(ui.dp(21),ui.dp(21)));TextView t=ui.text(title,14,INK,true);t.setPadding(ui.dp(8),0,0,0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));body.addView(r);
+        LinearLayout row=ui.row();row.setGravity(Gravity.CENTER_VERTICAL);row.addView(premium.glyph(icon,GREEN),new LinearLayout.LayoutParams(ui.dp(21),ui.dp(21)));TextView t=ui.text(title,14,INK,true);t.setPadding(ui.dp(8),0,0,0);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));body.addView(row);
     }
-    void smallAction(LinearLayout row,String icon,String title,Runnable run,boolean first){
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ui.dp(47),1);if(!first)lp.leftMargin=ui.dp(8);row.addView(ui.action(icon,title,false,run),lp);
+    void record(String label){
+        String key=a.commercialHistoryKey();if(key.isEmpty()||!current.getAsBoolean())return;
+        android.content.SharedPreferences prefs=a.getSharedPreferences("commercial_share_history_v1",0);
+        try{org.json.JSONArray before=new org.json.JSONArray(prefs.getString(key,"[]")),next=new org.json.JSONArray();
+            next.put(new org.json.JSONObject().put("kind",label).put("at",System.currentTimeMillis()));
+            for(int k=0;k<Math.min(39,before.length());k++)next.put(before.getJSONObject(k));prefs.edit().putString(key,next.toString()).apply();
+        }catch(org.json.JSONException ignored){}
     }
-    void exportOption(LinearLayout body,Dialog[] sheet,String icon,String title,String detail,Runnable action){
-        LinearLayout item=panel();label(item,icon,title);ui.gap(item,4);ui.line(item,detail,11,RequestsPremiumUi.MUTED,false);
-        item.setContentDescription(title);item.setFocusable(true);item.setOnClickListener(v->{if(sheet[0]!=null)sheet[0].dismiss();if(checkSession())action.run();});
-        ui.append(body,item,-2,7);
+    void showHistory(){
+        if(!checkSession())return;
+        LinearLayout body=ui.col();String key=a.commercialHistoryKey();
+        try{
+            org.json.JSONArray entries=new org.json.JSONArray(key.isEmpty()?"[]":a.getSharedPreferences("commercial_share_history_v1",0).getString(key,"[]"));
+            if(entries.length()==0)ui.line(body,"Todavía no hay acciones de compartir registradas en este dispositivo.",13,INK,false);
+            java.text.SimpleDateFormat date=new java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm",new java.util.Locale("es","UY"));date.setTimeZone(java.util.TimeZone.getTimeZone("America/Montevideo"));
+            for(int i=0;i<entries.length();i++){org.json.JSONObject row=entries.getJSONObject(i);LinearLayout item=panel();label(item,"clock",row.optString("kind"));ui.line(item,date.format(new java.util.Date(row.optLong("at")))+" · Selector abierto",11,INK,false);ui.append(body,item,-2,6);}
+        }catch(org.json.JSONException ignored){ui.line(body,"No se pudo leer el historial local.",13,INK,false);}
+        ui.sheet("Historial de envíos","Acciones locales iniciadas; WhatsApp no confirma la entrega a esta app.",body);
     }
-    void openExportMenu(Bitmap card,Bitmap photo){
+    void exportOption(LinearLayout body,Dialog[] sheet,String icon,String title,String detail,int[] colors,Runnable action){
+        ui.append(body,premium.option(icon,title,detail,colors,()->{if(sheet[0]!=null)sheet[0].dismiss();if(checkSession())action.run();}),-2,7);
+    }
+    void openExportMenu(Bitmap card,Bitmap photo,EditText msg){
         if(!checkSession())return;
         LinearLayout body=ui.col();Dialog[] sheet={null};
-        exportOption(body,sheet,"document","Guardar tarjeta PNG","Imagen comercial con QR",()->download(card,photo,false));
-        exportOption(body,sheet,"person","Guardar contacto básico","Nombre y teléfono en formato VCF",this::downloadCompact);
-        exportOption(body,sheet,"document","Guardar VCF completo","Incluye foto corporativa, empresa y sitio web",()->download(card,photo,true));
-        exportOption(body,sheet,"send","Compartir VCF completo en ZIP","Archivo para importar manualmente a la agenda",()->shareArchive(photo));
+        exportOption(body,sheet,"download","Guardar tarjeta PNG","Imagen comercial con QR",CommercialPremiumUi.EMERALD,()->download(card,photo,false));
+        exportOption(body,sheet,"contact","Guardar VCF completo","Incluye foto corporativa, empresa y sitio web",CommercialPremiumUi.BLUE,()->download(card,photo,true));
+        exportOption(body,sheet,"contact","Guardar contacto básico","Nombre y teléfono en formato VCF",CommercialPremiumUi.BLUE,this::downloadCompact);
+        exportOption(body,sheet,"send","Compartir tarjeta personal","Imagen PNG con el mensaje editable",CommercialPremiumUi.EMERALD,()->send(card,photo,false,msg.getText().toString()));
+        exportOption(body,sheet,"whatsapp","Enviar contacto básico","Alternativa si WhatsApp rechaza la foto",CommercialPremiumUi.GOLD,this::shareCompact);
+        exportOption(body,sheet,"download","Compartir VCF completo en ZIP","Importación manual con la foto",CommercialPremiumUi.VIOLET,()->shareArchive(photo));
         sheet[0]=ui.sheet("Descargar y compartir","Elegí el formato que necesitás",body);
+    }
+    void pageMenu(View anchor,Dialog page,boolean contact){
+        if(!checkSession())return;
+        LinearLayout menu=ui.col();menu.setPadding(ui.dp(9),ui.dp(8),ui.dp(9),ui.dp(8));menu.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,17,false));
+        PopupWindow popup=new PopupWindow(menu,Math.min(ui.dp(290),a.getResources().getDisplayMetrics().widthPixels-ui.dp(24)),-2,true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));popup.setElevation(ui.dp(8));popup.setOutsideTouchable(true);
+        ui.append(menu,premium.option("send","Compartir tarjeta","",CommercialPremiumUi.EMERALD,()->{popup.dismiss();if(checkSession()&&contact){page.dismiss();open(false);}}),50,0);
+        ui.append(menu,premium.option("contact","Compartir mi contacto","",CommercialPremiumUi.BLUE,()->{popup.dismiss();if(checkSession()&&!contact){page.dismiss();open(true);}}),50,6);
+        ui.append(menu,premium.option("clock","Historial de envíos","",CommercialPremiumUi.GOLD,()->{popup.dismiss();showHistory();}),50,6);
+        ui.append(menu,premium.option("settings","Configuración","",CommercialPremiumUi.VIOLET,()->{popup.dismiss();if(checkSession()){page.dismiss();a.openCommercialSettings();}}),50,6);
+        popup.showAsDropDown(anchor,0,ui.dp(5),Gravity.END);
+    }
+    void tile(LinearLayout row,String icon,String title,int[] colors,Runnable action){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(66),1);if(row.getChildCount()>0)p.leftMargin=ui.dp(6);
+        row.addView(premium.tile(icon,title,colors,action),p);
     }
     Dialog open(boolean contact){
         if(!current.getAsBoolean())return null;
         if(contact&&!validContact(name,phone)){new android.app.AlertDialog.Builder(a).setTitle("Contacto no disponible").setMessage("No encontramos un teléfono válido en tu sesión. Volvé a ingresar con tu cuenta.").setPositiveButton("Entendido",null).show();return null;}
         try{
             Bitmap qr=officialQr(),card=card(qr,contact),photo=contact?photo(qr):null;
-            LinearLayout body=ui.col();
-            LinearLayout cardPanel=panel();label(cardPanel,"document",contact?"Tu tarjeta de contacto":"Tarjeta institucional");ui.gap(cardPanel,9);
-            ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setContentDescription("Tarjeta Vía Traslados con QR institucional");preview.setBackground(ui.gradient(Color.WHITE,Color.WHITE,12,0xffcce5dd));preview.setClipToOutline(true);preview.setOnClickListener(v->{if(!checkSession())return;ImageView full=new ImageView(a);full.setImageBitmap(card);full.setAdjustViewBounds(true);new android.app.AlertDialog.Builder(a).setTitle("Tarjeta Vía Traslados").setView(full).setPositiveButton("Cerrar",null).show();});cardPanel.addView(preview,new LinearLayout.LayoutParams(-1,-2));
-            ui.gap(cardPanel,7);ui.line(cardPanel,"QR oficial · Tocá la tarjeta para ampliarla",11,GREEN,true);ui.append(body,cardPanel,-2,0);
-            EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(INK);msg.setText(contact?"¡Hola! Soy "+firstName(name)+", de Vía Traslados. Te comparto mi tarjeta de contacto.":MESSAGE);msg.setGravity(Gravity.TOP);msg.setMinLines(2);msg.setContentDescription("Mensaje de la tarjeta");msg.setPadding(ui.dp(12),ui.dp(10),ui.dp(12),ui.dp(10));msg.setBackground(ui.gradient(Color.WHITE,0xfff1faf6,12,0xffcce5dd));
-            LinearLayout note=panel();label(note,"edit","Mensaje breve");ui.append(note,msg,-2,8);ui.gap(note,5);ui.line(note,"Se adjunta la imagen. Elegí WhatsApp y luego el destinatario.",11,RequestsPremiumUi.MUTED,false);ui.append(body,note,-2,10);
-            if(contact){
-                LinearLayout info=panel();label(info,"person","Contacto para guardar en agenda");
-                ui.gap(info,6);ui.line(info,name+" · "+phone,13,INK,true);
-                ui.line(info,"Envío ligero: nombre y celular. La foto, empresa y sitio web se conservan en la descarga completa.",11,RequestsPremiumUi.MUTED,false);
-                ui.append(body,info,-2,10);
-            }
-            ui.gap(body,10);
             Dialog page=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
-            LinearLayout root=ui.col();root.setBackgroundColor(0xfff2f8f6);root.setPadding(ui.dp(14),ui.dp(8),ui.dp(14),ui.dp(10));
-            LinearLayout heading=ui.row();heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(ui.icon("left","Volver",page::dismiss),new LinearLayout.LayoutParams(ui.dp(42),ui.dp(42)));
-            LinearLayout title=ui.col();title.setPadding(ui.dp(10),0,0,0);ui.line(title,contact?"Compartir mi contacto":"Enviar tarjeta",20,INK,true);ui.line(title,contact?"Tarjeta personal · Vía Traslados":"WhatsApp · Vía Traslados",12,GREEN,false);heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));root.addView(heading);ui.gap(root,12);
-            ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-            LinearLayout actions=ui.col();actions.setPadding(0,ui.dp(8),0,0);
-            ui.append(actions,ui.action("send","Enviar por WhatsApp",true,()->send(card,photo,false,msg.getText().toString())),52,0);
-            if(contact)ui.append(actions,ui.action("person","Enviar contacto VCF",false,()->send(card,photo,true,null)),48,7);
-            ui.append(actions,ui.action("document",contact?"Descargar archivos":"Descargar tarjeta",false,()->{
-                if(!contact){download(card,photo,false);return;}
-                openExportMenu(card,photo);
-            }),46,7);
-            root.addView(actions,new LinearLayout.LayoutParams(-1,-2));root.setFocusableInTouchMode(true);root.requestFocus();page.setContentView(root);page.show();Window w=page.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xfff2f8f6);w.setNavigationBarColor(0xfff2f8f6);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+            LinearLayout root=ui.col();root.setBackground(CommercialPremiumUi.finish(a,new int[]{0xfffaffff,0xfff0faf8,0xffd6f5ee},0,false));
+            LinearLayout header=ui.row();header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(ui.dp(8),ui.dp(8),ui.dp(8),ui.dp(8));header.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.HEADER,0,true));
+            header.addView(premium.icon("left","Volver",page::dismiss),new LinearLayout.LayoutParams(ui.dp(32),ui.dp(38)));
+            ImageView emblem=new ImageView(a);emblem.setImageResource(R.drawable.driver_icon);emblem.setScaleType(ImageView.ScaleType.FIT_CENTER);LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(ui.dp(36),ui.dp(36));ep.leftMargin=ui.dp(6);header.addView(emblem,ep);
+            LinearLayout brand=ui.col();brand.setPadding(ui.dp(7),0,ui.dp(4),0);TextView brandName=ui.text("Vía Traslados",15,Color.WHITE,true);brandName.setSingleLine(true);brandName.setEllipsize(TextUtils.TruncateAt.END);brand.addView(brandName);ui.line(brand,"TRASLADOS PRIVADOS",8,0xffd8fff3,false);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+            TextView update=ui.text("↑ Actualizar",11,Color.WHITE,true);update.setGravity(Gravity.CENTER);update.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.EMERALD,18,true));update.setVisibility(View.GONE);LinearLayout.LayoutParams up=new LinearLayout.LayoutParams(ui.dp(78),ui.dp(34));up.rightMargin=ui.dp(5);header.addView(update,up);
+            FrameLayout refresh=premium.icon("refresh","Actualizar solicitudes",a::syncCommercialData);header.addView(refresh,new LinearLayout.LayoutParams(ui.dp(36),ui.dp(38)));
+            FrameLayout more=premium.icon("more","Herramientas comerciales",()->{});more.setOnClickListener(v->pageMenu(more,page,contact));LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(ui.dp(36),ui.dp(38));mp.leftMargin=ui.dp(5);header.addView(more,mp);
+            root.addView(header,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout body=ui.col();body.setPadding(ui.dp(13),ui.dp(11),ui.dp(13),ui.dp(9));
+            LinearLayout intro=ui.row();intro.setGravity(Gravity.CENTER_VERTICAL);
+            FrameLayout badge=new FrameLayout(a);badge.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.EMERALD,13,true));badge.setElevation(ui.dp(3));badge.addView(premium.glyph("contact",Color.WHITE),new FrameLayout.LayoutParams(ui.dp(28),ui.dp(28),Gravity.CENTER));intro.addView(badge,new LinearLayout.LayoutParams(ui.dp(46),ui.dp(46)));
+            LinearLayout introWords=ui.col();introWords.setPadding(ui.dp(10),0,0,0);ui.line(introWords,contact?"Compartir mi contacto":"Compartir tarjeta",20,INK,true);ui.line(introWords,contact?"Enviá tu contacto con imagen y datos comerciales.":"Enviá nuestra presentación con QR y mensaje personalizado.",12,INK,false);intro.addView(introWords,new LinearLayout.LayoutParams(0,-2,1));ui.append(body,intro,-2,0);
+            ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setContentDescription("Tarjeta Vía Traslados con QR institucional");preview.setBackground(ui.gradient(Color.WHITE,Color.WHITE,15,0xff95dacc));preview.setClipToOutline(true);preview.setElevation(ui.dp(4));
+            preview.setOnClickListener(v->{if(!checkSession())return;ImageView full=new ImageView(a);full.setImageBitmap(card);full.setAdjustViewBounds(true);LinearLayout imageBody=ui.col();imageBody.addView(full);ui.append(imageBody,premium.button("globe","Abrir sitio web",false,()->{if(checkSession())try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(WEB)));}catch(Exception e){Toast.makeText(a,"No se pudo abrir la web.",Toast.LENGTH_SHORT).show();}}),46,8);ui.sheet("Tarjeta Vía Traslados","QR oficial · viatraslados.com",imageBody);});
+            ui.append(body,preview,-2,12);
+            if(contact){LinearLayout info=panel();label(info,"contact","Contacto para guardar en agenda");ui.line(info,"VCF con foto corporativa · alternativa básica disponible",11,INK,false);ui.append(body,info,-2,9);}
+            EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(INK);msg.setText(contact?"¡Hola! Soy "+firstName(name)+", de Vía Traslados. Te comparto mi tarjeta de contacto.":MESSAGE);msg.setGravity(Gravity.TOP);msg.setMinLines(2);msg.setMaxLines(3);msg.setContentDescription("Mensaje de la tarjeta");msg.setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(8));msg.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,13,false));
+            LinearLayout note=ui.col();label(note,"message",contact?"Mensaje breve (para imagen)":"Mensaje a enviar (editable)");ui.append(note,msg,-2,5);ui.append(body,note,-2,10);
+            ui.append(body,premium.button("whatsapp","Enviar por WhatsApp",true,()->{if(contact)sendRich(photo);else send(card,photo,false,msg.getText().toString());}),51,11);
+            ui.append(body,premium.button("download",contact?"Descargar archivos":"Descargar tarjeta",false,()->{if(contact)openExportMenu(card,photo,msg);else download(card,photo,false);}),46,8);
+            LinearLayout toolsTitle=ui.row();toolsTitle.setGravity(Gravity.CENTER);View left=new View(a),right=new View(a);left.setBackgroundColor(0xff75cbbc);right.setBackgroundColor(0xff75cbbc);toolsTitle.addView(left,new LinearLayout.LayoutParams(0,ui.dp(1),1));TextView tools=ui.text("Herramientas",13,INK,true);tools.setPadding(ui.dp(10),0,ui.dp(10),0);toolsTitle.addView(tools);toolsTitle.addView(right,new LinearLayout.LayoutParams(0,ui.dp(1),1));ui.append(body,toolsTitle,24,9);
+            LinearLayout tiles=ui.row();tiles.setClipChildren(false);tiles.setClipToPadding(false);
+            tile(tiles,"contact","Contacto",CommercialPremiumUi.EMERALD,()->{if(checkSession()&&!contact){page.dismiss();open(true);}else if(checkSession())preview.performClick();});
+            tile(tiles,"send","Envíos",CommercialPremiumUi.BLUE,()->{if(checkSession()&&contact){page.dismiss();open(false);}else if(checkSession())msg.requestFocus();});
+            tile(tiles,"clock","Historial",CommercialPremiumUi.GOLD,this::showHistory);
+            tile(tiles,"settings","Configuración",CommercialPremiumUi.VIOLET,()->{if(checkSession()){page.dismiss();a.openCommercialSettings();}});
+            ui.append(body,tiles,-2,6);
+            ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+            root.setFocusableInTouchMode(true);root.requestFocus();page.setContentView(root);page.show();Window w=page.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xff003c38);w.setNavigationBarColor(0xffeffaf7);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+            a.bindCommercialUpdate(update,page::dismiss);page.setOnDismissListener(d->a.clearCommercialUpdate(update));
             return page;
         }catch(Exception e){Toast.makeText(a,"No se pudo preparar la tarjeta. No se enviará un QR incorrecto.",Toast.LENGTH_LONG).show();return null;}
     }
