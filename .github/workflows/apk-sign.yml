@@ -155,3 +155,29 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash /tmp/via-upgrade.sh
+  review-signed:
+    needs: [release-stage, candidate-verified, sign, validate]
+    if: >-
+      !cancelled() && github.repository == 'marcelofgx-ctrl/via-traslados' &&
+      github.ref == 'refs/heads/via-production-release' && github.ref_protected &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      needs.release-stage.result == 'success' &&
+      ((needs.release-stage.outputs.code != '' && needs.candidate-verified.result == 'success' &&
+        needs.sign.result == 'success' && needs.validate.result == 'success') ||
+       (github.event_name == 'push' && needs.release-stage.outputs.code == '' &&
+        needs.sign.result == 'skipped' && needs.validate.result == 'skipped'))
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Prepare signed review or compare the already sealed record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_CODE: ${{ needs.release-stage.outputs.code }}
+          CANDIDATE_SHA: ${{ needs.sign.outputs.candidate_sha }}
+          RECOVERY_SHA: ${{ needs.sign.outputs.recovery_sha }}
+        run: node scripts/apk-review-signed.cjs
