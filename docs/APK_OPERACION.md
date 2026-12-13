@@ -17,6 +17,14 @@ El revisor de compilaciones en `main` y el trabajo `review-signed` de esta rama 
 
 En una conversación normal con acceso de escritura al repositorio se pueden preparar las PR de datos. La capacidad de fusionarlas depende de la identidad, las reglas de GitHub y las aprobaciones vigentes. La compilación, la firma, la distribución y la rotación se ejecutan en GitHub Actions después de los cambios aprobados. No se necesita crear un workflow por versión.
 
+## Control de cada PR antes de la firma o publicación
+
+En la ejecución de QA funcional, abrir el trabajo obligatorio `test` y buscar `APK_PR_CHECK`. Si cambia el registro, el control compara el árbol de fusión con la base de la PR, exige que solo cambie `releases/android/ledger.json` y valida una única transición. Compara también el historial, el formato y las pruebas del canal privado. Las sesiones, los tickets y la base SQLite de estas pruebas son sintéticos.
+
+Antes de fusionar, cotejar `stage`, `code`, `base` y `proposedBlob` con la etapa, el código, la base y el `expectedBlob` de la propuesta `APK_EVIDENCE`. Si difieren, detener la integración y revisar la evidencia. La etapa `none` es normal para mantenimiento sin cambios de registro. Usar la cabeza exacta revisada y esperar los controles `test` y `safety`.
+
+Los dos merges siguen a cargo del propietario. Las tareas de lectura carecen de permisos para crear o aprobar PR. Además, un push con el token interno de Actions no activa el flujo siguiente por push. No utilizar credenciales personales en los workflows. Si una conversación no tiene escritura autorizada o una operación es rechazada, conservar la propuesta para la aprobación permitida en GitHub.
+
 ## Contingencia desde el teléfono
 
 Desde Chrome, abrir el workflow correspondiente y tocar **Run workflow**. Elegir la rama **via-production-release**. Para publicar, indicar el código ordinario y **candidate**. Para ofrecer su rollback al fundador, usar el mismo código ordinario y elegir **recovery**. Antes de reintentar una firma, comprobar el registro protegido de reserva y el artefacto generado. Un intento ambiguo de firma requiere reconciliar la reserva antes de continuar.
