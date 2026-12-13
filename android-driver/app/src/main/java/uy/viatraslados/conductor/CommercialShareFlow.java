@@ -87,7 +87,7 @@ final class CommercialShareFlow {
     }
     static void band(Canvas c,Paint p,float y,float offset,int[] colors){
         Path wave=new Path();wave.moveTo(0,y);wave.cubicTo(370,y-100+offset,620,y+100+offset,1200,y-25);wave.lineTo(1200,690);wave.lineTo(0,690);wave.close();
-        p.setShader(new LinearGradient(0,y-75,1200,690,colors,null,Shader.TileMode.CLAMP));c.drawPath(wave,p);p.setShader(null);
+        p.setColor(Color.WHITE);p.setShader(new LinearGradient(0,y-75,1200,690,colors,null,Shader.TileMode.CLAMP));c.drawPath(wave,p);p.setShader(null);
     }
     static void cardIcon(Canvas c,String name,float x,float y,float size,int color){
         Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setColor(color);pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(2.2f);pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);
