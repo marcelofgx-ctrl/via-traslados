@@ -39,6 +39,7 @@ final class CommercialPremiumUi {
             p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(x,y,x,y+h*.48f,dark?0x35ffffff:0xaaffffff,0x00ffffff,Shader.TileMode.CLAMP));c.drawRect(r,p);p.setShader(null);
             c.restore();p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.2f);p.setColor(dark?0xff80ebcf:0xffa3dcd1);r.inset(.8f,.8f);c.drawRoundRect(r,radius,radius,p);p.setStyle(Paint.Style.FILL);
         }
+        @Override public void getOutline(Outline outline){outline.setRoundRect(getBounds(),radius);}
         @Override public void setAlpha(int alpha){p.setAlpha(alpha);}
         @Override public void setColorFilter(ColorFilter filter){p.setColorFilter(filter);}
         @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
@@ -70,7 +71,7 @@ final class CommercialPremiumUi {
     static final class Glyph extends View {
         final String kind;final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         Glyph(Context c,String kind,int color){super(c);this.kind=kind;p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);float k=Math.min(getWidth(),getHeight())/24f;c.save();c.translate((getWidth()-24*k)/2,(getHeight()-24*k)/2);c.scale(k,k);draw(c,kind,p);c.restore();}
+        @Override protected void onDraw(Canvas c){super.onDraw(c);float k=Math.min(getWidth(),getHeight())/24f;c.save();c.translate((getWidth()-24*k)/2,(getHeight()-24*k)/2);c.scale(k,k);CommercialPremiumUi.draw(c,kind,p);c.restore();}
     }
     static void draw(Canvas c,String kind,Paint p){
         Path q=new Path();
