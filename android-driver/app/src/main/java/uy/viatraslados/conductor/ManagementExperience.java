@@ -5,7 +5,9 @@ import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
-import android.media.ToneGenerator;
+import android.media.AudioTrack;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -55,7 +57,7 @@ final class ManagementExperience {
             float w=b.width(),h=b.height(),x=b.left,y=b.top;
             Path clip=new Path();clip.addRoundRect(b,radius,radius,Path.Direction.CW);c.save();c.clipPath(clip);
             p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(x,y,x+w,y+h,colors,null,Shader.TileMode.CLAMP));c.drawRect(b,p);p.setShader(null);
-            Bitmap image="hero".equals(art)?DashboardArt.bitmap("road"):DashboardArt.bitmap(art);
+            Bitmap image="hero".equals(art)&&context instanceof MainActivity?AuthArt.car((MainActivity)context):DashboardArt.bitmap(art);
             if(image!=null){float aw=w*("hero".equals(art)?.55f:.35f);RectF dst=new RectF(b.right-aw,y,b.right,b.bottom);
                 int layer=c.saveLayer(dst,null);p.setAlpha("hero".equals(art)?190:120);
                 float scale=Math.max(dst.width()/image.getWidth(),dst.height()/image.getHeight());
@@ -90,9 +92,15 @@ final class ManagementExperience {
             if(audio==null||audio.getRingerMode()!=AudioManager.RINGER_MODE_NORMAL||Settings.System.getInt(c.getContentResolver(),Settings.System.SOUND_EFFECTS_ENABLED,1)==0)return;
             android.app.NotificationManager nm=(android.app.NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
             if(nm!=null&&nm.getCurrentInterruptionFilter()!=android.app.NotificationManager.INTERRUPTION_FILTER_ALL)return;
-            ToneGenerator tone=new ToneGenerator(AudioManager.STREAM_SYSTEM,18);
-            tone.startTone(ToneGenerator.TONE_PROP_ACK,75);
-            new Handler(Looper.getMainLooper()).postDelayed(tone::release,150);
+            // Original, quiet 110 ms mallet-like two-harmonic cue, not a trip alert.
+            // System sonification stream honors device sound settings and silent mode.
+            int rate=24000,count=2640;short[] samples=new short[count];
+            for(int i=0;i<count;i++){double t=i/(double)rate,fade=Math.min(1,i/120.0)*Math.pow(1-i/(double)count,2.5);
+                samples[i]=(short)(3000*fade*(Math.sin(2*Math.PI*392*t)+.34*Math.sin(2*Math.PI*588*t)+.12*Math.sin(2*Math.PI*784*t)));}
+            AudioTrack track=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(count*2).build();
+            try{if(track.getState()!=AudioTrack.STATE_INITIALIZED||track.write(samples,0,count)!=count){track.release();return;}track.setVolume(.55f);track.play();}
+            catch(RuntimeException e){track.release();return;}
+            new Handler(Looper.getMainLooper()).postDelayed(track::release,200);
         }catch(RuntimeException ignored){}
     }
     static void interactive(View view){
@@ -111,7 +119,7 @@ final class ManagementExperience {
     }
     static void press(View v,boolean down){
         Drawable d=v.getBackground();
-        if(d instanceof Surface){Surface s=(Surface)d;s.pressed=down?1f:0f;s.invalidateSelf();}
+        if(d instanceof Surface){Surface s=(Surface)d;if(down){s.pressed=1;s.invalidateSelf();}else if(animations(v.getContext())){v.postDelayed(()->{if(!v.isPressed()){s.pressed=0;s.invalidateSelf();}},100);}else{s.pressed=0;s.invalidateSelf();}}
         if(animations(v.getContext()))v.animate().scaleX(down?.975f:1f).scaleY(down?.975f:1f).setDuration(down?85:160).setInterpolator(new DecelerateInterpolator()).start();
     }
     static void click(View v,Runnable action){interactive(v);v.setOnClickListener(w->{sound(w.getContext());action.run();});}
