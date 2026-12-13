@@ -289,6 +289,43 @@
       "recoveryCode": 4197,
       "recoveryVersion": "0.1.4.13-rollback",
       "recoverySource": "57bedcd30362c33f0fca5c55787369f5ded8a5fb",
+      "channel": "founder",
+      "buildRun": 49117656572,
+      "buildBranch": "via-v1414-commercial-premium-20261213",
+      "buildCommit": "8bf368d40bae2d3cd8d513f2e253774c3df37482",
+      "approvedBuildWorkflowBlob": "946b506e03a2150622ff24dfc94785e26a0432e5",
+      "approvedBuildEvent": "push",
+      "approvedBuildAttempt": 1,
+      "approvedBuildLedgerBlob": "e35bdd922ea1bfe6a863432496032c111c80877f",
+      "buildWorkflow": "apk-build.yml",
+      "unsignedCandidate": {
+        "id": 16678105772,
+        "archiveSha256": "ba859997a5ed238fd140861060a4caa4fb20d18bcd734155ac516db1e85e0a28",
+        "apkSha256": "9116040544070208d528ce7467ab2acbd13d1d4b02cd69af53741db2efe368ba"
+      },
+      "unsignedRecovery": {
+        "id": 16678105798,
+        "archiveSha256": "8dd346aefc8b3f2c2880190a8f18ca22e75a3cbc16017486802e75e569a82691",
+        "apkSha256": "91df0f78d467850c2b0fee2054117cbd719b6ac24239f565c843a79b83dbebd8"
+      },
+      "signingRun": 49119196070,
+      "signingCommit": "409b4d80f9d97042b8229272dbecaa0ab5040092",
+      "signingWorkflow": "apk-sign.yml",
+      "artifactId": 16678048479,
+      "artifactName": "via-v1414-and-recovery-encrypted",
+      "artifactDigest": "c89fac9d90bca56d23e3694930ebaa74ea4107bd321eac3ac6ef4a119d21f3b9",
+      "sha256": "93f9632be72853db68fc5d99d1d35eaf233afc02a9fb0b204330202faff2d8e1",
+      "recoverySha256": "24c83f3da476648540686942c25c5aad1d39b3e99442905ddc6bb085291deb07",
+      "testedPreviousCode": 4194,
+      "testedPreviousSha256": "1ab17f8c5892220f49e58c749ad5d98562a9d20efb0ef141f4879597c03bc7fc"
+    },
+    {
+      "code": 4198,
+      "version": "0.1.4.15",
+      "source": "28459f9642f2e7b2e603894377fa61c7d084fc0a",
+      "recoveryCode": 4199,
+      "recoveryVersion": "0.1.4.14-rollback",
+      "recoverySource": "19e86fe4f0e3a5306279c1713cedba855076cb8b",
       "channel": "founder"
     }
   ]
