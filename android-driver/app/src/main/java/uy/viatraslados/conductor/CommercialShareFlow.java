@@ -119,10 +119,14 @@ final class CommercialShareFlow {
             cardIcon(c,"whatsapp",60,432,42,GREEN);words(c,phone,121,468,40,INK,true,620);
             cardIcon(c,"globe",60,494,42,GREEN);words(c,"viatraslados.com",121,527,33,INK,false,620);
         }else{
-            cardIcon(c,"plane",59,326,49,GREEN);words(c,"Aeropuerto · Hoteles",126,365,37,INK,true,640);
-            cardIcon(c,"contact",59,393,49,GREEN);words(c,"Eventos y empresas",126,432,37,INK,true,640);
-            cardIcon(c,"bag",59,460,49,GREEN);words(c,"Viajes nacionales",126,499,37,INK,true,640);
-            words(c,"Traslados ejecutivos",126,546,27,GREEN,false,640);
+            // Same approved card, same art, QR and footer. Only compact the left
+            // text rows to fit the account's name and commercial telephone.
+            cardIcon(c,"plane",59,320,42,GREEN);words(c,"Aeropuerto · Hoteles",126,354,35,INK,true,640);
+            cardIcon(c,"contact",59,369,42,GREEN);words(c,"Eventos y empresas",126,403,35,INK,true,640);
+            cardIcon(c,"bag",59,418,42,GREEN);words(c,"Viajes nacionales",126,452,35,INK,true,640);
+            words(c,"Traslados ejecutivos",126,482,26,GREEN,false,640);
+            cardIcon(c,"contact",64,488,33,GREEN);words(c,name,126,516,31,INK,true,640);
+            cardIcon(c,"whatsapp",64,524,33,GREEN);words(c,phone,126,551,30,GREEN,true,640);
         }
         band(c,p,592,12,new int[]{0xff00564c,0xff009b78,0xff003a3d});
         band(c,p,630,-5,new int[]{0xff08b99d,0xff00584c,0xff00393c});
@@ -133,9 +137,11 @@ final class CommercialShareFlow {
         return b;
     }
     Bitmap photo(Bitmap qr){
-        Bitmap b=Bitmap.createBitmap(720,720,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);c.drawColor(Color.WHITE);
-        p.setColor(0xffe6f6f0);c.drawCircle(360,360,345,p);p.setColor(Color.WHITE);c.drawRoundRect(100,80,620,640,45,45,p);
-        logo(c,238,68,244);qr(c,qr,188,318,344);return b;
+        // Quick Trip uses a standalone corporate avatar, not a miniature business
+        // card. Our original corporate resource is a vector; render only that logo
+        // at a fixed square size with an opaque background for JPEG import.
+        Bitmap b=Bitmap.createBitmap(360,360,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(b);c.drawColor(0xff003b38);logo(c,0,0,360);return b;
     }
     File write(String filename,byte[] bytes)throws IOException{
         File folder=new File(a.getCacheDir(),"commercial_share");if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("No se pudo preparar el archivo");
@@ -201,7 +207,8 @@ final class CommercialShareFlow {
     }
     static byte[] optimizedPhoto(Bitmap photo)throws IOException{
         if(photo==null)throw new IOException("Imagen no disponible");
-        // Preserve the full corporate logo and official QR at contact-import resolution.
+        // Encode the standalone corporate logo once as a JPEG; embed the same
+        // byte sequence directly in the vCard, as in Quick Trip R21.3.
         byte[] bytes=image(photo,Bitmap.CompressFormat.JPEG);
         if(bytes.length<1024||bytes.length>512000)throw new IOException("Foto fuera del tamaño admitido por el formato Quick Trip");
         return bytes;
@@ -217,7 +224,7 @@ final class CommercialShareFlow {
     }
     void sendRich(Bitmap photo,boolean document){
         if(!checkSession())return;
-        try{launchWhatsApp(richContactAttachment(photo,document));record(document?"Archivo VCF con logo y QR":"Contacto nativo con imagen");}
+        try{launchWhatsApp(richContactAttachment(photo,document));record(document?"Archivo VCF con logo":"Contacto nativo con logo");}
         catch(Exception e){Toast.makeText(a,"No se pudo compartir el VCF. Podés enviarlo como ZIP o contacto nativo desde Descargar archivos.",Toast.LENGTH_LONG).show();}
     }
     void send(Bitmap card,Bitmap photo,boolean contact,String message){
@@ -320,7 +327,7 @@ final class CommercialShareFlow {
         exportOption(body,sheet,"contact","Guardar VCF completo","Incluye foto corporativa, empresa y sitio web",CommercialPremiumUi.BLUE,()->download(card,photo,true));
         exportOption(body,sheet,"contact","Guardar contacto básico","Nombre y teléfono en formato VCF",CommercialPremiumUi.BLUE,this::downloadCompact);
         exportOption(body,sheet,"send","Compartir tarjeta personal","Imagen PNG con el mensaje editable",CommercialPremiumUi.EMERALD,()->send(card,photo,false,msg.getText().toString()));
-        exportOption(body,sheet,"whatsapp","Enviar contacto nativo con imagen","WhatsApp puede sustituir la foto por el avatar",CommercialPremiumUi.BLUE,()->sendRich(photo,false));
+        exportOption(body,sheet,"whatsapp","Compartir archivo VCF con logo","Conserva el archivo original para importarlo",CommercialPremiumUi.BLUE,()->sendRich(photo,true));
         exportOption(body,sheet,"whatsapp","Enviar contacto básico","Solo nombre y teléfono",CommercialPremiumUi.GOLD,this::shareCompact);
         exportOption(body,sheet,"download","Compartir VCF completo en ZIP","Importación manual con la foto",CommercialPremiumUi.VIOLET,()->shareArchive(photo));
         sheet[0]=ui.sheet("Descargar y compartir","Elegí el formato que necesitás",body);
@@ -340,7 +347,7 @@ final class CommercialShareFlow {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(66),1);if(row.getChildCount()>0)p.leftMargin=ui.dp(6);
         row.addView(premium.tile(icon,title,colors,action),p);
     }
-    void confirmPhone(Dialog page){
+    void confirmPhone(Dialog page,boolean contact){
         if(!checkSession())return;
         if(!a.commercialPhoneCanEdit())return;
         LinearLayout body=panel();label(body,"contact","Teléfono de tu tarjeta");
@@ -351,14 +358,14 @@ final class CommercialShareFlow {
             String value=recipient(field.getText().toString());
             if(!validContact(name,value)){field.setError("Ingresá un teléfono válido con código de país");return;}
             if(!checkSession()||!a.saveCommercialPhone(value))return;
-            if(dialog[0]!=null)dialog[0].dismiss();if(page!=null)page.dismiss();a.openCommercialShare(true);
+            if(dialog[0]!=null)dialog[0].dismiss();if(page!=null)page.dismiss();a.openCommercialShare(contact);
         }),48,8);
         dialog[0]=ui.sheet("Confirmá tu contacto","El número debe coincidir con el que querés compartir.",body);
     }
     Dialog open(boolean contact){
         if(!current.getAsBoolean())return null;
-        if(contact&&a.commercialPhoneNeedsConfirmation()){confirmPhone(null);return null;}
-        if(contact&&!validContact(name,phone)){new android.app.AlertDialog.Builder(a).setTitle("Contacto no disponible").setMessage("No encontramos un teléfono válido en tu sesión. Volvé a ingresar con tu cuenta.").setPositiveButton("Entendido",null).show();return null;}
+        if(a.commercialPhoneNeedsConfirmation()){confirmPhone(null,contact);return null;}
+        if(!validContact(name,phone)){new android.app.AlertDialog.Builder(a).setTitle("Contacto no disponible").setMessage("No encontramos un teléfono válido en tu sesión. Volvé a ingresar con tu cuenta.").setPositiveButton("Entendido",null).show();return null;}
         try{
             Bitmap qr=officialQr(),card=card(qr,contact),photo=contact?photo(qr):null;
             Dialog page=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
@@ -378,10 +385,10 @@ final class CommercialShareFlow {
             ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setContentDescription("Tarjeta Vía Traslados con QR institucional");preview.setBackground(ui.gradient(Color.WHITE,Color.WHITE,15,0xff95dacc));preview.setClipToOutline(true);preview.setElevation(ui.dp(4));
             preview.setOnClickListener(v->{if(!checkSession())return;ImageView full=new ImageView(a);full.setImageBitmap(card);full.setAdjustViewBounds(true);LinearLayout imageBody=ui.col();imageBody.addView(full);ui.append(imageBody,premium.button("globe","Abrir sitio web",false,()->{if(checkSession())try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(WEB)));}catch(Exception e){Toast.makeText(a,"No se pudo abrir la web.",Toast.LENGTH_SHORT).show();}}),46,8);ui.sheet("Tarjeta Vía Traslados","QR oficial · viatraslados.com",imageBody);});
             ui.append(body,preview,-2,12);
-            if(contact){LinearLayout info=panel();label(info,"contact","Contacto para guardar en agenda");ui.line(info,phone+" · VCF con logo y QR",11,INK,true);ui.line(info,"Tocá para corregir el teléfono de la tarjeta y del VCF.",11,INK,false);if(a.commercialPhoneCanEdit()){info.setContentDescription("Editar teléfono comercial");info.setFocusable(true);info.setOnClickListener(v->confirmPhone(page));}ui.append(body,info,-2,9);}
+            if(contact){LinearLayout info=panel();label(info,"contact","Contacto para guardar en agenda");ui.line(info,phone+" · VCF con logo corporativo",11,INK,true);ui.line(info,"Tocá para corregir el teléfono de la tarjeta y del VCF.",11,INK,false);if(a.commercialPhoneCanEdit()){info.setContentDescription("Editar teléfono comercial");info.setFocusable(true);info.setOnClickListener(v->confirmPhone(page,contact));}ui.append(body,info,-2,9);}
             EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(INK);msg.setText(contact?"¡Hola! Soy "+firstName(name)+", de Vía Traslados. Te comparto mi tarjeta de contacto.":MESSAGE);msg.setGravity(Gravity.TOP);msg.setMinLines(2);msg.setMaxLines(3);msg.setContentDescription("Mensaje de la tarjeta");msg.setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(8));msg.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,13,false));
             LinearLayout note=ui.col();label(note,"message",contact?"Mensaje breve (para imagen)":"Mensaje a enviar (editable)");ui.append(note,msg,-2,5);ui.append(body,note,-2,10);
-            ui.append(body,premium.button("whatsapp","Enviar por WhatsApp",true,()->{if(contact)sendRich(photo,true);else send(card,photo,false,msg.getText().toString());}),51,11);
+            ui.append(body,premium.button("whatsapp","Enviar por WhatsApp",true,()->{if(contact)sendRich(photo,false);else send(card,photo,false,msg.getText().toString());}),51,11);
             ui.append(body,premium.button("download",contact?"Descargar archivos":"Descargar tarjeta",false,()->{if(contact)openExportMenu(card,photo,msg);else download(card,photo,false);}),46,8);
             LinearLayout toolsTitle=ui.row();toolsTitle.setGravity(Gravity.CENTER);View left=new View(a),right=new View(a);left.setBackgroundColor(0xff75cbbc);right.setBackgroundColor(0xff75cbbc);toolsTitle.addView(left,new LinearLayout.LayoutParams(0,ui.dp(1),1));TextView tools=ui.text("Herramientas",13,INK,true);tools.setPadding(ui.dp(10),0,ui.dp(10),0);toolsTitle.addView(tools);toolsTitle.addView(right,new LinearLayout.LayoutParams(0,ui.dp(1),1));ui.append(body,toolsTitle,24,9);
             LinearLayout tiles=ui.row();tiles.setClipChildren(false);tiles.setClipToPadding(false);
