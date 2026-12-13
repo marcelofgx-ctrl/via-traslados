@@ -2207,7 +2207,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(36),dp(36));mp.leftMargin=dp(5);top.addView(more,mp);
         }
         scenic.addView(top,new LinearLayout.LayoutParams(-1,dp(49)));
-        spacer(scenic,21);
+        spacer(scenic,17);
         LinearLayout syncRow=row();syncRow.setPadding(dp(10),0,dp(10),dp(2));
         bookingSyncLabel=text("",11,Color.WHITE,true);bookingSyncLabel.setIncludeFontPadding(false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setShadowLayer(dp(2),0,dp(1),0xc0002835);syncRow.addView(bookingSyncLabel,new LinearLayout.LayoutParams(0,-2,1));
         int accepted=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject j=bookings.optJSONObject(i);if(j!=null&&"accepted".equals(j.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(j,now)))accepted++;}
