@@ -837,9 +837,18 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 CommercialShareFlow other=new CommercialShareFlow(a,"Otro Conductor","+59891111111",()->true);
                 android.graphics.Bitmap otherCard=other.card(qr,false),otherPersonal=other.card(qr,true);
                 require(!card.sameAs(otherCard)&&!personal.sameAs(otherPersonal),"both cards display account-specific identity");
-                require(android.graphics.Bitmap.createBitmap(card,0,0,1200,300).sameAs(android.graphics.Bitmap.createBitmap(otherCard,0,0,1200,300)),"institutional logo and vehicle unchanged between accounts");
-                require(android.graphics.Bitmap.createBitmap(card,800,300,400,390).sameAs(android.graphics.Bitmap.createBitmap(otherCard,800,300,400,390)),"institutional QR and right artwork unchanged between accounts");
-                require(android.graphics.Bitmap.createBitmap(card,0,580,800,110).sameAs(android.graphics.Bitmap.createBitmap(otherCard,0,580,800,110)),"institutional footer unchanged between accounts");
+                // Compare actual ARGB pixels, not bitmap object metadata. Enforce
+                // equality across ALL invariant artwork, and report first differing pixel.
+                int[] left=new int[1200*690],right=new int[1200*690];
+                card.getPixels(left,0,1200,0,0,1200,690);
+                otherCard.getPixels(right,0,1200,0,0,1200,690);
+                int nameChanged=0,phoneChanged=0;
+                for(int y=0;y<690;y++)for(int x=0;x<1200;x++){
+                    if(left[y*1200+x]==right[y*1200+x])continue;
+                    require(x>=121&&x<766&&y>=484&&y<560,"unexpected institutional pixel difference at "+x+","+y);
+                    if(y<522)nameChanged++;else phoneChanged++;
+                }
+                require(nameChanged>100&&phoneChanged>100,"both name and telephone render visibly; exact identity-only differences");
                 byte[] jpg=CommercialShareFlow.optimizedPhoto(photo);
                 CommercialShareFlow localNumber=new CommercialShareFlow(a,"Álvaro Ensayo","099 000 000",()->true);
                 require(localNumber.phone.equals("+59899000000"),"one normalized number for the card and vCard");
