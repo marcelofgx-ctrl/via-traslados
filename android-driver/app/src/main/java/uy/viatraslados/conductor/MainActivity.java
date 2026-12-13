@@ -186,7 +186,7 @@ public final class MainActivity extends Activity {
     private static final String GUIDE_PREF="via_alert_permissions_setup_v359";
     private boolean permissionsGuideActive=false;
     private final Runnable initialPermissionsGuide=()->maybeGuideAlertPermissions();
-    private final Runnable monitorStatusTick=new Runnable(){ public void run(){ if(!visible)return; if(monitorStatusLabel!=null)monitorStatusLabel.setText(monitorStatusText());if(externalPermissionLabel!=null)externalPermissionLabel.setText(externalPermissionText());renderBookingSync(); refreshRequestAges(); updateRequestBell(); handler.postDelayed(this,1500); }};
+    private final Runnable monitorStatusTick=new Runnable(){ public void run(){ if(!visible)return; refreshMonitorLabels();renderBookingSync(); refreshRequestAges(); updateRequestBell(); handler.postDelayed(this,1500); }};
     private final Runnable advanceRequestAlerts=()->{notifyAcceptedProposals(bookings);notifyTripReminder(bookings);notifyNewRequests(bookings);};
     private void scheduleRequestAlerts(){
         handler.removeCallbacks(advanceRequestAlerts);
@@ -1172,6 +1172,7 @@ public final class MainActivity extends Activity {
 
     private void loginScreen(){loginScreen(false);}
     private void loginScreen(boolean preserveMonitor) {
+        if(managementReferenceShown)setManagementWindow(false);
         closeVersionWindows();
         if(requestOptionsDialog!=null){requestOptionsDialog.dismiss();requestOptionsDialog=null;}requestFold.clear();requestFeed.account("");requestViewAccount="";requestAgeViews.clear();premiumRequestResults=null;premiumRequestTabCounts=null;requestBellBadge=null;
         autoBiometricPending=false;biometricEnrollmentQueued=false;
@@ -1823,8 +1824,7 @@ public final class MainActivity extends Activity {
     private void finishPermissionsGuide(){
         permissionsGuideActive=false;
         getSharedPreferences(GUIDE_PREF,MODE_PRIVATE).edit().putBoolean("explained",true).apply();
-        if(externalPermissionLabel!=null)externalPermissionLabel.setText(externalPermissionText());
-        if(monitorStatusLabel!=null)monitorStatusLabel.setText(monitorStatusText());
+        refreshMonitorLabels();
         if(visible&&staffToken!=null&&RequestMonitorService.desired(this,staffUserId)){
             lastMonitorAttempt=0;startRequestMonitor();
         }
@@ -1908,9 +1908,12 @@ public final class MainActivity extends Activity {
     private boolean premiumManagement(){return !BuildConfig.VIA_DRIVER_PROFILE_QA&&(BuildConfig.VIA_PRODUCTION||("admin".equals(staffRole)&&"administrar".equals(tab)));}
     private boolean compactManagement(){return BuildConfig.VIA_PRODUCTION&&premiumManagement();}
     private boolean liveManagement(){return "admin".equals(staffRole)&&"administrar".equals(tab)&&premiumManagement();}
+    private boolean managementReferenceShown;
+    private TextView managementVersionBadge;
+    private void setManagementWindow(boolean active){managementReferenceShown=active;Window w=getWindow();w.setStatusBarColor(active?0xff082e39:Color.WHITE);int flags=w.getDecorView().getSystemUiVisibility();w.getDecorView().setSystemUiVisibility(active?flags&~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:flags|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}
     private ManagementExperience.Wait managementRefreshWait,managementVersionWait,managementTeamWait,managementServiceWait;
     private View managementVersionTile,managementTeamTile,managementServiceTile;
-    private void clearManagementWaits(){for(ManagementExperience.Wait w:new ManagementExperience.Wait[]{managementRefreshWait,managementVersionWait,managementTeamWait,managementServiceWait})if(w!=null)w.stop(false);managementRefreshWait=managementVersionWait=managementTeamWait=managementServiceWait=null;managementVersionTile=managementTeamTile=managementServiceTile=null;}
+    private void clearManagementWaits(){for(ManagementExperience.Wait w:new ManagementExperience.Wait[]{managementRefreshWait,managementVersionWait,managementTeamWait,managementServiceWait})if(w!=null)w.stop(false);managementRefreshWait=managementVersionWait=managementTeamWait=managementServiceWait=null;managementVersionTile=managementTeamTile=managementServiceTile=null;managementVersionBadge=null;}
     private ManagementExperience.Wait startManagementWait(View v){if(!liveManagement()||v==null||!v.isAttachedToWindow())return null;ManagementExperience.Wait w=new ManagementExperience.Wait(v);w.start();return w;}
     private void endManagementWait(ManagementExperience.Wait w,boolean ok){if(w!=null)w.stop(ok);}
     private GradientDrawable dashboardGradient(int start,int end,int radius,int border){
@@ -2037,6 +2040,8 @@ public final class MainActivity extends Activity {
         clearManagementWaits();root.removeAllViews();
         ensureRequestAccount();premiumRequestResults=null;premiumRequestTabCounts=null;requestBellBadge=null;requestAgeViews.clear();
         ensureTripAgendaAccount();tripAgendaResults=null;tripAgendaCounts=null;
+        if(liveManagement()&&compactManagement()){renderManagementReference();return;}
+        if(managementReferenceShown)setManagementWindow(false);
         root.setBackgroundColor(liveManagement()?0xffe5eff0:waveDashboard()?0xfff0faf8:premiumManagement()?0xfff2f8f6:LIGHT);
 
         LinearLayout header = row();
@@ -2176,6 +2181,107 @@ public final class MainActivity extends Activity {
         handler.post(()->{if(!isFinishing())requestVisibleRoutes();});
     }
 
+    // The definitive Gestión composition is isolated from every other tab and dialog.
+    // Native text, controls, permissions and existing operations remain authoritative.
+    private void renderManagementReference(){
+        setManagementWindow(true);
+        root.setBackgroundColor(0xffdce9ea);
+        root.setClipChildren(false);root.setClipToPadding(false);
+        LinearLayout scenic=column();ManagementExperience.surface(scenic,ManagementExperience.DOCK,0,"hero");
+        LinearLayout top=row();top.setPadding(dp(11),dp(3),dp(11),0);
+        android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);logo.setContentDescription("Vía Traslados");
+        top.addView(logo,new LinearLayout.LayoutParams(dp(43),dp(43)));
+        LinearLayout brand=column();brand.setPadding(dp(8),0,0,0);
+        TextView title=text("Vía Traslados",18,Color.WHITE,true);title.setIncludeFontPadding(false);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD_ITALIC);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setShadowLayer(dp(2),0,dp(1),0xa6002333);brand.addView(title);
+        TextView greet=text(staffName.trim().isEmpty()?"Centro de operaciones":"Hola, "+CommercialShareFlow.firstName(staffName),12,Color.WHITE,false);greet.setIncludeFontPadding(false);greet.setSingleLine(true);greet.setEllipsize(android.text.TextUtils.TruncateAt.END);greet.setCompoundDrawablePadding(dp(3));greet.setCompoundDrawablesWithIntrinsicBounds(ManagementReferenceArt.compoundGlyph(this,"person",Color.WHITE,12),null,null,null);brand.addView(greet);
+        top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        FrameLayout sync=new FrameLayout(this);ManagementExperience.surface(sync,ManagementExperience.TEAL,30,"refresh");
+        sync.addView(ManagementReferenceArt.glyph(this,"refresh",Color.WHITE,true),new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.CENTER));
+        sync.setContentDescription("Actualizar solicitudes");sync.setFocusable(true);
+        ManagementExperience.click(sync,()->{if(managementRefreshWait!=null)return;managementRefreshWait=startManagementWait(sync);if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(false);if(!loading){endManagementWait(managementRefreshWait,false);managementRefreshWait=null;}});
+        top.addView(sync,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        if(commercialAvailable()){
+            FrameLayout more=new FrameLayout(this);ManagementExperience.surface(more,ManagementExperience.BLUE,28,"");
+            more.addView(ManagementReferenceArt.glyph(this,"more",Color.WHITE,false),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));more.setContentDescription("Herramientas comerciales");more.setFocusable(true);ManagementExperience.click(more,()->openCommercialMenu(more));
+            LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(36),dp(36));mp.leftMargin=dp(5);top.addView(more,mp);
+        }
+        scenic.addView(top,new LinearLayout.LayoutParams(-1,dp(49)));
+        spacer(scenic,17);
+        LinearLayout syncRow=row();syncRow.setPadding(dp(10),0,dp(10),dp(2));
+        bookingSyncLabel=text("",11,Color.WHITE,true);bookingSyncLabel.setIncludeFontPadding(false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setShadowLayer(dp(2),0,dp(1),0xc0002835);syncRow.addView(bookingSyncLabel,new LinearLayout.LayoutParams(0,-2,1));
+        int accepted=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject j=bookings.optJSONObject(i);if(j!=null&&"accepted".equals(j.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(j,now)))accepted++;}
+        if(accepted>0){TextView badge=text(accepted+" aceptada"+(accepted==1?"":"s"),10,0xff13473d,true);badge.setGravity(Gravity.CENTER);badge.setPadding(dp(5),dp(3),dp(5),dp(3));badge.setBackground(dashboardGradient(0xffe9fff4,0xffd2eee0,10,0xffc7e4d4));badge.setContentDescription(accepted+" presupuestos aceptados sin confirmar. Abrir Mis viajes.");ManagementExperience.click(badge,()->{tab="viajes";dashboard();});syncRow.addView(badge,new LinearLayout.LayoutParams(-2,dp(24)));}
+        TextView update=appUpdates!=null&&staffToken!=null&&!staffUserId.isEmpty()?updateReleasePill(false):null;if(update!=null)syncRow.addView(update,new LinearLayout.LayoutParams(-2,-2));
+        scenic.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));root.addView(scenic,new LinearLayout.LayoutParams(-1,-2));
+        if(appUpdates!=null)appUpdates.bindIndicator(update,false);
+        renderBookingSync();
+        monitorStatusLabel=null;externalPermissionLabel=null;
+        if(staffToken!=null&&!staffUserId.isEmpty())referenceAvailability();
+        if(driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty()){
+            driverProfile.setAccount(staffUserId);LinearLayout profiles=row();profiles.setPadding(dp(11),dp(2),dp(11),dp(3));
+            profiles.addView(referenceProfile("person","Mi perfil",()->driverProfile.open()),new LinearLayout.LayoutParams(0,dp(46),1));
+            LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0,dp(46),1);pp.leftMargin=dp(8);
+            profiles.addView(referenceProfile("file","Revisar fichas",()->driverProfile.reviewList()),pp);root.addView(profiles);scheduleProfileCheck(800);
+        }
+        LinearLayout release=row();release.setGravity(Gravity.CENTER);release.setPadding(dp(6),dp(2),dp(9),dp(2));ManagementExperience.surface(release,ManagementExperience.AVAILABLE,20,"");
+        release.addView(ManagementReferenceArt.medallion(this,"check",Color.WHITE,0xff21db49,0xff006c1e,true),new LinearLayout.LayoutParams(dp(15),dp(15)));
+        TextView prod=text("V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME)+" · PRODUCCIÓN · API REAL",10,Color.WHITE,true);prod.setIncludeFontPadding(false);prod.setPadding(dp(4),0,0,0);release.addView(prod,new LinearLayout.LayoutParams(-2,-2));
+        LinearLayout.LayoutParams releaseParams=new LinearLayout.LayoutParams(-2,-2);releaseParams.gravity=Gravity.CENTER_HORIZONTAL;releaseParams.topMargin=dp(4);releaseParams.bottomMargin=dp(2);root.addView(release,releaseParams);
+        ScrollView scroll=new ScrollView(this);scroll.setTag("reference-management-scroll");scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout content=column();content.setPadding(dp(11),dp(3),dp(11),dp(3));content.setClipChildren(false);content.setClipToPadding(false);scroll.addView(content);
+        compactManage(content);navigation();
+        handler.post(()->{if(!isFinishing())requestVisibleRoutes();});
+    }
+    private CharSequence statusCaption(String title,String detail,boolean good){
+        android.text.SpannableString s=new android.text.SpannableString(title+"\n"+detail);
+        s.setSpan(new android.text.style.ForegroundColorSpan(0xff122829),0,title.length(),0);
+        s.setSpan(new android.text.style.ForegroundColorSpan(good?0xff075e35:0xff93601b),title.length()+1,s.length(),0);return s;
+    }
+    private void refreshMonitorLabels(){
+        if(managementReferenceShown){
+            boolean desired=RequestMonitorService.desired(this,staffUserId);
+            boolean permission=requestNotificationPermission();
+            boolean running=desired&&permission&&RequestMonitorService.runningFor(staffUserId);
+            if(monitorStatusLabel!=null){monitorStatusLabel.setText(statusCaption("Monitoreo "+(running?"activo":"interno"),running?"Conectado":!desired?"Silenciado":!permission?"Permiso pendiente":"En preparación",running));monitorStatusLabel.setContentDescription(monitorStatusText());}
+            if(externalPermissionLabel!=null){boolean granted=permission&&overlayAllowed();externalPermissionLabel.setText(statusCaption("Emergente externo",granted?"Autorizado":"Permiso pendiente",granted));externalPermissionLabel.setContentDescription(externalPermissionText());}
+        }else{if(monitorStatusLabel!=null)monitorStatusLabel.setText(monitorStatusText());if(externalPermissionLabel!=null)externalPermissionLabel.setText(externalPermissionText());}
+    }
+    private LinearLayout referenceStatusCell(String kind,TextView label,Runnable action){
+        LinearLayout cell=row();cell.setGravity(Gravity.CENTER_VERTICAL);cell.setPadding(dp(4),0,dp(2),0);
+        cell.addView(ManagementReferenceArt.glyph(this,kind,0xff075d42,false),new LinearLayout.LayoutParams(dp(24),dp(24)));
+        label.setPadding(dp(3),0,0,0);label.setMaxLines(2);label.setIncludeFontPadding(false);cell.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        cell.setFocusable(true);ManagementExperience.click(cell,action);return cell;
+    }
+    private void referenceAvailability(){
+        boolean on=RequestMonitorService.desired(this,staffUserId),running=RequestMonitorService.runningFor(staffUserId);
+        LinearLayout panel=column();panel.setPadding(dp(11),dp(2),dp(11),dp(3));panel.setClipChildren(false);
+        LinearLayout hero=row();hero.setPadding(dp(8),dp(5),dp(8),dp(5));hero.setMinimumHeight(dp(57));hero.setElevation(dp(3));
+        ManagementExperience.surface(hero,on?ManagementExperience.AVAILABLE:ManagementExperience.ICE,15,on?"available":"");
+        View emblem=ManagementReferenceArt.medallion(this,"car",on?Color.WHITE:TEAL_DARK,on?0xff087c32:0xffd8efec,on?0xff003d2e:0xffa8c8c7,on);
+        hero.addView(emblem,new LinearLayout.LayoutParams(dp(47),dp(47)));if(on&&running)ManagementExperience.breathe(emblem);
+        LinearLayout words=column();words.setPadding(dp(7),0,dp(3),0);LinearLayout status=row();
+        TextView dot=text(on?"●":"○",15,on?0xff52ed55:0xff799491,true);dot.setShadowLayer(dp(3),0,0,on?0xff83ff6e:0);status.addView(dot,new LinearLayout.LayoutParams(dp(18),-2));
+        TextView available=text(on?"Disponible":"No disponible",20,on?Color.WHITE:INK,true);available.setIncludeFontPadding(false);status.addView(available,new LinearLayout.LayoutParams(0,-2,1));words.addView(status);
+        boolean inHours=AlertHours.allowsNow(this,staffUserId);compactLine(words,on?(running&&inHours&&requestNotificationPermission()?"Recibiendo nuevas solicitudes":!inHours?AlertHours.load(this,staffUserId).currentStatus():"Monitoreo en preparación"):"Solicitudes sin aviso automático",11,on?Color.WHITE:MUTED,false,0);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);toggle.setShowText(false);toggle.setSwitchMinWidth(dp(44));toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff12d120,0xff849da5}));
+        toggle.setContentDescription("Disponibilidad para recibir solicitudes");toggle.setOnCheckedChangeListener((v,checked)->{ManagementExperience.sound(this);changeRequestAvailability(checked);});hero.addView(toggle,new LinearLayout.LayoutParams(dp(48),dp(48)));appendCard(panel,hero,5);
+        LinearLayout controls=row();controls.setPadding(dp(4),0,dp(4),0);controls.setElevation(dp(3));ManagementExperience.surface(controls,ManagementExperience.ICE,13,"");
+        monitorStatusLabel=text("",9.4f,INK,true);externalPermissionLabel=text("",9.4f,INK,true);
+        LinearLayout monitor=referenceStatusCell("wifi",monitorStatusLabel,()->{lastMonitorAttempt=0;if(!requestNotificationPermission())requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},354);else if(on)startRequestMonitor();});
+        controls.addView(monitor,new LinearLayout.LayoutParams(0,dp(39),1.02f));View sep=new View(this);sep.setBackgroundColor(0xff89c4ce);controls.addView(sep,new LinearLayout.LayoutParams(dp(1),dp(24)));
+        controls.addView(referenceStatusCell("shield",externalPermissionLabel,this::configureExternalPopup),new LinearLayout.LayoutParams(0,dp(39),1.14f));
+        if(on){View sep2=new View(this);sep2.setBackgroundColor(0xff89c4ce);controls.addView(sep2,new LinearLayout.LayoutParams(dp(1),dp(24)));TextView mode=text("",9.4f,INK,true);mode.setText(statusCaption("Modo",RequestMonitorService.autoOpen(this,staffUserId)?"Automático ›":"Discreto ›",true));controls.addView(referenceStatusCell("leaf",mode,this::configureAlertMode),new LinearLayout.LayoutParams(0,dp(39),.83f));}
+        panel.addView(controls);root.addView(panel,new LinearLayout.LayoutParams(-1,-2));refreshMonitorLabels();
+    }
+    private View referenceProfile(String kind,String title,Runnable action){
+        LinearLayout profile=row();profile.setGravity(Gravity.CENTER);profile.setElevation(dp(4));ManagementExperience.surface(profile,"person".equals(kind)?ManagementExperience.IVORY:ManagementExperience.ICE,14,"");
+        profile.addView(ManagementReferenceArt.glyph(this,kind,0xff075340,false),new LinearLayout.LayoutParams(dp(27),dp(27)));TextView label=text(title,13.5f,0xff142426,true);label.setPadding(dp(7),0,0,0);profile.addView(label);
+        if("file".equals(kind)){TextView arrow=text("›",19,TEAL_DARK,true);arrow.setPadding(dp(8),0,0,0);profile.addView(arrow);}
+        profile.setContentDescription(title);profile.setFocusable(true);ManagementExperience.click(profile,action);return profile;
+    }
+
     private void addPremiumRequestHeaderActions(LinearLayout header){
         RequestsPremiumUi ui=new RequestsPremiumUi(this);
         FrameLayout bell=ui.icon("bell","Centro de notificaciones",()->openRequestNotifications());
@@ -2291,6 +2397,7 @@ public final class MainActivity extends Activity {
         else if(bookingSyncAt==0){value="Sin datos sincronizados";color=MUTED;}
         else if(age>60){value="Última sincronización · "+since;color=0xffa67525;}
         else{value="● Sincronizado · "+since;color=0xff197763;}
+        if(managementReferenceShown){if("loading".equals(bookingSyncState)){value="Actualizando información…  ● ● ●";color=0xffe8fff8;}else if("error".equals(bookingSyncState)||"auth".equals(bookingSyncState)||age>60){color=0xffffe4a2;}else color=Color.WHITE;if(managementVersionBadge!=null)managementVersionBadge.setVisibility(appUpdates!=null&&appUpdates.hasAuthorizedOffer()?View.VISIBLE:View.GONE);}
         bookingSyncLabel.setText(value);bookingSyncLabel.setTextColor(color);if(requestsPremium()){bookingSyncLabel.setOnClickListener(v->{if(appUpdates!=null)appUpdates.refreshRelease();routeFailures.clear();routeProviderMissing=false;routeLastFailureAt=0;fetchBookings(false);});bookingSyncLabel.setContentDescription(value+". Sincronizar ahora");}
     }
 
