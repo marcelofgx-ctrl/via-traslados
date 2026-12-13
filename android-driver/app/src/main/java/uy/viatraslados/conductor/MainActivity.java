@@ -1910,7 +1910,7 @@ public final class MainActivity extends Activity {
     private boolean liveManagement(){return "admin".equals(staffRole)&&"administrar".equals(tab)&&premiumManagement();}
     private boolean managementReferenceShown;
     private TextView managementVersionBadge;
-    private void setManagementWindow(boolean active){managementReferenceShown=active;Window w=getWindow();w.setStatusBarColor(active?0xff082e39:Color.WHITE);int flags=w.getDecorView().getSystemUiVisibility();w.getDecorView().setSystemUiVisibility(active?flags&~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:flags|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}
+    private void setManagementWindow(boolean active){managementReferenceShown=active;if(!active&&root!=null){root.setClipChildren(true);root.setClipToPadding(true);}Window w=getWindow();w.setStatusBarColor(active?0xff082e39:Color.WHITE);int flags=w.getDecorView().getSystemUiVisibility();w.getDecorView().setSystemUiVisibility(active?flags&~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:flags|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}
     private ManagementExperience.Wait managementRefreshWait,managementVersionWait,managementTeamWait,managementServiceWait;
     private View managementVersionTile,managementTeamTile,managementServiceTile;
     private void clearManagementWaits(){for(ManagementExperience.Wait w:new ManagementExperience.Wait[]{managementRefreshWait,managementVersionWait,managementTeamWait,managementServiceWait})if(w!=null)w.stop(false);managementRefreshWait=managementVersionWait=managementTeamWait=managementServiceWait=null;managementVersionTile=managementTeamTile=managementServiceTile=null;managementVersionBadge=null;}
