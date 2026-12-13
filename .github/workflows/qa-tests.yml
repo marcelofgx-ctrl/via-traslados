@@ -11,6 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -19,6 +22,14 @@ jobs:
           test -f backend/worker.js
           test -f backend/auth.js
           test -d tests
+      - name: Validar la transición Android antes de integrar en producción
+        if: github.event_name == 'pull_request' && github.base_ref == 'via-production-release'
+        env:
+          APK_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          node scripts/apk-check-pr.cjs
+          node --test tests/test_apk_push_stage.cjs
+          python3 -m unittest discover -s tests -p 'test_apk_*.py'
       - name: Pruebas reales del backend
         run: npm test
       - name: Verificar sintaxis
