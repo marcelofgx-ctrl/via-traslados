@@ -1,0 +1,51 @@
+name: APK - review release evidence
+run-name: Review APK ${{ github.event.workflow_run.id || inputs.run_id || 'last sealed pair' }}
+on:
+  workflow_run:
+    workflows:
+      - APK - compile candidate and recovery
+      - APK - sign approved candidate and validate recovery
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/apk-evidence.yml
+      - scripts/apk-review-unsigned.py
+      - scripts/apk-evidence.py
+      - tests/test_apk_evidence.py
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Build or signing run ID. Leave empty to compare the latest sealed pair.
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: >-
+      github.repository == 'marcelofgx-ctrl/via-traslados' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.id == github.event.repository.id &&
+        github.event.workflow_run.actor.login == github.repository_owner))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      # Only trusted main code. No checkout of the triggering revision, no cache, no signing environment.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test review policy
+        run: |
+          node --test tests/apk-ledger-transition.test.mjs
+          python3 -I tests/test_apk_evidence.py
+      - name: Compare GitHub evidence with the protected ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.run_id }}
+        run: python3 -I scripts/apk-evidence.py
