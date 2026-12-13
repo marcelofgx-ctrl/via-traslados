@@ -852,7 +852,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 require(uri.equals(doc.getParcelableExtra(android.content.Intent.EXTRA_STREAM))&&uri.equals(doc.getClipData().getItemAt(0).getUri()),"matching attachment and granted URI");
                 try(java.io.InputStream in=a.getContentResolver().openInputStream(uri)){require(in!=null&&in.read()=='B',"read exported VCF using granted provider");}
                 String simple=CommercialShareFlow.compactVcf("Álvaro Ensayo","+59899000000");
-                require(simple.contains("FN:Álvaro Ensayo\r\n")&&simple.contains("TEL;TYPE=CELL:+59899000000")&&!simple.contains("PHOTO"),"explicit compact fallback only");
+                require(simple.equals("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Ensayo;Álvaro;;;\r\nFN:Álvaro Ensayo\r\nTEL;TYPE=CELL:+59899000000\r\nEND:VCARD\r\n"),"minimal structured native contact, no photo or extras");
                 java.io.File jpgFile=flow.write("qa-card.jpg",CommercialShareFlow.image(card,android.graphics.Bitmap.CompressFormat.JPEG));
                 android.content.Intent media=flow.attachment(jpgFile,"image/jpeg","Mensaje QA");
                 require("image/jpeg".equals(media.getType())&&"Mensaje QA".equals(media.getStringExtra(android.content.Intent.EXTRA_TEXT))&&media.getClipData()!=null,"image handoff through native chooser");
@@ -888,14 +888,15 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     uiStep("click actual commercial send control "+contact,()->{
                         View root=dialog[0].getWindow().getDecorView();
                         View send=findDescription(root,"Enviar por WhatsApp");
-                        View download=findDescription(root,"Descargar tarjeta");
+                        View download=findDescription(root,contact?"Descargar archivos":"Descargar tarjeta");
                         View preview=findDescription(root,"Tarjeta Vía Traslados con QR institucional");
                         require(send!=null&&download!=null&&preview!=null&&send.isClickable()&&download.isClickable()&&preview.isClickable(),"distinct native send download and preview");
                         require(send.getWidth()>0&&send.getHeight()>0&&download.getWidth()>0&&download.getHeight()>0,"visible measured send/download actions");
                         View message=findDescription(root,"Mensaje de la tarjeta");
                         require(message instanceof android.widget.EditText,"editable brief caption in both tools");
                         require(findDescription(root,"Teléfono del destinatario")==null&&findDescription(root,"Ver tarjeta")==null,"no redundant controls");
-                        require((findDescription(root,"Opciones de contacto")!=null)==contact,"separate contact menu retained");
+                        require((findDescription(root,"Enviar contacto VCF")!=null)==contact,"direct separate native contact action");
+                        require(findDescription(root,"Opciones de contacto")==null,"no redundant contact menu");
                         require(findDescription(root,"Enviar VCF por WhatsApp")==null&&findDescription(root,"Descargar VCF")==null,"no duplicate contact buttons");
                         ((android.widget.EditText)message).setText("Tarjeta adjunta QA");
                         require(send.performClick(),"actual send button invokes callback");
@@ -909,12 +910,22 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                         require(stream!=null&&stream.equals(chooser.getClipData().getItemAt(0).getUri())&&stream.equals(payload.getClipData().getItemAt(0).getUri()),"same granted image on chooser and payload");
                         try(java.io.InputStream in=a.getContentResolver().openInputStream(stream)){android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeStream(in);require(decoded!=null&&decoded.getWidth()==1200&&decoded.getHeight()==690,"actual button supplies full card image");}
                         android.graphics.Bitmap screenshot=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(screenshot));queueImage(a,screenshot,contact?"commercial-vcf-v1410.png":"commercial-whatsapp-v1410.png");
+                        if(contact){
+                            View vcfButton=findDescription(root,"Enviar contacto VCF");
+                            require(vcfButton.isClickable()&&vcfButton.getHeight()>0&&vcfButton.performClick(),"actual visible contact button");
+                            require(outgoing.size()==2,"one additional native contact chooser");
+                            android.content.Intent vcfChooser=outgoing.get(1),vcfPayload=vcfChooser.getParcelableExtra(android.content.Intent.EXTRA_INTENT);
+                            require(android.content.Intent.ACTION_CHOOSER.equals(vcfChooser.getAction())&&vcfPayload!=null&&"text/x-vcard".equals(vcfPayload.getType())&&android.content.Intent.ACTION_SEND.equals(vcfPayload.getAction()),"native contact MIME and action");
+                            android.net.Uri vcfUri=vcfPayload.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
+                            require(vcfUri!=null&&vcfUri.equals(vcfChooser.getClipData().getItemAt(0).getUri())&&vcfUri.equals(vcfPayload.getClipData().getItemAt(0).getUri())&&(vcfChooser.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0,"read grant through both intents");
+                            try(java.io.InputStream in=a.getContentResolver().openInputStream(vcfUri);java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){byte[] buf=new byte[1024];int n;while((n=in.read(buf))!=-1)bytes.write(buf,0,n);require(new String(bytes.toByteArray(),java.nio.charset.StandardCharsets.UTF_8).equals(CommercialShareFlow.compactVcf("Álvaro Ensayo","+59899000000")),"actual contact control shares only minimal UTF-8 vCard");}
+                        }
                         dialog[0].dismiss();
                     });
-                    require(monitor.getHits()==1,"Android instrumentation intercepted one real startActivity call");
+                    require(monitor.getHits()==(contact?2:1),"Android intercepted expected startActivity calls");
                 }finally{removeMonitor(monitor);}
             }
-            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1412_NATIVE_OK");
+            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1413_NATIVE_OK");
             flushImages();
         }finally{runOnMainSync(a::finish);}
     }
