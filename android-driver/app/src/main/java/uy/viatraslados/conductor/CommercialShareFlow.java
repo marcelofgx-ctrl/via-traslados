@@ -130,9 +130,9 @@ final class CommercialShareFlow {
             words(canvas,name,58,354,49,INK,true,690);
             words(canvas,phone,121,468,40,INK,true,620);
         }else{
-            canvas.clipRect(121,484,766,560);
-            words(canvas,name,126,516,31,INK,true,640);
-            words(canvas,phone,126,551,30,GREEN,true,640);
+            canvas.clipRect(54,304,766,422);
+            words(canvas,name,58,359,49,INK,true,705);
+            words(canvas,phone,118,407,38,GREEN,true,645);
         }
         canvas.restore();
         return result;
@@ -155,14 +155,13 @@ final class CommercialShareFlow {
             cardIcon(c,"whatsapp",60,432,42,GREEN);
             cardIcon(c,"globe",60,494,42,GREEN);words(c,"viatraslados.com",121,527,33,INK,false,620);
         }else{
-            // Same approved card, same art, QR and footer. Only compact the left
-            // text rows to fit the account's name and commercial telephone.
-            cardIcon(c,"plane",59,320,42,GREEN);words(c,"Aeropuerto · Hoteles",126,354,35,INK,true,640);
-            cardIcon(c,"contact",59,369,42,GREEN);words(c,"Eventos y empresas",126,403,35,INK,true,640);
-            cardIcon(c,"bag",59,418,42,GREEN);words(c,"Viajes nacionales",126,452,35,INK,true,640);
-            words(c,"Traslados ejecutivos",126,482,26,GREEN,false,640);
-            cardIcon(c,"contact",64,488,33,GREEN);
-            cardIcon(c,"whatsapp",64,524,33,GREEN);
+            // Identity leads the left column; services are secondary. Preserve header,
+            // vehicle, original QR, dimensions, footer and public artwork.
+            cardIcon(c,"whatsapp",60,374,40,GREEN);
+            cardIcon(c,"plane",60,427,29,GREEN);words(c,"Aeropuerto · Hoteles",108,452,29,INK,false,655);
+            cardIcon(c,"contact",60,463,29,GREEN);words(c,"Eventos y empresas",108,488,29,INK,false,655);
+            cardIcon(c,"bag",60,499,29,GREEN);words(c,"Viajes nacionales",108,524,29,INK,false,655);
+            words(c,"Traslados ejecutivos",108,555,25,GREEN,false,655);
         }
         band(c,p,592,12,new int[]{0xff00564c,0xff009b78,0xff003a3d});
         band(c,p,630,-5,new int[]{0xff08b99d,0xff00584c,0xff00393c});
