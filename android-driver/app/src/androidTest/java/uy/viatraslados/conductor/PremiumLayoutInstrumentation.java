@@ -977,6 +977,20 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             setField(activity,"managedOperationalRoster",new org.json.JSONArray().put(new JSONObject().put("role","admin").put("eligible",true)).put(new JSONObject().put("role","admin").put("eligible",true)).put(new JSONObject().put("role","driver").put("eligible",false)));
             setField(activity,"appUpdates",new AppUpdateFlow(activity,(method,path,payload,done)->{},()->false));
             });
+            uiStep("management premium colors and native interaction states",()->{
+                require(!java.util.Arrays.equals(ManagementExperience.palette("shield"),ManagementExperience.palette("layers"))&&!java.util.Arrays.equals(ManagementExperience.palette("hotel"),ManagementExperience.palette("bell"))&&!java.util.Arrays.equals(ManagementExperience.palette("people"),ManagementExperience.palette("settings")),"distinct muted module palettes");
+                android.widget.FrameLayout button=new android.widget.FrameLayout(activity);
+                ManagementExperience.Surface surface=ManagementExperience.surface(button,ManagementExperience.BLUE,13,"");
+                int[] clicks={0};ManagementExperience.click(button,()->clicks[0]++);
+                require(button.isClickable()&&button.performClick()&&clicks[0]==1,"native action remains callable exactly once");
+                ManagementExperience.press(button,true);require(surface.pressed==1,"visible pressed state");
+                ManagementExperience.Wait wait=new ManagementExperience.Wait(button);
+                wait.start();require(surface.busy>=0,"gold pending operation indicator");
+                wait.stop(true);require(surface.busy<0&&surface.success==1,"success clears wait and confirms");
+                wait.start();wait.stop(false);require(surface.busy<0&&surface.success==0,"failure clears wait without success flash");
+                button.animate().cancel();
+                android.util.Log.i("ViaLayoutQA","MANAGEMENT_PREMIUM_V1417_OK");
+            });
             uiStep("reservation multi-selection synthetic",()->{
                 LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
                 LinearLayout footer=new LinearLayout(activity);footer.setOrientation(LinearLayout.VERTICAL);
@@ -1045,6 +1059,10 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(px,body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
                     android.graphics.Canvas canvas=new android.graphics.Canvas(image);canvas.drawColor(0xfff2f8f6);body.draw(canvas);
                     queueImage(activity,image,"compact-dashboard-384.png");
+                }
+                for(String label:new String[]{"Tráfico y seguridad","Centro de versiones","Presentación a hoteles","Alertas por conductor","Equipo y conductores","Despacho y tarifas","Centro de reservas","Configuración operativa"}){
+                    View target=(View)find(body,label).getParent().getParent();
+                    require(target.getBackground() instanceof ManagementExperience.Surface,"premium native module surface "+label);
                 }
                 // A delegated admin must not see founder-only controls.
                 setField(activity,"canManageRoles",false);
