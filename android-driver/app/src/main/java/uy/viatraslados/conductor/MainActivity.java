@@ -80,11 +80,24 @@ public final class MainActivity extends Activity {
     private String commercialPhone = "", commercialActor = "";
     private void rememberCommercialContact(JSONObject user){commercialActor=user.optString("id","");commercialPhone=user.optString("phone","");}
     private boolean commercialAvailable(){return staffToken!=null&&!staffUserId.isEmpty()&&!"master".equals(staffUserId)&&!staffName.trim().isEmpty();}
+    boolean commercialPhoneCanEdit(){return commercialAvailable()&&staffUserId.equals(commercialActor);}
+    private String savedCommercialPhone(){
+        if(!commercialPhoneCanEdit())return "";
+        String key=AppUpdateFlow.preferenceKey(staffUserId,"commercial_phone",0);
+        return CommercialShareFlow.recipient(getSharedPreferences("commercial_contact_v1",MODE_PRIVATE).getString(key,""));
+    }
+    boolean commercialPhoneNeedsConfirmation(){return commercialPhoneCanEdit()&&savedCommercialPhone().isEmpty();}
+    boolean saveCommercialPhone(String phone){
+        if(!commercialPhoneCanEdit()||!CommercialShareFlow.validContact(staffName,phone))return false;
+        String key=AppUpdateFlow.preferenceKey(staffUserId,"commercial_phone",0);
+        return getSharedPreferences("commercial_contact_v1",MODE_PRIVATE).edit().putString(key,phone).commit();
+    }
     private CommercialShareFlow commercialFlow(){
         final String actor=staffUserId;final long generation=sessionGeneration;
-        return new CommercialShareFlow(this,staffName,actor.equals(commercialActor)?commercialPhone:"",()->commercialAvailable()&&actor.equals(staffUserId)&&generation==sessionGeneration&&!isFinishing()&&!isDestroyed());
+        String confirmed=savedCommercialPhone();
+        return new CommercialShareFlow(this,staffName,!confirmed.isEmpty()?confirmed:actor.equals(commercialActor)?commercialPhone:"",()->commercialAvailable()&&actor.equals(staffUserId)&&generation==sessionGeneration&&!isFinishing()&&!isDestroyed());
     }
-    private void openCommercialShare(boolean contact){if(commercialAvailable())commercialFlow().open(contact);}
+    void openCommercialShare(boolean contact){if(commercialAvailable())commercialFlow().open(contact);}
     String commercialHistoryKey(){return commercialAvailable()?AppUpdateFlow.preferenceKey(staffUserId,"commercial",0):"";}
     void openCommercialSettings(){if(commercialAvailable()){tab="ajustes";dashboard();}}
     void syncCommercialData(){if(!commercialAvailable())return;if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(false);}
