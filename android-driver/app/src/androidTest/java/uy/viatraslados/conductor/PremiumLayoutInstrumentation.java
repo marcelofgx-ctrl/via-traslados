@@ -832,9 +832,11 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 android.graphics.Bitmap qr=flow.officialQr(),card=flow.card(qr,false),personal=flow.card(qr,true),photo=flow.photo(qr);
                 require(qr.getWidth()==396&&qr.getHeight()==396,"original pinned institutional QR");
                 require(card.getWidth()==1200&&card.getHeight()==690&&personal.getWidth()==1200&&photo.getWidth()==720&&photo.getHeight()==720,"export proportions");
+                android.graphics.Bitmap expectedQr=android.graphics.Bitmap.createBitmap(307,307,android.graphics.Bitmap.Config.ARGB_8888);CommercialShareFlow.qr(new android.graphics.Canvas(expectedQr),qr,0,0,307);
+                for(android.graphics.Bitmap export:new android.graphics.Bitmap[]{card,personal})require(android.graphics.Bitmap.createBitmap(export,832,309,307,307).sameAs(expectedQr),"official QR unchanged in each premium card");
                 byte[] jpg=CommercialShareFlow.image(photo,android.graphics.Bitmap.CompressFormat.JPEG);
                 String v=CommercialShareFlow.vcf("Álvaro Ensayo","+59899000000",jpg),unfolded=v.replace("\r\n ","");
-                require(unfolded.contains("FN:Álvaro Ensayo\r\n")&&unfolded.contains("TEL;TYPE=CELL,VOICE:+59899000000\r\n")&&unfolded.contains("URL:https://viatraslados.com\r\n")&&unfolded.contains("ORG:Vía Traslados\r\n"),"contact name phone website and organization");
+                require(unfolded.contains("FN:Álvaro Ensayo\r\n")&&unfolded.contains("TEL;TYPE=CELL:+59899000000\r\n")&&unfolded.contains("N:Ensayo;Álvaro;;;\r\n")&&unfolded.contains("URL:https://viatraslados.com\r\n")&&unfolded.contains("ORG:Vía Traslados\r\n"),"contact name phone website and organization");
                 String encoded=unfolded.split("PHOTO;ENCODING=b;TYPE=JPEG:",2)[1].split("\r\n",2)[0];
                 require(java.util.Arrays.equals(jpg,android.util.Base64.decode(encoded,android.util.Base64.DEFAULT)),"embedded logo and QR photo bytes");
                 for(String line:v.split("\r\n"))require(line.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=75,"vCard UTF-8 line folding");
@@ -853,6 +855,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 try(java.io.InputStream in=a.getContentResolver().openInputStream(uri)){require(in!=null&&in.read()=='B',"read exported VCF using granted provider");}
                 String simple=CommercialShareFlow.compactVcf("Álvaro Ensayo","+59899000000");
                 require(simple.equals("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Ensayo;Álvaro;;;\r\nFN:Álvaro Ensayo\r\nTEL;TYPE=CELL:+59899000000\r\nEND:VCARD\r\n"),"minimal structured native contact, no photo or extras");
+                android.content.Intent basic=flow.contactAttachment();require("text/x-vcard".equals(basic.getType()),"known working minimal fallback MIME");
+                try(java.io.InputStream in=a.getContentResolver().openInputStream(basic.getParcelableExtra(android.content.Intent.EXTRA_STREAM));java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){byte[] bytes=new byte[1024];int n;while((n=in.read(bytes))!=-1)out.write(bytes,0,n);require(simple.equals(new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8)),"known working minimal fallback unchanged");}
                 java.io.File jpgFile=flow.write("qa-card.jpg",CommercialShareFlow.image(card,android.graphics.Bitmap.CompressFormat.JPEG));
                 android.content.Intent media=flow.attachment(jpgFile,"image/jpeg","Mensaje QA");
                 require("image/jpeg".equals(media.getType())&&"Mensaje QA".equals(media.getStringExtra(android.content.Intent.EXTRA_TEXT))&&media.getClipData()!=null,"image handoff through native chooser");
@@ -895,7 +899,9 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                         View message=findDescription(root,"Mensaje de la tarjeta");
                         require(message instanceof android.widget.EditText,"editable brief caption in both tools");
                         require(findDescription(root,"Teléfono del destinatario")==null&&findDescription(root,"Ver tarjeta")==null,"no redundant controls");
-                        require((findDescription(root,"Enviar contacto VCF")!=null)==contact,"direct separate native contact action");
+                        require(findDescription(root,"Enviar contacto VCF")==null,"one primary send action per screen");
+                        require(findDescription(root,"Herramientas comerciales")!=null&&findDescription(root,"Actualizar solicitudes")!=null,"separate menu and synchronization in upper bar");
+                        for(String tile:new String[]{"Contacto","Envíos","Historial","Configuración"})require(findDescription(root,tile)!=null,"approved tool "+tile);
                         require(findDescription(root,"Opciones de contacto")==null,"no redundant contact menu");
                         require(findDescription(root,"Enviar VCF por WhatsApp")==null&&findDescription(root,"Descargar VCF")==null,"no duplicate contact buttons");
                         ((android.widget.EditText)message).setText("Tarjeta adjunta QA");
@@ -904,28 +910,30 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                         android.content.Intent chooser=outgoing.get(0);
                         require(android.content.Intent.ACTION_CHOOSER.equals(chooser.getAction())&&(chooser.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0&&chooser.getClipData()!=null,"native chooser carries read grant");
                         android.content.Intent payload=chooser.getParcelableExtra(android.content.Intent.EXTRA_INTENT);
-                        require(payload!=null&&android.content.Intent.ACTION_SEND.equals(payload.getAction())&&payload.getPackage()==null&&"image/png".equals(payload.getType()),"unfiltered Android attachment share");
-                        require("Tarjeta adjunta QA".equals(payload.getStringExtra(android.content.Intent.EXTRA_TEXT)),"caption sent by actual button");
+                        require(payload!=null&&android.content.Intent.ACTION_SEND.equals(payload.getAction())&&payload.getPackage()==null&&(contact?"text/x-vcard":"image/png").equals(payload.getType()),"correct native attachment type for each primary send action");
                         android.net.Uri stream=payload.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
-                        require(stream!=null&&stream.equals(chooser.getClipData().getItemAt(0).getUri())&&stream.equals(payload.getClipData().getItemAt(0).getUri()),"same granted image on chooser and payload");
-                        try(java.io.InputStream in=a.getContentResolver().openInputStream(stream)){android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeStream(in);require(decoded!=null&&decoded.getWidth()==1200&&decoded.getHeight()==690,"actual button supplies full card image");}
-                        android.graphics.Bitmap screenshot=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(screenshot));queueImage(a,screenshot,contact?"commercial-vcf-v1410.png":"commercial-whatsapp-v1410.png");
-                        if(contact){
-                            View vcfButton=findDescription(root,"Enviar contacto VCF");
-                            require(vcfButton.isClickable()&&vcfButton.getHeight()>0&&vcfButton.performClick(),"actual visible contact button");
-                            require(outgoing.size()==2,"one additional native contact chooser");
-                            android.content.Intent vcfChooser=outgoing.get(1),vcfPayload=vcfChooser.getParcelableExtra(android.content.Intent.EXTRA_INTENT);
-                            require(android.content.Intent.ACTION_CHOOSER.equals(vcfChooser.getAction())&&vcfPayload!=null&&"text/x-vcard".equals(vcfPayload.getType())&&android.content.Intent.ACTION_SEND.equals(vcfPayload.getAction()),"native contact MIME and action");
-                            android.net.Uri vcfUri=vcfPayload.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
-                            require(vcfUri!=null&&vcfUri.equals(vcfChooser.getClipData().getItemAt(0).getUri())&&vcfUri.equals(vcfPayload.getClipData().getItemAt(0).getUri())&&(vcfChooser.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0,"read grant through both intents");
-                            try(java.io.InputStream in=a.getContentResolver().openInputStream(vcfUri);java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){byte[] buf=new byte[1024];int n;while((n=in.read(buf))!=-1)bytes.write(buf,0,n);require(new String(bytes.toByteArray(),java.nio.charset.StandardCharsets.UTF_8).equals(CommercialShareFlow.compactVcf("Álvaro Ensayo","+59899000000")),"actual contact control shares only minimal UTF-8 vCard");}
+                        require(stream!=null&&stream.equals(chooser.getClipData().getItemAt(0).getUri())&&stream.equals(payload.getClipData().getItemAt(0).getUri()),"same granted URI on chooser and payload");
+                        if(!contact){
+                            require("Tarjeta adjunta QA".equals(payload.getStringExtra(android.content.Intent.EXTRA_TEXT)),"caption sent by institutional button");
+                            try(java.io.InputStream in=a.getContentResolver().openInputStream(stream)){android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeStream(in);require(decoded!=null&&decoded.getWidth()==1200&&decoded.getHeight()==690,"actual button supplies full card image");}
+                        }else{
+                            try(java.io.InputStream in=a.getContentResolver().openInputStream(stream);java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
+                                byte[] buf=new byte[1024];int n;while((n=in.read(buf))!=-1)bytes.write(buf,0,n);
+                                String contactData=new String(bytes.toByteArray(),java.nio.charset.StandardCharsets.UTF_8),logical=contactData.replace("\r\n ","");
+                                require(logical.contains("N:Ensayo;Álvaro;;;\r\n")&&logical.contains("FN:Álvaro Ensayo\r\n")&&logical.contains("TEL;TYPE=CELL:+59899000000\r\n")&&logical.contains("ORG:Vía Traslados\r\n")&&logical.contains("URL:https://viatraslados.com\r\n"),"native button sends full contact fields");
+                                String encoded=logical.split("PHOTO;ENCODING=b;TYPE=JPEG:",2)[1].split("\r\n",2)[0];
+                                byte[] image=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeByteArray(image,0,image.length);
+                                require(decoded!=null&&decoded.getWidth()==288&&decoded.getHeight()==288&&image.length<=65536,"embedded compact corporate JPEG");
+                                for(String row:contactData.split("\r\n"))require(row.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=75,"Qt folding valid");
+                            }
                         }
+                        android.graphics.Bitmap screenshot=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(screenshot));queueImage(a,screenshot,contact?"commercial-vcf-v1410.png":"commercial-whatsapp-v1410.png");
                         dialog[0].dismiss();
                     });
-                    require(monitor.getHits()==(contact?2:1),"Android intercepted expected startActivity calls");
+                    require(monitor.getHits()==1,"Android intercepted exactly one native send per screen");
                 }finally{removeMonitor(monitor);}
             }
-            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1413_NATIVE_OK");
+            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1414_NATIVE_OK");
             flushImages();
         }finally{runOnMainSync(a::finish);}
     }
