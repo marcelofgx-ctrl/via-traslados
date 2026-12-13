@@ -1,0 +1,89 @@
+name: QA visual Gestión 4206 (capture only)
+on:
+  push:
+    branches: ['qa-v1419-management-capture-20261213']
+    paths: ['.github/workflows/management-reference-capture.yml']
+permissions:
+  contents: read
+jobs:
+  alert-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [36]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: "473e4988b071b85859bcae2bd7faff60769722ea"}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Use previously validated Google-hosted Maven Central mirror
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/settings.gradle')
+          s=p.read_text()
+          old='''        maven {
+                      url = uri("https://repo1.maven.org/maven2")
+                      content {
+                          includeModule("org.jetbrains.kotlinx", "kotlinx-coroutines-android")
+                          includeModule("com.google.guava", "listenablefuture")
+                      }
+                  }'''
+          # Preserve all dependency versions; use the validated full Central mirror.
+          import re
+          pattern=r'        maven \{\s*url = uri\("https://repo1\.maven\.org/maven2"\)\s*content \{[^}]+\}\s*\}'
+          s,n=re.subn(pattern,'        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',s)
+          assert n==1
+          s=s.replace('repositories { google(); mavenCentral(); gradlePluginPortal() }','repositories { google(); maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() }')
+          p.write_text(s)
+          PY
+      - name: Validate candidate backend modules syntax
+        run: |
+          node --input-type=module --check < backend/operational-v121.js
+          node --input-type=module --check < backend/worker.js
+          node --input-type=module --check < backend/customer-auth.js
+      - name: Build isolated QA app and instrumentation
+        run: |
+          set -euo pipefail
+          gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --offline || gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio
+          script: |
+            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if test "${{ matrix.api }}" -ge 33; then adb shell pm grant uy.viatraslados.conductor.autoprecalcqa android.permission.POST_NOTIFICATIONS; fi
+            adb shell cmd notification set_dnd all || true
+            adb shell media volume --stream 5 --set 5 || true
+            adb shell wm density 360
+            adb shell wm size 900x1845
+            adb shell settings put system font_scale 1.0
+            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-regression.txt
+            grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-regression.txt
+            mkdir -p refined-evidence
+            adb logcat -d -s ViaLayoutQA:I ViaManagementReference:I AndroidRuntime:E > refined-evidence/management-tests.log
+            grep -F MANAGEMENT_REFERENCE_V1419_OK refined-evidence/management-tests.log
+            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/management-reference-full-384x744.png > refined-evidence/management-reference-full-384x744.png
+            test -s refined-evidence/management-reference-full-384x744.png
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          retention-days: 7
+          name: management-reference-4206-android-36
+          path: refined-evidence/
+          if-no-files-found: error
+
