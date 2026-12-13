@@ -156,7 +156,7 @@ final class CommercialShareFlow {
             if(contact){
                 // Deliver the full standard vCard as a document, rather than invoking WhatsApp's limited contact parser.
                 File file=write("Via_Traslados_"+suffix+".vcf",vcf(name,phone,image(photo,Bitmap.CompressFormat.JPEG)).getBytes(StandardCharsets.UTF_8));
-                launchWhatsApp(attachment(file,"text/x-vcard",null));
+                launchWhatsApp(attachment(file,"application/octet-stream",null));
             }else{
                 launchWhatsApp(cardAttachment(card,message));
             }
