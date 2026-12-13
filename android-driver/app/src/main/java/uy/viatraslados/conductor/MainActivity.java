@@ -2207,7 +2207,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(36),dp(36));mp.leftMargin=dp(5);top.addView(more,mp);
         }
         scenic.addView(top,new LinearLayout.LayoutParams(-1,dp(49)));
-        spacer(scenic,17);
+        spacer(scenic,21);
         LinearLayout syncRow=row();syncRow.setPadding(dp(10),0,dp(10),dp(2));
         bookingSyncLabel=text("",11,Color.WHITE,true);bookingSyncLabel.setIncludeFontPadding(false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setShadowLayer(dp(2),0,dp(1),0xc0002835);syncRow.addView(bookingSyncLabel,new LinearLayout.LayoutParams(0,-2,1));
         int accepted=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject j=bookings.optJSONObject(i);if(j!=null&&"accepted".equals(j.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(j,now)))accepted++;}
@@ -2277,7 +2277,7 @@ public final class MainActivity extends Activity {
     }
     private View referenceProfile(String kind,String title,Runnable action){
         LinearLayout profile=row();profile.setGravity(Gravity.CENTER);profile.setElevation(dp(4));ManagementExperience.surface(profile,"person".equals(kind)?ManagementExperience.IVORY:ManagementExperience.ICE,14,"");
-        profile.addView(ManagementReferenceArt.glyph(this,kind,0xff075340,false),new LinearLayout.LayoutParams(dp(27),dp(27)));TextView label=text(title,13.5f,0xff142426,true);label.setPadding(dp(7),0,0,0);profile.addView(label);
+        profile.addView(ManagementReferenceArt.glyph(this,kind,0xff075340,false),new LinearLayout.LayoutParams(dp(27),dp(27)));TextView label=text(title,13.5f,0xff142426,true);label.setIncludeFontPadding(false);label.setPadding(dp(7),0,0,0);profile.addView(label);
         if("file".equals(kind)){TextView arrow=text("›",19,TEAL_DARK,true);arrow.setPadding(dp(8),0,0,0);profile.addView(arrow);}
         profile.setContentDescription(title);profile.setFocusable(true);ManagementExperience.click(profile,action);return profile;
     }
@@ -7343,11 +7343,11 @@ public final class MainActivity extends Activity {
             boolean active=next.equals(tab);
             LinearLayout slot=column();
             slot.setGravity(Gravity.CENTER);
-            if(managementReferenceShown){ManagementExperience.surface(slot,active?ManagementExperience.AVAILABLE:ManagementExperience.DOCK,active?15:0,active?"active-nav":"nav-idle");}else if(liveManagement()){ManagementExperience.surface(slot,active?ManagementExperience.TEAL:ManagementExperience.DOCK,14,"");}else if(waveDashboard())new RequestsPremiumUi(this).surface(slot,active,14,active?1:0);else slot.setBackground(premiumManagement()&&active?dashboardGradient(0xff008f7b,0xff075269,14,0xff6bbdb0):ripple(active?SOFT:Color.WHITE,0,12));
+            if(managementReferenceShown){if(active){ManagementExperience.surface(slot,ManagementExperience.AVAILABLE,15,"active-nav");slot.setElevation(dp(2));}else slot.setBackgroundColor(Color.TRANSPARENT);slot.setPadding(0,dp(2),0,dp(2));}else if(liveManagement()){ManagementExperience.surface(slot,active?ManagementExperience.TEAL:ManagementExperience.DOCK,14,"");}else if(waveDashboard())new RequestsPremiumUi(this).surface(slot,active,14,active?1:0);else slot.setBackground(premiumManagement()&&active?dashboardGradient(0xff008f7b,0xff075269,14,0xff6bbdb0):ripple(active?SOFT:Color.WHITE,0,12));
             LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(managementReferenceShown?54:compactManagement()?50:57),1);
             if(i>0)sp.leftMargin=dp(2);
 
-            if(managementReferenceShown){String kind="administrar".equals(next)?"layers":"solicitudes".equals(next)?"requests":"viajes".equals(next)?"car":"historial".equals(next)?"clock":"settings";slot.addView(ManagementReferenceArt.glyph(this,kind,Color.WHITE,active),new LinearLayout.LayoutParams(dp(28),dp(28)));}else if(compactManagement()||historyPremium()){
+            if(managementReferenceShown){String kind="administrar".equals(next)?"layers":"solicitudes".equals(next)?"requests":"viajes".equals(next)?"car":"historial".equals(next)?"clock":"settings";slot.addView(ManagementReferenceArt.glyph(this,kind,Color.WHITE,active),new LinearLayout.LayoutParams(dp(25),dp(25)));}else if(compactManagement()||historyPremium()){
                 String kind="administrar".equals(next)?"management":"solicitudes".equals(next)?"requests":"viajes".equals(next)?"trips":"historial".equals(next)?"clock":"settings";
                 slot.addView(new AlertGlyph(this,kind,liveManagement()||active?Color.WHITE:MUTED),new LinearLayout.LayoutParams(dp(21),dp(21)));
             }else{
@@ -7356,11 +7356,11 @@ public final class MainActivity extends Activity {
                 slot.addView(icon);
             }
             spacer(slot,2);
-            TextView name=text(titles[i],managementReferenceShown?11:admin?10:11,liveManagement()?Color.WHITE:active?(premiumManagement()||historyPremium()?Color.WHITE:TEAL_DARK):MUTED,active);
+            TextView name=text(titles[i],managementReferenceShown?11:admin?10:11,managementReferenceShown||liveManagement()?Color.WHITE:active?(premiumManagement()||historyPremium()?Color.WHITE:TEAL_DARK):MUTED,active);
             name.setGravity(Gravity.CENTER);
             name.setSingleLine(true);
-            slot.addView(name);
-            slot.setContentDescription("Ir a "+titles[i]);
+            if(managementReferenceShown){name.setIncludeFontPadding(false);name.setTextColor(Color.WHITE);name.setAlpha(1f);name.setVisibility(View.VISIBLE);name.setShadowLayer(dp(1),0,dp(1),0xff07313c);slot.addView(name,new LinearLayout.LayoutParams(-1,dp(18)));}else slot.addView(name);
+            slot.setContentDescription("Ir a "+titles[i]);if(managementReferenceShown)slot.setTag("management-nav-"+next);
             slot.setClickable(true);
             slot.setFocusable(true);
             if(liveManagement())ManagementExperience.click(slot,()->{tab=next;dashboard();});else slot.setOnClickListener(v->{tab=next;dashboard();});
