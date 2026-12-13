@@ -1,0 +1,36 @@
+name: Inspect 4196 unsigned evidence
+on:
+  push:
+    branches: [via-v1414-evidence-20261213]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: beb9fd30f6bc23395e1b450156c7420c6a183265
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD:.github/workflows/apk-build.yml
+          git rev-parse HEAD:releases/android/ledger.json
+          for pair in '16677765739 b8bc05480fe000674101f187d91e7999afd5213db2f2a0f9d3c2dfd053456111' '16678040597 60d9d3fbb9c144ee2dd60a578a4932454b80cb626615fd085017321995ad1792'; do
+            read -r id expected <<< "$pair"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$id.zip"
+            echo "$expected  $RUNNER_TEMP/$id.zip" | sha256sum -c -
+            python - "$RUNNER_TEMP/$id.zip" "$id" <<'PY'
+          import zipfile,hashlib,json,sys
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=[n for n in z.namelist() if n.endswith('.apk')]
+              assert len(names)==1
+              apk=z.read(names[0])
+              digest=hashlib.sha256(apk).hexdigest()
+              assert digest in z.read('SHA256SUMS.txt').decode()
+              print(json.dumps(dict(id=int(sys.argv[2]),apkSha256=digest,bytes=len(apk))))
+          PY
+          done
