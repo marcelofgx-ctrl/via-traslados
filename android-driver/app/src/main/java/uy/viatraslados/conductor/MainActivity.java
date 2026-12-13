@@ -1886,11 +1886,11 @@ public final class MainActivity extends Activity {
         android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);toggle.setShowText(false);toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff42c86b,0xff849da5}));
         toggle.setContentDescription("Disponibilidad para recibir solicitudes");toggle.setOnCheckedChangeListener((v,checked)->{if(liveManagement())ManagementExperience.sound(this);changeRequestAvailability(checked);});hero.addView(toggle,new LinearLayout.LayoutParams(dp(53),dp(48)));appendCard(panel,hero,5);
         LinearLayout controls=row();controls.setPadding(dp(6),dp(3),dp(6),dp(3));if(liveManagement())ManagementExperience.surface(controls,ManagementExperience.ICE,13,"");else if(waveDashboard())new RequestsPremiumUi(this).surface(controls,false,13,1);else controls.setBackground(dashboardGradient(Color.WHITE,0xffe7f4f4,12,0xffc4dcda));
-        monitorStatusLabel=text(monitorStatusText(),10,TEAL_DARK,true);monitorStatusLabel.setMaxLines(2);monitorStatusLabel.setGravity(Gravity.CENTER);monitorStatusLabel.setContentDescription("Reactivar monitoreo externo");monitorStatusLabel.setOnClickListener(v->{lastMonitorAttempt=0;if(!requestNotificationPermission())requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},354);else if(on)startRequestMonitor();});
+        monitorStatusLabel=text(monitorStatusText(),10,TEAL_DARK,true);monitorStatusLabel.setMaxLines(2);monitorStatusLabel.setGravity(Gravity.CENTER);monitorStatusLabel.setContentDescription("Reactivar monitoreo externo");Runnable reactivate=()->{lastMonitorAttempt=0;if(!requestNotificationPermission())requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},354);else if(on)startRequestMonitor();};if(liveManagement())ManagementExperience.click(monitorStatusLabel,reactivate);else monitorStatusLabel.setOnClickListener(v->reactivate.run());
         controls.addView(monitorStatusLabel,new LinearLayout.LayoutParams(0,dp(44),1.1f));
         View separator=new View(this);separator.setBackgroundColor(0xffb9d7d6);controls.addView(separator,new LinearLayout.LayoutParams(dp(1),dp(28)));
-        externalPermissionLabel=text(externalPermissionText(),10,TEAL_DARK,true);externalPermissionLabel.setMaxLines(2);externalPermissionLabel.setGravity(Gravity.CENTER);externalPermissionLabel.setOnClickListener(v->configureExternalPopup());controls.addView(externalPermissionLabel,new LinearLayout.LayoutParams(0,dp(44),1.1f));
-        if(on){View divider=new View(this);divider.setBackgroundColor(0xffb9d7d6);controls.addView(divider,new LinearLayout.LayoutParams(dp(1),dp(28)));TextView mode=text(RequestMonitorService.autoOpen(this,staffUserId)?"Modo: Automático ›":"Modo: Discreto ›",10,TEAL_DARK,true);mode.setMaxLines(2);mode.setGravity(Gravity.CENTER);mode.setOnClickListener(v->configureAlertMode());controls.addView(mode,new LinearLayout.LayoutParams(0,dp(44),0.85f));}
+        externalPermissionLabel=text(externalPermissionText(),10,TEAL_DARK,true);externalPermissionLabel.setMaxLines(2);externalPermissionLabel.setGravity(Gravity.CENTER);if(liveManagement())ManagementExperience.click(externalPermissionLabel,this::configureExternalPopup);else externalPermissionLabel.setOnClickListener(v->configureExternalPopup());controls.addView(externalPermissionLabel,new LinearLayout.LayoutParams(0,dp(44),1.1f));
+        if(on){View divider=new View(this);divider.setBackgroundColor(0xffb9d7d6);controls.addView(divider,new LinearLayout.LayoutParams(dp(1),dp(28)));TextView mode=text(RequestMonitorService.autoOpen(this,staffUserId)?"Modo: Automático ›":"Modo: Discreto ›",10,TEAL_DARK,true);mode.setMaxLines(2);mode.setGravity(Gravity.CENTER);if(liveManagement())ManagementExperience.click(mode,this::configureAlertMode);else mode.setOnClickListener(v->configureAlertMode());controls.addView(mode,new LinearLayout.LayoutParams(0,dp(44),0.85f));}
         panel.addView(controls);root.addView(panel,new LinearLayout.LayoutParams(-1,-2));
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -2078,7 +2078,7 @@ public final class MainActivity extends Activity {
         refresh.setBackground(dashboardGradient(0xfffaffff,0xffd5eeea,12,0xffc2e0da));
         refresh.setContentDescription("Actualizar solicitudes");
         if(requestsPremium())addPremiumRequestHeaderActions(header);else if(!commercialHeader)header.addView(refresh,new LinearLayout.LayoutParams(dp(38),dp(38)));
-        if(commercialHeader){CommercialPremiumUi ui=new CommercialPremiumUi(this);FrameLayout sync=ui.icon("refresh","Actualizar solicitudes",this::syncCommercialData);FrameLayout more=ui.icon("more","Herramientas comerciales",()->{});more.setOnClickListener(v->openCommercialMenu(more));if(liveManagement()){ManagementExperience.surface(sync,ManagementExperience.TEAL,19,"");ManagementExperience.surface(more,ManagementExperience.TEAL,19,"");ManagementExperience.click(sync,()->{if(managementRefreshWait!=null)return;managementRefreshWait=startManagementWait(sync);syncCommercialData();if(!loading){endManagementWait(managementRefreshWait,false);managementRefreshWait=null;}});ManagementExperience.click(more,()->openCommercialMenu(more));}header.addView(sync,new LinearLayout.LayoutParams(dp(38),dp(38)));LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(38),dp(38));mp.leftMargin=dp(5);header.addView(more,mp);}
+        if(commercialHeader){CommercialPremiumUi ui=new CommercialPremiumUi(this);FrameLayout sync=ui.icon("refresh","Actualizar solicitudes",this::syncCommercialData);FrameLayout more=ui.icon("more","Herramientas comerciales",()->{});more.setOnClickListener(v->openCommercialMenu(more));if(liveManagement()){ManagementExperience.surface(sync,ManagementExperience.ICE,19,"");ManagementExperience.surface(more,ManagementExperience.ICE,19,"");ManagementExperience.click(sync,()->{if(managementRefreshWait!=null)return;managementRefreshWait=startManagementWait(sync);syncCommercialData();if(!loading){endManagementWait(managementRefreshWait,false);managementRefreshWait=null;}});ManagementExperience.click(more,()->openCommercialMenu(more));}header.addView(sync,new LinearLayout.LayoutParams(dp(38),dp(38)));LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(38),dp(38));mp.leftMargin=dp(5);header.addView(more,mp);}
         int acceptedCount=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject r=bookings.optJSONObject(i);if(r!=null&&"accepted".equals(r.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(r,now)))acceptedCount++;}
         TextView commercialAcceptedBadge=null;
         if (acceptedCount>0&&!requestsPremium()) {
@@ -4988,7 +4988,7 @@ public final class MainActivity extends Activity {
     private void compactManage(LinearLayout content){
         compactLine(content,"Gestión de traslados",21,INK,true,1);
         compactLine(content,"Servicio, conductores y autorizaciones",11,MUTED,false,5);
-        if(!adminLoaded){compactLine(content,"Consultando estado del servicio…",13,MUTED,false,7);loadAdmin();return;}
+        if(!adminLoaded){compactLine(content,"◌  Consultando estado del servicio…",13,0xff94651c,true,7);loadAdmin();return;}
         int pending=0,approved=0;
         for(int i=0;i<managedDrivers.length();i++){JSONObject d=managedDrivers.optJSONObject(i);if(d==null)continue;
             if("pending".equals(d.optString("status")))pending++;else if("approved".equals(d.optString("status")))approved++;}
@@ -5035,10 +5035,10 @@ public final class MainActivity extends Activity {
     private void openCompactTeam(){
         if(!"admin".equals(staffRole)||staffToken==null||!adminLoaded)return;
         if(!canManageRoles){renderCompactTeam(null);return;}
-        if(managementTeamWait!=null)return;managementTeamWait=startManagementWait(managementTeamTile);
+        if(managementTeamWait!=null)return;managementTeamWait=startManagementWait(managementTeamTile);final ManagementExperience.Wait indicator=managementTeamWait;
         final String account=staffUserId;final String session=staffToken;
         api("GET","/api/admin/operational-roster",null,(code,response,error)->{
-            endManagementWait(managementTeamWait,code==200);managementTeamWait=null;
+            endManagementWait(indicator,code==200);if(managementTeamWait==indicator)managementTeamWait=null;
             if(!account.equals(staffUserId)||!java.util.Objects.equals(session,staffToken)||!canManageRoles)return;
             JSONArray roster=null;if(code==200)try{roster=new JSONObject(response).getJSONArray("drivers");}catch(Exception ignored){}
             renderCompactTeam(roster);
@@ -6033,9 +6033,9 @@ public final class MainActivity extends Activity {
         if(!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
         try {
             JSONObject patch=new JSONObject().put("publicEnabled",enabled);
-            if(managementServiceWait!=null)return;managementServiceWait=startManagementWait(managementServiceTile);
+            if(managementServiceWait!=null)return;managementServiceWait=startManagementWait(managementServiceTile);final ManagementExperience.Wait indicator=managementServiceWait;
             api("PATCH","/api/admin/settings",patch,(status,result,error)->{
-                endManagementWait(managementServiceWait,status==200);managementServiceWait=null;
+                endManagementWait(indicator,status==200);if(managementServiceWait==indicator)managementServiceWait=null;
                 if(status==200) {
                     siteEnabled=enabled;
                     message(enabled?"Web habilitada":"Web suspendida");
@@ -6569,10 +6569,10 @@ public final class MainActivity extends Activity {
     }
     private void openAppVersions(){
         if(!visible||isFinishing()||isDestroyed()||!canManageRoles||!"admin".equals(staffRole)||staffToken==null)return;
-        if(managementVersionWait!=null)return;managementVersionWait=startManagementWait(managementVersionTile);
+        if(managementVersionWait!=null)return;managementVersionWait=startManagementWait(managementVersionTile);final ManagementExperience.Wait indicator=managementVersionWait;
         final String session=staffToken;final long request=++versionRequestGeneration;
         api("GET","/api/admin/app-versions",null,(code,body,error)->{
-            endManagementWait(managementVersionWait,code==200);managementVersionWait=null;
+            endManagementWait(indicator,code==200);if(managementVersionWait==indicator)managementVersionWait=null;
             if(!visible||isFinishing()||isDestroyed()||request!=versionRequestGeneration||!session.equals(staffToken)||!"admin".equals(staffRole))return;
             if(code!=200){message(error.isEmpty()?"Centro de versiones no disponible":error);return;}
             try{
