@@ -30,7 +30,7 @@ final class CommercialShareFlow {
         this(a,name,phone,current,a::startActivity);
     }
     CommercialShareFlow(MainActivity a,String name,String phone,BooleanSupplier current,java.util.function.Consumer<Intent> activityLauncher){
-        this.a=a;this.name=name==null?"":name.trim();this.phone=phone==null?"":phone.trim();this.current=current;this.activityLauncher=activityLauncher;ui=new RequestsPremiumUi(a);premium=new CommercialPremiumUi(a);
+        this.a=a;this.name=name==null?"":name.trim();this.phone=recipient(phone);this.current=current;this.activityLauncher=activityLauncher;ui=new RequestsPremiumUi(a);premium=new CommercialPremiumUi(a);
     }
     static boolean validContact(String name,String phone){return name!=null&&!name.trim().isEmpty()&&phone!=null&&phone.matches("\\+[1-9][0-9]{7,14}");}
     static String firstName(String name){return name==null||name.trim().isEmpty()?"":name.trim().split("\\s+")[0];}
@@ -135,7 +135,7 @@ final class CommercialShareFlow {
     Bitmap photo(Bitmap qr){
         Bitmap b=Bitmap.createBitmap(720,720,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);c.drawColor(Color.WHITE);
         p.setColor(0xffe6f6f0);c.drawCircle(360,360,345,p);p.setColor(Color.WHITE);c.drawRoundRect(100,80,620,640,45,45,p);
-        logo(c,280,105,160);qr(c,qr,194,295,332);return b;
+        logo(c,238,68,244);qr(c,qr,188,318,344);return b;
     }
     File write(String filename,byte[] bytes)throws IOException{
         File folder=new File(a.getCacheDir(),"commercial_share");if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("No se pudo preparar el archivo");
@@ -200,19 +200,25 @@ final class CommercialShareFlow {
         return attachment(file,"text/x-vcard",null);
     }
     static byte[] optimizedPhoto(Bitmap photo)throws IOException{
-        Bitmap scaled=Bitmap.createScaledBitmap(photo,288,288,true);
-        try{ByteArrayOutputStream out=new ByteArrayOutputStream();if(!scaled.compress(Bitmap.CompressFormat.JPEG,78,out))throw new IOException("Foto no disponible");
-            byte[] data=out.toByteArray();if(data.length<1024||data.length>65536)throw new IOException("Foto fuera de tamaño");return data;
-        }finally{if(scaled!=photo)scaled.recycle();}
+        if(photo==null)throw new IOException("Imagen no disponible");
+        // Preserve the full corporate logo and official QR at contact-import resolution.
+        byte[] bytes=image(photo,Bitmap.CompressFormat.JPEG);
+        if(bytes.length<1024||bytes.length>512000)throw new IOException("Foto fuera del tamaño admitido por el formato Quick Trip");
+        return bytes;
     }
-    Intent richContactAttachment(Bitmap photo)throws IOException{
-        File file=write("Contacto_Via_"+java.util.UUID.randomUUID().toString()+".vcf",vcf(name,phone,optimizedPhoto(photo)).getBytes(StandardCharsets.UTF_8));
-        return attachment(file,"text/x-vcard",null);
+    byte[] fullVcfBytes(Bitmap photo)throws IOException{
+        return vcf(name,phone,optimizedPhoto(photo)).getBytes(StandardCharsets.UTF_8);
     }
-    void sendRich(Bitmap photo){
+    Intent richContactAttachment(Bitmap photo,boolean document)throws IOException{
+        File file=write("Contacto_Via_"+java.util.UUID.randomUUID().toString()+".vcf",fullVcfBytes(photo));
+        // The native WhatsApp contact preview can replace the embedded PHOTO with
+        // the account avatar. Document handoff preserves the original VCF file.
+        return attachment(file,document?"application/octet-stream":"text/x-vcard",null);
+    }
+    void sendRich(Bitmap photo,boolean document){
         if(!checkSession())return;
-        try{launchWhatsApp(richContactAttachment(photo));record("Contacto con imagen");}
-        catch(Exception e){Toast.makeText(a,"No se pudo preparar el contacto completo. Podés usar el contacto básico en Descargar archivos.",Toast.LENGTH_LONG).show();}
+        try{launchWhatsApp(richContactAttachment(photo,document));record(document?"Archivo VCF con logo y QR":"Contacto nativo con imagen");}
+        catch(Exception e){Toast.makeText(a,"No se pudo compartir el VCF. Podés enviarlo como ZIP o contacto nativo desde Descargar archivos.",Toast.LENGTH_LONG).show();}
     }
     void send(Bitmap card,Bitmap photo,boolean contact,String message){
         if(!checkSession())return;
@@ -235,7 +241,7 @@ final class CommercialShareFlow {
     void shareArchive(Bitmap photo){
         if(!checkSession())return;
         try{
-            byte[] full=vcf(name,phone,image(photo,Bitmap.CompressFormat.JPEG)).getBytes(StandardCharsets.UTF_8);
+            byte[] full=fullVcfBytes(photo);
             File file=write("Contacto_Via_"+java.util.UUID.randomUUID().toString().substring(0,8)+".zip",vcfArchive(full));
             launchWhatsApp(attachment(file,"application/zip",null));record("Contacto completo en ZIP");
         }catch(Exception e){Toast.makeText(a,"No se pudo preparar el documento ZIP.",Toast.LENGTH_LONG).show();}
@@ -254,7 +260,7 @@ final class CommercialShareFlow {
     void download(Bitmap card,Bitmap photo,boolean contact){
         if(!checkSession())return;
         try{
-            byte[] bytes=contact?vcf(name,phone,image(photo,Bitmap.CompressFormat.JPEG)).getBytes(StandardCharsets.UTF_8):image(card,Bitmap.CompressFormat.PNG);
+            byte[] bytes=contact?fullVcfBytes(photo):image(card,Bitmap.CompressFormat.PNG);
             String filename="Via_Traslados_"+System.currentTimeMillis()+(contact?".vcf":".png");
             String mime=contact?"text/x-vcard":"image/png";
             if(android.os.Build.VERSION.SDK_INT<29){a.saveCommercialDocument(bytes,filename,mime,current,null);return;}
@@ -314,7 +320,8 @@ final class CommercialShareFlow {
         exportOption(body,sheet,"contact","Guardar VCF completo","Incluye foto corporativa, empresa y sitio web",CommercialPremiumUi.BLUE,()->download(card,photo,true));
         exportOption(body,sheet,"contact","Guardar contacto básico","Nombre y teléfono en formato VCF",CommercialPremiumUi.BLUE,this::downloadCompact);
         exportOption(body,sheet,"send","Compartir tarjeta personal","Imagen PNG con el mensaje editable",CommercialPremiumUi.EMERALD,()->send(card,photo,false,msg.getText().toString()));
-        exportOption(body,sheet,"whatsapp","Enviar contacto básico","Alternativa si WhatsApp rechaza la foto",CommercialPremiumUi.GOLD,this::shareCompact);
+        exportOption(body,sheet,"whatsapp","Enviar contacto nativo con imagen","WhatsApp puede sustituir la foto por el avatar",CommercialPremiumUi.BLUE,()->sendRich(photo,false));
+        exportOption(body,sheet,"whatsapp","Enviar contacto básico","Solo nombre y teléfono",CommercialPremiumUi.GOLD,this::shareCompact);
         exportOption(body,sheet,"download","Compartir VCF completo en ZIP","Importación manual con la foto",CommercialPremiumUi.VIOLET,()->shareArchive(photo));
         sheet[0]=ui.sheet("Descargar y compartir","Elegí el formato que necesitás",body);
     }
@@ -333,8 +340,24 @@ final class CommercialShareFlow {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(66),1);if(row.getChildCount()>0)p.leftMargin=ui.dp(6);
         row.addView(premium.tile(icon,title,colors,action),p);
     }
+    void confirmPhone(Dialog page){
+        if(!checkSession())return;
+        if(!a.commercialPhoneCanEdit())return;
+        LinearLayout body=panel();label(body,"contact","Teléfono de tu tarjeta");
+        ui.line(body,"Este mismo número se imprimirá en la tarjeta y se guardará en el VCF. No modifica tu cuenta ni tu número de WhatsApp.",12,INK,false);
+        EditText field=new EditText(a);field.setInputType(android.text.InputType.TYPE_CLASS_PHONE);field.setText(phone);field.setTextColor(INK);field.setHint("+598 ...");field.setSingleLine(true);field.setContentDescription("Número comercial");field.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,12,false));field.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));ui.append(body,field,-2,8);
+        Dialog[] dialog={null};
+        ui.append(body,premium.button("contact","Confirmar teléfono",true,()->{
+            String value=recipient(field.getText().toString());
+            if(!validContact(name,value)){field.setError("Ingresá un teléfono válido con código de país");return;}
+            if(!checkSession()||!a.saveCommercialPhone(value))return;
+            if(dialog[0]!=null)dialog[0].dismiss();if(page!=null)page.dismiss();a.openCommercialShare(true);
+        }),48,8);
+        dialog[0]=ui.sheet("Confirmá tu contacto","El número debe coincidir con el que querés compartir.",body);
+    }
     Dialog open(boolean contact){
         if(!current.getAsBoolean())return null;
+        if(contact&&a.commercialPhoneNeedsConfirmation()){confirmPhone(null);return null;}
         if(contact&&!validContact(name,phone)){new android.app.AlertDialog.Builder(a).setTitle("Contacto no disponible").setMessage("No encontramos un teléfono válido en tu sesión. Volvé a ingresar con tu cuenta.").setPositiveButton("Entendido",null).show();return null;}
         try{
             Bitmap qr=officialQr(),card=card(qr,contact),photo=contact?photo(qr):null;
@@ -355,10 +378,10 @@ final class CommercialShareFlow {
             ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setContentDescription("Tarjeta Vía Traslados con QR institucional");preview.setBackground(ui.gradient(Color.WHITE,Color.WHITE,15,0xff95dacc));preview.setClipToOutline(true);preview.setElevation(ui.dp(4));
             preview.setOnClickListener(v->{if(!checkSession())return;ImageView full=new ImageView(a);full.setImageBitmap(card);full.setAdjustViewBounds(true);LinearLayout imageBody=ui.col();imageBody.addView(full);ui.append(imageBody,premium.button("globe","Abrir sitio web",false,()->{if(checkSession())try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(WEB)));}catch(Exception e){Toast.makeText(a,"No se pudo abrir la web.",Toast.LENGTH_SHORT).show();}}),46,8);ui.sheet("Tarjeta Vía Traslados","QR oficial · viatraslados.com",imageBody);});
             ui.append(body,preview,-2,12);
-            if(contact){LinearLayout info=panel();label(info,"contact","Contacto para guardar en agenda");ui.line(info,"VCF con foto corporativa · alternativa básica disponible",11,INK,false);ui.append(body,info,-2,9);}
+            if(contact){LinearLayout info=panel();label(info,"contact","Contacto para guardar en agenda");ui.line(info,phone+" · VCF con logo y QR",11,INK,true);ui.line(info,"Tocá para corregir el teléfono de la tarjeta y del VCF.",11,INK,false);if(a.commercialPhoneCanEdit()){info.setContentDescription("Editar teléfono comercial");info.setFocusable(true);info.setOnClickListener(v->confirmPhone(page));}ui.append(body,info,-2,9);}
             EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(INK);msg.setText(contact?"¡Hola! Soy "+firstName(name)+", de Vía Traslados. Te comparto mi tarjeta de contacto.":MESSAGE);msg.setGravity(Gravity.TOP);msg.setMinLines(2);msg.setMaxLines(3);msg.setContentDescription("Mensaje de la tarjeta");msg.setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(8));msg.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,13,false));
             LinearLayout note=ui.col();label(note,"message",contact?"Mensaje breve (para imagen)":"Mensaje a enviar (editable)");ui.append(note,msg,-2,5);ui.append(body,note,-2,10);
-            ui.append(body,premium.button("whatsapp","Enviar por WhatsApp",true,()->{if(contact)sendRich(photo);else send(card,photo,false,msg.getText().toString());}),51,11);
+            ui.append(body,premium.button("whatsapp","Enviar por WhatsApp",true,()->{if(contact)sendRich(photo,true);else send(card,photo,false,msg.getText().toString());}),51,11);
             ui.append(body,premium.button("download",contact?"Descargar archivos":"Descargar tarjeta",false,()->{if(contact)openExportMenu(card,photo,msg);else download(card,photo,false);}),46,8);
             LinearLayout toolsTitle=ui.row();toolsTitle.setGravity(Gravity.CENTER);View left=new View(a),right=new View(a);left.setBackgroundColor(0xff75cbbc);right.setBackgroundColor(0xff75cbbc);toolsTitle.addView(left,new LinearLayout.LayoutParams(0,ui.dp(1),1));TextView tools=ui.text("Herramientas",13,INK,true);tools.setPadding(ui.dp(10),0,ui.dp(10),0);toolsTitle.addView(tools);toolsTitle.addView(right,new LinearLayout.LayoutParams(0,ui.dp(1),1));ui.append(body,toolsTitle,24,9);
             LinearLayout tiles=ui.row();tiles.setClipChildren(false);tiles.setClipToPadding(false);
