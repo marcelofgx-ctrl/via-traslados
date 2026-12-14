@@ -2211,12 +2211,12 @@ public final class MainActivity extends Activity {
         scenic.addView(top,new LinearLayout.LayoutParams(-1,dp(48)));
         // Keep the sync label and optional controls in one measured strip. The native
         // 30dp update action must not push the management cards below the viewport.
-        LinearLayout strip=column();strip.setMinimumHeight(dp(34));strip.setGravity(Gravity.BOTTOM);
+        LinearLayout strip=column();strip.setMinimumHeight(dp(38));strip.setGravity(Gravity.BOTTOM);
         LinearLayout syncRow=row();syncRow.setPadding(dp(10),0,dp(10),dp(3));
         bookingSyncLabel=text("",11,Color.WHITE,true);bookingSyncLabel.setIncludeFontPadding(false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setShadowLayer(dp(2),0,dp(1),0xc0002835);
         // Anchor the caption left of the vehicle, respecting the remaining space with badges.
-        FrameLayout syncArea=new FrameLayout(this);bookingSyncLabel.setMinWidth(dp(265));
-        syncArea.addView(bookingSyncLabel,new FrameLayout.LayoutParams(-2,-2,Gravity.START|Gravity.CENTER_VERTICAL));
+        FrameLayout syncArea=new FrameLayout(this);bookingSyncLabel.setMinWidth(0);
+        syncArea.addView(bookingSyncLabel,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
         syncRow.addView(syncArea,new LinearLayout.LayoutParams(0,-2,1));
         int accepted=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject j=bookings.optJSONObject(i);if(j!=null&&"accepted".equals(j.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(j,now)))accepted++;}
         if(accepted>0){TextView badge=text(accepted+" aceptada"+(accepted==1?"":"s"),10,0xff13473d,true);badge.setGravity(Gravity.CENTER);badge.setPadding(dp(5),dp(3),dp(5),dp(3));badge.setBackground(dashboardGradient(0xffe9fff4,0xffd2eee0,10,0xffc7e4d4));badge.setContentDescription(accepted+" presupuestos aceptados sin confirmar. Abrir Mis viajes.");ManagementExperience.click(badge,()->{tab="viajes";dashboard();});syncRow.addView(badge,new LinearLayout.LayoutParams(-2,dp(24)));}
@@ -5090,11 +5090,11 @@ public final class MainActivity extends Activity {
     private LinearLayout compactTile(String kind,String title,String detail,int tint,Runnable action){return compactTile(kind,title,detail,tint,action,false);}
     private LinearLayout compactTile(String kind,String title,String detail,int tint,Runnable action,boolean premium){
         LinearLayout tile=row();dashboardSurface(tile,Color.WHITE,tint,5);
-        if(premium){ManagementExperience.surface(tile,ManagementExperience.palette(kind),13,kind);tile.setElevation(dp(3));tile.setPadding(dp(7),dp(4),dp(5),dp(4));}
-        tile.setMinimumHeight(dp(premium?48:50));int glyphColor="bell".equals(kind)||"settings".equals(kind)?0xffffd232:"calendar".equals(kind)?0xffffd8db:"layers".equals(kind)?0xff8cf6ff:Color.WHITE;View glyph=premium?("hotel".equals(kind)?ManagementReferenceArt.medallion(this,kind,Color.WHITE,0xffefb82c,0xffa97404,true):ManagementReferenceArt.glyph(this,kind,glyphColor,true)):dashboardIcon(kind,false,28);tile.addView(glyph,new LinearLayout.LayoutParams(dp(premium?35:28),dp(premium?35:28)));
+        if(premium){ManagementExperience.surface(tile,ManagementExperience.palette(kind),13,kind);tile.setElevation(dp(3));tile.setPadding(dp(7),dp(3),dp(5),dp(3));}
+        tile.setMinimumHeight(dp(premium?48:50));int glyphColor="bell".equals(kind)||"settings".equals(kind)?0xffffd232:"calendar".equals(kind)?0xffffd8db:"layers".equals(kind)?0xff8cf6ff:Color.WHITE;View glyph=premium?("hotel".equals(kind)?ManagementReferenceArt.medallion(this,kind,Color.WHITE,0xffefb82c,0xffa97404,true):ManagementReferenceArt.glyph(this,kind,glyphColor,true)):dashboardIcon(kind,false,28);tile.addView(glyph,new LinearLayout.LayoutParams(dp(premium?34:28),dp(premium?34:28)));
         LinearLayout words=column();LinearLayout.LayoutParams w=new LinearLayout.LayoutParams(0,-2,1);w.leftMargin=dp(5);
         int fg=premium&&!"hotel".equals(kind)?Color.WHITE:INK;int sub=premium&&!"hotel".equals(kind)?0xfff3fcff:premium?0xff172a2a:MUTED;
-        compactLine(words,title,premium?12.0f:12,fg,true,1);compactLine(words,detail,premium?10.0f:10,sub,false,0);tile.addView(words,w);
+        compactLine(words,title,12,fg,true,0);compactLine(words,detail,premium?10.0f:10,sub,false,0);tile.addView(words,w);
         if(premium&&!"hotel".equals(kind)){for(int n=0;n<words.getChildCount();n++)if(words.getChildAt(n) instanceof TextView)((TextView)words.getChildAt(n)).setShadowLayer(dp(1),0,dp(1),0x66002332);}
         if(premium&&"hotel".equals(kind)){
             // Keep the subtitle clear of the bell without reducing its height.
@@ -5102,7 +5102,7 @@ public final class MainActivity extends Activity {
         }
         TextView arrow=text("›",19,premium?fg:TEAL_DARK,true);
         if(premium&&"hotel".equals(kind)){arrow.setTextColor(Color.WHITE);arrow.setShadowLayer(dp(2),0,dp(1),0xff4c3213);}
-        arrow.setGravity(Gravity.CENTER);if(premium&&"layers".equals(kind)){FrameLayout end=new FrameLayout(this);end.addView(arrow,new FrameLayout.LayoutParams(-1,-1));managementVersionBadge=text("!",10,Color.WHITE,true);managementVersionBadge.setIncludeFontPadding(false);managementVersionBadge.setGravity(Gravity.CENTER);managementVersionBadge.setBackground(bg(0xffe52033,10,0xffff777c));managementVersionBadge.setVisibility(appUpdates!=null&&appUpdates.hasAuthorizedOffer()?View.VISIBLE:View.GONE);managementVersionBadge.setContentDescription("Nueva versión disponible");end.addView(managementVersionBadge,new FrameLayout.LayoutParams(dp(13),dp(13),Gravity.TOP|Gravity.RIGHT));tile.addView(end,new LinearLayout.LayoutParams(dp(15),dp(40)));}else tile.addView(arrow,new LinearLayout.LayoutParams(dp(12),-2));
+        arrow.setGravity(Gravity.CENTER);if(premium&&"layers".equals(kind)){FrameLayout end=new FrameLayout(this);end.addView(arrow,new FrameLayout.LayoutParams(-1,-1));managementVersionBadge=text("!",10,Color.WHITE,true);managementVersionBadge.setIncludeFontPadding(false);managementVersionBadge.setGravity(Gravity.CENTER);managementVersionBadge.setBackground(bg(0xffe52033,10,0xffff777c));managementVersionBadge.setVisibility(appUpdates!=null&&appUpdates.hasAuthorizedOffer()?View.VISIBLE:View.GONE);managementVersionBadge.setContentDescription("Nueva versión disponible");end.addView(managementVersionBadge,new FrameLayout.LayoutParams(dp(13),dp(13),Gravity.TOP|Gravity.RIGHT));tile.addView(end,new LinearLayout.LayoutParams(dp(15),dp(40)));}else tile.addView(arrow,new LinearLayout.LayoutParams(dp(premium?10:12),-2));
         tile.setContentDescription(title+". "+detail);if(premium)ManagementExperience.click(tile,action);else tile.setOnClickListener(v->action.run());tile.setFocusable(true);return tile;
     }
     private void compactPair(LinearLayout parent,View first,View second,int margin){
@@ -5120,7 +5120,7 @@ public final class MainActivity extends Activity {
         boolean dark=premium&&!attention&&"document".equals(kind);compactLine(words,value,premium?21:19,dark?Color.WHITE:attention?ORANGE:INK,true,0);compactLine(words,label,11,dark?Color.WHITE:premium?0xff122f2d:MUTED,false,0);tile.addView(words,w);return tile;
     }
     private void compactManage(LinearLayout content){
-        LinearLayout heading=row();LinearLayout headingWords=column();compactLine(headingWords,"Gestión de traslados",21,0xff123c45,true,1);compactLine(headingWords,"Servicio, conductores y autorizaciones",11,MUTED,false,0);heading.addView(headingWords,new LinearLayout.LayoutParams(0,-2,1));heading.addView(ManagementReferenceArt.ribbon(this),new LinearLayout.LayoutParams(dp(124),dp(26)));appendCard(content,heading,5);
+        LinearLayout heading=row();LinearLayout headingWords=column();compactLine(headingWords,"Gestión de traslados",20,0xff123c45,true,1);compactLine(headingWords,"Servicio, conductores y autorizaciones",10.5f,MUTED,false,0);heading.addView(headingWords,new LinearLayout.LayoutParams(0,-2,1));heading.addView(ManagementReferenceArt.ribbon(this),new LinearLayout.LayoutParams(dp(80),dp(25)));appendCard(content,heading,5);
         if(!adminLoaded){compactLine(content,"◌  Consultando estado del servicio…",13,0xff94651c,true,7);loadAdmin();return;}
         int pending=0,approved=0;
         for(int i=0;i<managedDrivers.length();i++){JSONObject d=managedDrivers.optJSONObject(i);if(d==null)continue;
@@ -7339,48 +7339,42 @@ public final class MainActivity extends Activity {
             11,MUTED,false,5);
     }
 
-    // Independent frame layout for the reference dock. Fixed icon and caption regions
-    // avoid LinearLayout baseline/child clipping on measured and attached Android views.
+    // Same single native drawing surface as the physically approved Lab 0.1.2.
+    // No child TextView or platform text clipping in the production hardware renderer.
+    private final class ReferenceNavButton extends View {
+        private final String name, glyph;
+        private final boolean selected;
+        ReferenceNavButton(String name,String next){
+            super(MainActivity.this);
+            this.name=name;selected=next.equals(tab);
+            glyph="administrar".equals(next)?"layers":"solicitudes".equals(next)?"requests":"viajes".equals(next)?"car":"historial".equals(next)?"clock":"settings";
+            setContentDescription("Ir a "+name);setTag("management-nav-"+next);setFocusable(true);
+            if(selected)ManagementExperience.surface(this,ManagementExperience.AVAILABLE,15,"active-nav");else setBackgroundColor(Color.TRANSPARENT);
+            ManagementExperience.click(this,()->{tab=next;dashboard();});
+        }
+        @Override protected void onDraw(android.graphics.Canvas c){
+            super.onDraw(c);float cx=getWidth()/2f;
+            android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            p.setColor(Color.WHITE);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            float size=dp(24);int saved=c.save();c.translate(cx-size/2f,dp(6));c.scale(size/24f,size/24f);ManagementReferenceArt.drawGlyph(c,glyph,p);c.restoreToCount(saved);
+            android.graphics.Paint label=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            label.setColor(Color.WHITE);label.setTypeface(Typeface.create("sans-serif",selected?Typeface.BOLD:Typeface.NORMAL));label.setTextSize(11*getResources().getDisplayMetrics().scaledDensity);label.setTextAlign(android.graphics.Paint.Align.CENTER);
+            float max=getWidth()-dp(4);if(max<=0)return;if(label.measureText(name)>max)label.setTextSize(label.getTextSize()*max/label.measureText(name));
+            android.graphics.Paint.FontMetrics fm=label.getFontMetrics();float y=getHeight()-dp(12)-(fm.ascent+fm.descent)/2f;c.drawText(name,cx,y,label);
+        }
+        @Override public CharSequence getAccessibilityClassName(){return android.widget.Button.class.getName();}
+    }
     private void referenceNavigation(){
-        LinearLayout dock=column();ManagementExperience.surface(dock,ManagementExperience.DOCK,0,"dock");
-        View divider=new View(this);divider.setBackgroundColor(0xffc4fffa);dock.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
-        LinearLayout bar=row();bar.setBaselineAligned(false);bar.setPadding(dp(8),dp(3),dp(8),dp(3));
+        LinearLayout dock=row();ManagementExperience.surface(dock,ManagementExperience.DOCK,0,"dock");
+        dock.setPadding(dp(8),dp(3),dp(8),dp(3));dock.setBaselineAligned(false);
         String[] names=canManageRoles?new String[]{"Gestión","Solicitudes","Viajes","Historial","Ajustes"}:new String[]{"Solicitudes","Viajes","Gestión","Historial","Ajustes"};
         String[] routes=canManageRoles?new String[]{"administrar","solicitudes","viajes","historial","ajustes"}:new String[]{"solicitudes","viajes","administrar","historial","ajustes"};
-        float scale=getResources().getConfiguration().fontScale;
-        int labelHeight=Math.max(dp(20),Math.round(dp(18)*scale)),slotHeight=dp(34)+labelHeight;
+        int slotHeight=Math.max(dp(54),dp(34)+Math.round(dp(18)*getResources().getConfiguration().fontScale));
         for(int n=0;n<names.length;n++){
-            final String next=routes[n];boolean active=next.equals(tab);
-            FrameLayout slot=new FrameLayout(this);
-            if(active){ManagementExperience.surface(slot,ManagementExperience.AVAILABLE,15,"active-nav");slot.setElevation(dp(2));}else slot.setBackgroundColor(Color.TRANSPARENT);
-            String kind="administrar".equals(next)?"layers":"solicitudes".equals(next)?"requests":"viajes".equals(next)?"car":"historial".equals(next)?"clock":"settings";
-            FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(dp(25),dp(25),Gravity.TOP|Gravity.CENTER_HORIZONTAL);ip.topMargin=dp(4);
-            slot.addView(ManagementReferenceArt.glyph(this,kind,Color.WHITE,active),ip);
-            TextView caption=new TextView(this){
-                @Override protected void onDraw(android.graphics.Canvas canvas){
-                    // The native TextView still owns its accessible text and measurement.
-                    // Render the single-line caption directly with its configured font
-                    // to avoid the platform's scrolling-text clip in the fixed dock.
-                    String value=getText().toString();if(value.isEmpty()||getWidth()==0||getHeight()==0)return;
-                    android.graphics.Paint paint=new android.graphics.Paint(getPaint());
-                    paint.setColor(Color.WHITE);paint.setAlpha(255);paint.setShader(null);paint.setColorFilter(null);
-                    paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                    float width=paint.measureText(value);float available=getWidth()-dp(2);
-                    if(width>available&&available>0)paint.setTextSize(paint.getTextSize()*available/width);
-                    android.graphics.Paint.FontMetrics metrics=paint.getFontMetrics();
-                    float baseline=getHeight()/2f-(metrics.ascent+metrics.descent)/2f;
-                    int saved=canvas.save();canvas.drawText(value,getWidth()/2f,baseline,paint);canvas.restoreToCount(saved);
-                }
-            };
-            caption.setText(names[n]);caption.setTextSize(11);caption.setTypeface(Typeface.DEFAULT,active?Typeface.BOLD:Typeface.NORMAL);
-            caption.setTextColor(Color.WHITE);caption.setGravity(Gravity.CENTER);caption.setIncludeFontPadding(false);caption.setSingleLine(true);
-            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,labelHeight,Gravity.BOTTOM);cp.bottomMargin=dp(3);slot.addView(caption,cp);
-            slot.setTag("management-nav-"+next);slot.setContentDescription("Ir a "+names[n]);slot.setFocusable(true);
-            ManagementExperience.click(slot,()->{tab=next;dashboard();});
-            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,slotHeight,1);if(n>0)sp.leftMargin=dp(2);bar.addView(slot,sp);
+            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,slotHeight,1);if(n>0)sp.leftMargin=dp(2);
+            dock.addView(new ReferenceNavButton(names[n],routes[n]),sp);
         }
-        dock.addView(bar,new LinearLayout.LayoutParams(-1,slotHeight+dp(6)));root.addView(dock,new LinearLayout.LayoutParams(-1,-2));
+        root.addView(dock,new LinearLayout.LayoutParams(-1,slotHeight+dp(6)));
     }
 
     private void navigation() {
