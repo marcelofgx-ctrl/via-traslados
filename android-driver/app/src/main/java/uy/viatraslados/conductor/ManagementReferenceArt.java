@@ -81,22 +81,22 @@ final class ManagementReferenceArt {
         if("nav-idle".equals(kind))return;
         if("dock".equals(kind))return;
         boolean warm=colors==ManagementExperience.DANGER||colors==ManagementExperience.ALERT;
-        glow(c,b,x+w*.12f,y+h*.06f,w*.46f,light?0x64ffffff:warm?0x2bfff1ce:0x4265e1e4);
+        glow(c,b,x+w*.12f,y+h*.06f,w*.46f,light?0x64ffffff:warm?0x35ffd99e:0x2458f6f0);
         if(kind.startsWith("profile-")){
             glow(c,b,x+w*.45f,y,w*.43f,0xadffffff);
             glow(c,b,x+w*.56f,b.bottom,w*.35f,0x90ffffff);
         }
-        glow(c,b,x+w*.89f,b.bottom,w*.32f,light?0x38ffffff:warm?0x30ff8379:0x3437b5bf);
-        fill(c,b,new LinearGradient(x,y,x,b.bottom,new int[]{0x2affffff,0x00ffffff,0x05000000,0x25ffffff},new float[]{0,.23f,.74f,1},Shader.TileMode.CLAMP));
+        glow(c,b,x+w*.89f,b.bottom,w*.32f,light?0x38ffffff:warm?0x24ff537d:0x3437b5bf);
+        fill(c,b,new LinearGradient(x,y,x,b.bottom,new int[]{0x32ffffff,0x00ffffff,0x05000000,0x25ffffff},new float[]{0,.23f,.74f,1},Shader.TileMode.CLAMP));
         if("active-nav".equals(kind)){
             glow(c,b,x+w*.24f,y+h*.07f,w*.66f,0xb40adcb7);
             glow(c,b,x+w*.82f,y+h,w*.34f,0xc43ff9ef);
         }
         if("available".equals(kind)){
-            glow(c,b,x+h*.54f,y+h*.49f,h*.60f,0x993dff4e);
+            glow(c,b,x+h*.54f,y+h*.49f,h*.60f,0xb322ff26);
             Path wave=new Path();wave.moveTo(x+w*.32f,b.bottom);wave.cubicTo(x+w*.58f,y+h*.88f,x+w*.64f,y+h*.22f,x+w*.85f,y+h*.60f);wave.cubicTo(x+w*.64f,y+h*.41f,x+w*.67f,b.bottom,x+w*.32f,b.bottom);wave.close();
-            int hue="available".equals(kind)?0xff62e68d:0xff88dcf1;
-            path(c,wave,new LinearGradient(x+w*.38f,b.bottom,x+w*.8f,y+h*.40f,new int[]{hue&0x00ffffff,0xa862e68d,0x003dd3e6},null,Shader.TileMode.CLAMP));
+            int hue="available".equals(kind)?0xff19ed37:0xff88dcf1;
+            path(c,wave,new LinearGradient(x+w*.38f,b.bottom,x+w*.8f,y+h*.40f,new int[]{hue&0x00ffffff,0xef25f33c,0x0000bb23},null,Shader.TileMode.CLAMP));
         }
         if("metric-people".equals(kind)||"people".equals(kind)){
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(light?0x6645a68d:0x4a004d60);
@@ -115,11 +115,11 @@ final class ManagementReferenceArt {
         if("hero".equals(kind)||"nav-idle".equals(kind)||"dock".equals(kind))return;
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(Math.max(1,b.height()*.016f));
-        p.setShader(new LinearGradient(b.left,b.top,b.right,b.bottom,new int[]{0xc8ffffff,0x8297d9d4,0xa8ffffff},null,Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(b.left,b.top,b.right,b.bottom,new int[]{0xe8ffffff,0xa8b1f2ee,0xc8ffffff},null,Shader.TileMode.CLAMP));
         c.drawRoundRect(b,radius,radius,p);p.setShader(null);
         float inset=Math.max(1,b.height()*.028f);RectF inner=new RectF(b);inner.inset(inset,inset);if(inner.isEmpty())return;
         p.setStrokeWidth(Math.max(1,b.height()*.012f));
-        p.setShader(new LinearGradient(inner.left,inner.top,inner.left,inner.bottom,new int[]{strong?0xff8fffee:0x48ffffff,0x00ffffff,strong?0xff86ffed:0x58ffffff},null,Shader.TileMode.CLAMP));c.drawRoundRect(inner,Math.max(0,radius-inset),Math.max(0,radius-inset),p);
+        p.setShader(new LinearGradient(inner.left,inner.top,inner.left,inner.bottom,new int[]{strong?0xff8fffee:0x60ffffff,0x00ffffff,strong?0xff86ffed:0x70ffffff},null,Shader.TileMode.CLAMP));c.drawRoundRect(inner,Math.max(0,radius-inset),Math.max(0,radius-inset),p);
         if(strong){p.setShader(null);p.setColor(0x6687ffeb);p.setStrokeWidth(Math.max(1,b.height()*.04f));c.drawRoundRect(inner,radius,radius,p);}
     }
     static View glyph(Context c,String kind,int color,boolean highlight){
@@ -208,8 +208,8 @@ final class ManagementReferenceArt {
     static View ribbon(Context c){return new View(c){
         @Override protected void onDraw(Canvas canvas){float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
             Path a=new Path();a.moveTo(0,h*.44f);a.cubicTo(w*.31f,h*.9f,w*.51f,-h*.17f,w,h*.35f);a.cubicTo(w*.59f,h*.03f,w*.35f,h*1.25f,0,h*.44f);a.close();
-            path(canvas,a,new LinearGradient(0,0,w,0,new int[]{0xff0db5b9,0xff0ebabc,0xffe7bd57},new float[]{0,.68f,1},Shader.TileMode.CLAMP));
-            Path b=new Path();b.moveTo(w*.34f,h*.8f);b.cubicTo(w*.64f,h*.6f,w*.62f,-h*.15f,w,h*.36f);b.cubicTo(w*.76f,h*.05f,w*.61f,h*.96f,w*.34f,h*.8f);b.close();path(canvas,b,new LinearGradient(0,0,w,h,0xffe7ac37,0xffffedb4,Shader.TileMode.CLAMP));
+            path(canvas,a,new LinearGradient(0,0,w,0,new int[]{0xff0db5b9,0xff0ebabc,0xffffce13},new float[]{0,.68f,1},Shader.TileMode.CLAMP));
+            Path b=new Path();b.moveTo(w*.34f,h*.8f);b.cubicTo(w*.64f,h*.6f,w*.62f,-h*.15f,w,h*.36f);b.cubicTo(w*.76f,h*.05f,w*.61f,h*.96f,w*.34f,h*.8f);b.close();path(canvas,b,new LinearGradient(0,0,w,h,0xfff5bd12,0xffffdb56,Shader.TileMode.CLAMP));
         }
     };}
 }
