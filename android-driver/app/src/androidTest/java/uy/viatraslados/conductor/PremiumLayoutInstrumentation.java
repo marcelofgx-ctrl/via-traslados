@@ -1089,11 +1089,10 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 // Measuring a label is insufficient: verify bright text is actually painted
                 // inside each navigation caption, not clipped or hidden by a drawable.
                 for(String tab:new String[]{"administrar","solicitudes","viajes","historial","ajustes"}){
-                    ViewGroup slot=(ViewGroup)root.findViewWithTag("management-nav-"+tab);
-                    require(slot!=null,"navigation slot "+tab);
-                    TextView caption=(TextView)slot.getChildAt(slot.getChildCount()-1);
-                    android.graphics.Rect region=new android.graphics.Rect(0,0,caption.getWidth(),caption.getHeight());
-                    root.offsetDescendantRectToMyCoords(caption,region);
+                    View slot=root.findViewWithTag("management-nav-"+tab);
+                    require(slot!=null&&!(slot instanceof ViewGroup),"single-surface navigation slot "+tab);
+                    android.graphics.Rect region=new android.graphics.Rect(Math.round(7*den),slot.getHeight()-Math.round(21*den),slot.getWidth()-Math.round(7*den),slot.getHeight()-Math.round(3*den));
+                    root.offsetDescendantRectToMyCoords(slot,region);
                     require(region.top>=0&&region.bottom<=h&&region.left>=0&&region.right<=w,"navigation caption inside viewport "+tab);
                     int bright=0;for(int y=region.top;y<region.bottom;y++)for(int x=region.left;x<region.right;x++){int pixel=image.getPixel(x,y);if(android.graphics.Color.red(pixel)>225&&android.graphics.Color.green(pixel)>225&&android.graphics.Color.blue(pixel)>225)bright++;}
                     android.util.Log.i("ViaManagementReference","CAPTION "+tab+" pixels="+bright+" bounds="+region);
@@ -1104,7 +1103,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 // for Android insets, real account/version data and native touch targets.
                 String[] landmarks={"Disponible","Mi perfil","Gestión de traslados","Por aprobar","WEB DE PASAJEROS","Tráfico y seguridad","Presentación a hoteles","Equipo y conductores","Centro de reservas","Administradores","Gestión"};
                 float[] expected={.15f,.30f,.39f,.45f,.52f,.60f,.67f,.74f,.81f,.88f,.96f};
-                for(int n=0;n<landmarks.length;n++){View v=find(root,landmarks[n]);android.graphics.Rect bounds=new android.graphics.Rect(0,0,v.getWidth(),v.getHeight());root.offsetDescendantRectToMyCoords(v,bounds);float actual=bounds.exactCenterY()/h;require(Math.abs(actual-expected[n])<.075f,"reference landmark "+landmarks[n]+" at "+actual+" expected "+expected[n]);android.util.Log.i("ViaManagementReference","LANDMARK "+landmarks[n]+" "+actual);}
+                for(int n=0;n<landmarks.length;n++){View v="Gestión".equals(landmarks[n])?root.findViewWithTag("management-nav-administrar"):find(root,landmarks[n]);require(v!=null,"landmark "+landmarks[n]);android.graphics.Rect bounds=new android.graphics.Rect(0,0,v.getWidth(),v.getHeight());root.offsetDescendantRectToMyCoords(v,bounds);float actual=bounds.exactCenterY()/h;require(Math.abs(actual-expected[n])<.075f,"reference landmark "+landmarks[n]+" at "+actual+" expected "+expected[n]);android.util.Log.i("ViaManagementReference","LANDMARK "+landmarks[n]+" "+actual);}
                 // Verify the actual management hierarchy, in addition to individual Surface instances.
                 View activeTab=root.findViewWithTag("management-nav-administrar");
                 ManagementExperience.press(activeTab,true);
