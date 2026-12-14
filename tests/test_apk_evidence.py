@@ -54,6 +54,47 @@ class Evidence(unittest.TestCase):
             with patch.dict(mod,ledger_at=lambda ref:(data,'a'*40)), self.assertRaises(ValueError):
                 mod['main']('')
 
+    def test_visual_receipt_after_selective_retry(self):
+        verify=mod["helper"]["visual_evidence"]
+        run=dict(id=90,run_attempt=2,head_sha="b"*40)
+        job=dict(id=12,run_id=90,head_sha=run["head_sha"],conclusion="success",
+                 started_at="2026-12-13T12:05:00Z",completed_at="2026-12-13T12:08:00Z")
+        name="native-regression-42-android-35"
+        ref=dict(id=90,repository_id=1448189774,head_repository_id=1448189774,head_sha=run["head_sha"])
+        good=dict(id=3,name=name,digest="sha256:"+"d"*64,expired=False,size_in_bytes=10,
+                  workflow_run=ref,created_at="2026-12-13T12:07:00Z")
+        partial=dict(good,id=2,created_at="2026-12-13T12:00:00Z")
+        log=("2026-12-13T12:07:00.500Z SHA256 digest of uploaded artifact zip is "+"d"*64+
+             "\n2026-12-13T12:07:00.600Z Artifact "+name+".zip successfully finalized. Artifact ID 3\n").encode()
+        with patch.object(subprocess,"check_output",return_value=log) as read:
+            self.assertEqual(verify(run,job,[good],name),good)
+            read.assert_not_called()
+            for inventory in ([partial,good],[good,partial]):
+                self.assertEqual(verify(run,job,inventory,name),good)
+            for change in (dict(expired=True),dict(size_in_bytes=0),dict(digest="sha256:"+"f"*64),
+                           dict(workflow_run=dict(ref,id=91)),dict(id=4),dict(id=2)):
+                with self.assertRaises(ValueError):
+                    verify(run,job,[partial,dict(good,**change)],name)
+            with self.assertRaises(ValueError):
+                verify(dict(run,run_attempt=1),job,[good,partial],name)
+            with self.assertRaises(ValueError):
+                verify(run,job,[good,dict(partial,created_at=good["created_at"])],name)
+            for output in (b"",log+log):
+                read.return_value=output
+                with self.assertRaises(ValueError):
+                    verify(run,job,[partial,good],name)
+
+    def test_incomplete_or_corrupt_visual_archive(self):
+        import hashlib, zipfile
+        raw=io.BytesIO()
+        with zipfile.ZipFile(raw,"w") as z:
+            z.writestr("normal.png",b"just one screenshot")
+        item=dict(id=1,size_in_bytes=len(raw.getvalue()),digest="sha256:"+hashlib.sha256(raw.getvalue()).hexdigest())
+        with patch.object(subprocess,"check_output",return_value=raw.getvalue()):
+            for candidate in (item,dict(item,digest="sha256:"+"e"*64)):
+                with self.assertRaises(ValueError):
+                    mod["helper"]["verify_visual_archive"](candidate)
+
 
 if __name__ == '__main__':
     unittest.main()
