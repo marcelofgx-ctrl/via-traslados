@@ -21,12 +21,12 @@ jobs:
       - name: Prepare capture diagnostics
         run: |
           mkdir -p refined-evidence
-          echo 'afadcfd1d447d5e1904f6bd7df87715a46bfae91' > refined-evidence/source.txt
+          echo '9898588e935d27c34d69ecba55cf8b7a1d1548de' > refined-evidence/source.txt
           free -m > refined-evidence/host.txt
           df -h / >> refined-evidence/host.txt
-          cat /sys/fs/cgroup/memory.events >> refined-evidence/host.txt || true
+          if test -r /sys/fs/cgroup/memory.events; then cat /sys/fs/cgroup/memory.events >> refined-evidence/host.txt; fi
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, clean: false, ref: "afadcfd1d447d5e1904f6bd7df87715a46bfae91"}
+        with: {persist-credentials: false, clean: false, ref: "9898588e935d27c34d69ecba55cf8b7a1d1548de"}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
@@ -57,25 +57,12 @@ jobs:
           node --input-type=module --check < backend/operational-v121.js
           node --input-type=module --check < backend/worker.js
           node --input-type=module --check < backend/customer-auth.js
-      - name: Record measured values from the unmodified assertions in the test APK
+      - name: Verify the exact source and instrumentation
         run: |
           mkdir -p refined-evidence
           git rev-parse HEAD | tee refined-evidence/source.txt
-          test "$(git rev-parse HEAD)" = afadcfd1d447d5e1904f6bd7df87715a46bfae91
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('android-driver/app/src/androidTest/java/uy/viatraslados/conductor/PremiumLayoutInstrumentation.java')
-          s=p.read_text()
-          for anchor, detail in [
-            ('require(!scroll.canScrollVertically(1),"normal Samsung', '"VIEWPORT content="+((android.widget.ScrollView)scroll).getChildAt(0).getHeight()+" height="+scroll.getHeight()+" density="+den'),
-            ('require(bright>Math.round(8*den*den),', '"CAPTION "+tab+" pixels="+bright+" bounds="+region')
-          ]:
-              assert s.count(anchor)==1
-              s=s.replace(anchor,'android.util.Log.i("ViaManagementReference",'+detail+');'+anchor)
-          p.write_text(s)
-          PY
-          git diff -- android-driver/app/src/androidTest > refined-evidence/logging-only.diff
-          git diff --exit-code -- android-driver/app/src/main
+          test "$(git rev-parse HEAD)" = 9898588e935d27c34d69ecba55cf8b7a1d1548de
+          git diff --exit-code -- android-driver/app
       - name: Build isolated QA app and instrumentation
         run: |
           set -euo pipefail
@@ -194,7 +181,7 @@ jobs:
           adb shell pm list instrumentation | grep -F "$runner"
           timeout 480 adb shell am instrument -w "$runner" 2>&1 | tee "$e/instrumentation.txt"
           kill -0 "$emu"
-          adb logcat -d -s ViaLayoutQA:I ViaManagementReference:I AndroidRuntime:E > "$e/management-tests.log"
+          grep -E "ViaLayoutQA:|ViaManagementReference:|AndroidRuntime:" "$e/logcat.log" > "$e/management-tests.log"
           grep -F 'PREMIUM_LAYOUT_OK' "$e/instrumentation.txt"
           grep -F MANAGEMENT_REFERENCE_V1419_OK "$e/management-tests.log"
           grep -F MANAGEMENT_REPAINT_V1418_OK "$e/management-tests.log"
@@ -203,6 +190,10 @@ jobs:
           adb exec-out run-as "$app" cat "files/$png" > "$e/$png"
           test -s "$e/$png"
           file "$e/$png" | grep 'PNG image data, 864 x 1674'
+          grep -F FOCUS_AND_TAB_RETURN_OK "$e/management-tests.log"
+          grep -F BOTH_BADGES_FIT "$e/management-tests.log"
+          adb exec-out run-as "$app" cat files/management-after-return.png > "$e/management-after-return.png"
+          cmp "$e/$png" "$e/management-after-return.png"
           sha256sum "$e/$png"
       - uses: actions/upload-artifact@v4
         if: always()
