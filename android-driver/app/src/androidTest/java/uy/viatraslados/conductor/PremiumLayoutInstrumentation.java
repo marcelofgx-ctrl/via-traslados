@@ -849,6 +849,36 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     if(y<372)nameChanged++;else phoneChanged++;
                 }
                 require(nameChanged>100&&phoneChanged>100,"both name and telephone render visibly; exact identity-only differences");
+                // Role-specific commercial center: generic artwork is independent of identity.
+                String[] team={"+59899123456","+59896123456"};
+                android.graphics.Bitmap generic=CommercialCards.make(flow,qr,CommercialCards.GENERIC,null);
+                android.graphics.Bitmap genericOther=CommercialCards.make(other,qr,CommercialCards.GENERIC,null);
+                android.graphics.Bitmap teamCard=CommercialCards.make(flow,qr,CommercialCards.TEAM,team);
+                android.graphics.Bitmap teamOther=CommercialCards.make(other,qr,CommercialCards.TEAM,team);
+                require(generic.sameAs(genericOther)&&teamCard.sameAs(teamOther),"generic and team artwork do not reveal account identity");
+                require(!generic.sameAs(teamCard),"team contacts are absent from generic card");
+                require(!CommercialCards.make(flow,qr,CommercialCards.PERSONAL,null).sameAs(CommercialCards.make(other,qr,CommercialCards.PERSONAL,null)),"personal card displays configured identity");
+                boolean rejected=false;try{CommercialCards.make(flow,qr,CommercialCards.TEAM,new String[]{"+59899123456","099****"});}catch(java.io.IOException expected){rejected=true;}
+                require(rejected,"never render unverified or masked team number");
+                for(int role=0;role<3;role++){
+                    final boolean admin=role>0,owner=role==2;
+                    CommercialCenter center=new CommercialCenter(a,flow,()->admin,()->owner,()->team);
+                    require(center.allowed(CommercialCards.GENERIC)&&center.allowed(CommercialCards.TEAM)==admin&&center.allowed(CommercialCards.PERSONAL)==owner,"role action gate "+role);
+                    android.app.Dialog commercial=center.open();
+                    View menu=commercial.getWindow().getDecorView();
+                    require(findDescription(menu,"Mi tarjeta personalizada")!=null==owner,"personal option rendered only for authorized owner");
+                    require(findDescription(menu,"Tarjeta institucional")!=null==admin,"team option rendered only for administrators");
+                    require(findDescription(menu,"Tarjeta Vía Traslados")!=null&&findDescription(menu,"NFC")!=null,"common commercial tools");
+                    commercial.dismiss();
+                }
+                android.nfc.NdefMessage publicNfc=CommercialNfc.publicMessage(),personalNfc=CommercialNfc.personalMessage(flow);
+                require(publicNfc.getRecords().length==1&&CommercialShareFlow.WEB.equals(publicNfc.getRecords()[0].toUri().toString()),"public NFC carries only official web URL");
+                require(personalNfc.getRecords().length==2&&"https://wa.me/59899000000".equals(personalNfc.getRecords()[0].toUri().toString()),"personal NFC points to configured contact");
+                String nfcVcf=new String(personalNfc.getRecords()[1].getPayload(),java.nio.charset.StandardCharsets.UTF_8);
+                require(nfcVcf.contains("FN:Álvaro Ensayo")&&nfcVcf.contains("TEL;TYPE=CELL:+59899000000"),"personal NFC optional basic vCard");
+                queueImage(a,generic,"commercial-generic-v1422.png");queueImage(a,teamCard,"commercial-team-v1422.png");
+                android.util.Log.i("ViaLayoutQA","COMMERCIAL_ROLE_NFC_PAYLOAD_OK");
+
                 byte[] jpg=CommercialShareFlow.optimizedPhoto(photo);
                 CommercialShareFlow localNumber=new CommercialShareFlow(a,"Álvaro Ensayo","099 000 000",()->true);
                 require(localNumber.phone.equals("+59899000000"),"one normalized number for the card and vCard");
