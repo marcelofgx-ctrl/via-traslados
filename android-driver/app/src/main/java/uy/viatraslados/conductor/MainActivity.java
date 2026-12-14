@@ -110,6 +110,14 @@ public final class MainActivity extends Activity {
         }
         return contacts.size()==2?contacts.toArray(new String[0]):new String[0];
     }
+    String[] commercialNavigationRoutes(){
+        return "admin".equals(staffRole)?(canManageRoles?new String[]{"administrar","solicitudes","viajes","historial","ajustes"}:new String[]{"solicitudes","viajes","administrar","historial","ajustes"}):new String[]{"viajes","solicitudes","historial","ajustes"};
+    }
+    String commercialNavigationLabel(String route){
+        return "administrar".equals(route)?"Gestión":"solicitudes".equals(route)?"Solicitudes":"viajes".equals(route)?("admin".equals(staffRole)?"Viajes":"Mis viajes"):"historial".equals(route)?"Historial":"Ajustes";
+    }
+    boolean commercialNavigationSelected(String route){return route.equals(tab);}
+    void navigateFromCommercial(String route){if(commercialAvailable()&&java.util.Arrays.asList(commercialNavigationRoutes()).contains(route)){tab=route;dashboard();}}
     private CommercialCenter commercialCenter(){
         return new CommercialCenter(this,commercialFlow(),this::commercialAdmin,this::commercialOwner,this::commercialTeamNumbers);
     }
