@@ -9,8 +9,8 @@ android {
         applicationId 'uy.viatraslados.lab'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName '0.1.1'
+        versionCode 3
+        versionName '0.1.2'
         testInstrumentationRunner 'uy.viatraslados.conductor.LabInstrumentation'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -32,7 +32,43 @@ tasks.register('prepareSharedUi') {
         pkg.mkdirs()
         File prod=new File(original,'java/uy/viatraslados/conductor')
         ['ManagementExperience.java','ManagementReferenceArt.java'].each { name ->
-            new File(pkg,name).text=new File(prod,name).getText('UTF-8')
+            String source=new File(prod,name).getText('UTF-8')
+            // Lab-only color tuning; production sources remain unchanged.
+            if(name=='ManagementExperience.java'){
+                source=source.replace('int[] TEAL={0xff279b9c,0xff116e77,0xff0a4e61}','int[] TEAL={0xff109d9e,0xff007b82,0xff004b57}')
+                source=source.replace('int[] BLUE={0xff357a85,0xff19586b,0xff0b4254}','int[] BLUE={0xff158b91,0xff00686d,0xff06424d}')
+                source=source.replace('int[] INDIGO={0xff647bb8,0xff455c96,0xff3a4777}','int[] INDIGO={0xff367fc8,0xff2156a6,0xff183777}')
+                source=source.replace('int[] VIOLET={0xff8c85bd,0xff585385,0xff504477}','int[] VIOLET={0xff7769cd,0xff4d3ca8,0xff302573}')
+                source=source.replace('int[] DISPATCH={0xff3393ac,0xff176c85,0xff10435c}','int[] DISPATCH={0xff0d9abb,0xff06738f,0xff06435e}')
+                source=source.replace('int[] METRIC={0xff2497b2,0xff137a91,0xff155d72}','int[] METRIC={0xff009eb7,0xff007d90,0xff005969}')
+                source=source.replace('int[] AMBER={0xfffbf0d4,0xffefe3c6,0xffd9d3c4}','int[] AMBER={0xfffff4d4,0xfff5e4c3,0xffe5d0a7}')
+                source=source.replace('int[] ALERT={0xffcf8c85,0xffa75e66,0xff51496f}','int[] ALERT={0xffee7c91,0xffc04c78,0xff743065}')
+                source=source.replace('int[] SLATE={0xff9aa9b0,0xff556c73,0xff344a56}','int[] SLATE={0xff77a3b2,0xff3a6574,0xff24434e}')
+                source=source.replace('int[] GREEN={0xffc3f6e4,0xffadebd5,0xff7ed4b9}','int[] GREEN={0xffb8ffdd,0xff95efc4,0xff6dd5ad}')
+                source=source.replace('int[] IVORY={0xffffedbd,0xfff9f2df,0xffe9d6b1}','int[] IVORY={0xfffff0c8,0xfffbf0d7,0xffead3a6}')
+                source=source.replace('int[] ICE={0xffecfbff,0xffdcecf0,0xffb6dce8}','int[] ICE={0xffeffcff,0xffd8eef7,0xffabd8e9}')
+                source=source.replace('int[] AVAILABLE={0xff08535d,0xff073a45,0xff052b39}','int[] AVAILABLE={0xff005762,0xff003b49,0xff052d3b}')
+                source=source.replace('int[] DANGER={0xfff6ab63,0xffd87156,0xffb74951}','int[] DANGER={0xffffab4e,0xffe76838,0xffd32d49}')
+                source=source.replace('int[] DOCK={0xff0b3542,0xff073741,0xff085360}','int[] DOCK={0xff083c49,0xff003744,0xff005565}')
+            } else if(name=='ManagementReferenceArt.java'){
+                source=source.replace('0xa862e68d','0xef25f33c')
+                source=source.replace('0xff62e68d','0xff19ed37')
+                source=source.replace('0x003dd3e6','0x0000bb23')
+                source=source.replace('0x993dff4e','0xb322ff26')
+                source=source.replace('0x4265e1e4','0x2458f6f0')
+                source=source.replace('0x2bfff1ce','0x35ffd99e')
+                source=source.replace('0x30ff8379','0x24ff537d')
+                source=source.replace('0x2affffff','0x32ffffff')
+                source=source.replace('0xc8ffffff','0xe8ffffff')
+                source=source.replace('0x8297d9d4','0xa8b1f2ee')
+                source=source.replace('0xa8ffffff','0xc8ffffff')
+                source=source.replace('0x48ffffff','0x60ffffff')
+                source=source.replace('0x58ffffff','0x70ffffff')
+                source=source.replace('0xffe7bd57','0xffffce13')
+                source=source.replace('0xffe7ac37','0xfff5bd12')
+                source=source.replace('0xffffedb4','0xffffdb56')
+            }
+            new File(pkg,name).setText(source,'UTF-8')
         }
         String source=new File(prod,'CommercialPremiumUi.java').getText('UTF-8')
         int start=source.indexOf('    static void draw(Canvas c,String kind,Paint p){')
