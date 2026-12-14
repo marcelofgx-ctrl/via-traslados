@@ -3,6 +3,10 @@ on:
   push:
     branches: ['qa-v1419-management-capture-20261213']
     paths: ['.github/workflows/management-reference-capture.yml']
+  workflow_dispatch:
+concurrency:
+  group: management-reference-4206
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -14,8 +18,15 @@ jobs:
       matrix:
         api: [36]
     steps:
+      - name: Prepare capture diagnostics
+        run: |
+          mkdir -p refined-evidence
+          echo 'afadcfd1d447d5e1904f6bd7df87715a46bfae91' > refined-evidence/source.txt
+          free -m > refined-evidence/host.txt
+          df -h / >> refined-evidence/host.txt
+          cat /sys/fs/cgroup/memory.events >> refined-evidence/host.txt || true
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, ref: "afadcfd1d447d5e1904f6bd7df87715a46bfae91"}
+        with: {persist-credentials: false, clean: false, ref: "afadcfd1d447d5e1904f6bd7df87715a46bfae91"}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
@@ -46,6 +57,25 @@ jobs:
           node --input-type=module --check < backend/operational-v121.js
           node --input-type=module --check < backend/worker.js
           node --input-type=module --check < backend/customer-auth.js
+      - name: Record measured values from the unmodified assertions in the test APK
+        run: |
+          mkdir -p refined-evidence
+          git rev-parse HEAD | tee refined-evidence/source.txt
+          test "$(git rev-parse HEAD)" = afadcfd1d447d5e1904f6bd7df87715a46bfae91
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android-driver/app/src/androidTest/java/uy/viatraslados/conductor/PremiumLayoutInstrumentation.java')
+          s=p.read_text()
+          for anchor, detail in [
+            ('require(!scroll.canScrollVertically(1),"normal Samsung', '"VIEWPORT content="+((android.widget.ScrollView)scroll).getChildAt(0).getHeight()+" height="+scroll.getHeight()+" density="+den'),
+            ('require(bright>Math.round(8*den*den),', '"CAPTION "+tab+" pixels="+bright+" bounds="+region')
+          ]:
+              assert s.count(anchor)==1
+              s=s.replace(anchor,'android.util.Log.i("ViaManagementReference",'+detail+');'+anchor)
+          p.write_text(s)
+          PY
+          git diff -- android-driver/app/src/androidTest > refined-evidence/logging-only.diff
+          git diff --exit-code -- android-driver/app/src/main
       - name: Build isolated QA app and instrumentation
         run: |
           set -euo pipefail
@@ -55,30 +85,97 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.api }}
-          arch: x86_64
-          target: google_apis
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio
-          script: |
-            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            if test "${{ matrix.api }}" -ge 33; then adb shell pm grant uy.viatraslados.conductor.autoprecalcqa android.permission.POST_NOTIFICATIONS; fi
-            adb shell cmd notification set_dnd all || true
-            adb shell media volume --stream 5 --set 5 || true
-            adb shell wm density 360
-            adb shell wm size 900x1845
-            adb shell settings put system font_scale 1.0
-            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-regression.txt
-            grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-regression.txt
-            mkdir -p refined-evidence
-            adb logcat -d -s ViaLayoutQA:I ViaManagementReference:I AndroidRuntime:E > refined-evidence/management-tests.log
-            grep -F MANAGEMENT_REFERENCE_V1419_OK refined-evidence/management-tests.log
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/management-reference-full-384x744.png > refined-evidence/management-reference-full-384x744.png
-            test -s refined-evidence/management-reference-full-384x744.png
-
+      - name: Verify SDK tools and retry incomplete downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p refined-evidence
+          exec > >(tee refined-evidence/sdk.log) 2>&1
+          install_sdk() {
+            for i in 1 2 3; do
+              if timeout 360 sdkmanager --install "$1" && test -s "$2"; then return 0; fi
+              sleep $((i*10))
+            done
+            return 1
+          }
+          root="$ANDROID_HOME"
+          test -x "$root/emulator/emulator" || install_sdk emulator "$root/emulator/emulator"
+          "$root/emulator/emulator" -version
+          adb version
+          test -r /dev/kvm && test -w /dev/kvm
+          pkg="system-images;android-36;google_apis;x86_64"
+          test -s "$root/system-images/android-36/google_apis/x86_64/system.img" || install_sdk "$pkg" "$root/system-images/android-36/google_apis/x86_64/system.img"
+          echo no | avdmanager create avd -n via36 -f -k "$pkg"
+      - name: Boot Android 36 and capture the complete native suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          e="$PWD/refined-evidence"
+          exec > >(tee "$e/session.log") 2>&1
+          export ANDROID_SERIAL=emulator-5554
+          app=uy.viatraslados.conductor.autoprecalcqa
+          png=management-reference-full-384x744.png
+          dump() {
+            rc=$?
+            trap - EXIT
+            set +e
+            echo "Exit status $rc"
+            adb devices -l > "$e/adb.txt"
+            free -m >> "$e/host.txt"
+            cat /sys/fs/cgroup/memory.events >> "$e/host.txt"
+            timeout 10 adb shell dumpsys activity exit-info "$app" > "$e/exit-info.txt"
+            timeout 10 adb logcat -d -b crash > "$e/crash.log"
+            if ! test -s "$e/$png"; then timeout 15 adb exec-out run-as "$app" cat "files/$png" > "$e/partial-$png"; fi
+            if test -n "${logger:-}"; then kill "$logger"; fi
+            if test -n "${emu:-}"; then kill "$emu"; fi
+            exit "$rc"
+          }
+          trap dump EXIT
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd via36 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio -cores 2 -memory 2560 -feature -Vulkan > "$e/emulator.log" 2>&1 &
+          emu=$!
+          timeout 240 adb wait-for-device
+          adb logcat -v threadtime -b main -b system -b crash > "$e/logcat.log" 2>&1 &
+          logger=$!
+          for i in $(seq 1 100); do
+            kill -0 "$emu"
+            if test "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 && timeout 8 adb shell pm path android | grep -q package:; then break; fi
+            sleep 3
+          done
+          for i in 1 2 3; do
+            test "$(adb get-state)" = device
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+            adb shell pm path android | grep package:
+            sleep 2
+          done
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 36
+          adb shell input keyevent 82
+          for key in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$key" 0; done
+          adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
+          adb shell cmd notification set_dnd all || true
+          adb shell media volume --stream 5 --set 5 || true
+          adb shell wm density 360
+          adb shell wm size 900x1845
+          adb shell settings put system font_scale 1.0
+          sleep 4
+          adb shell wm size
+          adb shell wm density
+          runner="$app.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation"
+          adb shell pm list instrumentation | grep -F "$runner"
+          timeout 480 adb shell am instrument -w "$runner" 2>&1 | tee "$e/instrumentation.txt"
+          kill -0 "$emu"
+          adb logcat -d -s ViaLayoutQA:I ViaManagementReference:I AndroidRuntime:E > "$e/management-tests.log"
+          grep -F 'PREMIUM_LAYOUT_OK' "$e/instrumentation.txt"
+          grep -F MANAGEMENT_REFERENCE_V1419_OK "$e/management-tests.log"
+          grep -F MANAGEMENT_REPAINT_V1418_OK "$e/management-tests.log"
+          grep -F 'VIEWPORT content=' "$e/management-tests.log"
+          for tab in administrar solicitudes viajes historial ajustes; do grep -F "CAPTION $tab pixels=" "$e/management-tests.log"; done
+          adb exec-out run-as "$app" cat "files/$png" > "$e/$png"
+          test -s "$e/$png"
+          file "$e/$png" | grep 'PNG image data, 864 x 1674'
+          sha256sum "$e/$png"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
