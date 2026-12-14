@@ -74,9 +74,9 @@ final class CommercialCenter {
         if(click!=null)img.setOnClickListener(v->{if(current.getAsBoolean())click.run();});
         ui.append(body,img,-2,12);
     }
-    void open(){
-        if(!current.getAsBoolean())return;
-        page("Herramientas comerciales","Presentación y contacto · Elegí cómo compartir Vía Traslados",body->{
+    Dialog open(){
+        if(!current.getAsBoolean())return null;
+        return page("Herramientas comerciales","Presentación y contacto · Elegí cómo compartir Vía Traslados",body->{
             if(allowed(CommercialCards.PERSONAL))option(body,"contact","Mi tarjeta personalizada","Tu presentación personal",CommercialPremiumUi.GOLD,()->card(CommercialCards.PERSONAL));
             if(allowed(CommercialCards.TEAM))option(body,"contact","Tarjeta institucional","Presentación y contactos del equipo",CommercialPremiumUi.EMERALD,()->card(CommercialCards.TEAM));
             option(body,"send","Tarjeta Vía Traslados","Reservá tu viaje · Marca y QR",CommercialPremiumUi.EMERALD,()->card(CommercialCards.GENERIC));
