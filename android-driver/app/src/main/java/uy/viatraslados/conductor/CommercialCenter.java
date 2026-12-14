@@ -87,17 +87,44 @@ final class CommercialCenter {
         if(click!=null)img.setOnClickListener(v->{if(current.getAsBoolean())click.run();});
         ui.append(body,img,-2,12);
     }
+    View menuTile(String icon,String title,String detail,int[] palette,Runnable action){
+        LinearLayout tile=ui.col();tile.setGravity(Gravity.CENTER_VERTICAL);tile.setPadding(ui.dp(8),ui.dp(7),ui.dp(8),ui.dp(7));tile.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,15,false));tile.setElevation(ui.dp(2));
+        LinearLayout upper=ui.row();upper.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout emblem=new FrameLayout(a);emblem.setBackground(CommercialPremiumUi.finish(a,palette,10,true));emblem.addView(premium.glyph(icon,Color.WHITE),new FrameLayout.LayoutParams(ui.dp(23),ui.dp(23),Gravity.CENTER));upper.addView(emblem,new LinearLayout.LayoutParams(ui.dp(34),ui.dp(34)));
+        TextView caption=ui.text(title,12,CommercialPremiumUi.INK,true);caption.setMaxLines(2);caption.setPadding(ui.dp(6),0,0,0);upper.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
+        tile.addView(upper,new LinearLayout.LayoutParams(-1,-2));
+        TextView sub=ui.text(detail,10,0xff42625e,false);sub.setMaxLines(2);sub.setPadding(0,ui.dp(4),0,0);tile.addView(sub,new LinearLayout.LayoutParams(-1,-2));
+        tile.setContentDescription(title);tile.setFocusable(true);ManagementExperience.click(tile,()->{if(current.getAsBoolean())action.run();});return tile;
+    }
+    View presentationHero(){
+        LinearLayout hero=ui.row();hero.setGravity(Gravity.CENTER_VERTICAL);hero.setPadding(ui.dp(12),ui.dp(9),ui.dp(8),ui.dp(9));
+        hero.setBackground(CommercialPremiumUi.finish(a,new int[]{0xfff9ffff,0xffc6f5ec,0xff57cfbe},17,false));hero.setElevation(ui.dp(2));
+        LinearLayout words=ui.col();ui.line(words,"Presentación y contacto",20,CommercialPremiumUi.INK,true);ui.line(words,"Elegí cómo compartir Vía Traslados.",12,CommercialPremiumUi.INK,false);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        View phones=new View(a){
+            @Override protected void onDraw(Canvas c){super.onDraw(c);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float w=getWidth(),h=getHeight();
+                c.save();c.rotate(10,w*.68f,h*.55f);p.setColor(0xff164d53);c.drawRoundRect(w*.45f,h*.12f,w*.93f,h*.94f,ui.dp(9),ui.dp(9),p);p.setShader(new LinearGradient(w*.45f,0,w*.93f,h,new int[]{0xff00a58f,0xff003f49},null,Shader.TileMode.CLAMP));c.drawRoundRect(w*.49f,h*.17f,w*.89f,h*.89f,ui.dp(6),ui.dp(6),p);p.setShader(null);p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);c.translate(w*.53f,h*.35f);c.scale(w*.32f/24f,w*.32f/24f);CommercialPremiumUi.draw(c,"qr",p);c.restore();
+                c.save();c.rotate(-11,w*.32f,h*.5f);p.setStyle(Paint.Style.FILL);p.setColor(0xff123b44);c.drawRoundRect(w*.04f,h*.05f,w*.54f,h*.95f,ui.dp(9),ui.dp(9),p);p.setShader(new LinearGradient(0,0,w*.55f,h,new int[]{0xff1fcfb7,0xff004b4a},null,Shader.TileMode.CLAMP));c.drawRoundRect(w*.08f,h*.1f,w*.50f,h*.9f,ui.dp(6),ui.dp(6),p);p.setShader(null);android.graphics.drawable.Drawable logo=a.getDrawable(R.drawable.driver_icon);if(logo!=null){int size=(int)(w*.32f),x=(int)(w*.13f),y=(int)(h*.31f);logo.setBounds(x,y,x+size,y+size);logo.draw(c);}c.restore();
+            }
+        };hero.addView(phones,new LinearLayout.LayoutParams(ui.dp(108),ui.dp(94)));return hero;
+    }
     Dialog open(){
         if(!current.getAsBoolean())return null;
-        return page("Herramientas comerciales","Presentación y contacto · Elegí cómo compartir Vía Traslados",body->{
-            if(allowed(CommercialCards.PERSONAL))option(body,"contact","Mi tarjeta personalizada","Tu presentación personal",CommercialPremiumUi.GOLD,()->card(CommercialCards.PERSONAL));
-            if(allowed(CommercialCards.TEAM))option(body,"contact","Tarjeta institucional","Presentación y contactos del equipo",CommercialPremiumUi.EMERALD,()->card(CommercialCards.TEAM));
-            option(body,"send","Tarjeta Vía Traslados","Reservá tu viaje · Marca y QR",CommercialPremiumUi.EMERALD,()->card(CommercialCards.GENERIC));
-            option(body,"qr","Mostrar QR","Acceso directo a viatraslados.com",CommercialPremiumUi.BLUE,this::qr);
-            option(body,"send","Compartir cerca","Elegí el método disponible en tu teléfono",CommercialPremiumUi.VIOLET,()->nearby(CommercialCards.GENERIC));
-            option(body,"nfc","NFC","Prepará una etiqueta para el vehículo",CommercialPremiumUi.GOLD,this::nfc);
-            option(body,"clock","Historial de envíos","",CommercialPremiumUi.BLUE,flow::showHistory);
-            if(allowed(CommercialCards.PERSONAL))option(body,"settings","Contactos comerciales","Configurá los dos teléfonos institucionales",CommercialPremiumUi.BLUE,this::configureTeam);
+        return page("Herramientas comerciales","Presentación, contacto y difusión",body->{
+            ui.append(body,presentationHero(),114,10);
+            java.util.ArrayList<View> tiles=new java.util.ArrayList<>();
+            if(allowed(CommercialCards.PERSONAL))tiles.add(menuTile("contact","Mi tarjeta personalizada","Tu presentación personal",CommercialPremiumUi.GOLD,()->card(CommercialCards.PERSONAL)));
+            if(allowed(CommercialCards.TEAM))tiles.add(menuTile("contact","Tarjeta institucional","Presentación del equipo",CommercialPremiumUi.EMERALD,()->card(CommercialCards.TEAM)));
+            tiles.add(menuTile("send","Tarjeta Vía Traslados","Reservá tu viaje · Marca y QR",CommercialPremiumUi.EMERALD,()->card(CommercialCards.GENERIC)));
+            tiles.add(menuTile("qr","Mostrar QR","Escaneo inmediato",CommercialPremiumUi.BLUE,this::qr));
+            tiles.add(menuTile("send","Compartir cerca","Selector nativo de Android",CommercialPremiumUi.VIOLET,()->nearby(CommercialCards.GENERIC)));
+            tiles.add(menuTile("nfc","NFC","Prepará una etiqueta",CommercialPremiumUi.GOLD,this::nfc));
+            tiles.add(menuTile("clock","Historial de envíos","Acciones realizadas",CommercialPremiumUi.BLUE,flow::showHistory));
+            if(allowed(CommercialCards.PERSONAL))tiles.add(menuTile("settings","Contactos comerciales","Teléfonos de la tarjeta",CommercialPremiumUi.BLUE,this::configureTeam));
+            for(int i=0;i<tiles.size();i+=2){
+                LinearLayout row=ui.row();row.addView(tiles.get(i),new LinearLayout.LayoutParams(0,ui.dp(76),1));
+                if(i+1<tiles.size()){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(76),1);p.leftMargin=ui.dp(7);row.addView(tiles.get(i+1),p);}ui.append(body,row,-2,7);
+            }
+            LinearLayout info=flow.panel();flow.label(info,"nfc","Compartí por proximidad");ui.line(info,"Usá una etiqueta NFC compatible o mostrá el QR al pasajero.",11,CommercialPremiumUi.INK,false);ui.append(body,info,-2,9);
         });
     }
     Bitmap make(int kind)throws Exception{
