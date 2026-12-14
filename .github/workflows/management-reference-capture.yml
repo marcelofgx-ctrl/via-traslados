@@ -104,7 +104,11 @@ jobs:
           echo "$root/platform-tools" >> "$GITHUB_PATH"
           yes | sdkmanager --licenses >/dev/null || test "${PIPESTATUS[1]}" -eq 0
           test -x "$root/emulator/emulator" || install_sdk emulator "$root/emulator/emulator"
-          "$root/emulator/emulator" -version
+          if ! "$root/emulator/emulator" -no-window -no-audio -version; then
+            sudo apt-get -o Acquire::Retries=3 update -qq
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends libpulse0 libnss3 libxkbcommon0 libgl1
+            "$root/emulator/emulator" -no-window -no-audio -version
+          fi
           adb version
           test -r /dev/kvm && test -w /dev/kvm
           pkg="system-images;android-36;google_apis;x86_64"
