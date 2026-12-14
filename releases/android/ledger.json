@@ -577,6 +577,33 @@
       "recoverySha256": "89a71646c37eb29465d7bf7d68cd29d4107a7a6c05b11646ce91f4db50ad4ece",
       "testedPreviousCode": 4208,
       "testedPreviousSha256": "57fdfbea468f56dd423c22630649bd400abf7324aef22cf5aa54aebf52a1c317"
+    },
+    {
+      "code": 4212,
+      "version": "0.1.4.22",
+      "source": "294abab0058e845e8d27c1aaf46ccbd7506949c3",
+      "recoveryCode": 4213,
+      "recoveryVersion": "0.1.4.21-rollback",
+      "recoverySource": "c8acbc33e4b05db859af6564d4cdb791a3cc58cc",
+      "channel": "founder",
+      "buildRun": 49353691856,
+      "buildBranch": "via-v1422-commercial-nfc-20261214",
+      "buildCommit": "811ee4c9240dad64870e6232394152699e888f5d",
+      "approvedBuildWorkflowBlob": "946b506e03a2150622ff24dfc94785e26a0432e5",
+      "approvedBuildEvent": "push",
+      "approvedBuildAttempt": 1,
+      "approvedBuildLedgerBlob": "b853a41e901ba8dbbfc7973446e71d7b0082f81e",
+      "buildWorkflow": "apk-build.yml",
+      "unsignedCandidate": {
+        "id": 16789428886,
+        "archiveSha256": "794a16ac3723480767dd04e77e6700f31934d1a0dff7fb89543a48df1aea2c03",
+        "apkSha256": "26a249eb0870c588a257b770e051b02247ff42dee1c7524111c927c1553fb36b"
+      },
+      "unsignedRecovery": {
+        "id": 16791497638,
+        "archiveSha256": "c0325636e92a8aada83920a7364a06fea3965aa29025fd8f60baa23ec09f5944",
+        "apkSha256": "78b043f020c3e8f3b1675e70d24a1ddafb865d696f9dd52318c0b0670e283ebd"
+      }
     }
   ]
 }
