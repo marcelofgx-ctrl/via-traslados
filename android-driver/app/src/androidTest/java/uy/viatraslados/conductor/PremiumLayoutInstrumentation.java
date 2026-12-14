@@ -1058,7 +1058,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 android.util.Log.i("ViaLayoutQA","RESERVATION_PREMIUM_NATIVE_OK");
             });
             uiStep("full native reference dashboard on Samsung-like viewport",()->{
-                setField(activity,"visible",false);setField(activity,"tab","administrar");setField(activity,"staffName","Marcelo QA");setField(activity,"staffUserId","synthetic-reference-layout");
+                setField(activity,"visible",false);setField(activity,"tab","administrar");setField(activity,"staffName","Marcelo QA");setField(activity,"staffUserId","synthetic-reference-layout");setField(activity,"bookingSyncState","loading");
                 setField(activity,"driverProfile",new DriverProfileFlow(activity,(method,path,payload,done)->{}));
                 RequestMonitorService.setDesired(activity,"synthetic-reference-layout",true);
                 ViewGroup root=(ViewGroup)getField(activity,"root");root.removeAllViews();
@@ -1072,6 +1072,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 }
                 View scroll=root.findViewWithTag("reference-management-scroll");
                 require(scroll instanceof android.widget.ScrollView,"native reference body");
+                android.util.Log.i("ViaManagementReference","VIEWPORT content="+((android.widget.ScrollView)scroll).getChildAt(0).getHeight()+" height="+scroll.getHeight()+" density="+den);
                 require(!scroll.canScrollVertically(1),"normal Samsung-like viewport must not scroll: content="+((android.widget.ScrollView)scroll).getChildAt(0).getHeight()+" viewport="+scroll.getHeight());
                 require(findDescription(root,"Actualizar solicitudes")!=null&&findDescription(root,"Disponibilidad para recibir solicitudes") instanceof android.widget.Switch,"native real availability and sync");
                 require(findDescription(root,"Herramientas comerciales")!=null,"commercial menu preserved");
@@ -1087,6 +1088,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     root.offsetDescendantRectToMyCoords(caption,region);
                     require(region.top>=0&&region.bottom<=h&&region.left>=0&&region.right<=w,"navigation caption inside viewport "+tab);
                     int bright=0;for(int y=region.top;y<region.bottom;y++)for(int x=region.left;x<region.right;x++){int pixel=image.getPixel(x,y);if(android.graphics.Color.red(pixel)>225&&android.graphics.Color.green(pixel)>225&&android.graphics.Color.blue(pixel)>225)bright++;}
+                    android.util.Log.i("ViaManagementReference","CAPTION "+tab+" pixels="+bright+" bounds="+region);
                     require(bright>Math.round(8*den*den),"painted white navigation caption "+tab+" pixels="+bright);
                 }
                 queueImage(activity,image,"management-reference-full-384x744.png");
@@ -1095,6 +1097,46 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 String[] landmarks={"Disponible","Mi perfil","Gestión de traslados","Por aprobar","WEB DE PASAJEROS","Tráfico y seguridad","Presentación a hoteles","Equipo y conductores","Centro de reservas","Administradores","Gestión"};
                 float[] expected={.15f,.30f,.39f,.45f,.52f,.60f,.67f,.74f,.81f,.88f,.96f};
                 for(int n=0;n<landmarks.length;n++){View v=find(root,landmarks[n]);android.graphics.Rect bounds=new android.graphics.Rect(0,0,v.getWidth(),v.getHeight());root.offsetDescendantRectToMyCoords(v,bounds);float actual=bounds.exactCenterY()/h;require(Math.abs(actual-expected[n])<.075f,"reference landmark "+landmarks[n]+" at "+actual+" expected "+expected[n]);android.util.Log.i("ViaManagementReference","LANDMARK "+landmarks[n]+" "+actual);}
+                // Verify the actual management hierarchy, in addition to individual Surface instances.
+                View activeTab=root.findViewWithTag("management-nav-administrar");
+                ManagementExperience.press(activeTab,true);
+                activity.onWindowFocusChanged(false);
+                activity.onWindowFocusChanged(true);
+                android.graphics.Bitmap restored=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas restoredCanvas=new android.graphics.Canvas(restored);
+                restoredCanvas.drawColor(0xffdce9ea);root.draw(restoredCanvas);
+                require(restored.sameAs(image),"management pixels after focus return");
+                View settingsTab=root.findViewWithTag("management-nav-ajustes");
+                require(settingsTab.performClick()&&"ajustes".equals(getField(activity,"tab")),"leave management for settings");
+                require(root.findViewWithTag("reference-management-scroll")==null&&root.getClipChildren()&&root.getClipToPadding(),"management detached cleanly");
+                View back=findDescription(root,"Ir a Gestión");
+                require(back!=null&&back.performClick()&&"administrar".equals(getField(activity,"tab")),"use native management return action");
+                // The isolated debug flavor normally uses a demo dashboard. Exercise the production renderer explicitly.
+                if(!BuildConfig.VIA_PRODUCTION){root.removeAllViews();ref.invoke(activity);}
+                root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);
+                restored.eraseColor(0xffdce9ea);root.draw(restoredCanvas);
+                require(restored.sameAs(image),"management pixels after settings and return");
+                queueImage(activity,restored,"management-after-return.png");
+                android.util.Log.i("ViaManagementReference","FOCUS_AND_TAB_RETURN_OK");
+
+                // Both optional badges must fit the same height as the normal sync line.
+                Object originalBookings=getField(activity,"bookings");
+                Object syncState=getField(activity,"bookingSyncState");
+                try{
+                    setField(activity,"bookings",new JSONArray().put(new JSONObject().put("status","accepted")));
+                    setField(activity,"bookingSyncState","loading");
+                    root.removeAllViews();ref.invoke(activity);
+                    TextView update=root.findViewWithTag("update-release-pill");
+                    require(update!=null&&update.hasOnClickListeners(),"wired native update action");
+                    update.setText("↓ ¡Actualizá a V1.4.19!");update.setVisibility(View.VISIBLE);
+                    root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);
+                    View badge=find(root,"1 aceptada");
+                    TextView status=(TextView)getField(activity,"bookingSyncLabel");
+                    View bodyWithBadges=root.findViewWithTag("reference-management-scroll");
+                    require(badge!=null&&badge.getWidth()>0&&update.getWidth()>0&&status.getWidth()>0,"all operational labels available");
+                    require(!bodyWithBadges.canScrollVertically(1),"management overflow with both badges");
+                    android.util.Log.i("ViaManagementReference","BOTH_BADGES_FIT height="+bodyWithBadges.getHeight());
+                }finally{setField(activity,"bookings",originalBookings);setField(activity,"bookingSyncState",syncState);}
                 ManagementExperience.restoreTree(root);
                 RequestMonitorService.setDesired(activity,"synthetic-reference-layout",false);
                 root.removeAllViews();setField(activity,"managementReferenceShown",false);setField(activity,"staffUserId","");setField(activity,"driverProfile",null);

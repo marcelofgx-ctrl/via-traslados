@@ -62,23 +62,38 @@ final class ManagementReferenceArt {
         if("hero".equals(kind)){
             Bitmap photo=bitmap(ctx,"hero");
             if(photo!=null){
-                float aw=w*.62f;
+                float aw=w*.585f;
                 image(c,photo,new RectF(b.right-aw,b.top,b.right,b.bottom),true);
             }
             fill(c,b,new LinearGradient(x,y+h*.1f,x+w*.59f,y+h*.1f,new int[]{0xff062f3b,0xa0073440,0x00073440},null,Shader.TileMode.CLAMP));
-            Path ribbon=new Path();ribbon.moveTo(x,y+h*.47f);ribbon.cubicTo(x+w*.18f,y+h*.78f,x+w*.31f,y+h*.38f,x+w*.50f,y+h*.51f);ribbon.cubicTo(x+w*.31f,y+h*.46f,x+w*.17f,y+h*.87f,x,y+h*.47f);ribbon.close();
-            path(c,ribbon,new LinearGradient(x,y,x+w*.48f,y+h,0x001be3d9,0xff54faef,Shader.TileMode.CLAMP));
+            glow(c,b,x+w*.19f,y+h*.70f,w*.27f,0x9643bfcb);
+            glow(c,b,x+w*.23f,y+h*.62f,w*.09f,0x886dfff9);
+            Path ribbon=new Path();ribbon.moveTo(x+w*.04f,y+h*.51f);
+            ribbon.cubicTo(x+w*.25f,y+h*.78f,x+w*.30f,y+h*.42f,x+w*.47f,y+h*.49f);
+            ribbon.cubicTo(x+w*.31f,y+h*.47f,x+w*.29f,y+h*.84f,x+w*.04f,y+h*.51f);ribbon.close();
+            path(c,ribbon,new LinearGradient(x,y,x+w*.48f,y+h,new int[]{0x0024ddd4,0xffbaffff,0xff21e2d1,0x221ae1d9},new float[]{0,.51f,.72f,1},Shader.TileMode.CLAMP));
             fill(c,b,new LinearGradient(x,y+h*.70f,x,y+h,new int[]{0x000a3c48,0x285fa3ad,0x759fc2c7},null,Shader.TileMode.CLAMP));
             return;
         }
-        if("laptop".equals(kind))image(c,bitmap(ctx,"laptop"),new RectF(x,y,x+w*.34f,b.bottom),false);
-        if("hotel".equals(kind))image(c,bitmap(ctx,"hotel"),new RectF(b.right-w*.27f,y+h*.16f,b.right,b.bottom),true);
+        if("laptop".equals(kind))image(c,bitmap(ctx,"laptop"),new RectF(x,y,x+w*.317f,b.bottom),false);
+        if("hotel".equals(kind))image(c,bitmap(ctx,"hotel"),new RectF(b.right-w*.226f,y+h*.18f,b.right,b.bottom),true);
         boolean light=colors==ManagementExperience.ICE||colors==ManagementExperience.IVORY||colors==ManagementExperience.AMBER||colors==ManagementExperience.GREEN;
         if("nav-idle".equals(kind))return;
-        glow(c,b,x+w*.12f,y+h*.06f,w*.46f,light?0x7fffffff:0x5565e1e4);
-        glow(c,b,x+w*.89f,b.bottom,w*.32f,light?0x38ffffff:0x3437b5bf);
-        fill(c,b,new LinearGradient(x,y,x,b.bottom,new int[]{0x40ffffff,0x00ffffff,0x08000000,0x36ffffff},new float[]{0,.23f,.74f,1},Shader.TileMode.CLAMP));
+        if("dock".equals(kind))return;
+        boolean warm=colors==ManagementExperience.DANGER||colors==ManagementExperience.ALERT;
+        glow(c,b,x+w*.12f,y+h*.06f,w*.46f,light?0x64ffffff:warm?0x2bfff1ce:0x4265e1e4);
+        if(kind.startsWith("profile-")){
+            glow(c,b,x+w*.45f,y,w*.43f,0xadffffff);
+            glow(c,b,x+w*.56f,b.bottom,w*.35f,0x90ffffff);
+        }
+        glow(c,b,x+w*.89f,b.bottom,w*.32f,light?0x38ffffff:warm?0x30ff8379:0x3437b5bf);
+        fill(c,b,new LinearGradient(x,y,x,b.bottom,new int[]{0x2affffff,0x00ffffff,0x05000000,0x25ffffff},new float[]{0,.23f,.74f,1},Shader.TileMode.CLAMP));
+        if("active-nav".equals(kind)){
+            glow(c,b,x+w*.24f,y+h*.07f,w*.66f,0xb40adcb7);
+            glow(c,b,x+w*.82f,y+h,w*.34f,0xc43ff9ef);
+        }
         if("available".equals(kind)){
+            glow(c,b,x+h*.54f,y+h*.49f,h*.60f,0x993dff4e);
             Path wave=new Path();wave.moveTo(x+w*.32f,b.bottom);wave.cubicTo(x+w*.58f,y+h*.88f,x+w*.64f,y+h*.22f,x+w*.85f,y+h*.60f);wave.cubicTo(x+w*.64f,y+h*.41f,x+w*.67f,b.bottom,x+w*.32f,b.bottom);wave.close();
             int hue="available".equals(kind)?0xff62e68d:0xff88dcf1;
             path(c,wave,new LinearGradient(x+w*.38f,b.bottom,x+w*.8f,y+h*.40f,new int[]{hue&0x00ffffff,0xa862e68d,0x003dd3e6},null,Shader.TileMode.CLAMP));
@@ -92,15 +107,15 @@ final class ManagementReferenceArt {
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,h*.033f));p.setStrokeCap(Paint.Cap.ROUND);
             Path a=new Path();a.moveTo(b.right-h*.95f,b.bottom-h*.25f);a.quadTo(b.right-h*.47f,b.bottom-h*.36f,b.right-h*.30f,y+h*.36f);a.moveTo(b.right-h*.55f,y+h*.39f);a.lineTo(b.right-h*.30f,y+h*.36f);a.lineTo(b.right-h*.34f,y+h*.62f);c.drawPath(a,p);
         }else if("settings".equals(kind)||"metric-document".equals(kind)){
-            int save=c.save();float d=h*.76f;c.translate(b.right-d*.92f,y+h*.47f);c.scale(d/24,d/24);
+            int save=c.save();float d=h*.76f;c.translate(b.right-d*1.14f,y+h*.30f);c.scale(d/24,d/24);
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(0x44c4f6ee);p.setStrokeWidth(1.4f);p.setStyle(Paint.Style.STROKE);drawGlyph(c,"settings".equals(kind)?"settings":"document",p);c.restoreToCount(save);
         }
     }
     static void edge(Canvas c,RectF b,float radius,String kind,boolean strong){
         if("hero".equals(kind)||"nav-idle".equals(kind)||"dock".equals(kind))return;
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1,b.height()*.012f));
-        p.setShader(new LinearGradient(b.left,b.top,b.right,b.bottom,new int[]{0xc8ffffff,0x5187c9c9,0xa8ffffff},null,Shader.TileMode.CLAMP));
+        p.setStrokeWidth(Math.max(1,b.height()*.016f));
+        p.setShader(new LinearGradient(b.left,b.top,b.right,b.bottom,new int[]{0xc8ffffff,0x8297d9d4,0xa8ffffff},null,Shader.TileMode.CLAMP));
         c.drawRoundRect(b,radius,radius,p);p.setShader(null);
         float inset=Math.max(1,b.height()*.028f);RectF inner=new RectF(b);inner.inset(inset,inset);if(inner.isEmpty())return;
         p.setStrokeWidth(Math.max(1,b.height()*.012f));
@@ -123,6 +138,22 @@ final class ManagementReferenceArt {
     static void drawGlyph(Canvas c,String kind,Paint p){
         Path a=new Path();
         switch(kind){
+            case "settings":
+                for(int i=0;i<8;i++){
+                    for(int j=0;j<4;j++){
+                        double angle=(i*45+j*11.25-5.625)*Math.PI/180;
+                        float d=(j<2?10.65f:8.35f),x=12+d*(float)Math.cos(angle),y=12+d*(float)Math.sin(angle);
+                        if(i==0&&j==0)a.moveTo(x,y);else a.lineTo(x,y);
+                    }
+                }
+                a.close();c.drawPath(a,p);c.drawCircle(12,12,4.1f,p);break;
+            case "clock":
+                c.drawCircle(12,12,10,p);c.drawLine(12,5,12,12,p);c.drawLine(12,12,18,12,p);break;
+            case "calendar":
+                c.drawRoundRect(2.5f,4,21.5f,22,2,2,p);c.drawLine(3,9,21,9,p);
+                c.drawLine(7,1.5f,7,6,p);c.drawLine(17,1.5f,17,6,p);
+                for(int col=0;col<3;col++)for(int row=0;row<2;row++)c.drawPoint(7+5*col,13+4*row,p);
+                break;
             case "bell":a.moveTo(3,18);a.lineTo(6,14);a.lineTo(6,9);a.cubicTo(6,4,9,3,12,3);a.cubicTo(15,3,18,4,18,9);a.lineTo(18,14);a.lineTo(21,18);a.close();c.drawPath(a,p);c.drawArc(8.5f,17.5f,15.5f,23,0,180,false,p);c.drawLine(12,1,12,3,p);break;
             case "requests":for(int i=0;i<3;i++){c.drawCircle(3,5+i*7,1.1f,p);c.drawLine(8,5+i*7,22,5+i*7,p);}break;
             case "file":c.drawRoundRect(4,2,20,22,2,2,p);for(int i=0;i<3;i++)c.drawLine(8,7+i*5,16,7+i*5,p);break;
@@ -154,13 +185,25 @@ final class ManagementReferenceArt {
     static View medallion(Context c,String kind,int color,int inner,int edge,boolean luminous){
         FrameLayout frame=new FrameLayout(c);
         frame.setBackground(new android.graphics.drawable.Drawable(){
-            @Override public void draw(Canvas canvas){Rect b=getBounds();float x=b.exactCenterX(),y=b.exactCenterY(),r=Math.min(b.width(),b.height())/2f;if(r<=0)return;Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setShader(new RadialGradient(x-r*.32f,y-r*.37f,r*1.7f,new int[]{inner,edge},null,Shader.TileMode.CLAMP));canvas.drawCircle(x,y,r*.94f,p);p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(r*.07f);p.setColor(luminous?0xffc9fff4:0x60ffffff);canvas.drawCircle(x,y,r*.87f,p);}
+            @Override public void draw(Canvas canvas){Rect b=getBounds();float x=b.exactCenterX(),y=b.exactCenterY(),r=Math.min(b.width(),b.height())/2f;if(r<=0)return;Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setShader(new RadialGradient(x-r*.32f,y-r*.37f,r*1.7f,new int[]{inner,edge},null,Shader.TileMode.CLAMP));canvas.drawCircle(x,y,r*.94f,p);
+                if(luminous&&"car".equals(kind)){
+                    p.setShader(new RadialGradient(x,y,r,new int[]{0x0000ff00,0x0000ff00,0xc000ff34,0x0000ff00},new float[]{0,.64f,.87f,1},Shader.TileMode.CLAMP));
+                    canvas.drawCircle(x,y,r,p);
+                }
+                p.setShader(null);p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(r*("car".equals(kind)?.072f:.027f));
+                p.setColor("car".equals(kind)||"check".equals(kind)?0xffecfffb:0x68ffffff);
+                canvas.drawCircle(x,y,r*("car".equals(kind)?.87f:.93f),p);
+            }
             @Override public void setAlpha(int alpha){}
             @Override public void setColorFilter(ColorFilter filter){}
             @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
             @Override public void getOutline(Outline o){o.setOval(getBounds());}
         });
-        frame.setElevation(ManagementExperience.dp(c,2));frame.addView(glyph(c,kind,color,luminous),new FrameLayout.LayoutParams(-1,-1));return frame;
+        frame.setElevation(ManagementExperience.dp(c,2));
+        int gap=ManagementExperience.dp(c,"car".equals(kind)?6:"check".equals(kind)?0:3);
+        frame.setPadding(gap,gap,gap,gap);
+        frame.addView(glyph(c,kind,color,luminous),new FrameLayout.LayoutParams(-1,-1));return frame;
     }
     static View ribbon(Context c){return new View(c){
         @Override protected void onDraw(Canvas canvas){float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;

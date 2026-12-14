@@ -2185,10 +2185,11 @@ public final class MainActivity extends Activity {
     // Native text, controls, permissions and existing operations remain authoritative.
     private void renderManagementReference(){
         setManagementWindow(true);
-        root.setBackgroundColor(0xffdce9ea);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xff57848e,0xffdcecef,0xfff0f6f7,0xffe3eef0}));
         root.setClipChildren(false);root.setClipToPadding(false);
         LinearLayout scenic=column();ManagementExperience.surface(scenic,ManagementExperience.DOCK,0,"hero");
-        LinearLayout top=row();top.setPadding(dp(11),dp(3),dp(11),0);
+        LinearLayout top=row();top.setPadding(dp(11),0,dp(11),dp(4));
         android.widget.ImageView logo=new android.widget.ImageView(this);logo.setImageResource(R.drawable.driver_icon);
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);logo.setContentDescription("Vía Traslados");
         top.addView(logo,new LinearLayout.LayoutParams(dp(43),dp(43)));
@@ -2200,38 +2201,53 @@ public final class MainActivity extends Activity {
         sync.addView(ManagementReferenceArt.glyph(this,"refresh",Color.WHITE,true),new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.CENTER));
         sync.setContentDescription("Actualizar solicitudes");sync.setFocusable(true);
         ManagementExperience.click(sync,()->{if(managementRefreshWait!=null)return;managementRefreshWait=startManagementWait(sync);if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(false);if(!loading){endManagementWait(managementRefreshWait,false);managementRefreshWait=null;}});
-        top.addView(sync,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        // Scale the visible discs independently of their existing touch regions.
+        top.addView(referenceDisc(sync,33),new LinearLayout.LayoutParams(dp(38),dp(38)));
         if(commercialAvailable()){
             FrameLayout more=new FrameLayout(this);ManagementExperience.surface(more,ManagementExperience.BLUE,28,"");
             more.addView(ManagementReferenceArt.glyph(this,"more",Color.WHITE,false),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));more.setContentDescription("Herramientas comerciales");more.setFocusable(true);ManagementExperience.click(more,()->openCommercialMenu(more));
-            LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(36),dp(36));mp.leftMargin=dp(5);top.addView(more,mp);
+            LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(36),dp(36));mp.leftMargin=dp(1);top.addView(referenceDisc(more,31),mp);
         }
-        scenic.addView(top,new LinearLayout.LayoutParams(-1,dp(49)));
-        spacer(scenic,17);
-        LinearLayout syncRow=row();syncRow.setPadding(dp(10),0,dp(10),dp(2));
-        bookingSyncLabel=text("",11,Color.WHITE,true);bookingSyncLabel.setIncludeFontPadding(false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setShadowLayer(dp(2),0,dp(1),0xc0002835);syncRow.addView(bookingSyncLabel,new LinearLayout.LayoutParams(0,-2,1));
+        scenic.addView(top,new LinearLayout.LayoutParams(-1,dp(48)));
+        // Keep the sync label and optional controls in one measured strip. The native
+        // 30dp update action must not push the management cards below the viewport.
+        LinearLayout strip=column();strip.setMinimumHeight(dp(34));strip.setGravity(Gravity.BOTTOM);
+        LinearLayout syncRow=row();syncRow.setPadding(dp(10),0,dp(10),dp(3));
+        bookingSyncLabel=text("",11,Color.WHITE,true);bookingSyncLabel.setIncludeFontPadding(false);bookingSyncLabel.setGravity(Gravity.CENTER);bookingSyncLabel.setShadowLayer(dp(2),0,dp(1),0xc0002835);
+        // Anchor the caption left of the vehicle, respecting the remaining space with badges.
+        FrameLayout syncArea=new FrameLayout(this);bookingSyncLabel.setMinWidth(dp(265));
+        syncArea.addView(bookingSyncLabel,new FrameLayout.LayoutParams(-2,-2,Gravity.START|Gravity.CENTER_VERTICAL));
+        syncRow.addView(syncArea,new LinearLayout.LayoutParams(0,-2,1));
         int accepted=0;long now=System.currentTimeMillis()/1000;for(int i=0;i<bookings.length();i++){JSONObject j=bookings.optJSONObject(i);if(j!=null&&"accepted".equals(j.optString("status"))&&(!BuildConfig.VIA_PRODUCTION||ReservationClock.offerActive(j,now)))accepted++;}
         if(accepted>0){TextView badge=text(accepted+" aceptada"+(accepted==1?"":"s"),10,0xff13473d,true);badge.setGravity(Gravity.CENTER);badge.setPadding(dp(5),dp(3),dp(5),dp(3));badge.setBackground(dashboardGradient(0xffe9fff4,0xffd2eee0,10,0xffc7e4d4));badge.setContentDescription(accepted+" presupuestos aceptados sin confirmar. Abrir Mis viajes.");ManagementExperience.click(badge,()->{tab="viajes";dashboard();});syncRow.addView(badge,new LinearLayout.LayoutParams(-2,dp(24)));}
         TextView update=appUpdates!=null&&staffToken!=null&&!staffUserId.isEmpty()?updateReleasePill(false):null;if(update!=null)syncRow.addView(update,new LinearLayout.LayoutParams(-2,-2));
-        scenic.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));root.addView(scenic,new LinearLayout.LayoutParams(-1,-2));
+        strip.addView(syncRow,new LinearLayout.LayoutParams(-1,-2));
+        scenic.addView(strip,new LinearLayout.LayoutParams(-1,-2));root.addView(scenic,new LinearLayout.LayoutParams(-1,-2));
         if(appUpdates!=null)appUpdates.bindIndicator(update,false);
         renderBookingSync();
         monitorStatusLabel=null;externalPermissionLabel=null;
         if(staffToken!=null&&!staffUserId.isEmpty())referenceAvailability();
         if(driverProfile!=null&&staffToken!=null&&!staffUserId.isEmpty()){
-            driverProfile.setAccount(staffUserId);LinearLayout profiles=row();profiles.setPadding(dp(11),dp(2),dp(11),dp(3));
+            driverProfile.setAccount(staffUserId);LinearLayout profiles=row();profiles.setClipChildren(false);profiles.setClipToPadding(false);profiles.setPadding(dp(11),dp(2),dp(11),dp(3));
             profiles.addView(referenceProfile("person","Mi perfil",()->driverProfile.open()),new LinearLayout.LayoutParams(0,dp(46),1));
             LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0,dp(46),1);pp.leftMargin=dp(8);
             profiles.addView(referenceProfile("file","Revisar fichas",()->driverProfile.reviewList()),pp);root.addView(profiles);scheduleProfileCheck(800);
         }
         LinearLayout release=row();release.setGravity(Gravity.CENTER);release.setPadding(dp(6),dp(2),dp(9),dp(2));ManagementExperience.surface(release,ManagementExperience.AVAILABLE,20,"");
         release.addView(ManagementReferenceArt.medallion(this,"check",Color.WHITE,0xff21db49,0xff006c1e,true),new LinearLayout.LayoutParams(dp(15),dp(15)));
-        TextView prod=text("V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME)+" · PRODUCCIÓN · API REAL",10,Color.WHITE,true);prod.setIncludeFontPadding(false);prod.setPadding(dp(4),0,0,0);release.addView(prod,new LinearLayout.LayoutParams(-2,-2));
+        TextView prod=text(BuildConfig.VIA_PRODUCTION?"V"+AppUpdateFlow.displayVersion(BuildConfig.VERSION_NAME)+" · PRODUCCIÓN · API REAL":"QA ANDROID · DATOS DE PRUEBA",10,Color.WHITE,true);prod.setIncludeFontPadding(false);prod.setPadding(dp(4),0,0,0);release.addView(prod,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout.LayoutParams releaseParams=new LinearLayout.LayoutParams(-2,-2);releaseParams.gravity=Gravity.CENTER_HORIZONTAL;releaseParams.topMargin=dp(4);releaseParams.bottomMargin=dp(2);root.addView(release,releaseParams);
         ScrollView scroll=new ScrollView(this);scroll.setTag("reference-management-scroll");scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout content=column();content.setPadding(dp(11),dp(3),dp(11),dp(3));content.setClipChildren(false);content.setClipToPadding(false);scroll.addView(content);
         compactManage(content);navigation();
         handler.post(()->{if(!isFinishing())requestVisibleRoutes();});
+    }
+    private FrameLayout referenceDisc(FrameLayout button,int size){
+        FrameLayout touch=new FrameLayout(this);
+        touch.addView(button,new FrameLayout.LayoutParams(dp(size),dp(size),Gravity.CENTER));
+        touch.setOnClickListener(v->button.performClick());
+        touch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return touch;
     }
     private CharSequence statusCaption(String title,String detail,boolean good){
         android.text.SpannableString s=new android.text.SpannableString(title+"\n"+detail);
@@ -2265,7 +2281,9 @@ public final class MainActivity extends Activity {
         TextView available=text(on?"Disponible":"No disponible",20,on?Color.WHITE:INK,true);available.setIncludeFontPadding(false);status.addView(available,new LinearLayout.LayoutParams(0,-2,1));words.addView(status);
         boolean inHours=AlertHours.allowsNow(this,staffUserId);compactLine(words,on?(running&&inHours&&requestNotificationPermission()?"Recibiendo nuevas solicitudes":!inHours?AlertHours.load(this,staffUserId).currentStatus():"Monitoreo en preparación"):"Solicitudes sin aviso automático",11,on?Color.WHITE:MUTED,false,0);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         android.widget.Switch toggle=new android.widget.Switch(this);toggle.setChecked(on);toggle.setShowText(false);toggle.setSwitchMinWidth(dp(44));toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
-        toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff12d120,0xff849da5}));
+        GradientDrawable track=new GradientDrawable();track.setCornerRadius(dp(13));track.setSize(dp(44),dp(22));track.setColor(Color.WHITE);
+        toggle.setTrackDrawable(track);
+        toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff0eb717,0xff849da5}));
         toggle.setContentDescription("Disponibilidad para recibir solicitudes");toggle.setOnCheckedChangeListener((v,checked)->{ManagementExperience.sound(this);changeRequestAvailability(checked);});hero.addView(toggle,new LinearLayout.LayoutParams(dp(48),dp(48)));appendCard(panel,hero,5);
         LinearLayout controls=row();controls.setPadding(dp(4),0,dp(4),0);controls.setElevation(dp(3));ManagementExperience.surface(controls,ManagementExperience.ICE,13,"");
         monitorStatusLabel=text("",9.4f,INK,true);externalPermissionLabel=text("",9.4f,INK,true);
@@ -2276,7 +2294,7 @@ public final class MainActivity extends Activity {
         panel.addView(controls);root.addView(panel,new LinearLayout.LayoutParams(-1,-2));refreshMonitorLabels();
     }
     private View referenceProfile(String kind,String title,Runnable action){
-        LinearLayout profile=row();profile.setGravity(Gravity.CENTER);profile.setElevation(dp(4));ManagementExperience.surface(profile,"person".equals(kind)?ManagementExperience.IVORY:ManagementExperience.ICE,14,"");
+        LinearLayout profile=row();profile.setGravity(Gravity.CENTER);profile.setElevation(dp(4));ManagementExperience.surface(profile,"person".equals(kind)?ManagementExperience.IVORY:ManagementExperience.ICE,14,"profile-"+kind);
         profile.addView(ManagementReferenceArt.glyph(this,kind,0xff075340,false),new LinearLayout.LayoutParams(dp(27),dp(27)));TextView label=text(title,13.5f,0xff142426,true);label.setIncludeFontPadding(false);label.setPadding(dp(7),0,0,0);profile.addView(label);
         if("file".equals(kind)){TextView arrow=text("›",19,TEAL_DARK,true);arrow.setPadding(dp(8),0,0,0);profile.addView(arrow);}
         profile.setContentDescription(title);profile.setFocusable(true);ManagementExperience.click(profile,action);return profile;
@@ -5078,11 +5096,17 @@ public final class MainActivity extends Activity {
         int fg=premium&&!"hotel".equals(kind)?Color.WHITE:INK;int sub=premium&&!"hotel".equals(kind)?0xfff3fcff:premium?0xff172a2a:MUTED;
         compactLine(words,title,premium?12.0f:12,fg,true,1);compactLine(words,detail,premium?10.0f:10,sub,false,0);tile.addView(words,w);
         if(premium&&!"hotel".equals(kind)){for(int n=0;n<words.getChildCount();n++)if(words.getChildAt(n) instanceof TextView)((TextView)words.getChildAt(n)).setShadowLayer(dp(1),0,dp(1),0x66002332);}
-        TextView arrow=text("›",19,premium?fg:TEAL_DARK,true);arrow.setGravity(Gravity.CENTER);if(premium&&"layers".equals(kind)){FrameLayout end=new FrameLayout(this);end.addView(arrow,new FrameLayout.LayoutParams(-1,-1));managementVersionBadge=text("!",10,Color.WHITE,true);managementVersionBadge.setIncludeFontPadding(false);managementVersionBadge.setGravity(Gravity.CENTER);managementVersionBadge.setBackground(bg(0xffe52033,10,0xffff777c));managementVersionBadge.setVisibility(appUpdates!=null&&appUpdates.hasAuthorizedOffer()?View.VISIBLE:View.GONE);managementVersionBadge.setContentDescription("Nueva versión disponible");end.addView(managementVersionBadge,new FrameLayout.LayoutParams(dp(13),dp(13),Gravity.TOP|Gravity.RIGHT));tile.addView(end,new LinearLayout.LayoutParams(dp(15),dp(40)));}else tile.addView(arrow,new LinearLayout.LayoutParams(dp(12),-2));
+        if(premium&&"hotel".equals(kind)){
+            // Keep the subtitle clear of the bell without reducing its height.
+            ((TextView)words.getChildAt(1)).setTextScaleX(.89f);
+        }
+        TextView arrow=text("›",19,premium?fg:TEAL_DARK,true);
+        if(premium&&"hotel".equals(kind)){arrow.setTextColor(Color.WHITE);arrow.setShadowLayer(dp(2),0,dp(1),0xff4c3213);}
+        arrow.setGravity(Gravity.CENTER);if(premium&&"layers".equals(kind)){FrameLayout end=new FrameLayout(this);end.addView(arrow,new FrameLayout.LayoutParams(-1,-1));managementVersionBadge=text("!",10,Color.WHITE,true);managementVersionBadge.setIncludeFontPadding(false);managementVersionBadge.setGravity(Gravity.CENTER);managementVersionBadge.setBackground(bg(0xffe52033,10,0xffff777c));managementVersionBadge.setVisibility(appUpdates!=null&&appUpdates.hasAuthorizedOffer()?View.VISIBLE:View.GONE);managementVersionBadge.setContentDescription("Nueva versión disponible");end.addView(managementVersionBadge,new FrameLayout.LayoutParams(dp(13),dp(13),Gravity.TOP|Gravity.RIGHT));tile.addView(end,new LinearLayout.LayoutParams(dp(15),dp(40)));}else tile.addView(arrow,new LinearLayout.LayoutParams(dp(12),-2));
         tile.setContentDescription(title+". "+detail);if(premium)ManagementExperience.click(tile,action);else tile.setOnClickListener(v->action.run());tile.setFocusable(true);return tile;
     }
     private void compactPair(LinearLayout parent,View first,View second,int margin){
-        LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setClipChildren(false);line.setClipToPadding(false);
         line.addView(first,new LinearLayout.LayoutParams(0,-2,1));
         if(second!=null){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(7);line.addView(second,p);}
         appendCard(parent,line,margin);
@@ -5096,7 +5120,7 @@ public final class MainActivity extends Activity {
         boolean dark=premium&&!attention&&"document".equals(kind);compactLine(words,value,premium?21:19,dark?Color.WHITE:attention?ORANGE:INK,true,0);compactLine(words,label,11,dark?Color.WHITE:premium?0xff122f2d:MUTED,false,0);tile.addView(words,w);return tile;
     }
     private void compactManage(LinearLayout content){
-        LinearLayout heading=row();LinearLayout headingWords=column();compactLine(headingWords,"Gestión de traslados",21,0xff123c45,true,1);compactLine(headingWords,"Servicio, conductores y autorizaciones",11,MUTED,false,0);heading.addView(headingWords,new LinearLayout.LayoutParams(0,-2,1));heading.addView(ManagementReferenceArt.ribbon(this),new LinearLayout.LayoutParams(dp(83),dp(26)));appendCard(content,heading,5);
+        LinearLayout heading=row();LinearLayout headingWords=column();compactLine(headingWords,"Gestión de traslados",21,0xff123c45,true,1);compactLine(headingWords,"Servicio, conductores y autorizaciones",11,MUTED,false,0);heading.addView(headingWords,new LinearLayout.LayoutParams(0,-2,1));heading.addView(ManagementReferenceArt.ribbon(this),new LinearLayout.LayoutParams(dp(124),dp(26)));appendCard(content,heading,5);
         if(!adminLoaded){compactLine(content,"◌  Consultando estado del servicio…",13,0xff94651c,true,7);loadAdmin();return;}
         int pending=0,approved=0;
         for(int i=0;i<managedDrivers.length();i++){JSONObject d=managedDrivers.optJSONObject(i);if(d==null)continue;
@@ -5107,7 +5131,7 @@ public final class MainActivity extends Activity {
             LinearLayout service=row();service.setClipChildren(false);service.setClipToPadding(false);
             LinearLayout web=row();web.setElevation(dp(3));web.setMinimumHeight(dp(48));web.setPadding(dp(4),dp(3),dp(6),dp(3));
             ManagementExperience.surface(web,ManagementExperience.AVAILABLE,13,"laptop");
-            View photoSpace=new View(this);photoSpace.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);web.addView(photoSpace,new LinearLayout.LayoutParams(dp(62),dp(36)));
+            View photoSpace=new View(this);photoSpace.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);web.addView(photoSpace,new LinearLayout.LayoutParams(dp(68),dp(36)));
             LinearLayout words=column();words.setPadding(dp(2),0,0,0);
             compactLine(words,"WEB DE PASAJEROS",10,Color.WHITE,true,2);
             compactLine(words,siteEnabled?"● Servicio activo":"● Servicio suspendido",11.5f,siteEnabled?0xffdeffdf:0xffffd9a6,true,0);
