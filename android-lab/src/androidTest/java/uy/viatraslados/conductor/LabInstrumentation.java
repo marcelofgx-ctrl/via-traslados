@@ -18,6 +18,15 @@ public final class LabInstrumentation extends Instrumentation {
     private void snapshot(LabActivity a,String name)throws Exception{
         waitForIdleSync();SystemClock.sleep(250);
         Bitmap image=getUiAutomation().takeScreenshot();check(image!=null,"actual display screenshot unavailable");
+        runOnMainSync(()->{
+            View web=a.getWindow().getDecorView().findViewWithTag("lab-service-web");
+            View stop=a.getWindow().getDecorView().findViewWithTag("lab-service-stop");
+            check(web!=null&&stop!=null&&web.isShown()&&stop.isShown(),"service cards visible");
+            check(web.getWidth()>0&&Math.abs(web.getWidth()-stop.getWidth())<=1,"equal service card widths");
+            check(web.getHeight()>0&&web.getHeight()==stop.getHeight(),"equal service card heights");
+            int[] w=new int[2],t=new int[2];web.getLocationOnScreen(w);stop.getLocationOnScreen(t);
+            check(w[1]==t[1]&&t[0]>w[0]+web.getWidth(),"service cards aligned with gap");
+        });
         final Rect[] regions=new Rect[5];
         runOnMainSync(()->{for(int i=0;i<5;i++){View v=a.getWindow().getDecorView().findViewWithTag("lab-nav-"+i);check(v!=null&&v.isShown(),"nav visible "+i);int[] pos=new int[2];v.getLocationOnScreen(pos);regions[i]=new Rect(pos[0]+v.getWidth()/8,pos[1]+(int)(v.getHeight()*.57),pos[0]+v.getWidth()*7/8,pos[1]+(int)(v.getHeight()*.93));}});
         for(int i=0;i<5;i++){Rect rr=regions[i];check(rr.left>=0&&rr.top>=0&&rr.right<=image.getWidth()&&rr.bottom<=image.getHeight(),"caption clipped "+i);int white=0;for(int y=rr.top;y<rr.bottom;y++)for(int x=rr.left;x<rr.right;x++){int color=image.getPixel(x,y);if(Color.red(color)>220&&Color.green(color)>220&&Color.blue(color)>220)white++;}check(white>30,"caption not rendered in real screenshot "+i+" "+white);}
@@ -31,7 +40,7 @@ public final class LabInstrumentation extends Instrumentation {
         nav(activity,1);click(activity,"Nueva solicitud de ejemplo");click(activity,"Aceptar solicitud ficticia");nav(activity,2);click(activity,"Finalizar traslado de ejemplo");nav(activity,3);
         final LabActivity a=activity;runOnMainSync(()->check(find(a.getWindow().getDecorView(),"Traslados de prueba finalizados: 1")!=null,"synthetic workflow"));
         nav(activity,4);nav(activity,0);snapshot(activity,"lab-gestion-return.png");
-        result.putString("stream","\nLAB_OFFLINE_OK: no permissions, actual navigation captions, synthetic request/trip/history workflow and return screenshot\n");
+        result.putString("stream","\nLAB_OFFLINE_OK: no permissions, equal service card widths and heights, actual navigation captions, synthetic request/trip/history workflow and return screenshot\n");
         finish(Activity.RESULT_OK,result);
     }catch(Throwable t){result.putString("stream","\nLAB_FAILED: "+android.util.Log.getStackTraceString(t));finish(Activity.RESULT_CANCELED,result);}finally{if(activity!=null){final LabActivity a=activity;runOnMainSync(a::finish);}}}
 }
