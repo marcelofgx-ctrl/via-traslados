@@ -1,0 +1,64 @@
+name: Vía Traslados Lab · APK offline
+on:
+  push:
+    branches: ['via-lab-offline-20261214']
+    paths: ['android-lab/**', '.github/workflows/via-lab-offline.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-lab-offline
+  cancel-in-progress: true
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Compile standalone laboratory
+        run: |
+          set -euo pipefail
+          gradle -p android-lab assembleDebug assembleDebugAndroidTest --no-daemon
+          mkdir -p lab-output
+          cp android-lab/build/outputs/apk/debug/android-lab-debug.apk lab-output/Via-Traslados-Lab-0.1.0.apk || cp android-lab/build/outputs/apk/debug/*-debug.apk lab-output/Via-Traslados-Lab-0.1.0.apk
+          apk=lab-output/Via-Traslados-Lab-0.1.0.apk
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" verify --verbose "$apk"
+          "$bt/aapt" dump badging "$apk" | tee lab-output/manifest.txt
+          grep -F "package: name='uy.viatraslados.lab'" lab-output/manifest.txt
+          if grep -q 'uses-permission' lab-output/manifest.txt; then echo 'Unexpected permissions'; exit 1; fi
+          sha256sum "$apk" | tee lab-output/SHA256.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio
+          script: |
+            set -euo pipefail
+            adb shell wm size 1080x2316
+            adb shell wm density 450
+            adb shell settings put system font_scale 1.0
+            adb install -r lab-output/Via-Traslados-Lab-0.1.0.apk
+            adb install -r android-lab/build/outputs/apk/androidTest/debug/*-debug-androidTest.apk
+            adb shell am instrument -w uy.viatraslados.lab.test/uy.viatraslados.conductor.LabInstrumentation | tee lab-output/qa.txt
+            grep -F LAB_OFFLINE_OK lab-output/qa.txt
+            adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion.png > lab-output/lab-gestion.png
+            adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion-return.png > lab-output/lab-gestion-return.png
+            test -s lab-output/lab-gestion.png && test -s lab-output/lab-gestion-return.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Via-Traslados-Lab-0.1.0
+          retention-days: 7
+          path: lab-output/
+          if-no-files-found: error
