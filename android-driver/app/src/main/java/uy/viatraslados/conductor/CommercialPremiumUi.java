@@ -77,6 +77,8 @@ final class CommercialPremiumUi {
         Path q=new Path();
         switch(kind){
         case "whatsapp":c.drawArc(3,2.5f,21,20.5f,130,325,false,p);q.moveTo(5.2f,16.8f);q.lineTo(3,21);q.lineTo(8,19.4f);c.drawPath(q,p);q.reset();q.moveTo(8,7);q.cubicTo(5,9,10,16,15,16);q.lineTo(17,13.5f);q.lineTo(13.5f,12);q.lineTo(12,13);q.lineTo(9.5f,10.5f);q.lineTo(10,9);q.close();c.drawPath(q,p);break;
+        case "nfc":for(int n=0;n<3;n++){float r=4+n*4;c.drawArc(3-r,12-r,3+r,12+r,-63,126,false,p);}c.drawCircle(3,12,1,p);break;
+        case "qr":c.drawRect(3,3,9,9,p);c.drawRect(15,3,21,9,p);c.drawRect(3,15,9,21,p);c.drawRect(5,5,7,7,p);c.drawRect(17,5,19,7,p);c.drawRect(5,17,7,19,p);c.drawLine(12,3,12,8,p);c.drawLine(12,12,21,12,p);c.drawLine(15,15,15,21,p);c.drawLine(18,15,21,15,p);c.drawLine(21,18,21,21,p);c.drawLine(12,21,12,18,p);break;
         case "download":c.drawLine(12,3,12,15,p);q.moveTo(7,10);q.lineTo(12,15);q.lineTo(17,10);c.drawPath(q,p);q.reset();q.moveTo(4,15);q.lineTo(4,21);q.lineTo(20,21);q.lineTo(20,15);c.drawPath(q,p);break;
         case "upload":c.drawLine(12,21,12,4,p);q.moveTo(6,10);q.lineTo(12,4);q.lineTo(18,10);c.drawPath(q,p);break;
         case "refresh":c.drawArc(4,4,20,20,200,145,false,p);c.drawArc(4,4,20,20,20,145,false,p);q.moveTo(20,4);q.lineTo(20,10);q.lineTo(14,10);q.moveTo(4,20);q.lineTo(4,14);q.lineTo(10,14);c.drawPath(q,p);break;
