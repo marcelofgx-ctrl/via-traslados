@@ -24,8 +24,8 @@ jobs:
           set -euo pipefail
           gradle -p android-lab assembleDebug assembleDebugAndroidTest --no-daemon
           mkdir -p lab-output
-          cp android-lab/build/outputs/apk/debug/android-lab-debug.apk lab-output/Via-Traslados-Lab-0.1.1.apk || cp android-lab/build/outputs/apk/debug/*-debug.apk lab-output/Via-Traslados-Lab-0.1.1.apk
-          apk=lab-output/Via-Traslados-Lab-0.1.1.apk
+          cp android-lab/build/outputs/apk/debug/android-lab-debug.apk lab-output/Via-Traslados-Lab-0.1.2.apk || cp android-lab/build/outputs/apk/debug/*-debug.apk lab-output/Via-Traslados-Lab-0.1.2.apk
+          apk=lab-output/Via-Traslados-Lab-0.1.2.apk
           bt="$ANDROID_HOME/build-tools/35.0.0"
           "$bt/apksigner" verify --verbose "$apk"
           "$bt/aapt" dump badging "$apk" | tee lab-output/manifest.txt
@@ -45,10 +45,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio
           script: |
-            bash -c 'set -euo pipefail; adb shell wm size 1080x2316; adb shell wm density 450; adb shell settings put system font_scale 1.0; adb install -r lab-output/Via-Traslados-Lab-0.1.1.apk; adb install -r android-lab/build/outputs/apk/androidTest/debug/*-debug-androidTest.apk; adb shell am instrument -w uy.viatraslados.lab.test/uy.viatraslados.conductor.LabInstrumentation | tee lab-output/qa.txt; grep -F LAB_OFFLINE_OK lab-output/qa.txt; adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion.png > lab-output/lab-gestion.png; adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion-return.png > lab-output/lab-gestion-return.png; test -s lab-output/lab-gestion.png && test -s lab-output/lab-gestion-return.png'
+            bash -c 'set -euo pipefail; adb shell wm size 1080x2316; adb shell wm density 450; adb shell settings put system font_scale 1.0; adb install -r lab-output/Via-Traslados-Lab-0.1.2.apk; adb install -r android-lab/build/outputs/apk/androidTest/debug/*-debug-androidTest.apk; adb shell am instrument -w uy.viatraslados.lab.test/uy.viatraslados.conductor.LabInstrumentation | tee lab-output/qa.txt; grep -F LAB_OFFLINE_OK lab-output/qa.txt; adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion.png > lab-output/lab-gestion.png; adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion-return.png > lab-output/lab-gestion-return.png; test -s lab-output/lab-gestion.png && test -s lab-output/lab-gestion-return.png'
       - uses: actions/upload-artifact@v4
         with:
-          name: Via-Traslados-Lab-0.1.1
+          name: Via-Traslados-Lab-0.1.2
           retention-days: 7
           path: lab-output/
           if-no-files-found: error
