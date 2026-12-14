@@ -1144,6 +1144,29 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     require(!bodyWithBadges.canScrollVertically(1),"management overflow with both badges");
                     android.util.Log.i("ViaManagementReference","BOTH_BADGES_FIT height="+bodyWithBadges.getHeight());
                 }finally{setField(activity,"bookings",originalBookings);setField(activity,"bookingSyncState",syncState);}
+                root.removeAllViews();ref.invoke(activity);
+                ManagementExperience.restoreTree(root);root.requestLayout();root.invalidate();
+            });
+            // The offscreen Canvas assertions above are not a substitute for the
+            // attached, hardware-composited window (the defect seen on the S23).
+            waitForIdleSync();
+            android.os.SystemClock.sleep(350);
+            final android.graphics.Bitmap actualScreen=getUiAutomation().takeScreenshot();
+            require(actualScreen!=null,"hardware-composited dashboard capture");
+            uiStep("attached dashboard dock captions",()->{
+                ViewGroup root=(ViewGroup)getField(activity,"root");
+                float den=activity.getResources().getDisplayMetrics().density;
+                for(String route:new String[]{"administrar","solicitudes","viajes","historial","ajustes"}){
+                    View slot=root.findViewWithTag("management-nav-"+route);
+                    require(slot!=null&&slot.isShown()&&slot.isAttachedToWindow(),"attached dock "+route);
+                    int[] loc=new int[2];slot.getLocationOnScreen(loc);
+                    int left=loc[0]+Math.round(7*den),right=loc[0]+slot.getWidth()-Math.round(7*den);
+                    int top=loc[1]+slot.getHeight()-Math.round(21*den),bottom=loc[1]+slot.getHeight()-Math.round(3*den);
+                    require(left>=0&&right<=actualScreen.getWidth()&&top>=0&&bottom<=actualScreen.getHeight()&&left<right&&top<bottom,"composited caption bounds "+route);
+                    int bright=0;for(int y=top;y<bottom;y++)for(int x=left;x<right;x++){int pixel=actualScreen.getPixel(x,y);if(android.graphics.Color.red(pixel)>225&&android.graphics.Color.green(pixel)>225&&android.graphics.Color.blue(pixel)>225)bright++;}
+                    require(bright>Math.round(8*den*den),"visible hardware-rendered caption "+route+" pixels="+bright);
+                }
+                queueImage(activity,actualScreen,"management-hardware-dock.png");
                 ManagementExperience.restoreTree(root);
                 RequestMonitorService.setDesired(activity,"synthetic-reference-layout",false);
                 root.removeAllViews();setField(activity,"managementReferenceShown",false);setField(activity,"staffUserId","");setField(activity,"driverProfile",null);
