@@ -1,0 +1,45 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+def original = file('../android-driver/app/src/main')
+def shared = layout.buildDirectory.dir('generated/lab-shared')
+android {
+    namespace 'uy.viatraslados.conductor'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'uy.viatraslados.lab'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        testInstrumentationRunner 'uy.viatraslados.conductor.LabInstrumentation'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets {
+        main.java.srcDir(shared.map { it.dir('java') })
+        main.assets.srcDir(shared.map { it.dir('assets') })
+        main.res.srcDir(shared.map { it.dir('res') })
+    }
+}
+// Reuse the two production graphics classes unchanged. Only the pure icon method
+// is extracted from the commercial UI; no account/network classes are included.
+tasks.register('prepareSharedUi') {
+    inputs.dir(original)
+    outputs.dir(shared)
+    doLast {
+        File dest=shared.get().asFile
+        delete dest
+        File pkg=new File(dest,'java/uy/viatraslados/conductor')
+        pkg.mkdirs()
+        File prod=new File(original,'java/uy/viatraslados/conductor')
+        ['ManagementExperience.java','ManagementReferenceArt.java'].each { name ->
+            new File(pkg,name).text=new File(prod,name).getText('UTF-8')
+        }
+        String source=new File(prod,'CommercialPremiumUi.java').getText('UTF-8')
+        int start=source.indexOf('    static void draw(Canvas c,String kind,Paint p){')
+        if(start<0) throw new GradleException('Shared glyph method changed')
+        new File(pkg,'CommercialPremiumUi.java').setText('package uy.viatraslados.conductor;\nimport android.graphics.*;\nfinal class CommercialPremiumUi {\n'+source.substring(start),'UTF-8')
+        copy { from new File(original,'assets'); include 'management_*.webp.b64'; into new File(dest,'assets') }
+        copy { from new File(original,'res/drawable'); include 'driver_icon.xml'; into new File(dest,'res/drawable') }
+    }
+}
+tasks.named('preBuild').configure { dependsOn('prepareSharedUi') }
