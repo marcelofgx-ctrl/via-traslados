@@ -125,6 +125,9 @@ jobs:
           test -s "$ANDROID_AVD_HOME/via36.ini"
           test -s "$ANDROID_AVD_HOME/via36.avd/config.ini"
           "$root/emulator/emulator" -list-avds | grep -Fx via36
+          cfg="$ANDROID_AVD_HOME/via36.avd/config.ini"
+          sed -i -E '/^(hw.lcd.(width|height|density)|hw.cpu.ncore|hw.ramSize)[[:space:]]*=/d' "$cfg"
+          printf '%s\n' hw.lcd.width=900 hw.lcd.height=1845 hw.lcd.density=360 hw.cpu.ncore=2 hw.ramSize=3072 >> "$cfg"
       - name: Boot Android 36 and capture the complete native suite
         shell: bash
         run: |
@@ -153,7 +156,7 @@ jobs:
           trap dump EXIT
           adb start-server
           adb devices -l
-          "$ANDROID_HOME/emulator/emulator" -avd via36 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio -cores 2 -memory 2560 -feature -Vulkan > "$e/emulator.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd via36 -port 5554 -no-window -gpu swangle -no-snapshot -no-boot-anim -camera-back none -no-audio -cores 2 -memory 3072 > "$e/emulator.log" 2>&1 &
           emu=$!
           for attempt in $(seq 1 60); do
             kill -0 "$emu" || { tail -40 "$e/emulator.log"; exit 1; }
@@ -180,11 +183,11 @@ jobs:
           adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
           adb shell cmd notification set_dnd all || true
-          adb shell media volume --stream 5 --set 5 || true
-          adb shell wm density 360
-          adb shell wm size 900x1845
+          adb shell cmd media_session volume --stream 5 --set 5 || true
+          adb shell wm density | grep -F "360"
+          adb shell wm size | grep -F "900x1845"
           adb shell settings put system font_scale 1.0
-          sleep 4
+          sleep 12
           adb shell wm size
           adb shell wm density
           runner="$app.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation"
