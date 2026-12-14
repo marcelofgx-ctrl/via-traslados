@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
     private String commercialPhone = "", commercialActor = "";
     private void rememberCommercialContact(JSONObject user){commercialActor=user.optString("id","");commercialPhone=user.optString("phone","");}
     private boolean commercialAvailable(){return staffToken!=null&&!staffUserId.isEmpty()&&!"master".equals(staffUserId)&&!staffName.trim().isEmpty();}
-    boolean commercialPhoneCanEdit(){return commercialAvailable()&&staffUserId.equals(commercialActor);}
+    boolean commercialPhoneCanEdit(){return commercialOwner()&&staffUserId.equals(commercialActor);}
     private String savedCommercialPhone(){
         if(!commercialPhoneCanEdit())return "";
         String key=AppUpdateFlow.preferenceKey(staffUserId,"commercial_phone",0);
@@ -97,24 +97,33 @@ public final class MainActivity extends Activity {
         String confirmed=savedCommercialPhone();
         return new CommercialShareFlow(this,staffName,!confirmed.isEmpty()?confirmed:actor.equals(commercialActor)?commercialPhone:"",()->commercialAvailable()&&actor.equals(staffUserId)&&generation==sessionGeneration&&!isFinishing()&&!isDestroyed());
     }
-    void openCommercialShare(boolean contact){if(commercialAvailable())commercialFlow().open(contact);}
+    private boolean commercialAdmin(){return commercialAvailable()&&"admin".equals(staffRole);}
+    private boolean commercialOwner(){return commercialAdmin()&&canManageRoles;}
+    private String[] commercialTeamNumbers(){
+        if(!commercialAdmin())return new String[0];
+        java.util.LinkedHashSet<String> contacts=new java.util.LinkedHashSet<>();
+        for(int i=0;i<managedAdmins.length();i++){
+            JSONObject member=managedAdmins.optJSONObject(i);
+            if(member==null)continue;
+            String number=CommercialShareFlow.recipient(member.optString("phone",""));
+            if(!number.isEmpty())contacts.add(number);
+        }
+        return contacts.size()==2?contacts.toArray(new String[0]):new String[0];
+    }
+    private CommercialCenter commercialCenter(){
+        return new CommercialCenter(this,commercialFlow(),this::commercialAdmin,this::commercialOwner,this::commercialTeamNumbers);
+    }
+    void openCommercialShare(boolean contact){
+        if(contact){if(commercialOwner())commercialCenter().card(CommercialCards.PERSONAL);}
+        else if(commercialAvailable())commercialCenter().card(commercialAdmin()?CommercialCards.TEAM:CommercialCards.GENERIC);
+    }
     String commercialHistoryKey(){return commercialAvailable()?AppUpdateFlow.preferenceKey(staffUserId,"commercial",0):"";}
     void openCommercialSettings(){if(commercialAvailable()){tab="ajustes";dashboard();}}
     void syncCommercialData(){if(!commercialAvailable())return;if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(false);}
     void bindCommercialUpdate(TextView pill,Runnable close){if(appUpdates!=null&&commercialAvailable())appUpdates.bindCommercialIndicator(pill,close);}
     void clearCommercialUpdate(TextView pill){if(appUpdates!=null)appUpdates.clearCommercialIndicator(pill);}
     private void openCommercialMenu(View anchor){
-        if(!commercialAvailable())return;
-        final String actor=staffUserId;final long generation=sessionGeneration;
-        CommercialPremiumUi premium=new CommercialPremiumUi(this);RequestsPremiumUi ui=premium.ui;LinearLayout menu=ui.col();menu.setPadding(dp(9),dp(8),dp(9),dp(8));menu.setBackground(CommercialPremiumUi.finish(this,CommercialPremiumUi.LIGHT,17,false));
-        android.widget.PopupWindow popup=new android.widget.PopupWindow(menu,Math.min(dp(290),getResources().getDisplayMetrics().widthPixels-dp(24)),-2,true);
-        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));popup.setElevation(dp(8));popup.setOutsideTouchable(true);
-        java.util.function.BooleanSupplier allowed=()->commercialAvailable()&&actor.equals(staffUserId)&&generation==sessionGeneration;
-        ui.append(menu,premium.option("send","Compartir tarjeta","",CommercialPremiumUi.EMERALD,()->{popup.dismiss();if(allowed.getAsBoolean())openCommercialShare(false);}),50,0);
-        ui.append(menu,premium.option("contact","Compartir mi contacto","",CommercialPremiumUi.BLUE,()->{popup.dismiss();if(allowed.getAsBoolean())openCommercialShare(true);}),50,6);
-        ui.append(menu,premium.option("clock","Historial de envíos","",CommercialPremiumUi.GOLD,()->{popup.dismiss();if(allowed.getAsBoolean())commercialFlow().showHistory();}),50,6);
-        ui.append(menu,premium.option("settings","Configuración","",CommercialPremiumUi.VIOLET,()->{popup.dismiss();if(allowed.getAsBoolean())openCommercialSettings();}),50,6);
-        popup.showAsDropDown(anchor,0,dp(5),Gravity.END);
+        if(commercialAvailable())commercialCenter().open();
     }
     private JSONArray approvedDrivers = new JSONArray();
     private boolean siteEnabled = true;
@@ -2313,7 +2322,7 @@ public final class MainActivity extends Activity {
     private void openRequestMenu(){
         RequestsPremiumUi ui=new RequestsPremiumUi(this);LinearLayout body=ui.col();Dialog[] d={null};String account=staffUserId;
         Runnable profile=()->{if(staffToken!=null&&account.equals(staffUserId)&&driverProfile!=null)driverProfile.open();};
-        if(commercialAvailable()){requestMenuAction(ui,body,d,"send","Enviar tarjeta por WhatsApp",()->{if(account.equals(staffUserId))openCommercialShare(false);});requestMenuAction(ui,body,d,"person","Compartir mi contacto (VCF)",()->{if(account.equals(staffUserId))openCommercialShare(true);});}
+        if(commercialAvailable()){requestMenuAction(ui,body,d,"send","Enviar tarjeta por WhatsApp",()->{if(account.equals(staffUserId))openCommercialShare(false);});if(commercialOwner())requestMenuAction(ui,body,d,"person","Mi tarjeta personalizada",()->{if(account.equals(staffUserId))openCommercialShare(true);});}
         if(driverProfile!=null&&staffToken!=null)requestMenuAction(ui,body,d,"person","Mi perfil",profile);
         if(driverProfile!=null&&staffToken!=null&&"admin".equals(staffRole))requestMenuAction(ui,body,d,"document","Revisar fichas",()->{if(account.equals(staffUserId)&&"admin".equals(staffRole)&&staffToken!=null)driverProfile.reviewList();});
         requestMenuAction(ui,body,d,"refresh","Sincronizar ahora",()->{if(appUpdates!=null)appUpdates.refreshRelease();routeProviderMissing=false;routeFailures.clear();routeLastFailureAt=0;fetchBookings(false);});
