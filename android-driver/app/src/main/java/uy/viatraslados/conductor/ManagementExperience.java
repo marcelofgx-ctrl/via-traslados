@@ -19,21 +19,21 @@ import android.widget.TextView;
  *  Does not change actions, permission gates, alert sounds or network requests. */
 final class ManagementExperience {
     static final int WHITE=0xfff7fcff, INK=0xff173b43;
-    static final int[] TEAL={0xff279b9c,0xff116e77,0xff0a4e61};
-    static final int[] BLUE={0xff357a85,0xff19586b,0xff0b4254};
-    static final int[] INDIGO={0xff647bb8,0xff455c96,0xff3a4777};
-    static final int[] VIOLET={0xff8c85bd,0xff585385,0xff504477};
-    static final int[] DISPATCH={0xff3393ac,0xff176c85,0xff10435c};
-    static final int[] METRIC={0xff2497b2,0xff137a91,0xff155d72};
-    static final int[] AMBER={0xfffbf0d4,0xffefe3c6,0xffd9d3c4};
-    static final int[] ALERT={0xffcf8c85,0xffa75e66,0xff51496f};
-    static final int[] SLATE={0xff9aa9b0,0xff556c73,0xff344a56};
-    static final int[] GREEN={0xffc3f6e4,0xffadebd5,0xff7ed4b9};
-    static final int[] IVORY={0xffffedbd,0xfff9f2df,0xffe9d6b1};
-    static final int[] ICE={0xffecfbff,0xffdcecf0,0xffb6dce8};
-    static final int[] AVAILABLE={0xff08535d,0xff073a45,0xff052b39};
-    static final int[] DANGER={0xfff6ab63,0xffd87156,0xffb74951};
-    static final int[] DOCK={0xff0b3542,0xff073741,0xff085360};
+    static final int[] TEAL={0xff109d9e,0xff007b82,0xff004b57};
+    static final int[] BLUE={0xff158b91,0xff00686d,0xff06424d};
+    static final int[] INDIGO={0xff367fc8,0xff2156a6,0xff183777};
+    static final int[] VIOLET={0xff7769cd,0xff4d3ca8,0xff302573};
+    static final int[] DISPATCH={0xff0d9abb,0xff06738f,0xff06435e};
+    static final int[] METRIC={0xff009eb7,0xff007d90,0xff005969};
+    static final int[] AMBER={0xfffff4d4,0xfff5e4c3,0xffe5d0a7};
+    static final int[] ALERT={0xffee7c91,0xffc04c78,0xff743065};
+    static final int[] SLATE={0xff77a3b2,0xff3a6574,0xff24434e};
+    static final int[] GREEN={0xffb8ffdd,0xff95efc4,0xff6dd5ad};
+    static final int[] IVORY={0xfffff0c8,0xfffbf0d7,0xffead3a6};
+    static final int[] ICE={0xffeffcff,0xffd8eef7,0xffabd8e9};
+    static final int[] AVAILABLE={0xff005762,0xff003b49,0xff052d3b};
+    static final int[] DANGER={0xffffab4e,0xffe76838,0xffd32d49};
+    static final int[] DOCK={0xff083c49,0xff003744,0xff005565};
     static final int GOLD=0xffe2ba66;
     private ManagementExperience(){}
     static int[] palette(String kind){
