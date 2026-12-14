@@ -45,17 +45,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio
           script: |
-            set -euo pipefail
-            adb shell wm size 1080x2316
-            adb shell wm density 450
-            adb shell settings put system font_scale 1.0
-            adb install -r lab-output/Via-Traslados-Lab-0.1.0.apk
-            adb install -r android-lab/build/outputs/apk/androidTest/debug/*-debug-androidTest.apk
-            adb shell am instrument -w uy.viatraslados.lab.test/uy.viatraslados.conductor.LabInstrumentation | tee lab-output/qa.txt
-            grep -F LAB_OFFLINE_OK lab-output/qa.txt
-            adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion.png > lab-output/lab-gestion.png
-            adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion-return.png > lab-output/lab-gestion-return.png
-            test -s lab-output/lab-gestion.png && test -s lab-output/lab-gestion-return.png
+            bash -c 'set -euo pipefail; adb shell wm size 1080x2316; adb shell wm density 450; adb shell settings put system font_scale 1.0; adb install -r lab-output/Via-Traslados-Lab-0.1.0.apk; adb install -r android-lab/build/outputs/apk/androidTest/debug/*-debug-androidTest.apk; adb shell am instrument -w uy.viatraslados.lab.test/uy.viatraslados.conductor.LabInstrumentation | tee lab-output/qa.txt; grep -F LAB_OFFLINE_OK lab-output/qa.txt; adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion.png > lab-output/lab-gestion.png; adb exec-out run-as uy.viatraslados.lab cat files/lab-gestion-return.png > lab-output/lab-gestion-return.png; test -s lab-output/lab-gestion.png && test -s lab-output/lab-gestion-return.png'
       - uses: actions/upload-artifact@v4
         with:
           name: Via-Traslados-Lab-0.1.0
