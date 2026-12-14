@@ -154,6 +154,33 @@ export async function staffRoutes(req,env,path,send,err){
  if(lifecycle&&req.method==='PATCH'){if(!await founderAuthorized())return err('Operación no autorizada',403);return driverLifecycle(req,env,lifecycle[1],actor,send,err);}
  // Read-only directory: same minimal public identity for all approved admins.
  // Privileged team management remains on the existing separately authorized endpoint.
+ // Explicitly designated commercial contacts, independent from private login numbers.
+ // Drivers never receive these values; the existing masked directory is unchanged.
+ if(path==='/api/admin/commercial-contacts'){
+  if(actor?.role!=='admin'||actor.master||!actor.id)return err('Operación no autorizada',403);
+  const normalizeCommercial=value=>{
+   let n=String(value??'').trim().replace(/[\s().-]/g,'');
+   if(/^09\d{7}$/.test(n))n='+598'+n.slice(1);
+   else if(/^5989\d{7}$/.test(n))n='+'+n;
+   return /^\+5989\d{7}$/.test(n)?n:'';
+  };
+  if(req.method==='GET'){
+   const record=await env.DB.prepare("SELECT setting_value FROM service_settings WHERE setting_key='commercial_contacts_v1'").first();
+   let phones=[];try{const saved=JSON.parse(record?.setting_value||'[]');if(Array.isArray(saved)&&saved.length===2){const clean=saved.map(normalizeCommercial);if(clean.every(Boolean)&&clean[0]!==clean[1])phones=clean;}}catch{}
+   return send({phones});
+  }
+  if(req.method==='PATCH'){
+   if(!await founderAuthorized())return err('Operación no autorizada',403);
+   let p;try{p=await bodyLimit(req)}catch{return err('Datos inválidos',400)}
+   if(!Array.isArray(p.phones)||p.phones.length!==2)return err('Ingresá dos números comerciales',400);
+   const phones=p.phones.map(normalizeCommercial);
+   if(!phones.every(Boolean)||phones[0]===phones[1])return err('Ingresá dos números comerciales distintos y válidos',400);
+   await env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES ('commercial_contacts_v1',?,unixepoch(),?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(JSON.stringify(phones),actor.id).run();
+   await audit(env,actor,'commercial-contacts','presentation','Dos contactos comerciales actualizados');
+   return send({phones});
+  }
+  return err('Método no disponible',405);
+ }
  if(path==='/api/admin/team-directory'&&req.method==='GET'){
   const result=await env.DB.prepare("SELECT u.display_name,c.phone FROM staff_users u LEFT JOIN staff_contacts c ON c.staff_id=u.id WHERE u.role='admin' AND u.status='approved' ORDER BY u.created_at ASC LIMIT 50").all();
   return send({admins:result.results.map(u=>({name:u.display_name,phone:u.phone?String(u.phone).slice(0,-4)+'****':null,role:'admin'}))});
