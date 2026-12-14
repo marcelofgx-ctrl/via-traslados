@@ -113,13 +113,25 @@ jobs:
           test -r /dev/kvm && test -w /dev/kvm
           pkg="system-images;android-36;google_apis;x86_64"
           test -s "$root/system-images/android-36/google_apis/x86_64/system.img" || install_sdk "$pkg" "$root/system-images/android-36/google_apis/x86_64/system.img"
-          echo no | avdmanager create avd -n via36 -f -k "$pkg"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | avdmanager create avd --force -n via36 --package "$pkg" --path "$ANDROID_AVD_HOME/via36.avd"
+          avdmanager list avd
+          if ! test -f "$ANDROID_AVD_HOME/via36.ini"; then
+            ini=$(find "$HOME" -name via36.ini -print -quit)
+            test -n "$ini" && cp "$ini" "$ANDROID_AVD_HOME/via36.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/via36.ini"
+          test -s "$ANDROID_AVD_HOME/via36.avd/config.ini"
+          "$root/emulator/emulator" -list-avds | grep -Fx via36
       - name: Boot Android 36 and capture the complete native suite
         shell: bash
         run: |
           set -euo pipefail
           e="$PWD/refined-evidence"
           exec > >(tee "$e/session.log") 2>&1
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
           export ANDROID_SERIAL=emulator-5554
           app=uy.viatraslados.conductor.autoprecalcqa
           png=management-reference-full-384x744.png
@@ -143,7 +155,11 @@ jobs:
           adb devices -l
           "$ANDROID_HOME/emulator/emulator" -avd via36 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio -cores 2 -memory 2560 -feature -Vulkan > "$e/emulator.log" 2>&1 &
           emu=$!
-          timeout 240 adb wait-for-device
+          for attempt in $(seq 1 60); do
+            kill -0 "$emu" || { tail -40 "$e/emulator.log"; exit 1; }
+            if timeout 6 adb wait-for-device; then break; fi
+          done
+          test "$(adb get-state)" = device
           adb logcat -v threadtime -b main -b system -b crash > "$e/logcat.log" 2>&1 &
           logger=$!
           for i in $(seq 1 100); do
