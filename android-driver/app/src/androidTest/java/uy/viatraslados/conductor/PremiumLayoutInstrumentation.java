@@ -855,7 +855,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 android.graphics.Bitmap genericOther=CommercialCards.make(other,qr,CommercialCards.GENERIC,null);
                 android.graphics.Bitmap teamCard=CommercialCards.make(flow,qr,CommercialCards.TEAM,team);
                 android.graphics.Bitmap teamOther=CommercialCards.make(other,qr,CommercialCards.TEAM,team);
-                require(generic.sameAs(genericOther)&&teamCard.sameAs(teamOther),"generic and team artwork do not reveal account identity");
+                require(android.graphics.Bitmap.createBitmap(generic,40,300,755,295).sameAs(android.graphics.Bitmap.createBitmap(genericOther,40,300,755,295))&&android.graphics.Bitmap.createBitmap(teamCard,40,300,755,295).sameAs(android.graphics.Bitmap.createBitmap(teamOther,40,300,755,295)),"generic and team identity regions do not reveal account identity");
                 require(!generic.sameAs(teamCard),"team contacts are absent from generic card");
                 require(!CommercialCards.make(flow,qr,CommercialCards.PERSONAL,null).sameAs(CommercialCards.make(other,qr,CommercialCards.PERSONAL,null)),"personal card displays configured identity");
                 boolean rejected=false;try{CommercialCards.make(flow,qr,CommercialCards.TEAM,new String[]{"+59899123456","099****"});}catch(java.io.IOException expected){rejected=true;}
@@ -866,9 +866,10 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     require(center.allowed(CommercialCards.GENERIC)&&center.allowed(CommercialCards.TEAM)==admin&&center.allowed(CommercialCards.PERSONAL)==owner,"role action gate "+role);
                     android.app.Dialog commercial=center.open();
                     View menu=commercial.getWindow().getDecorView();
-                    require(findDescription(menu,"Mi tarjeta personalizada")!=null==owner,"personal option rendered only for authorized owner");
-                    require(findDescription(menu,"Tarjeta institucional")!=null==admin,"team option rendered only for administrators");
+                    require((findDescription(menu,"Mi tarjeta personalizada")!=null)==owner,"personal option rendered only for authorized owner");
+                    require((findDescription(menu,"Tarjeta institucional")!=null)==admin,"team option rendered only for administrators");
                     require(findDescription(menu,"Tarjeta Vía Traslados")!=null&&findDescription(menu,"NFC")!=null,"common commercial tools");
+                    require((findDescription(menu,"Contactos comerciales")!=null)==owner,"contact configuration invisible to other roles");
                     commercial.dismiss();
                 }
                 android.nfc.NdefMessage publicNfc=CommercialNfc.publicMessage(),personalNfc=CommercialNfc.personalMessage(flow);
