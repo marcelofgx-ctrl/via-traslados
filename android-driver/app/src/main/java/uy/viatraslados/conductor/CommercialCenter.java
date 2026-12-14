@@ -14,6 +14,11 @@ final class CommercialCenter {
     final RequestsPremiumUi ui;
     final BooleanSupplier current,admin,owner;
     final java.util.function.Supplier<String[]> team;
+    private String[] loadedContacts;
+    private final java.util.ArrayList<Dialog> pages=new java.util.ArrayList<>();
+    private final android.os.Handler pageHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    void closeAll(){for(Dialog dialog:new java.util.ArrayList<>(pages))dialog.dismiss();pages.clear();loadedContacts=null;}
+    String[] teamNumbers(){return loadedContacts!=null?loadedContacts:team.get();}
     CommercialCenter(MainActivity a,CommercialShareFlow flow,BooleanSupplier admin,BooleanSupplier owner,java.util.function.Supplier<String[]> team){
         this.a=a;this.flow=flow;this.current=flow.current;this.admin=admin;this.owner=owner;this.team=team;premium=flow.premium;ui=flow.ui;
     }
@@ -21,6 +26,10 @@ final class CommercialCenter {
     String title(int kind){return kind==CommercialCards.PERSONAL?"Mi tarjeta personalizada":kind==CommercialCards.TEAM?"Tarjeta institucional":"Tarjeta Vía Traslados";}
     void toast(String message){Toast.makeText(a,message,Toast.LENGTH_LONG).show();}
     Dialog page(String title,String detail,java.util.function.Consumer<LinearLayout> content){
+        return page(title,detail,current,content);
+    }
+    Dialog page(String title,String detail,BooleanSupplier guard,java.util.function.Consumer<LinearLayout> content){
+        if(!guard.getAsBoolean())return null;
         Dialog d=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
         LinearLayout root=ui.col();root.setBackground(CommercialPremiumUi.finish(a,new int[]{0xfff7ffff,0xffe4f7f5,0xffd3eeef},0,false));
         LinearLayout head=ui.row();head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7));
@@ -38,6 +47,10 @@ final class CommercialCenter {
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(dock(d),new LinearLayout.LayoutParams(-1,ui.dp(60)));
         d.setContentView(root);d.show();Window w=d.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xff003b3c);w.setNavigationBarColor(0xffeefaf7);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
+        pages.add(d);
+        Runnable verify=new Runnable(){@Override public void run(){if(!d.isShowing())return;if(!guard.getAsBoolean()){closeAll();return;}pageHandler.postDelayed(this,500);}};
+        d.setOnDismissListener(dialog->{pageHandler.removeCallbacks(verify);pages.remove(d);if(pages.isEmpty())loadedContacts=null;});
+        pageHandler.postDelayed(verify,500);
         return d;
     }
     LinearLayout dock(Dialog dialog){
@@ -58,7 +71,7 @@ final class CommercialCenter {
             };
             if(selected)ManagementExperience.surface(slot,ManagementExperience.AVAILABLE,15,"active-nav");
             slot.setContentDescription("Ir a "+label);slot.setFocusable(true);
-            ManagementExperience.click(slot,()->{if(current.getAsBoolean()){dialog.dismiss();a.navigateFromCommercial(route);}});
+            ManagementExperience.click(slot,()->{if(current.getAsBoolean()){closeAll();a.navigateFromCommercial(route);}});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ui.dp(54),1);if(dock.getChildCount()>0)lp.leftMargin=ui.dp(2);dock.addView(slot,lp);
         }
         return dock;
@@ -84,18 +97,27 @@ final class CommercialCenter {
             option(body,"send","Compartir cerca","Elegí el método disponible en tu teléfono",CommercialPremiumUi.VIOLET,()->nearby(CommercialCards.GENERIC));
             option(body,"nfc","NFC","Prepará una etiqueta para el vehículo",CommercialPremiumUi.GOLD,this::nfc);
             option(body,"clock","Historial de envíos","",CommercialPremiumUi.BLUE,flow::showHistory);
+            if(allowed(CommercialCards.PERSONAL))option(body,"settings","Contactos comerciales","Configurá los dos teléfonos institucionales",CommercialPremiumUi.BLUE,this::configureTeam);
         });
     }
     Bitmap make(int kind)throws Exception{
         if(!allowed(kind))throw new SecurityException();
-        return CommercialCards.make(flow,flow.officialQr(),kind,kind==CommercialCards.TEAM?team.get():null);
+        return CommercialCards.make(flow,flow.officialQr(),kind,kind==CommercialCards.TEAM?teamNumbers():null);
     }
     void card(int kind){
         if(!allowed(kind))return;
+        if(kind==CommercialCards.TEAM&&teamNumbers().length!=2){
+            a.requestCommercialContacts(null,contacts->{
+                if(!allowed(kind))return;
+                if(contacts==null){toast("No se pudo consultar la tarjeta institucional.");return;}
+                if(contacts.length!=2){if(owner.getAsBoolean())configureTeam();else toast("La presentación institucional no está disponible por el momento.");return;}
+                loadedContacts=contacts;card(kind);
+            });return;
+        }
         if(kind==CommercialCards.PERSONAL&&a.commercialPhoneNeedsConfirmation()){flow.confirmPhone(null,true);return;}
         try{
             Bitmap image=make(kind);
-            page(title(kind),kind==CommercialCards.PERSONAL?"Tu presentación personal de Vía Traslados":"Reservá tu viaje con anticipación",body->{
+            page(title(kind),kind==CommercialCards.PERSONAL?"Tu presentación personal de Vía Traslados":"Reservá tu viaje con anticipación",()->allowed(kind),body->{
                 preview(body,image,"Tarjeta Vía Traslados con QR institucional",this::qr);
                 EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(CommercialPremiumUi.INK);msg.setMinLines(2);msg.setMaxLines(3);msg.setContentDescription("Mensaje de la tarjeta");msg.setText(kind==CommercialCards.PERSONAL?"¡Hola! Soy "+CommercialShareFlow.firstName(flow.name)+", de Vía Traslados.":CommercialShareFlow.MESSAGE);ui.append(body,msg,-2,10);
                 button(body,"whatsapp","Enviar por WhatsApp",true,()->{if(allowed(kind))flow.send(image,null,false,msg.getText().toString());});
@@ -108,6 +130,30 @@ final class CommercialCenter {
                 }else if(kind==CommercialCards.GENERIC)button(body,"nfc","NFC",false,this::nfc);
             });
         }catch(Exception e){toast(kind==CommercialCards.TEAM?"No se encontraron los dos números comerciales completos. Actualizá los datos y volvé a intentar.":"No se pudo preparar la tarjeta. Revisá tu contacto.");}
+    }
+    void configureTeam(){
+        if(!allowed(CommercialCards.PERSONAL))return;
+        a.requestCommercialContacts(null,contacts->{
+            if(!allowed(CommercialCards.PERSONAL))return;
+            if(contacts==null){toast("No se pudo consultar la configuración comercial.");return;}
+            page("Contactos comerciales","Indicá únicamente los números destinados a las tarjetas del equipo.",()->allowed(CommercialCards.PERSONAL),body->{
+                final EditText first=new EditText(a),second=new EditText(a);
+                for(EditText field:new EditText[]{first,second}){field.setInputType(android.text.InputType.TYPE_CLASS_PHONE);field.setTextColor(CommercialPremiumUi.INK);field.setSingleLine(true);field.setHint("+598 9…");ui.append(body,field,48,10);}
+                first.setContentDescription("Primer teléfono comercial");second.setContentDescription("Segundo teléfono comercial");
+                if(contacts.length==2){first.setText(contacts[0]);second.setText(contacts[1]);}
+                ui.line(body,"Estos dos números aparecerán sin nombres personales en la tarjeta del equipo. No cambian los teléfonos de inicio de sesión.",12,CommercialPremiumUi.INK,false);
+                button(body,"contact","Guardar teléfonos comerciales",true,()->{
+                    if(!allowed(CommercialCards.PERSONAL))return;
+                    String x=CommercialShareFlow.recipient(first.getText().toString()),y=CommercialShareFlow.recipient(second.getText().toString());
+                    if(x.isEmpty()||y.isEmpty()||x.equals(y)){toast("Ingresá dos teléfonos válidos y distintos.");return;}
+                    a.requestCommercialContacts(new String[]{x,y},saved->{
+                        if(!allowed(CommercialCards.PERSONAL))return;
+                        if(saved==null||saved.length!=2){toast("No se pudo guardar la configuración.");return;}
+                        loadedContacts=saved;toast("Contactos comerciales guardados.");card(CommercialCards.TEAM);
+                    });
+                });
+            });
+        });
     }
     void nearby(int kind){
         if(!allowed(kind))return;
