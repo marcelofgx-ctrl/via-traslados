@@ -33,6 +33,10 @@ public final class LabInstrumentation extends Instrumentation {
         try(OutputStream out=new FileOutputStream(new File(a.getFilesDir(),name))){check(image.compress(Bitmap.CompressFormat.PNG,100,out),"write screenshot");}finally{image.recycle();}
     }
     @Override public void onStart(){Bundle result=new Bundle();LabActivity activity=null;try{
+        float[] hsv=new float[3];
+        for(int[] palette:new int[][]{ManagementExperience.INDIGO,ManagementExperience.VIOLET,ManagementExperience.ALERT,ManagementExperience.DANGER,ManagementExperience.METRIC}){
+            Color.colorToHSV(palette[1],hsv);check(hsv[1]>=.58f,"vivid management palette");
+        }
         Context c=getTargetContext();check("uy.viatraslados.lab".equals(c.getPackageName()),"isolated package");
         PackageInfo p=c.getPackageManager().getPackageInfo(c.getPackageName(),PackageManager.GET_PERMISSIONS|PackageManager.GET_SERVICES|PackageManager.GET_PROVIDERS);
         check(p.requestedPermissions==null||p.requestedPermissions.length==0,"lab must have no permissions");check(p.services==null||p.services.length==0,"no services");check(p.providers==null||p.providers.length==0,"no providers");
