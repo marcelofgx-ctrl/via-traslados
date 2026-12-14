@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Intentionally no permissions, network, services, providers or production account. -->
+  <application android:label="Vía Traslados Lab" android:icon="@drawable/driver_icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/LabTheme">
+    <activity android:name=".LabActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+  </application>
+</manifest>
