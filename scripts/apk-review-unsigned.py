@@ -17,6 +17,59 @@ def require(condition, message):
     if not condition:
         raise ValueError(message)
 
+
+def visual_evidence(run, job, inventory, name):
+    """Select the unique upload from the successful job, never the newest by name."""
+    candidates = [a for a in inventory if a["name"] == name]
+    require(candidates and job["conclusion"] == "success" and job["run_id"] == run["id"]
+            and job["head_sha"] == run["head_sha"], "Missing successful visual QA job: "+name)
+    for a in candidates:
+        ref = a["workflow_run"]
+        require(ref["id"] == run["id"] and ref["head_sha"] == run["head_sha"]
+                and ref["repository_id"] == ref["head_repository_id"] == 1448189774,
+                "Wrong visual evidence origin: "+name)
+    if len(candidates) > 1:
+        # GitHub keeps partial uploads from failed jobs across selective retries.
+        # Only the successful job in the approved seven-job inventory can identify its ZIP.
+        require(run["run_attempt"] > 1 and len({a["id"] for a in candidates}) == len(candidates),
+                "Ambiguous visual evidence: "+name)
+        log = subprocess.check_output(["gh","api",f"repos/{REPO}/actions/jobs/{job['id']}/logs"])
+        lines = log.decode("utf-8",errors="replace").splitlines()
+        ids = [m[1] for line in lines if (m:=re.fullmatch(
+            r"\S+Z Artifact "+re.escape(name)+r"\.zip successfully finalized\. Artifact ID ([1-9]\d*)",line))]
+        hashes = [m[1] for line in lines if (m:=re.fullmatch(
+            r"\S+Z SHA256 digest of uploaded artifact zip is ([a-f0-9]{64})",line))]
+        require(len(ids)==len(hashes)==1, "Missing unique job upload receipt: "+name)
+        current = [a for a in candidates if str(a["id"])==ids[0]]
+        require(len(current)==1 and current[0]["digest"]=="sha256:"+hashes[0]
+                and job["started_at"] <= current[0]["created_at"] <= job["completed_at"]
+                and all(a["created_at"] < job["started_at"] for a in candidates if a not in current),
+                "Conflicting visual evidence: "+name)
+        candidates = current
+    require(len(candidates)==1 and not candidates[0]["expired"] and candidates[0]["size_in_bytes"]>0
+            and re.fullmatch(r"sha256:[a-f0-9]{64}",candidates[0]["digest"]),
+            "Missing visual QA evidence: "+name)
+    return candidates[0]
+
+
+def verify_visual_archive(item):
+    import io
+    expected = {"requests-v145.png","trips-v146.png","reservation-selection.png","reservation-nav.png",
+                "normal.png","compact.png","largefont.png","quote-compact.png","quote-normal.png",
+                "quote-large.png","quote-largefont.png"}
+    require(item["size_in_bytes"] <= 64*1024*1024,"Oversized visual archive")
+    raw = subprocess.check_output(["gh","api",f"repos/{REPO}/actions/artifacts/{item['id']}/zip"])
+    require(len(raw)==item["size_in_bytes"] and "sha256:"+hashlib.sha256(raw).hexdigest()==item["digest"],
+            "Visual archive digest mismatch")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        require(sorted(z.namelist())==sorted(expected),"Incomplete visual archive")
+        for info in z.infolist():
+            require(32 < info.file_size <= 16*1024*1024,"Invalid visual member size")
+            png = z.read(info)
+            require(png.startswith(b"\x89PNG\r\n\x1a\n") and png.endswith(b"IEND\xaeB\x60\x82"),
+                    "Invalid visual member")
+    print("Verified visual QA",item["name"],item["id"],item["digest"])
+
 def review(run_id, expected_history=None):
     run = gh("actions/runs/"+str(run_id))
     require(run["repository"]["id"] == run["head_repository"]["id"] == 1448189774 and
@@ -49,9 +102,9 @@ def review(run_id, expected_history=None):
     require(inv["total_count"]==len(inv["artifacts"]), "Incomplete artifact inventory")
     if expected_history is not None:
         for api in (28, 32, 35, 36):
-            evidence = [a for a in inv["artifacts"] if a["name"] == f"native-regression-{row['code']}-android-{api}"]
-            require(len(evidence)==1 and not evidence[0]["expired"] and evidence[0]["size_in_bytes"]>0,
-                    "Missing visual QA evidence")
+            job = next(j for j in jobs["jobs"] if j["name"] == f"alert-regression ({api})")
+            evidence = visual_evidence(run, job, inv["artifacts"], f"native-regression-{row['code']}-android-{api}")
+            verify_visual_archive(evidence)
     result=dict(row,buildRun=run_id,buildBranch=run["head_branch"],buildCommit=commit,
                 approvedBuildWorkflowBlob=workflow["sha"],approvedBuildEvent=run["event"],
                 approvedBuildAttempt=run["run_attempt"],approvedBuildLedgerBlob=file["sha"],
