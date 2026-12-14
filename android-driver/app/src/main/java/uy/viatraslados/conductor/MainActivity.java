@@ -99,16 +99,22 @@ public final class MainActivity extends Activity {
     }
     private boolean commercialAdmin(){return commercialAvailable()&&"admin".equals(staffRole);}
     private boolean commercialOwner(){return commercialAdmin()&&canManageRoles;}
-    private String[] commercialTeamNumbers(){
-        if(!commercialAdmin())return new String[0];
-        java.util.LinkedHashSet<String> contacts=new java.util.LinkedHashSet<>();
-        for(int i=0;i<managedAdmins.length();i++){
-            JSONObject member=managedAdmins.optJSONObject(i);
-            if(member==null)continue;
-            String number=CommercialShareFlow.recipient(member.optString("phone",""));
-            if(!number.isEmpty())contacts.add(number);
-        }
-        return contacts.size()==2?contacts.toArray(new String[0]):new String[0];
+    void requestCommercialContacts(String[] numbers,java.util.function.Consumer<String[]> completed){
+        if(!commercialAdmin()||(numbers!=null&&!commercialOwner())){completed.accept(null);return;}
+        final String account=staffUserId;final long generation=sessionGeneration;
+        JSONObject payload=null;
+        if(numbers!=null)try{payload=new JSONObject().put("phones",new JSONArray(java.util.Arrays.asList(numbers)));}catch(Exception e){completed.accept(null);return;}
+        api(numbers==null?"GET":"PATCH","/api/admin/commercial-contacts",payload,(code,body,error)->{
+            if(!commercialAdmin()||generation!=sessionGeneration||!account.equals(staffUserId)||(numbers!=null&&!commercialOwner()))return;
+            if(code!=200){completed.accept(null);return;}
+            try{
+                JSONArray list=new JSONObject(body).getJSONArray("phones");
+                if(list.length()==0){completed.accept(new String[0]);return;}
+                if(list.length()!=2){completed.accept(null);return;}
+                String first=CommercialShareFlow.recipient(list.getString(0)),second=CommercialShareFlow.recipient(list.getString(1));
+                completed.accept(first.isEmpty()||second.isEmpty()||first.equals(second)?null:new String[]{first,second});
+            }catch(Exception e){completed.accept(null);}
+        });
     }
     String[] commercialNavigationRoutes(){
         return "admin".equals(staffRole)?(canManageRoles?new String[]{"administrar","solicitudes","viajes","historial","ajustes"}:new String[]{"solicitudes","viajes","administrar","historial","ajustes"}):new String[]{"viajes","solicitudes","historial","ajustes"};
@@ -119,7 +125,7 @@ public final class MainActivity extends Activity {
     boolean commercialNavigationSelected(String route){return route.equals(tab);}
     void navigateFromCommercial(String route){if(commercialAvailable()&&java.util.Arrays.asList(commercialNavigationRoutes()).contains(route)){tab=route;dashboard();}}
     private CommercialCenter commercialCenter(){
-        return new CommercialCenter(this,commercialFlow(),this::commercialAdmin,this::commercialOwner,this::commercialTeamNumbers);
+        return new CommercialCenter(this,commercialFlow(),this::commercialAdmin,this::commercialOwner,()->new String[0]);
     }
     void openCommercialShare(boolean contact){
         if(contact){if(commercialOwner())commercialCenter().card(CommercialCards.PERSONAL);}
