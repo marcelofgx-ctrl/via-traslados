@@ -99,6 +99,10 @@ jobs:
             return 1
           }
           root="$ANDROID_HOME"
+          export PATH="$root/cmdline-tools/latest/bin:$root/platform-tools:$PATH"
+          command -v sdkmanager avdmanager adb
+          echo "$root/platform-tools" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses >/dev/null || test "${PIPESTATUS[1]}" -eq 0
           test -x "$root/emulator/emulator" || install_sdk emulator "$root/emulator/emulator"
           "$root/emulator/emulator" -version
           adb version
@@ -122,7 +126,7 @@ jobs:
             echo "Exit status $rc"
             adb devices -l > "$e/adb.txt"
             free -m >> "$e/host.txt"
-            cat /sys/fs/cgroup/memory.events >> "$e/host.txt"
+            sudo dmesg --level=err,warn | tail -120 >> "$e/host.txt"
             timeout 10 adb shell dumpsys activity exit-info "$app" > "$e/exit-info.txt"
             timeout 10 adb logcat -d -b crash > "$e/crash.log"
             if ! test -s "$e/$png"; then timeout 15 adb exec-out run-as "$app" cat "files/$png" > "$e/partial-$png"; fi
@@ -132,6 +136,7 @@ jobs:
           }
           trap dump EXIT
           adb start-server
+          adb devices -l
           "$ANDROID_HOME/emulator/emulator" -avd via36 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio -cores 2 -memory 2560 -feature -Vulkan > "$e/emulator.log" 2>&1 &
           emu=$!
           timeout 240 adb wait-for-device
