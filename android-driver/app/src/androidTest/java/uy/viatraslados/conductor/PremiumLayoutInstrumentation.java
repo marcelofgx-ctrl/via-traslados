@@ -1070,6 +1070,14 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     android.text.Layout l=view.getLayout();require(l!=null&&l.getLineCount()>0,"measured reference label "+label);
                     int last=l.getLineCount()-1;require(l.getEllipsisCount(last)==0&&l.getLineEnd(last)==view.getText().length(),"full reference label "+label);
                 }
+                View webCard=root.findViewWithTag("management-service-web"),stopCard=root.findViewWithTag("management-service-stop");
+                require(webCard!=null&&stopCard!=null,"native service controls retained");
+                require(webCard.getWidth()>0&&Math.abs(webCard.getWidth()-stopCard.getWidth())<=1,"equal service card widths");
+                require(webCard.getHeight()>0&&webCard.getHeight()==stopCard.getHeight()&&webCard.getTop()==stopCard.getTop(),"equal aligned service card heights");
+                float[] hsv=new float[3];
+                for(int[] palette:new int[][]{ManagementExperience.INDIGO,ManagementExperience.VIOLET,ManagementExperience.ALERT,ManagementExperience.DANGER,ManagementExperience.METRIC}){
+                    android.graphics.Color.colorToHSV(palette[1],hsv);require(hsv[1]>=.58f,"approved vivid management palette");
+                }
                 View scroll=root.findViewWithTag("reference-management-scroll");
                 require(scroll instanceof android.widget.ScrollView,"native reference body");
                 android.util.Log.i("ViaManagementReference","VIEWPORT content="+((android.widget.ScrollView)scroll).getChildAt(0).getHeight()+" height="+scroll.getHeight()+" density="+den);
