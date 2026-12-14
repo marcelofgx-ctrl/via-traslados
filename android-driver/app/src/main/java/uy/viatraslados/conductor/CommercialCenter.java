@@ -24,8 +24,9 @@ final class CommercialCenter {
         Dialog d=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
         LinearLayout root=ui.col();root.setBackground(CommercialPremiumUi.finish(a,new int[]{0xfff7ffff,0xffe4f7f5,0xffd3eeef},0,false));
         LinearLayout head=ui.row();head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7));
-        head.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.HEADER,0,true));
+        ManagementExperience.surface(head,ManagementExperience.DOCK,0,"hero");
         head.addView(premium.icon("left","Volver",d::dismiss),new LinearLayout.LayoutParams(ui.dp(38),ui.dp(40)));
+        ImageView emblem=new ImageView(a);emblem.setImageResource(R.drawable.driver_icon);head.addView(emblem,new LinearLayout.LayoutParams(ui.dp(38),ui.dp(38)));
         LinearLayout words=ui.col();words.setPadding(ui.dp(8),0,0,0);
         ui.line(words,"Vía Traslados",21,Color.WHITE,true);ui.line(words,"Hola, "+CommercialShareFlow.firstName(flow.name),12,0xffd3fff4,false);
         head.addView(words,new LinearLayout.LayoutParams(0,-2,1));
@@ -35,8 +36,32 @@ final class CommercialCenter {
         ui.line(body,title,21,CommercialPremiumUi.INK,true);ui.line(body,detail,12,CommercialPremiumUi.INK,false);
         content.accept(body);
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        root.addView(dock(d),new LinearLayout.LayoutParams(-1,ui.dp(60)));
         d.setContentView(root);d.show();Window w=d.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xff003b3c);w.setNavigationBarColor(0xffeefaf7);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
         return d;
+    }
+    LinearLayout dock(Dialog dialog){
+        LinearLayout dock=ui.row();ManagementExperience.surface(dock,ManagementExperience.DOCK,0,"dock");dock.setPadding(ui.dp(8),ui.dp(3),ui.dp(8),ui.dp(3));dock.setBaselineAligned(false);
+        for(String route:a.commercialNavigationRoutes()){
+            final String label=a.commercialNavigationLabel(route);
+            final String glyph="administrar".equals(route)?"layers":"solicitudes".equals(route)?"requests":"viajes".equals(route)?"car":"historial".equals(route)?"clock":"settings";
+            final boolean selected=a.commercialNavigationSelected(route);
+            View slot=new View(a){
+                @Override protected void onDraw(Canvas c){super.onDraw(c);
+                    float cx=getWidth()/2f;Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+                    float size=ui.dp(24);int saved=c.save();c.translate(cx-size/2f,ui.dp(6));c.scale(size/24f,size/24f);ManagementReferenceArt.drawGlyph(c,glyph,p);c.restoreToCount(saved);
+                    Paint text=new Paint(Paint.ANTI_ALIAS_FLAG);text.setColor(Color.WHITE);text.setTypeface(Typeface.create("sans-serif",selected?Typeface.BOLD:Typeface.NORMAL));text.setTextSize(11*a.getResources().getDisplayMetrics().scaledDensity);text.setTextAlign(Paint.Align.CENTER);
+                    float max=getWidth()-ui.dp(4);if(max<=0)return;if(text.measureText(label)>max)text.setTextSize(text.getTextSize()*max/text.measureText(label));
+                    Paint.FontMetrics fm=text.getFontMetrics();c.drawText(label,cx,getHeight()-ui.dp(12)-(fm.ascent+fm.descent)/2f,text);
+                }
+                @Override public CharSequence getAccessibilityClassName(){return android.widget.Button.class.getName();}
+            };
+            if(selected)ManagementExperience.surface(slot,ManagementExperience.AVAILABLE,15,"active-nav");
+            slot.setContentDescription("Ir a "+label);slot.setFocusable(true);
+            ManagementExperience.click(slot,()->{if(current.getAsBoolean()){dialog.dismiss();a.navigateFromCommercial(route);}});
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,ui.dp(54),1);if(dock.getChildCount()>0)lp.leftMargin=ui.dp(2);dock.addView(slot,lp);
+        }
+        return dock;
     }
     void option(LinearLayout body,String icon,String title,String detail,int[] palette,Runnable run){
         ui.append(body,premium.option(icon,title,detail,palette,()->{if(current.getAsBoolean())run.run();}),62,7);
