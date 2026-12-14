@@ -1,0 +1,116 @@
+package uy.viatraslados.conductor;
+
+import android.app.Dialog;
+import android.graphics.*;
+import android.view.*;
+import android.widget.*;
+import java.util.function.BooleanSupplier;
+
+/** Shared presentation flow; only permitted choices are composed. */
+final class CommercialCenter {
+    final MainActivity a;
+    final CommercialShareFlow flow;
+    final CommercialPremiumUi premium;
+    final RequestsPremiumUi ui;
+    final BooleanSupplier current,admin,owner;
+    final java.util.function.Supplier<String[]> team;
+    CommercialCenter(MainActivity a,CommercialShareFlow flow,BooleanSupplier admin,BooleanSupplier owner,java.util.function.Supplier<String[]> team){
+        this.a=a;this.flow=flow;this.current=flow.current;this.admin=admin;this.owner=owner;this.team=team;premium=flow.premium;ui=flow.ui;
+    }
+    boolean allowed(int kind){return current.getAsBoolean()&&CommercialCards.allowed(kind,admin.getAsBoolean(),owner.getAsBoolean());}
+    String title(int kind){return kind==CommercialCards.PERSONAL?"Mi tarjeta personalizada":kind==CommercialCards.TEAM?"Tarjeta institucional":"Tarjeta Vía Traslados";}
+    void toast(String message){Toast.makeText(a,message,Toast.LENGTH_LONG).show();}
+    Dialog page(String title,String detail,java.util.function.Consumer<LinearLayout> content){
+        Dialog d=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
+        LinearLayout root=ui.col();root.setBackground(CommercialPremiumUi.finish(a,new int[]{0xfff7ffff,0xffe4f7f5,0xffd3eeef},0,false));
+        LinearLayout head=ui.row();head.setGravity(Gravity.CENTER_VERTICAL);head.setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7));
+        head.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.HEADER,0,true));
+        head.addView(premium.icon("left","Volver",d::dismiss),new LinearLayout.LayoutParams(ui.dp(38),ui.dp(40)));
+        LinearLayout words=ui.col();words.setPadding(ui.dp(8),0,0,0);
+        ui.line(words,"Vía Traslados",21,Color.WHITE,true);ui.line(words,"Hola, "+CommercialShareFlow.firstName(flow.name),12,0xffd3fff4,false);
+        head.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        head.addView(premium.icon("refresh","Actualizar solicitudes",a::syncCommercialData),new LinearLayout.LayoutParams(ui.dp(38),ui.dp(40)));
+        root.addView(head);
+        LinearLayout body=ui.col();body.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));
+        ui.line(body,title,21,CommercialPremiumUi.INK,true);ui.line(body,detail,12,CommercialPremiumUi.INK,false);
+        content.accept(body);
+        ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        d.setContentView(root);d.show();Window w=d.getWindow();if(w!=null){w.setLayout(-1,-1);w.setStatusBarColor(0xff003b3c);w.setNavigationBarColor(0xffeefaf7);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
+        return d;
+    }
+    void option(LinearLayout body,String icon,String title,String detail,int[] palette,Runnable run){
+        ui.append(body,premium.option(icon,title,detail,palette,()->{if(current.getAsBoolean())run.run();}),62,7);
+    }
+    void button(LinearLayout body,String icon,String title,boolean strong,Runnable run){
+        ui.append(body,premium.button(icon,title,strong,()->{if(current.getAsBoolean())run.run();}),48,7);
+    }
+    void preview(LinearLayout body,Bitmap card,String description,Runnable click){
+        ImageView img=new ImageView(a);img.setImageBitmap(card);img.setAdjustViewBounds(true);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setContentDescription(description);img.setElevation(ui.dp(3));img.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,15,false));img.setClipToOutline(true);
+        if(click!=null)img.setOnClickListener(v->{if(current.getAsBoolean())click.run();});
+        ui.append(body,img,-2,12);
+    }
+    void open(){
+        if(!current.getAsBoolean())return;
+        page("Herramientas comerciales","Presentación y contacto · Elegí cómo compartir Vía Traslados",body->{
+            if(allowed(CommercialCards.PERSONAL))option(body,"contact","Mi tarjeta personalizada","Tu presentación personal",CommercialPremiumUi.GOLD,()->card(CommercialCards.PERSONAL));
+            if(allowed(CommercialCards.TEAM))option(body,"contact","Tarjeta institucional","Presentación y contactos del equipo",CommercialPremiumUi.EMERALD,()->card(CommercialCards.TEAM));
+            option(body,"send","Tarjeta Vía Traslados","Reservá tu viaje · Marca y QR",CommercialPremiumUi.EMERALD,()->card(CommercialCards.GENERIC));
+            option(body,"qr","Mostrar QR","Acceso directo a viatraslados.com",CommercialPremiumUi.BLUE,this::qr);
+            option(body,"send","Compartir cerca","Elegí el método disponible en tu teléfono",CommercialPremiumUi.VIOLET,()->nearby(CommercialCards.GENERIC));
+            option(body,"nfc","NFC","Prepará una etiqueta para el vehículo",CommercialPremiumUi.GOLD,this::nfc);
+            option(body,"clock","Historial de envíos","",CommercialPremiumUi.BLUE,flow::showHistory);
+        });
+    }
+    Bitmap make(int kind)throws Exception{
+        if(!allowed(kind))throw new SecurityException();
+        return CommercialCards.make(flow,flow.officialQr(),kind,kind==CommercialCards.TEAM?team.get():null);
+    }
+    void card(int kind){
+        if(!allowed(kind))return;
+        if(kind==CommercialCards.PERSONAL&&a.commercialPhoneNeedsConfirmation()){flow.confirmPhone(null,true);return;}
+        try{
+            Bitmap image=make(kind);
+            page(title(kind),kind==CommercialCards.PERSONAL?"Tu presentación personal de Vía Traslados":"Reservá tu viaje con anticipación",body->{
+                preview(body,image,"Tarjeta Vía Traslados con QR institucional",this::qr);
+                EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(CommercialPremiumUi.INK);msg.setMinLines(2);msg.setMaxLines(3);msg.setContentDescription("Mensaje de la tarjeta");msg.setText(kind==CommercialCards.PERSONAL?"¡Hola! Soy "+CommercialShareFlow.firstName(flow.name)+", de Vía Traslados.":CommercialShareFlow.MESSAGE);ui.append(body,msg,-2,10);
+                button(body,"whatsapp","Enviar por WhatsApp",true,()->{if(allowed(kind))flow.send(image,null,false,msg.getText().toString());});
+                button(body,"download","Descargar tarjeta",false,()->{if(allowed(kind))flow.download(image,null,false);});
+                button(body,"qr","Mostrar QR",false,this::qr);
+                button(body,"send","Compartir cerca",false,()->nearby(kind));
+                if(kind==CommercialCards.PERSONAL){
+                    button(body,"nfc","NFC · Mi contacto",false,()->{if(allowed(kind))CommercialNfc.open(a,()->allowed(kind),CommercialNfc.personalMessage(flow),true);});
+                    button(body,"contact","Compartir contacto VCF",false,()->{if(allowed(kind))flow.sendRich(flow.photo(null),false);});
+                }else if(kind==CommercialCards.GENERIC)button(body,"nfc","NFC",false,this::nfc);
+            });
+        }catch(Exception e){toast(kind==CommercialCards.TEAM?"No se encontraron los dos números comerciales completos. Actualizá los datos y volvé a intentar.":"No se pudo preparar la tarjeta. Revisá tu contacto.");}
+    }
+    void nearby(int kind){
+        if(!allowed(kind))return;
+        try{flow.chooser(flow.cardAttachment(make(kind),CommercialShareFlow.MESSAGE),"Compartir cerca");flow.record("Compartir tarjeta");}
+        catch(Exception e){toast("No se pudo compartir la tarjeta.");}
+    }
+    void qr(){
+        if(!allowed(CommercialCards.GENERIC))return;
+        try{
+            Bitmap original=flow.officialQr();
+            page("Reservá tu viaje","Escaneá el código con la cámara de tu teléfono",body->{
+                ImageView img=new ImageView(a);img.setImageBitmap(original);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setContentDescription("QR oficial a viatraslados.com");img.setBackgroundColor(Color.WHITE);ui.append(body,img,290,15);
+                ui.line(body,"viatraslados.com",19,CommercialPremiumUi.INK,true);
+                button(body,"globe","Abrir sitio web",true,()->a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(CommercialShareFlow.WEB))));
+            });
+        }catch(Exception e){toast("QR institucional no disponible.");}
+    }
+    void nfc(){
+        if(!allowed(CommercialCards.GENERIC))return;
+        try{Bitmap image=make(CommercialCards.GENERIC);
+            page("Compartir Vía Traslados por NFC","Presentá nuestro servicio de forma rápida",body->{
+                preview(body,image,"Tarjeta genérica sin datos personales",this::qr);
+                ui.line(body,"Información de Vía Traslados · viatraslados.com",15,CommercialPremiumUi.INK,true);
+                ui.line(body,"Programá una etiqueta física compatible para que el pasajero abra nuestra web. Para compartir directamente entre teléfonos, utilizá el QR o el selector de Android.",13,CommercialPremiumUi.INK,false);
+                button(body,"nfc","Configurar etiqueta NFC",true,()->CommercialNfc.open(a,()->allowed(CommercialCards.GENERIC),CommercialNfc.publicMessage(),false));
+                button(body,"qr","Mostrar QR en pantalla",false,this::qr);
+                button(body,"whatsapp","Enviar por WhatsApp",false,()->flow.send(image,null,false,CommercialShareFlow.MESSAGE));
+            });
+        }catch(Exception e){toast("No se pudo preparar la presentación.");}
+    }
+}
