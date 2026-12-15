@@ -9,8 +9,8 @@ android {
         applicationId 'uy.viatraslados.lab'
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName '0.1.4'
+        versionCode 6
+        versionName '0.1.5'
         testInstrumentationRunner 'uy.viatraslados.conductor.LabInstrumentation'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -50,6 +50,14 @@ tasks.register('prepareSharedUi') {
                 source=source.replace('int[] AVAILABLE={0xff08535d,0xff073a45,0xff052b39}','int[] AVAILABLE={0xff005762,0xff003b49,0xff052d3b}')
                 source=source.replace('int[] DANGER={0xfff6ab63,0xffd87156,0xffb74951}','int[] DANGER={0xffffab4e,0xffe76838,0xffd32d49}')
                 source=source.replace('int[] DOCK={0xff0b3542,0xff073741,0xff085360}','int[] DOCK={0xff083c49,0xff003744,0xff005565}')
+                source=source.replace('int[] TEAL={0xff109d9e,0xff007b82,0xff004b57}','int[] TEAL={0xff087b7b,0xff005962,0xff003740}')
+                source=source.replace('int[] INDIGO={0xff367fc8,0xff2156a6,0xff183777}','int[] INDIGO={0xff197eb2,0xff0c4e83,0xff06294a}')
+                source=source.replace('int[] ALERT={0xffee7c91,0xffc04c78,0xff743065}','int[] ALERT={0xffbe5193,0xff853166,0xff461d44}')
+                source=source.replace('int[] VIOLET={0xff7769cd,0xff4d3ca8,0xff302573}','int[] VIOLET={0xff7770c9,0xff4a3c8f,0xff222456}')
+                source=source.replace('int[] DANGER={0xffffab4e,0xffe76838,0xffd32d49}','int[] DANGER={0xffff9b26,0xffa74b18,0xff6e251a}')
+                source=source.replace('int[] DISPATCH={0xff0d9abb,0xff06738f,0xff06435e}','int[] DISPATCH={0xff1aa5bc,0xff086078,0xff033b4c}')
+                source=source.replace('int[] SLATE={0xff77a3b2,0xff3a6574,0xff24434e}','int[] SLATE={0xff428a91,0xff21545e,0xff112e3b}')
+                source=source.replace('int[] METRIC={0xff009eb7,0xff007d90,0xff005969}','int[] METRIC={0xff0b91a2,0xff086272,0xff033f4c}')
             } else if(name=='ManagementReferenceArt.java'){
                 source=source.replace('0xa862e68d','0xef25f33c')
                 source=source.replace('0xff62e68d','0xff19ed37')
