@@ -866,10 +866,18 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                     require(center.allowed(CommercialCards.GENERIC)&&center.allowed(CommercialCards.TEAM)==admin&&center.allowed(CommercialCards.PERSONAL)==owner,"role action gate "+role);
                     android.app.Dialog commercial=center.open();
                     View menu=commercial.getWindow().getDecorView();
+                    require(findDescription(menu,"Tarjetas")!=null&&findDescription(menu,"NFC")!=null,"common commercial tools");
+                    require((findDescription(menu,"Configuración comercial")!=null)==owner,"contact configuration invisible to other roles");
+                    require(findDescription(menu,"Mi tarjeta personalizada")==null,"no private labels outside card cascade");
+                    center.menu("Tarjetas");
                     require((findDescription(menu,"Mi tarjeta personalizada")!=null)==owner,"personal option rendered only for authorized owner");
                     require((findDescription(menu,"Tarjeta institucional")!=null)==admin,"team option rendered only for administrators");
-                    require(findDescription(menu,"Tarjeta Vía Traslados")!=null&&findDescription(menu,"NFC")!=null,"common commercial tools");
-                    require((findDescription(menu,"Contactos comerciales")!=null)==owner,"contact configuration invisible to other roles");
+                    require(findDescription(menu,"Tarjeta Vía Traslados")!=null,"generic card visible");
+                    center.menu("NFC");
+                    require(findDescription(menu,"Etiqueta Vía Traslados")!=null&&findDescription(menu,"Cómo funciona")!=null,"real NFC actions");
+                    require(findDescription(menu,"Mi tarjeta personalizada")==null,"previous submenu removed");
+                    center.menu("Código QR");
+                    require(findDescription(menu,"Mostrar QR")!=null&&findDescription(menu,"Compartir QR")!=null,"QR cascade"); 
                     commercial.dismiss();
                 }
                 android.nfc.NdefMessage publicNfc=CommercialNfc.publicMessage(),personalNfc=CommercialNfc.personalMessage(flow);
