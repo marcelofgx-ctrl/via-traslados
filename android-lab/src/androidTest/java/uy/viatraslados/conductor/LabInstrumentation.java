@@ -38,6 +38,34 @@ public final class LabInstrumentation extends Instrumentation {
         waitForIdleSync();SystemClock.sleep(180);Bitmap b=getUiAutomation().takeScreenshot();check(b!=null,"commercial screenshot");
         try(OutputStream out=new FileOutputStream(new File(a.getFilesDir(),name))){check(b.compress(Bitmap.CompressFormat.PNG,100,out),"commercial screenshot saved");}finally{b.recycle();}
     }
+    private void testGlass(LabActivity a){
+        runOnMainSync(()->{
+            LabCommercial c=a.commercial;
+            java.util.HashSet<Integer> colors=new java.util.HashSet<>();
+            for(String key:new String[]{"contact","qr","nfc","activity","settings","tag"}){
+                check(colors.add(c.optionColors(key,false)[1]),"distinct surface color "+key);
+            }
+            android.graphics.drawable.Drawable drawable=c.glass(1,15,c.optionColors("activity",false));drawable.setBounds(0,0,280,100);
+            Bitmap first=Bitmap.createBitmap(280,100,Bitmap.Config.ARGB_8888),second=Bitmap.createBitmap(280,100,Bitmap.Config.ARGB_8888);
+            drawable.draw(new Canvas(first));drawable.draw(new Canvas(second));check(first.sameAs(second),"glass must not lose opacity on redraw");check(Color.alpha(second.getPixel(140,50))==255,"opaque legible row surface");first.recycle();second.recycle();
+        });
+    }
+    private void shellCommand(String command)throws Exception{
+        try(android.os.ParcelFileDescriptor fd=getUiAutomation().executeShellCommand(command);InputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(android.os.ParcelFileDescriptor.dup(fd.getFileDescriptor()))){byte[] b=new byte[256];while(input.read(b)!=-1){}}
+    }
+    private void testSoftTransitions(LabActivity a)throws Exception{
+        shellCommand("settings put global animator_duration_scale 1");
+        try{
+            SystemClock.sleep(120);
+            commercialClick(a,"trigger");SystemClock.sleep(340);waitForIdleSync();
+            runOnMainSync(()->{View p=tagged(a,"menu");check(p!=null&&p.getAlpha()>.99f&&Math.abs(p.getTranslationY())<1,"menu settles fully");});
+            commercialClick(a,"NFC");SystemClock.sleep(340);waitForIdleSync();
+            runOnMainSync(()->{View p=tagged(a,"submenu");check(p!=null&&p.getAlpha()>.99f&&Math.abs(p.getTranslationX())<1,"cascade settles fully");});
+            commercialClick(a,"Etiqueta Vía Traslados");SystemClock.sleep(340);waitForIdleSync();
+            commercialClick(a,"Cerrar ventana");SystemClock.sleep(350);waitForIdleSync();
+            runOnMainSync(()->check(tagged(a,"page")==null&&tagged(a,"menu")==null&&a.commercial.overlay==null,"soft dismissal leaves no overlay"));
+        }finally{shellCommand("settings put global animator_duration_scale 0");}
+    }
     private void commercialTest(LabActivity a)throws Exception{
         for(int role=0;role<3;role++){
             final int r=role;runOnMainSync(()->a.commercial.role=r);
@@ -83,11 +111,11 @@ public final class LabInstrumentation extends Instrumentation {
         Context c=getTargetContext();check("uy.viatraslados.lab".equals(c.getPackageName()),"isolated package");
         PackageInfo p=c.getPackageManager().getPackageInfo(c.getPackageName(),PackageManager.GET_PERMISSIONS|PackageManager.GET_SERVICES|PackageManager.GET_PROVIDERS);
         check(p.requestedPermissions==null||p.requestedPermissions.length==0,"lab must have no permissions");check(p.services==null||p.services.length==0,"no services");check(p.providers==null||p.providers.length==0,"no providers");
-        activity=(LabActivity)startActivitySync(new Intent(c,LabActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitForIdleSync();snapshot(activity,"lab-gestion.png");commercialTest(activity);
+        activity=(LabActivity)startActivitySync(new Intent(c,LabActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitForIdleSync();snapshot(activity,"lab-gestion.png");commercialTest(activity);testGlass(activity);testSoftTransitions(activity);
         nav(activity,1);click(activity,"Nueva solicitud de ejemplo");click(activity,"Aceptar solicitud ficticia");nav(activity,2);click(activity,"Finalizar traslado de ejemplo");nav(activity,3);
         final LabActivity a=activity;runOnMainSync(()->check(find(a.getWindow().getDecorView(),"Traslados de prueba finalizados: 1")!=null,"synthetic workflow"));
         nav(activity,4);nav(activity,0);snapshot(activity,"lab-gestion-return.png");
-        result.putString("stream","\nLAB_OFFLINE_OK: no permissions, equal service card widths and heights, actual navigation captions, synthetic request/trip/history workflow, cascading commercial menu roles, PNG/VCF/QR exports, NFC simulation and return screenshot\n");
+        result.putString("stream","\nLAB_OFFLINE_OK: no permissions, equal service card widths and heights, actual navigation captions, synthetic request/trip/history workflow, cascading commercial menu roles, PNG/VCF/QR exports, NFC simulation, stable glass redraw, independent palettes, animated transitions and return screenshot\n");
         finish(Activity.RESULT_OK,result);
     }catch(Throwable t){result.putString("stream","\nLAB_FAILED: "+android.util.Log.getStackTraceString(t));finish(Activity.RESULT_CANCELED,result);}finally{if(activity!=null){final LabActivity a=activity;runOnMainSync(a::finish);}}}
 }
