@@ -1,4 +1,4 @@
-"""Inspect only the currently served API. No credentials, source or phone numbers in logs."""
+"""Inspect only the currently served API. Install only the reviewed insertion, with rollback on failure."""
 import hashlib, json, re, runpy
 
 app = runpy.run_path('scripts/apk-publish.py')
@@ -25,14 +25,9 @@ baseline = '3f42c2c7-67be-405b-b40e-97c7a3809c51'
 require(active == baseline and hashlib.sha256(files['index.mjs']).hexdigest() == 'f0c2fb17f1bd51eef1b46e825a953d84acd1a33f699d84b7de0f8007d2e8a93c','Active bundle changed')
 require('/api/admin/commercial-contacts' not in src and 'commercial_contacts_v1' not in src, 'Already implemented')
 handlers=list(re.finditer(r'async function (staffRoutes\d*)\(([\w, ]+)\)',src))
-for match in handlers:
-    sig=match[1]
-    body=src[match.start():src.index('\n}',match.start())]
-    print('Handler',sig,match[2],re.findall(r'await (bodyLimit\d*|founderAuthorized\d*)\(',body)[:6],re.findall(r'await '+sig+r'\([\w, ]+\)',src)[:2])
-print('Target count',src.count('/api/admin/team"'))
+require(len(handlers)==18 and src.count('await '+handlers[-1][1]+'(req, env, path, send, err2)')==1, 'Unexpected active dispatcher')
 begin=handlers[-1].start()
 staff=src[begin:src.index('\n}',begin)]
-print('Routing anchors', [x.strip()[:96] for x in staff.splitlines() if 'function founderAuthorized' in x or 'const actor' in x or ('if (' in x and '/api/admin/team' in x)])
 anchor=re.search(r"""if \(path === ["']/api/admin/team["'] && req.method === ["']GET["']\)""", staff)
 require(anchor and 'function founderAuthorized(' in staff[:anchor.start()] and 'const actor =' in staff[:anchor.start()], 'Unrecognized staff handler')
 pos=begin+anchor.start()
@@ -52,3 +47,41 @@ with tempfile.TemporaryDirectory() as work:
             print('QA diagnostics', [line[:140] for line in result.stderr.splitlines() if re.match(r'^(AssertionError|Error|SyntaxError|TypeError|ReferenceError|    at |[a-z]+ (GET|PATCH|POST))',line)][:10])
             raise RuntimeError('Combined API failed synthetic check')
         print(result.stdout.strip())
+
+# Freeze both ends of the single insertion. No uploads for unrelated bundle revisions.
+digest=hashlib.sha256(target.encode()).hexdigest()
+require(digest=='a52aec2081152070a1e00ff81fd6f8d16412c21f717e297852d4dd8eb37a2932','Candidate differs from synthetic QA')
+before=app['version'](api,baseline)
+bindings=app['binding_map'](before)
+runtime=before['resources']['script_runtime']
+require(bindings['DB']['type']=='d1' and bindings['VIA_PRIVATE_APKS']['service']==app['ORIGIN'],'Unexpected services')
+metadata={'main_module':'index.mjs','compatibility_date':runtime['compatibility_date'],
+          'compatibility_flags':runtime.get('compatibility_flags') or [],
+          'bindings':[{'name':key,'type':'inherit'} for key in bindings],
+          'annotations':{'workers/message':'Commercial contacts 1.4.24; previous '+baseline}}
+for key in ['usage_model','limits','placement','observability']:
+    if runtime.get(key) is not None: metadata[key]=runtime[key]
+def verify(host):
+    app['check_gateway'](host)
+    for route in ['commercial-contacts','team-directory','app-versions']:
+        require(app['probe'](host,'api/admin/'+route)[0]==403, 'Missing admin guard')
+    require(app['probe'](host,'api/admin/commercial-contacts','PATCH')[0]==403, 'Missing write guard')
+general=app['setting']('driver_app_active')
+verify(app['live_url'](api))
+require(app['active'](api)==app['latest'](api)==baseline,'Concurrent change')
+new=app['staged_version'](api,metadata,{'index.mjs':('application/javascript+module',target.encode())})
+print('Staged',new)
+after=app['version'](api,new)
+require(app['binding_map'](after)==bindings and after['resources']['script_runtime']==runtime,'Changed configuration')
+require(app['files_on_worker'](api,baseline,new)['index.mjs']==target.encode(),'Unexpected staged code')
+verify(app['live_url'](api,new))
+require(app['latest'](api)==new and app['active'](api)==baseline and app['setting']('driver_app_active')==general,'Concurrent change')
+try:
+    app['promote'](api,baseline,new)
+    verify(app['live_url'](api))
+    require(app['files_on_worker'](api,new)['index.mjs']==target.encode(),'Active content differs')
+    require(app['setting']('driver_app_active')==general,'General changed')
+    print('CONTACTS_LIVE_OK',new,'100%',digest,'previous',baseline)
+except Exception:
+    if app['active'](api)==new: app['promote'](api,new,baseline)
+    raise
