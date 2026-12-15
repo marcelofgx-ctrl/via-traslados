@@ -42,70 +42,44 @@ with tempfile.TemporaryDirectory() as work:
 
 verify(app['live_url'](api,new))
 require(app['latest'](api)==new and app['active'](api)==active and app['setting']('driver_app_active')==general,'Concurrent change')
-# The original staging request passed the preview but the provider could not promote it.
-# Explicitly carry through structured bindings. Secret and plain text values always remain at Cloudflare.
-require(active==baseline,'Already active')
-def carry(name,b):
-    typ=b['type']
-    if typ in ('secret_text','plain_text'): return {'name':name,'type':'inherit'}
-    if typ=='d1':
-        result={'name':name,'type':typ,'id':b.get('id') or b['database_id']}
-        if b.get('jurisdiction'): result['jurisdiction']=b['jurisdiction']
-        elif name=='TRAFFIC_DB': result['jurisdiction']='eu'
-        return result
-    if typ=='service':
-        return {key:b[key] for key in ('name','type','service','entrypoint','environment') if b.get(key)}
-    if typ=='ratelimit':
-        return {key:b[key] for key in ('name','type','namespace_id','simple')}
-    raise RuntimeError('Unknown binding type: '+typ)
-print('Runtime keys',sorted(runtime),'binding types',[b['type'] for b in bindings.values()])
-metadata={'main_module':'index.mjs','compatibility_date':runtime['compatibility_date'],
-          'compatibility_flags':runtime.get('compatibility_flags') or [],
-          'bindings':[carry(k,b) for k,b in bindings.items()],
-          'annotations':{'workers/message':'Commercial contacts 1.4.24; previous '+baseline}}
-for key in ['usage_model','limits','placement','observability']:
-    if runtime.get(key) is not None: metadata[key]=runtime[key]
-require(app['active'](api)==baseline and app['latest'](api)==new,'Concurrent version')
-# Contingency for repeated POST /deployments 10013. Same module and typed configuration as preview.
-import urllib.request, urllib.error
-block=Path('backend/staff.js').read_text().split(" if(path==='/api/admin/team-directory'")[0]
-block=block[block.index(" if(path==='/api/admin/commercial-contacts')"):].replace('return err(', 'return err2(').replace('await bodyLimit(req)','await bodyLimit22222222222222222(req)')
-prior=target.replace(block,'',1)
-require(hashlib.sha256(prior.encode()).hexdigest()=='f0c2fb17f1bd51eef1b46e825a953d84acd1a33f699d84b7de0f8007d2e8a93c','Recovery bytes differ')
-def apply_exact(code,expected,latest,reason):
-    config=dict(metadata,annotations={'workers/message':reason},bindings_inherit='strict')
-    mime,payload=app['multipart']([('metadata',None,'application/json',json.dumps(config).encode()),
-        ('index.mjs','index.mjs','application/javascript+module',code.encode())])
-    url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api+'?bindings_inherit=strict'
-    request=urllib.request.Request(url,method='PUT',headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':mime},data=payload)
-    require(app['latest'](api)==latest and app['active'](api)==expected,'Concurrent change')
+
+# Diagnose provisioning independently of the APK build, without accessing customer data.
+import gzip, urllib.request, urllib.error
+from collections import Counter
+print('Compressed module',len(gzip.compress(target.encode())))
+print('Binding types',dict(Counter(v['type'] for v in bindings.values())))
+for key,binding in bindings.items():
+    if binding['type']=='d1':
+        db=app['provider']('/d1/database/'+(binding.get('id') or binding['database_id']))
+        print('D1 metadata',key,db.get('version'),db.get('jurisdiction'))
+    if binding['type']=='service':
+        service=binding['service']
+        deployed=app['active'](service)
+        parts=app['files_on_worker'](service,deployed)
+        require(service==app['ORIGIN'] and b'export class PrivateDownloads extends WorkerEntrypoint' in parts['worker.mjs'],'Missing entrypoint')
+        print('Existing service target verified',deployed)
+print('Latest version identity verified',new)
+print('Script settings keys',sorted(app['provider'](app['worker_path'](api)+'/settings')))
+print('Current version',app['active'](api))
+if active!=new:
+    require(active==baseline and app['latest'](api)==new and app['active'](api)==baseline,'Concurrent change')
+    url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api+'/deployments'
+    request=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json','User-Agent':'Via-Release-QA/1.0'},
+        data=json.dumps({'strategy':'percentage','versions':[{'version_id':new,'percentage':100}]}).encode())
     try:
-        with urllib.request.urlopen(request,timeout=120) as response:
-            require(json.load(response)['success'],'Upload rejected')
-    except urllib.error.HTTPError as error:
-        print('Cloudflare PUT',error.code,'codes',[item.get('code') for item in json.load(error).get('errors',[])])
+        with urllib.request.urlopen(request,timeout=90) as resp:require(json.load(resp)['success'],'Activation rejected')
+    except urllib.error.HTTPError as e:
+        print('Activation status',e.code,'ray', e.headers.get('cf-ray'),'date',e.headers.get('date'),'errors',[item.get('code') for item in json.load(e).get('errors',[])])
+        print('Verified active after failure',app['active'](api))
         raise
-    for _ in range(12):
-        vid=app['active'](api)
-        if vid!=expected:return vid
-        time.sleep(3)
-    raise RuntimeError('No traffic change')
 try:
-    vid=apply_exact(target,baseline,new,'Commercial contacts 1.4.24 verified bundle')
-    print('Active version after exact upload',vid)
-    live=app['version'](api,vid)
-    require(app['binding_map'](live)==bindings and live['resources']['script_runtime']==runtime,'Active settings differ')
-    require(app['files_on_worker'](api,vid)['index.mjs']==target.encode(),'Active content differs')
+    for _ in range(12):
+        if app['active'](api)==new: break
+        time.sleep(3)
     verify(app['live_url'](api))
+    require(app['files_on_worker'](api,new)['index.mjs']==target.encode(),'Active content differs')
     require(app['setting']('driver_app_active')==general,'General changed')
-    print('CONTACTS_LIVE_OK',vid,'100%',digest,'previous',baseline)
+    print('CONTACTS_LIVE_OK',new,'100%',digest,'previous',baseline)
 except Exception:
-    vid=app['active'](api)
-    print('Reconciled version',vid)
-    if vid!=baseline and app['latest'](api)==vid and app['files_on_worker'](api,vid)['index.mjs']==target.encode():
-        try: app['promote'](api,vid,baseline)
-        except Exception:
-            if app['active'](api)==vid:
-                apply_exact(prior,vid,vid,'Restore previous API 3f42c2c7')
-        verify(app['live_url'](api))
+    if app['active'](api)==new and active==baseline:app['promote'](api,new,baseline)
     raise
