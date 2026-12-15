@@ -34,6 +34,10 @@ public final class LabInstrumentation extends Instrumentation {
     }
     private View tagged(LabActivity a,String key){return a.getWindow().getDecorView().findViewWithTag("commercial-"+key);}
     private void commercialClick(LabActivity a,String key){runOnMainSync(()->{View v=tagged(a,key);check(v!=null&&v.isShown(),"commercial missing "+key);check(v.performClick(),"commercial click "+key);});waitForIdleSync();}
+    private void commercialImage(LabActivity a,String name)throws Exception{
+        waitForIdleSync();SystemClock.sleep(180);Bitmap b=getUiAutomation().takeScreenshot();check(b!=null,"commercial screenshot");
+        try(OutputStream out=new FileOutputStream(new File(a.getFilesDir(),name))){check(b.compress(Bitmap.CompressFormat.PNG,100,out),"commercial screenshot saved");}finally{b.recycle();}
+    }
     private void commercialTest(LabActivity a)throws Exception{
         for(int role=0;role<3;role++){
             final int r=role;runOnMainSync(()->a.commercial.role=r);
@@ -53,7 +57,14 @@ public final class LabInstrumentation extends Instrumentation {
         runOnMainSync(()->check(tagged(a,"VCF")!=null&&tagged(a,"NFC")!=null,"personal actions"));
         commercialClick(a,"VCF");commercialClick(a,"Guardar VCF");check(new File(a.getFilesDir(),"lab-contact.vcf").length()>40,"actual VCF export");
         commercialClick(a,"Cerrar ventana");
-        commercialClick(a,"trigger");commercialClick(a,"NFC");commercialClick(a,"Etiqueta Vía Traslados");commercialClick(a,"Simular lectura y escritura");
+        commercialClick(a,"trigger");commercialClick(a,"NFC");
+        runOnMainSync(()->{
+            View main=tagged(a,"menu"),sub=tagged(a,"submenu"),connector=tagged(a,"connector"),selected=tagged(a,"NFC");
+            check(main!=null&&sub!=null&&connector!=null&&selected!=null,"illuminated connected cascade");
+            check(main.getHeight()>0&&sub.getHeight()>0,"native sized menus");
+            for(View item:new View[]{main,sub}){int[] pos=new int[2];item.getLocationOnScreen(pos);check(pos[0]>=0&&pos[0]+item.getWidth()<=a.getResources().getDisplayMetrics().widthPixels,"menu inside screen");}
+        });
+        commercialImage(a,"lab-commercial-premium.png");commercialClick(a,"Etiqueta Vía Traslados");commercialClick(a,"Simular lectura y escritura");
         runOnMainSync(()->check(find(a.getWindow().getDecorView(),"Etiqueta simulada · verificada")!=null,"NFC simulation state"));
         commercialClick(a,"Cerrar ventana");
         commercialClick(a,"trigger");commercialClick(a,"Código QR");commercialClick(a,"Mostrar QR");commercialClick(a,"Guardar");check(new File(a.getFilesDir(),"qr.png").length()>100,"verified QR exported");
