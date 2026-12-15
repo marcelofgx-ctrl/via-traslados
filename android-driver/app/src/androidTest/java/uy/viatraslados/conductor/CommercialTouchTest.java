@@ -240,6 +240,18 @@ final class CommercialTouchTest {
     }
     void run()throws Exception{
         try{
+            Thread probe=new Thread(()->{
+                for(int i=0;i<5;i++){
+                    SystemClock.sleep(23500);
+                    for(Map.Entry<Thread,StackTraceElement[]> entry:Thread.getAllStackTraces().entrySet()){
+                        String name=entry.getKey().getName();
+                        if(!name.contains("Instr")&&!name.equals("main"))continue;
+                        android.util.Log.i("ViaLayoutQA","progress "+name+" touches "+taps);
+                        for(StackTraceElement frame:entry.getValue())android.util.Log.i("ViaLayoutQA",frame.toString());
+                    }
+                }
+            },"qa-watch");
+            probe.setDaemon(true);probe.start();
             setup();
             open("Tarjetas",PERSONAL);
             edit("Número comercial","099 000 000");tap("Confirmar teléfono");
