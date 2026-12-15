@@ -9,8 +9,8 @@ android {
         applicationId 'uy.viatraslados.lab'
         minSdk 26
         targetSdk 35
-        versionCode 7
-        versionName '0.1.6'
+        versionCode 8
+        versionName '0.1.7'
         testInstrumentationRunner 'uy.viatraslados.conductor.LabInstrumentation'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -72,6 +72,41 @@ tasks.register('prepareSharedUi') {
             if(name=='ManagementReferenceArt.java'){
                 source=source.replace('Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG','Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG')
                 source=source.replace('new Paint(Paint.ANTI_ALIAS_FLAG)','new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG)')
+            }
+            // Definition-only refinement: original geometry, glyphs, palette and photos.
+            if(name=='ManagementReferenceArt.java'){
+                source=source.replace('        if("metric-people".equals(kind)||"people".equals(kind)){','''        // Vector satin filaments restricted to the decorative right-hand area.
+        // Stroke width is expressed in device pixels, never a stretched texture.
+        boolean material="shield".equals(kind)||"layers".equals(kind)||"calendar".equals(kind)
+            ||"calculator".equals(kind)||"settings".equals(kind)||"people".equals(kind)
+            ||"bell".equals(kind)||"pause".equals(kind)||"metric-document".equals(kind);
+        if(material){
+            Paint fine=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);
+            fine.setStyle(Paint.Style.STROKE);fine.setStrokeWidth(Math.max(.7f,h*.006f));
+            fine.setShader(new LinearGradient(x+w*.43f,y,b.right,b.bottom,
+                new int[]{0x00ffffff,0x16d6ffff,0x43f1ffff,0x00ffffff},
+                new float[]{0,.46f,.78f,1},Shader.TileMode.CLAMP));
+            for(int i=0;i<15;i++){
+                float k=i/14f;Path thread=new Path();
+                thread.moveTo(x+w*(.43f+k*.22f),b.bottom);
+                thread.cubicTo(x+w*(.75f+k*.10f),b.bottom-h*.04f,
+                    x+w*(.68f+k*.23f),y+h*(.25f+k*.14f),b.right,y+h*(.07f+k*.42f));
+                c.drawPath(thread,fine);
+            }
+            Path satin=new Path();satin.moveTo(x+w*.46f,b.bottom);
+            satin.cubicTo(x+w*.72f,b.bottom,x+w*.72f,y+h*.12f,b.right,y+h*.12f);
+            satin.lineTo(b.right,b.bottom);satin.close();
+            path(c,satin,new LinearGradient(x+w*.48f,b.bottom,b.right,y,
+                new int[]{0x00ffffff,0x112bffff,0x00ffffff},null,Shader.TileMode.CLAMP));
+        }
+        if("metric-people".equals(kind)||"people".equals(kind)){''')
+                source=source.replace('p.setStrokeWidth(Math.max(1,b.height()*.016f));','p.setStrokeWidth(Math.max(1,b.height()*.013f));')
+                source=source.replace('p.setStrokeWidth(Math.max(1,b.height()*.012f));','p.setStrokeWidth(Math.max(.7f,b.height()*.008f));')
+                source=source.replace('if(highlight){p.setColor(0x805dd7e2);p.setStrokeWidth(2.5f);drawGlyph(canvas,kind,p);p.setStrokeWidth(1.65f);}','''if(highlight){
+                    // Crisp small depth pass rather than a broad coloured blur.
+                    canvas.save();canvas.translate(.25f,.40f);p.setColor(0x6600242c);p.setStrokeWidth(1.95f);drawGlyph(canvas,kind,p);canvas.restore();p.setStrokeWidth(1.65f);
+                }''')
+                if(!source.contains('Vector satin filaments')) throw new GradleException('Material patch anchor missing')
             }
             new File(pkg,name).setText(source,'UTF-8')
         }
