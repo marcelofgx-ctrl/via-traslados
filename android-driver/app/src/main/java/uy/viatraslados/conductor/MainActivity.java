@@ -137,7 +137,7 @@ public final class MainActivity extends Activity {
     void bindCommercialUpdate(TextView pill,Runnable close){if(appUpdates!=null&&commercialAvailable())appUpdates.bindCommercialIndicator(pill,close);}
     void clearCommercialUpdate(TextView pill){if(appUpdates!=null)appUpdates.clearCommercialIndicator(pill);}
     private void openCommercialMenu(View anchor){
-        if(commercialAvailable())commercialCenter().open();
+        if(commercialAvailable())commercialCenter().open(anchor);
     }
     private JSONArray approvedDrivers = new JSONArray();
     private boolean siteEnabled = true;
