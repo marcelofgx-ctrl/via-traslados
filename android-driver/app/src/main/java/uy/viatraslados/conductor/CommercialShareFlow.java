@@ -190,8 +190,12 @@ final class CommercialShareFlow {
         if(n.matches("09[0-9]{7}"))n="+598"+n.substring(1);
         else if(n.matches("5989[0-9]{7}"))n="+"+n;
         else if(n.startsWith("00"))n="+"+n.substring(2);
-        if(!n.matches("\\+[1-9][0-9]{7,14}"))return "";
+        if(!n.matches("\\+[1-9][0-9]{7,14}")||(n.startsWith("+598")&&!n.matches("\\+598[0-9]{8}")))return "";
         return n;
+    }
+    static String teamPhone(String raw){
+        String number=recipient(raw);
+        return number.matches("\\+5989[0-9]{7}")?number:"";
     }
     static Uri chatUri(String number,String text){
         if(recipient(number).isEmpty())throw new IllegalArgumentException("Número inválido");
@@ -207,7 +211,7 @@ final class CommercialShareFlow {
     Intent attachment(File file,String type,String message){
         Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",file);
         Intent intent=new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        intent.setClipData(ClipData.newRawUri(file.getName(),uri));
+        intent.setClipData(new ClipData(file.getName(),new String[]{type},new ClipData.Item(uri)));
         if(message!=null&&!message.trim().isEmpty())intent.putExtra(Intent.EXTRA_TEXT,message.trim());
         return intent;
     }
@@ -227,15 +231,36 @@ final class CommercialShareFlow {
         if(!checkSession())return;
         activityLauncher.accept(shareChooser(intent,title));
     }
-    void launchWhatsApp(Intent intent){
-        if(!checkSession())return;
-        // Explicit package starts do not require package-visibility queries.
-        // Preserve the Android chooser as fallback for cloned/work-profile apps.
-        for(String target:new String[]{"com.whatsapp","com.whatsapp.w4b"}){
-            try{activityLauncher.accept(new Intent(intent).setPackage(target));return;}
-            catch(android.content.ActivityNotFoundException|SecurityException unavailable){}
+    // Request Android's read grant only for the chosen target. Never grant every installed app.
+    boolean launchWhatsApp(Intent intent){
+        if(!checkSession())return false;
+        if(tryWhatsApp(intent))return true;
+        // Some clients register only the VCF-specific MIME. Reuse the exact original logo and bytes.
+        if("application/octet-stream".equals(intent.getType())&&intent.getClipData()!=null){
+            ClipData clip=intent.getClipData();
+            Intent vcard=new Intent(intent).setType("text/x-vcard");
+            vcard.setClipData(new ClipData(clip.getDescription().getLabel(),new String[]{"text/x-vcard"},clip.getItemAt(0)));
+            if(tryWhatsApp(vcard))return true;
         }
-        chooser(intent,"Elegí WhatsApp");
+        Toast.makeText(a,"WhatsApp y WhatsApp Business no pudieron abrir el archivo. Revisá la instalación y los permisos.",Toast.LENGTH_LONG).show();
+        return false;
+    }
+    private boolean tryWhatsApp(Intent intent){
+        Intent standard=new Intent(intent).setPackage("com.whatsapp");
+        Intent business=new Intent(intent).setPackage("com.whatsapp.w4b");
+        android.content.pm.PackageManager pm=a.getPackageManager();
+        if(standard.resolveActivity(pm)!=null&&business.resolveActivity(pm)!=null){
+            Intent choice=shareChooser(standard,"Elegí WhatsApp");
+            choice.putExtra(Intent.EXTRA_INITIAL_INTENTS,new Intent[]{business});
+            try{activityLauncher.accept(choice);return true;}
+            catch(android.content.ActivityNotFoundException|SecurityException unavailable){/* Try individually. */}
+        }
+        for(Intent target:new Intent[]{standard,business}){
+            if(!checkSession())return false;
+            try{activityLauncher.accept(target);return true;}
+            catch(android.content.ActivityNotFoundException|SecurityException unavailable){/* Try the other package. */}
+        }
+        return false;
     }
     Intent cardAttachment(Bitmap card,String message)throws IOException{
         File file=write("Via_Traslados_"+java.util.UUID.randomUUID().toString()+".png",image(card,Bitmap.CompressFormat.PNG));
@@ -264,17 +289,17 @@ final class CommercialShareFlow {
     }
     void sendRich(Bitmap photo,boolean document){
         if(!checkSession())return;
-        try{launchWhatsApp(richContactAttachment(photo,document));record(document?"Archivo VCF con logo":"Contacto nativo con logo");}
-        catch(Exception e){Toast.makeText(a,"No se pudo compartir el VCF. Podés enviarlo como ZIP o contacto nativo desde Descargar archivos.",Toast.LENGTH_LONG).show();}
+        try{if(launchWhatsApp(richContactAttachment(photo,document)))record("WhatsApp · VCF con logo");}
+        catch(Exception e){Toast.makeText(a,"No se pudo compartir el VCF. Revisá tu nombre y teléfono comercial.",Toast.LENGTH_LONG).show();}
     }
     void send(Bitmap card,Bitmap photo,boolean contact,String message){
         if(!checkSession())return;
         try{
             if(contact){
                 // A minimal contact, without embedded photo, folded base64 or extra fields.
-                launchWhatsApp(contactAttachment());record("Contacto básico");
+                if(launchWhatsApp(contactAttachment()))record("Contacto básico");
             }else{
-                launchWhatsApp(cardAttachment(card,message));record("Tarjeta con mensaje");
+                if(launchWhatsApp(cardAttachment(card,message)))record("WhatsApp · Tarjeta");
             }
         }catch(Exception e){Toast.makeText(a,"No se pudo abrir el selector de envío. Intentá nuevamente.",Toast.LENGTH_LONG).show();}
     }
@@ -290,7 +315,7 @@ final class CommercialShareFlow {
         try{
             byte[] full=fullVcfBytes(photo);
             File file=write("Contacto_Via_"+java.util.UUID.randomUUID().toString().substring(0,8)+".zip",vcfArchive(full));
-            launchWhatsApp(attachment(file,"application/zip",null));record("Contacto completo en ZIP");
+            if(launchWhatsApp(attachment(file,"application/zip",null)))record("Contacto completo en ZIP");
         }catch(Exception e){Toast.makeText(a,"No se pudo preparar el documento ZIP.",Toast.LENGTH_LONG).show();}
     }
     void shareCompact(){send(null,null,true,null);}
@@ -305,12 +330,15 @@ final class CommercialShareFlow {
         }catch(Exception e){Toast.makeText(a,"No se pudo guardar el contacto.",Toast.LENGTH_LONG).show();}
     }
     void download(Bitmap card,Bitmap photo,boolean contact){
-        if(!checkSession())return;
+        download(card,photo,contact,current);
+    }
+    void download(Bitmap card,Bitmap photo,boolean contact,BooleanSupplier access){
+        if(!checkSession()||!access.getAsBoolean())return;
         try{
             byte[] bytes=contact?fullVcfBytes(photo):image(card,Bitmap.CompressFormat.PNG);
             String filename="Via_Traslados_"+System.currentTimeMillis()+(contact?".vcf":".png");
             String mime=contact?"text/x-vcard":"image/png";
-            if(android.os.Build.VERSION.SDK_INT<29){a.saveCommercialDocument(bytes,filename,mime,current,null);return;}
+            if(android.os.Build.VERSION.SDK_INT<29){a.saveCommercialDocument(bytes,filename,mime,access,null);return;}
             saveMedia(bytes,filename,mime,!contact);
             Toast.makeText(a,contact?"VCF guardado en Descargas / Via Traslados":"Tarjeta guardada en Imágenes / Via Traslados",Toast.LENGTH_LONG).show();
         }catch(Exception e){Toast.makeText(a,"No se pudo guardar el archivo.",Toast.LENGTH_LONG).show();}
@@ -390,7 +418,7 @@ final class CommercialShareFlow {
     }
     void confirmPhone(Dialog page,boolean contact){
         if(!checkSession())return;
-        if(!a.commercialPhoneCanEdit())return;
+        if(!a.commercialPhoneCanEdit()){Toast.makeText(a,"No tenés permiso para cambiar el contacto.",Toast.LENGTH_LONG).show();return;}
         LinearLayout body=panel();label(body,"contact","Teléfono de tu tarjeta");
         ui.line(body,"Este mismo número se imprimirá en la tarjeta y se guardará en el VCF. No modifica tu cuenta ni tu número de WhatsApp.",12,INK,false);
         EditText field=new EditText(a);field.setInputType(android.text.InputType.TYPE_CLASS_PHONE);field.setText(phone);field.setTextColor(INK);field.setHint("+598 ...");field.setSingleLine(true);field.setContentDescription("Número comercial");field.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,12,false));field.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));ui.append(body,field,-2,8);
@@ -398,10 +426,12 @@ final class CommercialShareFlow {
         ui.append(body,premium.button("contact","Confirmar teléfono",true,()->{
             String value=recipient(field.getText().toString());
             if(!validContact(name,value)){field.setError("Ingresá un teléfono válido con código de país");return;}
-            if(!checkSession()||!a.saveCommercialPhone(value))return;
+            if(!checkSession())return;
+            if(!a.saveCommercialPhone(value)){Toast.makeText(a,"No se pudo guardar el teléfono. Revisá tus permisos.",Toast.LENGTH_LONG).show();return;}
             if(dialog[0]!=null)dialog[0].dismiss();if(page!=null)page.dismiss();a.openCommercialShare(contact);
         }),48,8);
         dialog[0]=ui.sheet("Confirmá tu contacto","El número debe coincidir con el que querés compartir.",body);
+        a.watchCommercialPrompt(dialog[0],()->current.getAsBoolean()&&a.commercialPhoneCanEdit());
     }
     Dialog open(boolean contact){
         if(!current.getAsBoolean())return null;

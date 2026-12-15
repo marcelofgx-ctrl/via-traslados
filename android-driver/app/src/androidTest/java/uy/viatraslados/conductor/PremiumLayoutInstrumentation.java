@@ -15,15 +15,22 @@ import org.json.JSONArray;
 public final class PremiumLayoutInstrumentation extends Instrumentation {
     private String bioPhase="";
     private boolean visualOnly,compactViewport,realSample,graphite;
+    private boolean commercialOnly;
     private boolean alertSignalOnly,refinedTripOnly,quoteOnly;
-    @Override public void onCreate(Bundle args){super.onCreate(args);quoteOnly=args!=null&&"true".equals(args.getString("quote_v137"));refinedTripOnly=args!=null&&"true".equals(args.getString("refined_trip"));alertSignalOnly=args!=null&&"true".equals(args.getString("alert_signal"));bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
+    @Override public void onCreate(Bundle args){super.onCreate(args);commercialOnly=args!=null&&"true".equals(args.getString("commercial_touch"));quoteOnly=args!=null&&"true".equals(args.getString("quote_v137"));refinedTripOnly=args!=null&&"true".equals(args.getString("refined_trip"));alertSignalOnly=args!=null&&"true".equals(args.getString("alert_signal"));bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
     @Override public void onStart(){
+        if(commercialOnly){
+            Bundle result=new Bundle();
+            try{new CommercialTouchTest(this).run();result.putString("stream","\nCOMMERCIAL_TOUCH_OK\n");finish(-1,result);}
+            catch(Throwable failure){android.util.Log.e("ViaLayoutQA","Commercial touch failed",failure);result.putString("stream","\nCOMMERCIAL_FAILED "+failure+"\n");finish(0,result);}
+            return;
+        }
         if(quoteOnly){checkNativeQuote();return;}
         if(refinedTripOnly){checkRefinedTrip();return;}
         if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkPremiumRequests();checkPremiumTrips();checkPremiumHistory();checkCommercialShare();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkPremiumRequests();checkPremiumTrips();checkPremiumHistory();checkCommercialShare();new CommercialTouchTest(this).run();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -938,66 +945,6 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 queueImage(a,card,"commercial-card-v149.png");queueImage(a,personal,"commercial-contact-v149.png");
                 android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1411_EXPORT_OK");
             });
-            for(boolean contact:new boolean[]{false,true}){
-                final android.app.Dialog[] dialog={null};
-                final java.util.ArrayList<android.content.Intent> outgoing=new java.util.ArrayList<>();
-                android.content.IntentFilter filter=new android.content.IntentFilter(android.content.Intent.ACTION_CHOOSER);
-                android.app.Instrumentation.ActivityMonitor monitor=addMonitor(filter,new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED,null),true);
-                try{
-                    uiStep("open commercial native screen "+contact,()->{dialog[0]=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true,intent->{a.startActivity(intent);outgoing.add(intent);}).open(contact);require(dialog[0]!=null&&dialog[0].isShowing(),"native commercial dialog opens");});
-                    waitForIdleSync();
-                    uiStep("click actual commercial send control "+contact,()->{
-                        View root=dialog[0].getWindow().getDecorView();
-                        View send=findDescription(root,"Enviar por WhatsApp");
-                        View download=findDescription(root,contact?"Descargar archivos":"Descargar tarjeta");
-                        View preview=findDescription(root,"Tarjeta Vía Traslados con QR institucional");
-                        require(send!=null&&download!=null&&preview!=null&&send.isClickable()&&download.isClickable()&&preview.isClickable(),"distinct native send download and preview");
-                        require(send.getWidth()>0&&send.getHeight()>0&&download.getWidth()>0&&download.getHeight()>0,"visible measured send/download actions");
-                        View message=findDescription(root,"Mensaje de la tarjeta");
-                        require(message instanceof android.widget.EditText,"editable brief caption in both tools");
-                        require(findDescription(root,"Teléfono del destinatario")==null&&findDescription(root,"Ver tarjeta")==null,"no redundant controls");
-                        require(findDescription(root,"Enviar contacto VCF")==null,"one primary send action per screen");
-                        require(findDescription(root,"Herramientas comerciales")!=null&&findDescription(root,"Actualizar solicitudes")!=null,"separate menu and synchronization in upper bar");
-                        for(String tile:new String[]{"Contacto","Envíos","Historial","Configuración"})require(findDescription(root,tile)!=null,"approved tool "+tile);
-                        require(findDescription(root,"Opciones de contacto")==null,"no redundant contact menu");
-                        require(findDescription(root,"Enviar VCF por WhatsApp")==null&&findDescription(root,"Descargar VCF")==null,"no duplicate contact buttons");
-                        ((android.widget.EditText)message).setText("Tarjeta adjunta QA");
-                        require(send.performClick(),"actual send button invokes callback");
-                        require(outgoing.size()==1,"exactly one successful external launch");
-                        android.content.Intent launched=outgoing.get(0);
-                        boolean chooserUsed=android.content.Intent.ACTION_CHOOSER.equals(launched.getAction());
-                        require((launched.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0&&launched.getClipData()!=null,"handoff carries read grant");
-                        android.content.Intent payload=chooserUsed?launched.getParcelableExtra(android.content.Intent.EXTRA_INTENT):launched;
-                        require(payload!=null&&android.content.Intent.ACTION_SEND.equals(payload.getAction())&&(chooserUsed?payload.getPackage()==null:java.util.Arrays.asList("com.whatsapp","com.whatsapp.w4b").contains(payload.getPackage()))&&(contact?"text/x-vcard":"image/png").equals(payload.getType()),"correct native attachment for direct WhatsApp or fallback");
-                        android.net.Uri stream=payload.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
-                        require(stream!=null&&stream.equals(launched.getClipData().getItemAt(0).getUri())&&stream.equals(payload.getClipData().getItemAt(0).getUri()),"same granted URI on handoff and payload");
-                        if(!contact){
-                            require("Tarjeta adjunta QA".equals(payload.getStringExtra(android.content.Intent.EXTRA_TEXT)),"caption sent by institutional button");
-                            try(java.io.InputStream in=a.getContentResolver().openInputStream(stream)){android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeStream(in);require(decoded!=null&&decoded.getWidth()==1200&&decoded.getHeight()==690,"actual button supplies full card image");}
-                        }else{
-                            try(java.io.InputStream in=a.getContentResolver().openInputStream(stream);java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
-                                byte[] buf=new byte[1024];int n;while((n=in.read(buf))!=-1)bytes.write(buf,0,n);
-                                String contactData=new String(bytes.toByteArray(),java.nio.charset.StandardCharsets.UTF_8),logical=contactData.replace("\r\n ","");
-                                require(logical.contains("N:Ensayo;Álvaro;;;\r\n")&&logical.contains("FN:Álvaro Ensayo\r\n")&&logical.contains("TEL;TYPE=CELL:+59899000000\r\n")&&logical.contains("ORG:Vía Traslados\r\n")&&logical.contains("URL:https://viatraslados.com\r\n"),"native button sends full contact fields");
-                                String encoded=logical.split("PHOTO;ENCODING=b;TYPE=JPEG:",2)[1].split("\r\n",2)[0];
-                                byte[] image=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeByteArray(image,0,image.length);
-                                require(decoded!=null&&decoded.getWidth()==360&&decoded.getHeight()==360&&image.length<=512000,"standalone corporate logo JPEG");
-                                CommercialShareFlow reference=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true);
-                                android.graphics.Bitmap original=reference.photo(reference.officialQr());
-                                require(java.util.Arrays.equals(reference.fullVcfBytes(original),bytes.toByteArray()),"native action embeds exact corporate contact payload");
-                                android.content.Intent nativeContact=reference.richContactAttachment(original,true);
-                                require("application/octet-stream".equals(nativeContact.getType()),"original document fallback retained");
-                                try(java.io.InputStream nativeStream=a.getContentResolver().openInputStream(nativeContact.getParcelableExtra(android.content.Intent.EXTRA_STREAM));java.io.ByteArrayOutputStream nativeBytes=new java.io.ByteArrayOutputStream()){byte[] nativeBuf=new byte[2048];int count;while((count=nativeStream.read(nativeBuf))!=-1)nativeBytes.write(nativeBuf,0,count);require(java.util.Arrays.equals(nativeBytes.toByteArray(),bytes.toByteArray()),"native and document paths use identical VCF");}
-                                for(String row:contactData.split("\r\n"))require(row.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=75,"Qt folding valid");
-                            }
-                        }
-                        android.graphics.Bitmap screenshot=android.graphics.Bitmap.createBitmap(root.getWidth(),root.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);root.draw(new android.graphics.Canvas(screenshot));queueImage(a,screenshot,contact?"commercial-vcf-v1410.png":"commercial-whatsapp-v1410.png");
-                        dialog[0].dismiss();
-                    });
-                    require(monitor.getHits()==1,"Android intercepted exactly one native send per screen");
-                }finally{removeMonitor(monitor);}
-            }
-            android.util.Log.i("ViaLayoutQA","COMMERCIAL_SHARE_V1416_NATIVE_LOGO_OK");
             flushImages();
         }finally{runOnMainSync(a::finish);}
     }

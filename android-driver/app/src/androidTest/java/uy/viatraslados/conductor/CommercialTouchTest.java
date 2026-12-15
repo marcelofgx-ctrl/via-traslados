@@ -1,0 +1,302 @@
+package uy.viatraslados.conductor;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.*;
+import android.view.*;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.*;
+import com.google.zxing.*;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
+import java.io.*;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.FutureTask;
+
+/** Only the initial session and server are fixtures. Every action starts with DOWN + UP through Android. */
+final class CommercialTouchTest {
+    private static final String NORMAL="com.whatsapp", BUSINESS="com.whatsapp.w4b";
+    private static final String MENU="Herramientas comerciales", PERSONAL="Mi tarjeta personalizada",
+        TEAM="Tarjeta institucional", PUBLIC="Tarjeta Vía Traslados", PREVIEW="Tarjeta Vía Traslados con QR institucional";
+    private static final String PAIR="{\"phones\":[\"+59893000000\",\"+59894000000\"]}";
+    private final Instrumentation test;
+    private MainActivity a;
+    private UiAutomation device;
+    private int taps;
+    private volatile String destination=NORMAL;
+    private volatile Intent intercepted;
+    private volatile int attempts,receipts,reads,writes;
+    private volatile boolean fail,delay,onlyVcard;
+    private volatile OperationalCenter.Reply pending;
+    private final Instrumentation.ActivityMonitor monitor=new Instrumentation.ActivityMonitor(){
+        @Override public Instrumentation.ActivityResult onStartActivity(Intent intent){
+            String action=intent.getAction();
+            if(Intent.ACTION_SEND.equals(action)){
+                attempts++;
+                if((onlyVcard&&!"text/x-vcard".equals(intent.getType()))||!destination.equals(intent.getPackage()))throw new ActivityNotFoundException("QA package not installed");
+            }else if(!Intent.ACTION_CHOOSER.equals(action)&&!Intent.ACTION_VIEW.equals(action)&&!Intent.ACTION_CREATE_DOCUMENT.equals(action))return null;
+            intercepted=new Intent(intent);receipts++;
+            // Route only the OS boundary to our second UID. Android performs the actual URI grant.
+            intent.setPackage(null).setClassName(test.getContext().getPackageName(),CommercialReceiptActivity.class.getName());
+            return null;
+        }
+    };
+    CommercialTouchTest(Instrumentation test){this.test=test;}
+    private static void check(boolean ok,String message){if(!ok)throw new AssertionError("Commercial touch: "+message);}
+    private static Field field(Object o,String name)throws Exception{
+        Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f;
+    }
+    private void set(String name,Object value)throws Exception{field(a,name).set(a,value);}
+    private Object get(String name)throws Exception{return field(a,name).get(a);}
+    private <T> T ui(java.util.concurrent.Callable<T> action)throws Exception{
+        FutureTask<T> task=new FutureTask<>(action);test.runOnMainSync(task);return task.get();
+    }
+    private void setup()throws Exception{
+        a=(MainActivity)test.startActivitySync(new Intent(test.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        ui(()->{
+            check(!BuildConfig.VIA_PRODUCTION&&a.getPackageName().endsWith(".autoprecalcqa"),"debug-only fixture");
+            set("staffUserId","synthetic-touch");set("staffRole","admin");set("staffName","Álvaro Ensayo");
+            set("staffToken","synthetic-layout-only");set("canManageRoles",true);
+            set("commercialActor","synthetic-touch");set("commercialPhone","+59891000000");
+            set("loading",true);set("adminLoaded",true);set("tab","administrar");set("authFlow",false);
+            set("driverProfile",new DriverProfileFlow(a,(m,p,b,r)->{}));
+            a.getSharedPreferences("commercial_contact_v1",0).edit().clear().commit();
+            a.getSharedPreferences("commercial_share_history_v1",0).edit().clear().commit();
+            set("commercialApi",(OperationalCenter.Api)(method,path,body,reply)->{
+                check("/api/admin/commercial-contacts".equals(path),"endpoint");
+                if("GET".equals(method)){
+                    reads++;check(body==null,"GET payload");
+                    if(delay){pending=reply;return;}
+                    reply.call(fail?503:200,fail?"{}":PAIR,"");
+                }else{
+                    check("PATCH".equals(method)&&PAIR.equals(body.toString()),"normalized team payload");writes++;
+                    reply.call(200,PAIR,"");
+                }
+            });
+            // Mount the actual production dashboard once. No commercial method is called here.
+            ((ViewGroup)get("root")).removeAllViews();
+            java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("renderManagementReference");
+            render.setAccessible(true);render.invoke(a);
+            return null;
+        });
+        test.waitForIdleSync();
+        device=test.getUiAutomation();
+        test.addMonitor(monitor);
+    }
+    private View top()throws Exception{
+        Dialog d=(Dialog)get("commercialPrompt");
+        if(d!=null&&d.isShowing())return d.getWindow().getDecorView();
+        Object c=get("activeCommercial");
+        if(c!=null){d=(Dialog)field(c,"window").get(c);if(d!=null&&d.isShowing())return d.getWindow().getDecorView();}
+        return a.getWindow().getDecorView();
+    }
+    private View find(View v,String label){
+        if(v.getVisibility()!=View.VISIBLE)return null;
+        if(label.equals(String.valueOf(v.getContentDescription()))||
+            v instanceof TextView&&label.contentEquals(((TextView)v).getText()))return v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){View found=find(g.getChildAt(i),label);if(found!=null)return found;}
+        }
+        return null;
+    }
+    private View waitView(String label)throws Exception{
+        long end=SystemClock.uptimeMillis()+6500;
+        do{
+            View v=ui(()->{View root=top(),item=find(root,label);
+                return root.hasWindowFocus()&&item!=null&&item.isShown()&&item.getWidth()>0&&item.getHeight()>0?item:null;});
+            if(v!=null)return v;
+            SystemClock.sleep(60);
+        }while(SystemClock.uptimeMillis()<end);
+        throw new AssertionError("Missing "+label+" after "+taps+" touches");
+    }
+    private void touch(int x,int y){
+        long down=SystemClock.uptimeMillis();
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+            MotionEvent event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,y,0);
+            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            try{check(device.injectInputEvent(event,true),"event delivery "+action+" at "+x+","+y+" after "+taps);}finally{event.recycle();}
+            if(action==MotionEvent.ACTION_DOWN)SystemClock.sleep(45);
+        }
+        taps++;test.waitForIdleSync();
+    }
+    private void tap(String label)throws Exception{
+        View target=waitView(label);
+        int[] xy=ui(()->{
+            int[] at=new int[2];target.getLocationOnScreen(at);
+            Rect shown=new Rect();check(target.getLocalVisibleRect(shown),"visible "+label);
+            at[0]+=shown.centerX();at[1]+=shown.centerY();
+            return at;
+        });
+        android.util.Log.i("ViaLayoutQA","TOUCH "+taps+" "+label);
+        touch(xy[0],xy[1]);
+    }
+    private void edit(String label,String text)throws Exception{
+        EditText edit=(EditText)waitView(label);
+        ui(()->{edit.setText(text);return null;});
+    }
+    private void management()throws Exception{
+        waitView(MENU);SystemClock.sleep(125);
+        check(ui(()->{
+            ViewGroup root=(ViewGroup)get("root");
+            View nav=root.findViewWithTag("management-nav-administrar");
+            return root.hasWindowFocus()&&"administrar".equals(get("tab"))&&root.findViewWithTag("reference-management-scroll")!=null
+                &&nav!=null&&nav.isShown()&&find(root,"Actualizar solicitudes")!=null&&find(root,"Mi perfil")!=null
+                &&find(root,"Gestión de traslados")!=null&&root.getAlpha()==1&&root.getScaleX()==1
+                &&root.getScaleY()==1&&root.getTranslationX()==0&&root.getTranslationY()==0;
+        }),"restored dashboard");
+    }
+    private void open(String... path)throws Exception{management();tap(MENU);for(String label:path)tap(label);}
+    private void card(String type)throws Exception{open("Tarjetas",type);waitView(PREVIEW);}
+    private void close()throws Exception{tap("Cerrar ventana");management();}
+    private static AccessibilityNodeInfo receipt(AccessibilityNodeInfo node){
+        if(node==null)return null;
+        if("QA receipt".equals(String.valueOf(node.getContentDescription())))return node;
+        for(int j=0;j<node.getChildCount();j++){AccessibilityNodeInfo hit=receipt(node.getChild(j));if(hit!=null)return hit;}
+        return null;
+    }
+    private void backFromReceiver(String expected)throws Exception{
+        long end=SystemClock.uptimeMillis()+8000;
+        do{
+            AccessibilityNodeInfo button=receipt(device.getRootInActiveWindow());
+            if(button!=null){
+                SystemClock.sleep(250);
+                check(expected.equals(String.valueOf(button.getText())),"second UID read: "+button.getText());
+                Rect r=new Rect();button.getBoundsInScreen(r);touch(r.centerX(),r.centerY());
+                management();SystemClock.sleep(480);test.waitForIdleSync();return;
+            }
+            SystemClock.sleep(100);
+        }while(SystemClock.uptimeMillis()<end);
+        throw new AssertionError("No separate-UID activity after "+taps+" touches");
+    }
+    private static void decodeQr(Bitmap b)throws Exception{
+        int w=b.getWidth(),h=b.getHeight();int[] pixels=new int[w*h];b.getPixels(pixels,0,w,0,0,w,h);
+        String url=new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(w,h,pixels)))).getText();
+        check("https://viatraslados.com".equals(url)||"https://viatraslados.com/".equals(url),"QR destination "+url);
+    }
+    private void receive(String app,String message,boolean vcf,boolean qr)throws Exception{
+        Intent launch=intercepted;
+        check(launch!=null,"launch occurred");
+        boolean chooser=app==null;
+        check(chooser==Intent.ACTION_CHOOSER.equals(launch.getAction()),"separate Compartir and WhatsApp");
+        Intent payload=chooser?launch.getParcelableExtra(Intent.EXTRA_INTENT):launch;
+        check(Intent.ACTION_SEND.equals(payload.getAction())&&Objects.equals(app,payload.getPackage()),"package "+app);
+        check(Objects.equals(message,payload.getStringExtra(Intent.EXTRA_TEXT)),"caption");
+        check((vcf?(onlyVcard?"text/x-vcard":"application/octet-stream"):"image/png").equals(payload.getType()),"MIME");
+        check(payload.getClipData().getDescription().hasMimeType(payload.getType()),"ClipData MIME");
+        Uri uri=payload.getParcelableExtra(Intent.EXTRA_STREAM);
+        check("content".equals(uri.getScheme())&&uri.getLastPathSegment().endsWith(vcf?".vcf":".png"),"URI filename");
+        for(Intent i:new Intent[]{launch,payload})check(i.getClipData().getItemCount()==1&&uri.equals(i.getClipData().getItemAt(0).getUri())
+            &&(i.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION))==Intent.FLAG_GRANT_READ_URI_PERMISSION,"read-only clip");
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        try(InputStream in=a.getContentResolver().openInputStream(uri)){
+            byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+        }
+        byte[] bytes=out.toByteArray();
+        if(vcf){
+            String data=new String(bytes,StandardCharsets.UTF_8).replace("\r\n ","");
+            check(data.contains("FN:Álvaro Ensayo\r\n")&&data.contains("TEL;TYPE=CELL:+59899000000\r\n")&&data.contains("ORG:Vía Traslados\r\n")
+                &&data.contains("URL:https://viatraslados.com\r\n")&&!data.contains("+59891000000"),"configured VCF identity");
+            byte[] logo=android.util.Base64.decode(data.split("PHOTO;ENCODING=b;TYPE=JPEG:",2)[1].split("\r\n",2)[0],0);
+            Bitmap photo=BitmapFactory.decodeByteArray(logo,0,logo.length);
+            check(photo.getWidth()==360&&photo.getHeight()==360&&photo.getPixel(180,180)!=photo.getPixel(0,0),"corporate JPEG");
+            CommercialShareFlow f=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true);
+            check(Arrays.equals(logo,CommercialShareFlow.optimizedPhoto(f.photo(null))),"exact corporate logo");
+        }else{
+            Bitmap image=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+            check(bytes[0]==(byte)137&&bytes[1]==80&&image!=null,"real PNG");
+            if(!qr)check(image.getWidth()==1200&&image.getHeight()==690,"card dimensions");
+            decodeQr(qr?image:Bitmap.createBitmap(image,874,333,239,239));
+        }
+        String digest=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(bytes),2);
+        backFromReceiver("READ "+digest);intercepted=null;
+    }
+    private void save()throws Exception{
+        intercepted=null;
+        tap("Guardar");
+        if(Build.VERSION.SDK_INT<29){
+            check(intercepted!=null&&Intent.ACTION_CREATE_DOCUMENT.equals(intercepted.getAction())&&"image/png".equals(intercepted.getType()),"SAF PNG");
+            backFromReceiver("CANCEL");
+            check(ui(()->get("commercialPendingBytes")==null),"SAF cancellation clears bytes");
+        }else{
+            Uri images=android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+            try(android.database.Cursor c=a.getContentResolver().query(images,new String[]{"_id"},"_display_name LIKE ? AND is_pending=0",new String[]{"Via_Traslados_%.png"},"_id DESC")){
+                check(c!=null&&c.moveToFirst(),"MediaStore published");
+                Uri uri=ContentUris.withAppendedId(images,c.getLong(0));
+                try(InputStream in=a.getContentResolver().openInputStream(uri)){check(in.read()==137&&in.read()==80,"saved PNG");}
+                a.getContentResolver().delete(uri,null,null);
+            }
+            close();
+        }
+        intercepted=null;
+    }
+    private void nfc()throws Exception{
+        waitView("NFC no disponible");
+        tap("Entendido");management();
+    }
+    void run()throws Exception{
+        try{
+            setup();
+            open("Tarjetas",PERSONAL);
+            edit("Número comercial","099 000 000");tap("Confirmar teléfono");
+            waitView(PREVIEW);tap("WhatsApp");tap("Volver");tap("WhatsApp");
+            edit("Mensaje de la tarjeta","Hola, prueba con á y &");
+            tap("WhatsApp");receive(NORMAL,"Hola, prueba con á y &",false,false);
+            card(PERSONAL);tap("VCF");receive(NORMAL,null,true,false);
+            destination=BUSINESS;
+            int before=attempts;
+            card(PUBLIC);tap("WhatsApp");waitView("Mensaje de la tarjeta");tap("WhatsApp");
+            check(attempts==before+2,"Business fallback");
+            receive(BUSINESS,CommercialShareFlow.MESSAGE,false,false);
+            card(PERSONAL);tap("VCF");receive(BUSINESS,null,true,false);
+            onlyVcard=true;
+            card(PERSONAL);tap("VCF");receive(BUSINESS,null,true,false);
+            onlyVcard=false;
+            destination="neither";before=receipts;
+            card(PUBLIC);tap("WhatsApp");waitView("Mensaje de la tarjeta");tap("WhatsApp");
+            check(before==receipts&&intercepted==null,"no silent generic chooser without WhatsApp");
+            close();
+            card(PUBLIC);tap("Compartir");receive(null,CommercialShareFlow.MESSAGE,false,false);
+            card(PERSONAL);tap(PREVIEW);tap("Compartir");receive(null,CommercialShareFlow.WEB,false,true);
+            open("Código QR","Compartir QR");receive(null,CommercialShareFlow.WEB,false,true);
+            card(PUBLIC);tap("QR");tap("Abrir web");
+            check(Intent.ACTION_VIEW.equals(intercepted.getAction())&&CommercialShareFlow.WEB.equals(intercepted.getDataString()),"web URL");
+            backFromReceiver("CANCEL");intercepted=null;
+            card(PUBLIC);save();
+            open("Código QR","Mostrar QR");save();
+            card(PERSONAL);tap("NFC");nfc();
+            card(PUBLIC);tap("NFC");nfc();
+            open("NFC","Etiqueta Vía Traslados");nfc();
+            open("NFC","Cómo funciona");tap("Preparar etiqueta");nfc();
+            open("NFC","Cómo funciona");tap("Mostrar QR");waitView("QR oficial a viatraslados.com");close();
+            open("Actividad");waitView("WhatsApp · VCF con logo");close();
+            fail=true;open("Configuración comercial");tap("Cerrar");management();
+            open("Configuración comercial");fail=false;tap("Reintentar");
+            edit("Primer teléfono comercial","093 000 000");edit("Segundo teléfono comercial","093000000");
+            tap("Guardar teléfonos comerciales");check(writes==0,"reject normalized duplicates");
+            edit("Segundo teléfono comercial","094000000");tap("Guardar teléfonos comerciales");
+            waitView(PREVIEW);check(writes==1,"one save");close();
+            fail=true;open("Tarjetas",TEAM);tap("Tarjeta Vía");waitView(PREVIEW);close();
+            open("Tarjetas",TEAM);fail=false;tap("Reintentar");waitView(PREVIEW);
+            tap("Compartir");receive(null,CommercialShareFlow.MESSAGE,false,false);
+            delay=true;open("Tarjetas",TEAM);check(pending!=null,"pending GET");tap("Actividad");
+            ui(()->{pending.call(200,PAIR,"");return null;});waitView("Actividad comercial");close();
+            delay=false;card(PERSONAL);
+            ui(()->{set("canManageRoles",false);return null;});management();
+            open("Tarjetas");check(ui(()->find(top(),PERSONAL)==null&&find(top(),"Configuración comercial")==null),"owner-only routes removed");
+            tap(TEAM);waitView(PREVIEW);close();
+            ui(()->{set("staffRole","driver");return null;});
+            open("Tarjetas");check(ui(()->find(top(),TEAM)==null&&find(top(),PERSONAL)==null),"driver has public card only");
+            tap(PUBLIC);waitView(PREVIEW);
+            ui(()->{set("sessionGeneration",1L);return null;});management();
+            android.util.Log.i("ViaLayoutQA","COMMERCIAL_TOUCH_OK taps="+taps+" receipts="+receipts+" reads="+reads+" writes="+writes);
+        }finally{
+            test.removeMonitor(monitor);
+            if(a!=null)ui(()->{set("staffToken",null);set("staffUserId","");a.finish();return null;});
+        }
+    }
+}

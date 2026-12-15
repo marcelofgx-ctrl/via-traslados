@@ -79,7 +79,7 @@ public final class MainActivity extends Activity {
     private String staffName = "";
     private String commercialPhone = "", commercialActor = "";
     private void rememberCommercialContact(JSONObject user){commercialActor=user.optString("id","");commercialPhone=user.optString("phone","");}
-    private boolean commercialAvailable(){return staffToken!=null&&!staffUserId.isEmpty()&&!"master".equals(staffUserId)&&!staffName.trim().isEmpty();}
+    private boolean commercialAvailable(){return staffToken!=null&&!staffToken.trim().isEmpty()&&!staffUserId.isEmpty()&&!"master".equals(staffUserId)&&!staffName.trim().isEmpty();}
     boolean commercialPhoneCanEdit(){return commercialOwner()&&staffUserId.equals(commercialActor);}
     private String savedCommercialPhone(){
         if(!commercialPhoneCanEdit())return "";
@@ -94,25 +94,31 @@ public final class MainActivity extends Activity {
     }
     private CommercialShareFlow commercialFlow(){
         final String actor=staffUserId;final long generation=sessionGeneration;
+        final String session=staffToken, role=staffRole, displayName=staffName;
+        final boolean owner=commercialOwner();
         String confirmed=savedCommercialPhone();
-        return new CommercialShareFlow(this,staffName,!confirmed.isEmpty()?confirmed:actor.equals(commercialActor)?commercialPhone:"",()->commercialAvailable()&&actor.equals(staffUserId)&&generation==sessionGeneration&&!isFinishing()&&!isDestroyed());
+        return new CommercialShareFlow(this,staffName,!confirmed.isEmpty()?confirmed:actor.equals(commercialActor)?commercialPhone:"",()->commercialAvailable()&&actor.equals(staffUserId)&&generation==sessionGeneration
+                &&session.equals(staffToken)&&role.equals(staffRole)&&owner==commercialOwner()
+                &&displayName.equals(staffName)&&!isFinishing()&&!isDestroyed());
     }
     private boolean commercialAdmin(){return commercialAvailable()&&"admin".equals(staffRole);}
     private boolean commercialOwner(){return commercialAdmin()&&canManageRoles;}
+    private OperationalCenter.Api commercialApi=(method,path,payload,reply)->api(method,path,payload,reply::call);
     void requestCommercialContacts(String[] numbers,java.util.function.Consumer<String[]> completed){
         if(!commercialAdmin()||(numbers!=null&&!commercialOwner())){completed.accept(null);return;}
         final String account=staffUserId;final long generation=sessionGeneration;
         JSONObject payload=null;
         if(numbers!=null)try{payload=new JSONObject().put("phones",new JSONArray(java.util.Arrays.asList(numbers)));}catch(Exception e){completed.accept(null);return;}
-        api(numbers==null?"GET":"PATCH","/api/admin/commercial-contacts",payload,(code,body,error)->{
+        commercialApi.call(numbers==null?"GET":"PATCH","/api/admin/commercial-contacts",payload,(code,body,error)->{
             if(!commercialAdmin()||generation!=sessionGeneration||!account.equals(staffUserId)||(numbers!=null&&!commercialOwner()))return;
             if(code!=200){completed.accept(null);return;}
             try{
                 JSONArray list=new JSONObject(body).getJSONArray("phones");
                 if(list.length()==0){completed.accept(new String[0]);return;}
                 if(list.length()!=2){completed.accept(null);return;}
-                String first=CommercialShareFlow.recipient(list.getString(0)),second=CommercialShareFlow.recipient(list.getString(1));
-                completed.accept(first.isEmpty()||second.isEmpty()||first.equals(second)?null:new String[]{first,second});
+                String first=CommercialShareFlow.teamPhone(list.getString(0)),second=CommercialShareFlow.teamPhone(list.getString(1));
+                boolean mismatch=numbers!=null&&(!first.equals(numbers[0])||!second.equals(numbers[1]));
+                completed.accept(first.isEmpty()||second.isEmpty()||first.equals(second)||mismatch?null:new String[]{first,second});
             }catch(Exception e){completed.accept(null);}
         });
     }
@@ -124,8 +130,29 @@ public final class MainActivity extends Activity {
     }
     boolean commercialNavigationSelected(String route){return route.equals(tab);}
     void navigateFromCommercial(String route){if(commercialAvailable()&&java.util.Arrays.asList(commercialNavigationRoutes()).contains(route)){tab=route;dashboard();}}
+    private CommercialCenter activeCommercial;
+    private Dialog commercialPrompt;
+    void watchCommercialPrompt(Dialog d,java.util.function.BooleanSupplier authorized){
+        if(commercialPrompt!=null&&commercialPrompt!=d)commercialPrompt.dismiss();
+        commercialPrompt=d;
+        handler.postDelayed(new Runnable(){public void run(){
+            if(commercialPrompt!=d)return;
+            if(!d.isShowing()){commercialPrompt=null;return;}
+            if(!authorized.getAsBoolean()){
+                d.dismiss();commercialPrompt=null;
+                Toast.makeText(MainActivity.this,"La sesión o los permisos cambiaron.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            handler.postDelayed(this,250);
+        }},250);
+    }
+    private void closeCommercial(){
+        if(commercialPrompt!=null){commercialPrompt.dismiss();commercialPrompt=null;}
+        if(activeCommercial!=null){activeCommercial.closeAll();activeCommercial=null;}
+    }
     private CommercialCenter commercialCenter(){
-        return new CommercialCenter(this,commercialFlow(),this::commercialAdmin,this::commercialOwner,()->new String[0]);
+        closeCommercial();
+        return activeCommercial=new CommercialCenter(this,commercialFlow(),this::commercialAdmin,this::commercialOwner,()->new String[0]);
     }
     void openCommercialShare(boolean contact){
         if(contact){if(commercialOwner())commercialCenter().card(CommercialCards.PERSONAL);}
@@ -138,6 +165,7 @@ public final class MainActivity extends Activity {
     void clearCommercialUpdate(TextView pill){if(appUpdates!=null)appUpdates.clearCommercialIndicator(pill);}
     private void openCommercialMenu(View anchor){
         if(commercialAvailable())commercialCenter().open(anchor);
+        else Toast.makeText(this,"Iniciá sesión para usar el menú comercial.",Toast.LENGTH_LONG).show();
     }
     private JSONArray approvedDrivers = new JSONArray();
     private boolean siteEnabled = true;
@@ -299,6 +327,7 @@ public final class MainActivity extends Activity {
         if(focused){maybeAutoBiometric();maybeLaunchBiometricEnrollment();scheduleRequestAlerts();schedulePermissionsGuide();if(driverProfile!=null)scheduleProfileCheck(800);}
     }
     @Override protected void onPause() {
+        closeCommercial();
         if(liveManagement()&&root!=null)ManagementExperience.restoreTree(root);
         hidePasswordControls();
         visible = false;
@@ -322,6 +351,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        closeCommercial();
         clearManagementWaits();closeVersionWindows();
         if(appUpdates!=null)appUpdates.close();
         handler.removeCallbacks(profileCheck);if(driverProfile!=null)driverProfile.destroy();
@@ -628,7 +658,7 @@ public final class MainActivity extends Activity {
     private java.util.function.BooleanSupplier commercialPendingOwner;
     private Runnable commercialPendingAfter;
     void saveCommercialDocument(byte[] bytes,String filename,String mime,java.util.function.BooleanSupplier owner,Runnable after){
-        if(!owner.getAsBoolean())return;
+        if(!owner.getAsBoolean()||commercialPendingBytes!=null){Toast.makeText(this,"No se pudo iniciar el guardado. Revisá la sesión e intentá nuevamente.",Toast.LENGTH_LONG).show();return;}
         commercialPendingBytes=bytes;commercialPendingOwner=owner;commercialPendingAfter=after;
         try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,filename),COMMERCIAL_DOCUMENT);}
         catch(Exception e){commercialPendingBytes=null;commercialPendingOwner=null;commercialPendingAfter=null;Toast.makeText(this,"No se pudo abrir el selector de archivos.",Toast.LENGTH_LONG).show();}
@@ -638,10 +668,10 @@ public final class MainActivity extends Activity {
         if(requestCode==COMMERCIAL_DOCUMENT){
             byte[] bytes=commercialPendingBytes;java.util.function.BooleanSupplier owner=commercialPendingOwner;Runnable after=commercialPendingAfter;
             commercialPendingBytes=null;commercialPendingOwner=null;commercialPendingAfter=null;
-            if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&bytes!=null&&owner!=null&&owner.getAsBoolean()){
+            if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme())&&bytes!=null&&owner!=null&&owner.getAsBoolean()){
                 try{try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new java.io.IOException("Archivo no disponible");out.write(bytes);}Toast.makeText(this,"Archivo guardado.",Toast.LENGTH_SHORT).show();if(after!=null&&owner.getAsBoolean())after.run();}
                 catch(Exception e){Toast.makeText(this,"No se pudo guardar el archivo.",Toast.LENGTH_LONG).show();}
-            }
+            }else Toast.makeText(this,resultCode==RESULT_CANCELED?"Guardado cancelado.":"No se pudo guardar. Revisá la sesión y el destino.",Toast.LENGTH_LONG).show();
             return;
         }
         if(driverProfile!=null&&driverProfile.onResult(requestCode,resultCode,data))return;

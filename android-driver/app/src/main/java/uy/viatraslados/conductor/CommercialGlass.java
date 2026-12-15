@@ -22,7 +22,9 @@ final class CommercialGlass {
             if(action==MotionEvent.ACTION_DOWN)w.animate().scaleX(.985f).scaleY(.985f).setDuration(85).start();
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)w.animate().scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }return false;});
-        v.setOnClickListener(w->{w.animate().cancel();w.setScaleX(1);w.setScaleY(1);if(current.getAsBoolean())r.run();});
+        v.setOnClickListener(w->{w.animate().cancel();w.setScaleX(1);w.setScaleY(1);if(!w.isAttachedToWindow())return;
+            if(!current.getAsBoolean()){Toast.makeText(a,"La sesión o los permisos cambiaron. Volvé a abrir el menú.",Toast.LENGTH_LONG).show();return;}
+            try{r.run();}catch(RuntimeException error){Toast.makeText(a,"No se pudo completar la acción. Volvé a intentarlo.",Toast.LENGTH_LONG).show();}});
     }
     View glyph(String key,int color){return new View(a){
         @Override protected void onDraw(Canvas c){super.onDraw(c);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.65f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
