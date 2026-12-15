@@ -53,17 +53,24 @@ public final class LabInstrumentation extends Instrumentation {
     private void shellCommand(String command)throws Exception{
         try(android.os.ParcelFileDescriptor fd=getUiAutomation().executeShellCommand(command);InputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(android.os.ParcelFileDescriptor.dup(fd.getFileDescriptor()))){byte[] b=new byte[256];while(input.read(b)!=-1){}}
     }
+    private double pixelDifference(Bitmap a,Bitmap b,Rect r){long sum=0,n=0;for(int y=r.top;y<r.bottom;y+=2)for(int x=r.left;x<r.right;x+=2){int c=a.getPixel(x,y),d=b.getPixel(x,y);sum+=Math.abs(Color.red(c)-Color.red(d))+Math.abs(Color.green(c)-Color.green(d))+Math.abs(Color.blue(c)-Color.blue(d));n+=3;}return sum/(double)Math.max(1,n);}
     private void testSoftTransitions(LabActivity a)throws Exception{
         shellCommand("settings put global animator_duration_scale 1");
         try{
             SystemClock.sleep(120);
+            final Rect[] dockRegion=new Rect[1];
+            runOnMainSync(()->{View v=a.getWindow().getDecorView().findViewWithTag("lab-nav-2");int[] p=new int[2];v.getLocationOnScreen(p);dockRegion[0]=new Rect(p[0]+3,p[1]+3,p[0]+v.getWidth()-3,p[1]+v.getHeight()-3);});
+            Bitmap sharpBefore=getUiAutomation().takeScreenshot();check(sharpBefore!=null,"sharp baseline");
             commercialClick(a,"trigger");SystemClock.sleep(340);waitForIdleSync();
-            runOnMainSync(()->{View p=tagged(a,"menu");check(p!=null&&p.getAlpha()>.99f&&Math.abs(p.getTranslationY())<1,"menu settles fully");});
+            runOnMainSync(()->{View p=tagged(a,"menu");check(p!=null&&p.getAlpha()>.99f&&Math.abs(p.getTranslationY())<1,"menu settles fully");check(a.commercial.focusAmount>.99f,"background focus applied");});
+            Bitmap focused=getUiAutomation().takeScreenshot();check(focused!=null,"focused screenshot");
+            check(pixelDifference(sharpBefore,focused,dockRegion[0])>1.0,"visible temporary background focus");focused.recycle();
             commercialClick(a,"NFC");SystemClock.sleep(340);waitForIdleSync();
-            runOnMainSync(()->{View p=tagged(a,"submenu");check(p!=null&&p.getAlpha()>.99f&&Math.abs(p.getTranslationX())<1,"cascade settles fully");});
+            runOnMainSync(()->{View p=tagged(a,"submenu");check(p!=null&&p.getAlpha()>.99f&&Math.abs(p.getTranslationX())<1,"cascade settles fully");check(a.commercial.focusAmount>.99f,"cascade does not intensify focus");});
             commercialClick(a,"Etiqueta Vía Traslados");SystemClock.sleep(340);waitForIdleSync();
             commercialClick(a,"Cerrar ventana");SystemClock.sleep(350);waitForIdleSync();
-            runOnMainSync(()->check(tagged(a,"page")==null&&tagged(a,"menu")==null&&a.commercial.overlay==null,"soft dismissal leaves no overlay"));
+            runOnMainSync(()->{check(tagged(a,"page")==null&&tagged(a,"menu")==null&&a.commercial.overlay==null,"soft dismissal leaves no overlay");check(a.commercial.focusAmount<.001f,"focus fully reset");});
+            Bitmap sharpAfter=getUiAutomation().takeScreenshot();check(sharpAfter!=null,"restored screenshot");check(pixelDifference(sharpBefore,sharpAfter,dockRegion[0])<.5,"underlying static navigation restored pixel quality");sharpBefore.recycle();sharpAfter.recycle();
         }finally{shellCommand("settings put global animator_duration_scale 0");}
     }
     private void commercialTest(LabActivity a)throws Exception{
@@ -115,7 +122,7 @@ public final class LabInstrumentation extends Instrumentation {
         nav(activity,1);click(activity,"Nueva solicitud de ejemplo");click(activity,"Aceptar solicitud ficticia");nav(activity,2);click(activity,"Finalizar traslado de ejemplo");nav(activity,3);
         final LabActivity a=activity;runOnMainSync(()->check(find(a.getWindow().getDecorView(),"Traslados de prueba finalizados: 1")!=null,"synthetic workflow"));
         nav(activity,4);nav(activity,0);snapshot(activity,"lab-gestion-return.png");
-        result.putString("stream","\nLAB_OFFLINE_OK: no permissions, equal service card widths and heights, actual navigation captions, synthetic request/trip/history workflow, cascading commercial menu roles, PNG/VCF/QR exports, NFC simulation, stable glass redraw, independent palettes, animated transitions and return screenshot\n");
+        result.putString("stream","\nLAB_OFFLINE_OK: no permissions, equal service card widths and heights, actual navigation captions, synthetic request/trip/history workflow, cascading commercial menu roles, PNG/VCF/QR exports, NFC simulation, stable glass redraw, independent palettes, animated transitions, reversible background focus and pixel-restored navigation\n");
         finish(Activity.RESULT_OK,result);
     }catch(Throwable t){result.putString("stream","\nLAB_FAILED: "+android.util.Log.getStackTraceString(t));finish(Activity.RESULT_CANCELED,result);}finally{if(activity!=null){final LabActivity a=activity;runOnMainSync(a::finish);}}}
 }
