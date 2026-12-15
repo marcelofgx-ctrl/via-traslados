@@ -17,6 +17,8 @@ public final class LabActivity extends Activity {
     private static final String[] TABS={"Gestión","Solicitudes","Viajes","Historial","Ajustes"};
     private static final String[] GLYPHS={"layers","requests","car","clock","settings"};
     private LinearLayout root, content;
+    private FrameLayout shell;
+    LabCommercial commercial;
     private TextView syncLabel;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ArrayList<ManagementExperience.Wait> waits=new ArrayList<>();
@@ -45,7 +47,9 @@ public final class LabActivity extends Activity {
     private void render(){
         generation++;for(ManagementExperience.Wait w:waits)w.stop(false);waits.clear();
         if(root!=null)ManagementExperience.restoreTree(root);
-        root=col();root.setBackgroundColor(0xffdcecf2);setContentView(root);
+        if(commercial!=null)commercial.close();
+        if(shell==null){shell=new FrameLayout(this);commercial=new LabCommercial(this,shell);setContentView(shell);}else shell.removeAllViews();
+        root=col();root.setBackgroundColor(0xffdcecf2);shell.addView(root,new FrameLayout.LayoutParams(-1,-1));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);
         content=col();scroll.addView(content,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         if(tab==0)management();else otherTab();
@@ -58,7 +62,7 @@ public final class LabActivity extends Activity {
         LinearLayout title=col();title.setPadding(d(7),0,0,0);TextView brand=text("Vía Traslados",18,WHITE,true);brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD_ITALIC);title.addView(brand);line(title,"Hola, Conductor Lab",11,WHITE,false);head.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         final FrameLayout[] refresh={null};refresh[0]=icon("refresh",WHITE,ManagementExperience.TEAL,25,()->operate(refresh[0],"Sincronización simulada",()->{}),"Simular sincronización");
         head.addView(refresh[0],new LinearLayout.LayoutParams(d(38),d(38)));
-        FrameLayout menu=icon("more",WHITE,ManagementExperience.BLUE,22,this::simulationSettings,"Controles del laboratorio");LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(d(35),d(35));mp.leftMargin=d(5);head.addView(menu,mp);
+        final FrameLayout[] menuRef={null};FrameLayout menu=icon("more",WHITE,ManagementExperience.BLUE,22,()->commercial.open(menuRef[0]),"Menú comercial");menuRef[0]=menu;menu.setTag("commercial-trigger");LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(d(35),d(35));mp.leftMargin=d(5);head.addView(menu,mp);
         add(scenic,head,48,0);space(scenic,17);
         syncLabel=text(status,10.5f,WHITE,true);syncLabel.setGravity(Gravity.CENTER);syncLabel.setShadowLayer(d(1),0,d(1),0xff07303a);add(scenic,syncLabel,19,2);add(content,scenic,-2,0);
         LinearLayout body=inset();content.addView(body);
@@ -71,7 +75,7 @@ public final class LabActivity extends Activity {
         separator(controls);controls.addView(statusCell("shield","Emergente externo","Simulado",()->showDetail("Emergente externo","Solo simulación. No solicita permisos de superposición.")),new LinearLayout.LayoutParams(0,-1,1.10f));
         separator(controls);controls.addView(statusCell("leaf","Modo","Laboratorio ›",this::simulationSettings),new LinearLayout.LayoutParams(0,-1,.86f));add(body,controls,40,5);
         pair(body,profile("person","Mi perfil",ManagementExperience.IVORY,()->showDetail("Mi perfil","Conductor ficticio · Sin teléfono ni datos personales.")),profile("file","Revisar fichas",ManagementExperience.ICE,()->showDetail("Revisar fichas","Dos fichas de ejemplo, sin documentos reales.")),44);
-        TextView badge=text("LAB 0.1.2 · DATOS SIMULADOS",10,WHITE,true);badge.setGravity(Gravity.CENTER);badge.setPadding(d(9),d(3),d(9),d(3));ManagementExperience.surface(badge,ManagementExperience.AVAILABLE,20,"");LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,d(20));bp.gravity=Gravity.CENTER_HORIZONTAL;bp.bottomMargin=d(4);body.addView(badge,bp);
+        TextView badge=text("LAB 0.1.3 · DATOS SIMULADOS",10,WHITE,true);badge.setGravity(Gravity.CENTER);badge.setPadding(d(9),d(3),d(9),d(3));ManagementExperience.surface(badge,ManagementExperience.AVAILABLE,20,"");LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,d(20));bp.gravity=Gravity.CENTER_HORIZONTAL;bp.bottomMargin=d(4);body.addView(badge,bp);
         LinearLayout heading=row();LinearLayout hw=col();line(hw,"Gestión de traslados",20,INK,true);line(hw,"Servicio, conductores y autorizaciones",10.5f,MUTED,false);heading.addView(hw,new LinearLayout.LayoutParams(0,-2,1));heading.addView(ManagementReferenceArt.ribbon(this),new LinearLayout.LayoutParams(d(80),d(25)));add(body,heading,-2,5);
         pair(body,metric("document",String.valueOf(pending),"Por aprobar",ManagementExperience.METRIC,WHITE),metric("people","2","Habilitados",ManagementExperience.GREEN,INK),46);
         LinearLayout web=row();surface(web,ManagementExperience.AVAILABLE,"laptop");web.setPadding(d(4),0,d(5),0);web.addView(new View(this),new LinearLayout.LayoutParams(d(48),d(36)));LinearLayout wt=col();line(wt,"WEB DE PASAJEROS",9.5f,WHITE,true);line(wt,service?"● Servicio activo":"● Servicio suspendido",10,0xffd6ffdc,true);web.addView(wt,new LinearLayout.LayoutParams(0,-2,1));web.addView(ManagementReferenceArt.glyph(this,"external",WHITE,false),new LinearLayout.LayoutParams(d(16),d(16)));web.setTag("lab-service-web");web.setContentDescription("Web de pasajeros");tap(web,()->showDetail("Web de pasajeros","Vista ficticia de la web. No se abre ningún sitio."));
@@ -105,11 +109,11 @@ public final class LabActivity extends Activity {
     }
     private void showDetail(String title,String detail){new AlertDialog.Builder(this).setTitle(title+" · LAB").setMessage(detail+"\n\nSin operaciones reales.").setPositiveButton("Volver",null).show();}
     private void otherTab(){
-        syncLabel=null;LinearLayout body=inset();content.addView(body);line(body,"Vía Traslados Lab",22,INK,true);line(body,TABS[tab]+" · Datos simulados",14,MUTED,true);space(body,12);
+        syncLabel=null;LinearLayout body=inset();content.addView(body);LinearLayout bar=row();bar.addView(text("Vía Traslados Lab",22,INK,true),new LinearLayout.LayoutParams(0,-2,1));final FrameLayout[] menu={null};menu[0]=icon("more",WHITE,ManagementExperience.BLUE,22,()->commercial.open(menu[0]),"Menú comercial");menu[0].setTag("commercial-trigger");bar.addView(menu[0],new LinearLayout.LayoutParams(d(40),d(40)));body.addView(bar);line(body,TABS[tab]+" · Datos simulados",14,MUTED,true);space(body,12);
         if(tab==1){line(body,"Solicitudes ficticias: "+pending,20,INK,true);space(body,6);add(body,action("Nueva solicitud de ejemplo",()->{pending++;render();}),48,8);if(pending>0)add(body,action("Aceptar solicitud ficticia",()->{pending--;accepted++;render();}),48,8);}
         else if(tab==2){line(body,"Viajes ficticios: "+accepted,20,INK,true);space(body,6);if(accepted>0)add(body,action("Finalizar traslado de ejemplo",()->{accepted--;completed++;render();}),48,8);}
         else if(tab==3){line(body,"Traslados de prueba finalizados: "+completed,20,INK,true);}
-        else{add(body,action("Configurar simulación",this::simulationSettings),48,8);add(body,action("Generar solicitud de prueba",()->{pending++;tab=1;render();}),48,8);add(body,action("Restablecer laboratorio",()->{pending=accepted=completed=0;delay=1000;connected=available=service=sound=true;failNext=false;status="Simulación local · Sin conexión real";tab=0;render();}),48,8);}
+        else{add(body,action("Configurar simulación",this::simulationSettings),48,8);add(body,action("Simular rol comercial",()->new AlertDialog.Builder(this).setTitle("Roles ficticios del Lab").setItems(new String[]{"Conductor","Administrador","Fundador"},(di,i)->{commercial.role=i;Toast.makeText(this,"Rol de prueba actualizado",0).show();}).show()),48,8);add(body,action("Generar solicitud de prueba",()->{pending++;tab=1;render();}),48,8);add(body,action("Restablecer laboratorio",()->{pending=accepted=completed=0;delay=1000;connected=available=service=sound=true;failNext=false;status="Simulación local · Sin conexión real";tab=0;render();}),48,8);}
         space(body,12);line(body,"Primera versión del laboratorio. Estas pantallas son ejemplos funcionales, no diseños finales.",12,MUTED,false);
     }
     private TextView action(String label,Runnable r){TextView t=text(label,14,WHITE,true);t.setGravity(Gravity.CENTER);surface(t,ManagementExperience.TEAL,"");tap(t,r);return t;}
@@ -132,6 +136,7 @@ public final class LabActivity extends Activity {
         @Override public CharSequence getAccessibilityClassName(){return android.widget.Button.class.getName();}
     }
     private void dock(){LinearLayout dock=row();ManagementExperience.surface(dock,ManagementExperience.DOCK,0,"dock");dock.setPadding(d(8),d(3),d(8),d(3));for(int i=0;i<TABS.length;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(54),1);if(i>0)lp.leftMargin=d(2);dock.addView(new NavButton(i),lp);}root.addView(dock,new LinearLayout.LayoutParams(-1,d(60)));}
+    @Override public void onBackPressed(){if(commercial!=null&&commercial.overlay!=null){commercial.close();return;}super.onBackPressed();}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(root!=null)ManagementExperience.restoreTree(root);}
     @Override protected void onDestroy(){generation++;handler.removeCallbacksAndMessages(null);for(ManagementExperience.Wait w:waits)w.stop(false);waits.clear();super.onDestroy();}
 }
