@@ -140,6 +140,17 @@ final class CommercialTouchTest {
         android.util.Log.i("ViaLayoutQA","TOUCH "+taps+" "+label);
         touch(xy[0],xy[1]);
     }
+    private void hold(String label)throws Exception{
+        View target=waitView(label);
+        int[] xy=ui(()->{int[] at=new int[2];target.getLocationOnScreen(at);Rect shown=new Rect();check(target.getLocalVisibleRect(shown),"visible hold");at[0]+=shown.centerX();at[1]+=shown.centerY();return at;});
+        long down=SystemClock.uptimeMillis();
+        MotionEvent start=MotionEvent.obtain(down,down,MotionEvent.ACTION_DOWN,xy[0],xy[1],0);start.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try{check(device.injectInputEvent(start,true),"long press down");}finally{start.recycle();}
+        SystemClock.sleep(ViewConfiguration.getLongPressTimeout()+200);
+        MotionEvent end=MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,xy[0],xy[1],0);end.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try{check(device.injectInputEvent(end,true),"long press up");}finally{end.recycle();}
+        test.waitForIdleSync();
+    }
     private void edit(String label,String text)throws Exception{
         EditText edit=(EditText)waitView(label);
         ui(()->{edit.setText(text);return null;});
@@ -237,23 +248,24 @@ final class CommercialTouchTest {
             setup();
             open("Tarjetas",PERSONAL);
             edit("Número comercial","099 000 000");tap("Confirmar teléfono");
-            waitView(PREVIEW);tap("WhatsApp");tap("Volver");tap("WhatsApp");
+            waitView(PREVIEW);hold("WhatsApp");tap("Volver");hold("WhatsApp");
             edit("Mensaje de la tarjeta","Hola, prueba con á y &");
             tap("WhatsApp");receive(NORMAL,"Hola, prueba con á y &",false,false);
+            card(PERSONAL);tap("WhatsApp");receive(NORMAL,"¡Hola! Soy Álvaro, de Vía Traslados.",false,false);
             card(PERSONAL);tap("VCF");receive(NORMAL,null,true,false);
             destination=BUSINESS;
             int before=attempts;
-            card(PUBLIC);tap("WhatsApp");waitView("Mensaje de la tarjeta");tap("WhatsApp");
-            check(attempts==before+2,"Business fallback");
+            card(PUBLIC);tap("WhatsApp");
+            check(attempts==before+2,"Business fallback from one tap");
             receive(BUSINESS,CommercialShareFlow.MESSAGE,false,false);
             card(PERSONAL);tap("VCF");receive(BUSINESS,null,true,false);
             onlyVcard=true;
             card(PERSONAL);tap("VCF");receive(BUSINESS,null,true,false);
             onlyVcard=false;
             destination="neither";before=receipts;
-            card(PUBLIC);tap("WhatsApp");waitView("Mensaje de la tarjeta");tap("WhatsApp");
-            check(before==receipts&&intercepted==null,"no silent generic chooser without WhatsApp");
-            close();
+            card(PUBLIC);tap("WhatsApp");
+            check(before+1==receipts,"native chooser recovery when explicit WhatsApp packages unavailable");
+            receive(null,CommercialShareFlow.MESSAGE,false,false);
             card(PUBLIC);tap("Compartir");receive(null,CommercialShareFlow.MESSAGE,false,false);
             card(PERSONAL);tap(PREVIEW);tap("Compartir");receive(null,CommercialShareFlow.WEB,false,true);
             open("Código QR","Compartir QR");receive(null,CommercialShareFlow.WEB,false,true);
