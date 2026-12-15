@@ -9,8 +9,8 @@ android {
         applicationId 'uy.viatraslados.lab'
         minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName '0.1.2'
+        versionCode 4
+        versionName '0.1.3'
         testInstrumentationRunner 'uy.viatraslados.conductor.LabInstrumentation'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -74,7 +74,7 @@ tasks.register('prepareSharedUi') {
         int start=source.indexOf('    static void draw(Canvas c,String kind,Paint p){')
         if(start<0) throw new GradleException('Shared glyph method changed')
         new File(pkg,'CommercialPremiumUi.java').setText('package uy.viatraslados.conductor;\nimport android.graphics.*;\nfinal class CommercialPremiumUi {\n'+source.substring(start),'UTF-8')
-        copy { from new File(original,'assets'); include 'management_*.webp.b64'; into new File(dest,'assets') }
+        copy { from new File(original,'assets'); include 'management_*.webp.b64', 'commercial-preview.html', 'commercial_suv.webp.b64'; into new File(dest,'assets') }
         copy { from new File(original,'res/drawable'); include 'driver_icon.xml'; into new File(dest,'res/drawable') }
     }
 }
