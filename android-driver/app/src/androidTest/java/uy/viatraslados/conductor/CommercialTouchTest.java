@@ -119,7 +119,7 @@ final class CommercialTouchTest {
         for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
             MotionEvent event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,y,0);
             event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-            try{check(device.injectInputEvent(event,true),"event delivery");}finally{event.recycle();}
+            try{check(device.injectInputEvent(event,true),"event delivery "+action+" at "+x+","+y+" after "+taps);}finally{event.recycle();}
             if(action==MotionEvent.ACTION_DOWN)SystemClock.sleep(45);
         }
         taps++;test.waitForIdleSync();
@@ -140,7 +140,7 @@ final class CommercialTouchTest {
         ui(()->{edit.setText(text);return null;});
     }
     private void management()throws Exception{
-        waitView(MENU);
+        waitView(MENU);SystemClock.sleep(125);
         check(ui(()->{
             ViewGroup root=(ViewGroup)get("root");
             View nav=root.findViewWithTag("management-nav-administrar");
@@ -164,9 +164,10 @@ final class CommercialTouchTest {
         do{
             AccessibilityNodeInfo button=receipt(device.getRootInActiveWindow());
             if(button!=null){
+                SystemClock.sleep(250);
                 check(expected.equals(String.valueOf(button.getText())),"second UID read: "+button.getText());
                 Rect r=new Rect();button.getBoundsInScreen(r);touch(r.centerX(),r.centerY());
-                management();return;
+                management();SystemClock.sleep(480);test.waitForIdleSync();return;
             }
             SystemClock.sleep(100);
         }while(SystemClock.uptimeMillis()<end);
