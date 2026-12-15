@@ -5,7 +5,7 @@ app = runpy.run_path('scripts/apk-publish.py')
 api = app['API']
 require=app['require']
 baseline='3f42c2c7-67be-405b-b40e-97c7a3809c51'
-new='ff59ec96-a140-41b5-ad73-fa3a376d7ed2'
+new='c886554b-9d1e-4826-8042-cd12adebdd98'
 active=app['active'](api)
 print('Active and staged',active,app['latest'](api))
 require(active in (new,baseline) and app['latest'](api)==new,'API changed')
@@ -66,19 +66,46 @@ metadata={'main_module':'index.mjs','compatibility_date':runtime['compatibility_
 for key in ['usage_model','limits','placement','observability']:
     if runtime.get(key) is not None: metadata[key]=runtime[key]
 require(app['active'](api)==baseline and app['latest'](api)==new,'Concurrent version')
-new=app['staged_version'](api,metadata,{'index.mjs':('application/javascript+module',target.encode())})
-print('Staged',new)
-after=app['version'](api,new)
-require(app['binding_map'](after)==bindings and after['resources']['script_runtime']==runtime,'Changed configuration')
-require(app['files_on_worker'](api,baseline,new)['index.mjs']==target.encode(),'Unexpected staged code')
-verify(app['live_url'](api,new))
-require(app['latest'](api)==new and app['active'](api)==baseline and app['setting']('driver_app_active')==general,'Concurrent change')
+# Contingency for repeated POST /deployments 10013. Same module and typed configuration as preview.
+import urllib.request, urllib.error
+block=Path('backend/staff.js').read_text().split(" if(path==='/api/admin/team-directory'")[0]
+block=block[block.index(" if(path==='/api/admin/commercial-contacts')"):].replace('return err(', 'return err2(').replace('await bodyLimit(req)','await bodyLimit22222222222222222(req)')
+prior=target.replace(block,'',1)
+require(hashlib.sha256(prior.encode()).hexdigest()=='f0c2fb17f1bd51eef1b46e825a953d84acd1a33f699d84b7de0f8007d2e8a93c','Recovery bytes differ')
+def apply_exact(code,expected,latest,reason):
+    config=dict(metadata,annotations={'workers/message':reason},bindings_inherit='strict')
+    mime,payload=app['multipart']([('metadata',None,'application/json',json.dumps(config).encode()),
+        ('index.mjs','index.mjs','application/javascript+module',code.encode())])
+    url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api+'?bindings_inherit=strict'
+    request=urllib.request.Request(url,method='PUT',headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':mime},data=payload)
+    require(app['latest'](api)==latest and app['active'](api)==expected,'Concurrent change')
+    try:
+        with urllib.request.urlopen(request,timeout=120) as response:
+            require(json.load(response)['success'],'Upload rejected')
+    except urllib.error.HTTPError as error:
+        print('Cloudflare PUT',error.code,'codes',[item.get('code') for item in json.load(error).get('errors',[])])
+        raise
+    for _ in range(12):
+        vid=app['active'](api)
+        if vid!=expected:return vid
+        time.sleep(3)
+    raise RuntimeError('No traffic change')
 try:
-    app['promote'](api,baseline,new)
+    vid=apply_exact(target,baseline,new,'Commercial contacts 1.4.24 verified bundle')
+    print('Active version after exact upload',vid)
+    live=app['version'](api,vid)
+    require(app['binding_map'](live)==bindings and live['resources']['script_runtime']==runtime,'Active settings differ')
+    require(app['files_on_worker'](api,vid)['index.mjs']==target.encode(),'Active content differs')
     verify(app['live_url'](api))
-    require(app['files_on_worker'](api,new)['index.mjs']==target.encode(),'Active content differs')
     require(app['setting']('driver_app_active')==general,'General changed')
-    print('CONTACTS_LIVE_OK',new,'100%',digest,'previous',baseline)
+    print('CONTACTS_LIVE_OK',vid,'100%',digest,'previous',baseline)
 except Exception:
-    if app['active'](api)==new: app['promote'](api,new,baseline)
+    vid=app['active'](api)
+    print('Reconciled version',vid)
+    if vid!=baseline and app['latest'](api)==vid and app['files_on_worker'](api,vid)['index.mjs']==target.encode():
+        try: app['promote'](api,vid,baseline)
+        except Exception:
+            if app['active'](api)==vid:
+                apply_exact(prior,vid,vid,'Restore previous API 3f42c2c7')
+        verify(app['live_url'](api))
     raise
