@@ -40,9 +40,23 @@ public final class LabActivity extends Activity {
     private void tap(View v,Runnable action){ManagementExperience.interactive(v);v.setFocusable(true);v.setOnClickListener(w->{if(sound)ManagementExperience.sound(this);try{action.run();}finally{ManagementExperience.press(w,false);}});}
     private void add(LinearLayout host,View v,int height,int gap){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,height<0?height:d(height));p.bottomMargin=d(gap);host.addView(v,p);}
     private LinearLayout inset(){LinearLayout v=col();v.setPadding(d(10),d(3),d(10),d(3));return v;}
-    private void pair(LinearLayout host,View a,View b,int height){LinearLayout r=row();r.addView(a,new LinearLayout.LayoutParams(0,d(height),1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,d(height),1);p.leftMargin=d(7);r.addView(b,p);add(host,r,-2,5);}
+    private void pair(LinearLayout host,View a,View b,int height){LinearLayout r=row();r.addView(a,new LinearLayout.LayoutParams(0,d(height),1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,d(height),1);p.leftMargin=d(7);r.addView(b,p);add(host,r,-2,4);}
     private FrameLayout icon(String name,int color,int[] colors,int size,Runnable action,String description){
         FrameLayout f=new FrameLayout(this);ManagementExperience.surface(f,colors,28,"refresh");f.addView(ManagementReferenceArt.glyph(this,name,color,true),new FrameLayout.LayoutParams(d(size),d(size),Gravity.CENTER));f.setContentDescription(description);tap(f,action);return f;
+    }
+    android.graphics.drawable.Drawable scenicBackground(){
+        return new android.graphics.drawable.Drawable(){
+            @Override public void draw(Canvas c){RectF b=new RectF(getBounds());float w=b.width(),h=b.height();if(w<=0||h<=0)return;
+                Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);
+                p.setShader(new LinearGradient(0,0,w*.22f,h,new int[]{0xff062e36,0xff0a3740,0xff0d444b,0xff316c75,0xff75a9b1},new float[]{0,.3f,.57f,.83f,1},Shader.TileMode.CLAMP));c.drawRect(b,p);
+                p.setShader(new RadialGradient(w*.84f,h*.12f,w*.86f,new int[]{0x3265c9d4,0x0065c9d4},null,Shader.TileMode.CLAMP));c.drawRect(b,p);
+                p.setShader(new RadialGradient(w*.04f,h*.82f,w*.9f,new int[]{0x355dcbc3,0x005dcbc3},null,Shader.TileMode.CLAMP));c.drawRect(b,p);
+                p.setShader(new RadialGradient(w*.42f,h*.38f,w*.75f,new int[]{0x19000000,0x00000000},null,Shader.TileMode.CLAMP));c.drawRect(b,p);
+            }
+            @Override public void setAlpha(int a){}
+            @Override public void setColorFilter(ColorFilter f){}
+            @Override public int getOpacity(){return android.graphics.PixelFormat.OPAQUE;}
+        };
     }
     private void render(){
         generation++;for(ManagementExperience.Wait w:waits)w.stop(false);waits.clear();
@@ -50,7 +64,7 @@ public final class LabActivity extends Activity {
         if(commercial!=null)commercial.close();
         if(shell==null){shell=new FrameLayout(this);commercial=new LabCommercial(this,shell);setContentView(shell);}else shell.removeAllViews();
         root=col();
-        if(tab==0){android.graphics.drawable.GradientDrawable backdrop=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff042b35,0xff115460,0xff0b3d49,0xff3b8990});backdrop.setDither(true);root.setBackground(backdrop);}
+        if(tab==0){root.setBackground(scenicBackground());}
         else root.setBackgroundColor(0xffdcecf2);shell.addView(root,new FrameLayout.LayoutParams(-1,-1));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);
         content=col();scroll.addView(content,new ScrollView.LayoutParams(-1,-2));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -64,30 +78,30 @@ public final class LabActivity extends Activity {
         LinearLayout title=col();title.setPadding(d(7),0,0,0);TextView brand=text("Vía Traslados",18,WHITE,true);brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD_ITALIC);title.addView(brand);line(title,"Hola, Conductor Lab",11,WHITE,false);head.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         final FrameLayout[] refresh={null};refresh[0]=icon("refresh",WHITE,ManagementExperience.TEAL,25,()->operate(refresh[0],"Sincronización simulada",()->{}),"Simular sincronización");
         head.addView(refresh[0],new LinearLayout.LayoutParams(d(38),d(38)));
-        final FrameLayout[] menuRef={null};FrameLayout menu=icon("more",WHITE,ManagementExperience.BLUE,22,()->commercial.open(menuRef[0]),"Menú comercial");menuRef[0]=menu;menu.setTag("commercial-trigger");LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(d(35),d(35));mp.leftMargin=d(5);head.addView(menu,mp);
-        add(scenic,head,48,0);space(scenic,17);
-        syncLabel=text(status,10.5f,WHITE,true);syncLabel.setGravity(Gravity.CENTER);syncLabel.setShadowLayer(d(1),0,d(1),0xff07303a);add(scenic,syncLabel,19,2);add(content,scenic,-2,0);
+        final FrameLayout[] menuRef={null};FrameLayout menu=icon("more",WHITE,new int[]{0xff10d8c9,0xff007e7e,0xff003540},22,()->commercial.open(menuRef[0]),"Menú comercial");menuRef[0]=menu;menu.setTag("commercial-trigger");LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(d(35),d(35));mp.leftMargin=d(5);head.addView(menu,mp);
+        add(scenic,head,48,0);space(scenic,10);
+        syncLabel=text(status,10.5f,WHITE,true);syncLabel.setGravity(Gravity.CENTER);syncLabel.setShadowLayer(d(1),0,d(1),0xff07303a);add(scenic,syncLabel,17,2);add(content,scenic,-2,0);
         LinearLayout body=inset();content.addView(body);
         LinearLayout hero=row();hero.setPadding(d(7),d(4),d(7),d(4));surface(hero,available?ManagementExperience.AVAILABLE:ManagementExperience.ICE,available?"available":"");
         View med=ManagementReferenceArt.medallion(this,"car",available?WHITE:GREEN,available?0xff09c829:0xffe6f5ed,available?0xff006a1a:0xff8fb6b4,available);hero.addView(med,new LinearLayout.LayoutParams(d(46),d(46)));if(available)ManagementExperience.breathe(med);
         LinearLayout words=col();words.setPadding(d(7),0,0,0);TextView availabilityTitle=text(available?"● Disponible":"No disponible",19,available?WHITE:INK,true);if(available){android.text.SpannableString titleText=new android.text.SpannableString("● Disponible");titleText.setSpan(new android.text.style.ForegroundColorSpan(0xff49ff14),0,1,0);availabilityTitle.setText(titleText);}words.addView(availabilityTitle,new LinearLayout.LayoutParams(-1,-2));line(words,available?"Recibiendo solicitudes ficticias":"Avisos simulados desactivados",11,available?WHITE:MUTED,false);hero.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-        Switch toggle=new Switch(this);toggle.setChecked(available);toggle.setShowText(false);toggle.setContentDescription("Disponibilidad simulada");toggle.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff09e000,0xff839ba0}));toggle.setThumbTintList(ColorStateList.valueOf(WHITE));toggle.setOnCheckedChangeListener((v,on)->{available=on;if(sound)ManagementExperience.sound(this);render();});hero.addView(toggle,new LinearLayout.LayoutParams(d(45),d(48)));add(body,hero,58,5);
+        Switch toggle=new Switch(this);toggle.setChecked(available);toggle.setShowText(false);toggle.setContentDescription("Disponibilidad simulada");toggle.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{0xff09e000,0xff839ba0}));toggle.setThumbTintList(ColorStateList.valueOf(WHITE));toggle.setOnCheckedChangeListener((v,on)->{available=on;if(sound)ManagementExperience.sound(this);render();});hero.addView(toggle,new LinearLayout.LayoutParams(d(45),d(48)));add(body,hero,54,5);
         LinearLayout controls=row();surface(controls,ManagementExperience.ICE,"");controls.setPadding(d(4),0,d(4),0);
         controls.addView(statusCell("wifi","Monitoreo activo",connected?"Conectado":"Sin conexión",()->{connected=!connected;render();}),new LinearLayout.LayoutParams(0,-1,1));
         separator(controls);controls.addView(statusCell("shield","Emergente externo","Simulado",()->showDetail("Emergente externo","Solo simulación. No solicita permisos de superposición.")),new LinearLayout.LayoutParams(0,-1,1.10f));
-        separator(controls);controls.addView(statusCell("leaf","Modo","Laboratorio ›",this::simulationSettings),new LinearLayout.LayoutParams(0,-1,.86f));add(body,controls,40,5);
-        pair(body,profile("person","Mi perfil",ManagementExperience.IVORY,()->showDetail("Mi perfil","Conductor ficticio · Sin teléfono ni datos personales.")),profile("file","Revisar fichas",ManagementExperience.ICE,()->showDetail("Revisar fichas","Dos fichas de ejemplo, sin documentos reales.")),44);
-        TextView badge=text("LAB 0.1.4 · DATOS SIMULADOS",10,WHITE,true);badge.setGravity(Gravity.CENTER);badge.setPadding(d(9),d(3),d(9),d(3));ManagementExperience.surface(badge,ManagementExperience.AVAILABLE,20,"");LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,d(20));bp.gravity=Gravity.CENTER_HORIZONTAL;bp.bottomMargin=d(4);body.addView(badge,bp);
-        LinearLayout heading=row();LinearLayout hw=col();line(hw,"Gestión de traslados",20,WHITE,true);line(hw,"Servicio, conductores y autorizaciones",10.5f,0xffd7f7f4,false);heading.addView(hw,new LinearLayout.LayoutParams(0,-2,1));heading.addView(ManagementReferenceArt.ribbon(this),new LinearLayout.LayoutParams(d(80),d(25)));add(body,heading,-2,5);
-        pair(body,metric("document",String.valueOf(pending),"Por aprobar",ManagementExperience.METRIC,WHITE),metric("people","2","Habilitados",ManagementExperience.GREEN,INK),46);
+        separator(controls);controls.addView(statusCell("leaf","Modo","Laboratorio ›",this::simulationSettings),new LinearLayout.LayoutParams(0,-1,.86f));add(body,controls,36,4);
+        pair(body,profile("person","Mi perfil",ManagementExperience.IVORY,()->showDetail("Mi perfil","Conductor ficticio · Sin teléfono ni datos personales.")),profile("file","Revisar fichas",ManagementExperience.ICE,()->showDetail("Revisar fichas","Dos fichas de ejemplo, sin documentos reales.")),38);
+        TextView badge=text("LAB 0.1.5 · DATOS SIMULADOS",9,WHITE,true);badge.setGravity(Gravity.CENTER);badge.setPadding(d(9),d(3),d(9),d(3));ManagementExperience.surface(badge,ManagementExperience.AVAILABLE,20,"");LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,d(16));bp.gravity=Gravity.CENTER_HORIZONTAL;bp.bottomMargin=d(3);body.addView(badge,bp);
+        LinearLayout heading=row();LinearLayout hw=col();line(hw,"Gestión de traslados",20,WHITE,true);line(hw,"Servicio, conductores y autorizaciones",10.5f,0xffd7f7f4,false);heading.addView(hw,new LinearLayout.LayoutParams(0,-2,1));heading.addView(ManagementReferenceArt.ribbon(this),new LinearLayout.LayoutParams(d(80),d(25)));add(body,heading,-2,4);
+        pair(body,metric("document",String.valueOf(pending),"Por aprobar",ManagementExperience.METRIC,WHITE),metric("people","2","Habilitados",ManagementExperience.GREEN,INK),42);
         LinearLayout web=row();surface(web,ManagementExperience.AVAILABLE,"laptop");web.setPadding(d(4),0,d(5),0);web.addView(new View(this),new LinearLayout.LayoutParams(d(48),d(36)));LinearLayout wt=col();line(wt,"WEB DE PASAJEROS",9.5f,WHITE,true);line(wt,service?"● Servicio activo":"● Servicio suspendido",10,0xffd6ffdc,true);web.addView(wt,new LinearLayout.LayoutParams(0,-2,1));web.addView(ManagementReferenceArt.glyph(this,"external",WHITE,false),new LinearLayout.LayoutParams(d(16),d(16)));web.setTag("lab-service-web");web.setContentDescription("Web de pasajeros");tap(web,()->showDetail("Web de pasajeros","Vista ficticia de la web. No se abre ningún sitio."));
         final LinearLayout[] stop={null};stop[0]=tile("pause",service?"Suspender solicitudes":"Reactivar servicio","",service?ManagementExperience.DANGER:ManagementExperience.AVAILABLE,WHITE,()->new AlertDialog.Builder(this).setTitle("Simulación de servicio").setMessage("No afecta solicitudes reales.").setNegativeButton("Cancelar",null).setPositiveButton("Confirmar",(di,w)->operate(stop[0],"Estado simulado actualizado",()->{service=!service;})).show());
-        stop[0].setTag("lab-service-stop");pair(body,web,stop[0],48);
-        pair(body,module("shield","Tráfico y seguridad","Visitas y protección"),module("layers","Centro de versiones","APK y distribución"),48);
-        pair(body,module("hotel","Presentación a hoteles","Propuesta institucional"),module("bell","Alertas por conductor","Nuevas solicitudes"),48);
-        pair(body,module("people","Equipo y conductores","Roles y autorizaciones"),module("calculator","Despacho y tarifas","Precios y comisiones"),48);
-        pair(body,module("calendar","Centro de reservas","Supervisión de traslados"),module("settings","Configuración operativa","Avisos y preparación"),48);
-        LinearLayout roster=row();surface(roster,ManagementExperience.ICE,"");roster.addView(summary("shield","2","Administradores"),new LinearLayout.LayoutParams(0,-1,.96f));separator(roster);roster.addView(summary("people","2","Habilitados para conducir"),new LinearLayout.LayoutParams(0,-1,1.04f));tap(roster,()->showDetail("Equipo ficticio","2 administradores y 2 conductores habilitados de ejemplo."));add(body,roster,42,0);
+        stop[0].setTag("lab-service-stop");pair(body,web,stop[0],44);
+        pair(body,module("shield","Tráfico y seguridad","Visitas y protección"),module("layers","Centro de versiones","APK y distribución"),44);
+        pair(body,module("hotel","Presentación a hoteles","Propuesta institucional"),module("bell","Alertas por conductor","Nuevas solicitudes"),44);
+        pair(body,module("people","Equipo y conductores","Roles y autorizaciones"),module("calculator","Despacho y tarifas","Precios y comisiones"),44);
+        pair(body,module("calendar","Centro de reservas","Supervisión de traslados"),module("settings","Configuración operativa","Avisos y preparación"),44);
+        LinearLayout roster=row();surface(roster,ManagementExperience.ICE,"");roster.addView(summary("shield","2","Administradores"),new LinearLayout.LayoutParams(0,-1,.96f));separator(roster);roster.addView(summary("people","2","Habilitados para conducir"),new LinearLayout.LayoutParams(0,-1,1.04f));tap(roster,()->showDetail("Equipo ficticio","2 administradores y 2 conductores habilitados de ejemplo."));add(body,roster,38,0);
     }
     private void separator(LinearLayout r){View v=new View(this);v.setBackgroundColor(0xff91c5ce);r.addView(v,new LinearLayout.LayoutParams(d(1),d(25)));}
     private LinearLayout statusCell(String glyph,String title,String detail,Runnable action){LinearLayout r=row();r.setPadding(d(3),0,d(2),0);r.addView(ManagementReferenceArt.glyph(this,glyph,GREEN,false),new LinearLayout.LayoutParams(d(22),d(24)));LinearLayout c=col();c.setPadding(d(3),0,0,0);line(c,title,9.3f,INK,true);line(c,detail,9.3f,GREEN,true);r.addView(c,new LinearLayout.LayoutParams(0,-2,1));tap(r,action);return r;}
@@ -97,7 +111,7 @@ public final class LabActivity extends Activity {
     private LinearLayout module(String glyph,String title,String detail){final LinearLayout[] tile={null};tile[0]=tile(glyph,title,detail,ManagementExperience.palette(glyph),"hotel".equals(glyph)?INK:WHITE,()->operate(tile[0],title,()->showDetail(title,"Operación ficticia completada. Podés regresar a Gestión para probar el repintado.")));return tile[0];}
     private LinearLayout tile(String glyph,String title,String detail,int[] colors,int color,Runnable action){
         LinearLayout r=row();surface(r,colors,glyph);r.setPadding(d(7),d(3),d(5),d(3));int tint=glyph.equals("bell")||glyph.equals("settings")||glyph.equals("pause")?0xffffd232:glyph.equals("layers")?0xff8cf6ff:glyph.equals("calendar")?0xffffd8db:WHITE;
-        View g=glyph.equals("hotel")?ManagementReferenceArt.medallion(this,glyph,WHITE,0xffefb82c,0xffa97404,true):ManagementReferenceArt.glyph(this,glyph,tint,true);r.addView(g,new LinearLayout.LayoutParams(d(34),d(34)));LinearLayout c=col();c.setPadding(d(5),0,d(2),0);line(c,title,12,color,true);if(!detail.isEmpty())line(c,detail,10,color,false);r.addView(c,new LinearLayout.LayoutParams(0,-2,1));if(!detail.isEmpty())r.addView(text("›",18,color,true),new LinearLayout.LayoutParams(d(10),-2));r.setContentDescription(title);tap(r,action);return r;
+        View g=glyph.equals("hotel")?ManagementReferenceArt.medallion(this,glyph,WHITE,0xffefb82c,0xffa97404,true):ManagementReferenceArt.glyph(this,glyph,tint,true);r.addView(g,new LinearLayout.LayoutParams(d(34),d(34)));LinearLayout c=col();c.setPadding(d(5),0,d(2),0);TextView titleView=text(title,11.5f,color,true);titleView.setMaxLines(2);titleView.setIncludeFontPadding(false);c.addView(titleView,new LinearLayout.LayoutParams(-1,-2));if(!detail.isEmpty()){TextView subtitleView=text(detail,9.5f,color,false);subtitleView.setMaxLines(1);subtitleView.setEllipsize(android.text.TextUtils.TruncateAt.END);c.addView(subtitleView,new LinearLayout.LayoutParams(-1,-2));}r.addView(c,new LinearLayout.LayoutParams(0,-2,1));if(!detail.isEmpty())r.addView(text("›",18,color,true),new LinearLayout.LayoutParams(d(10),-2));r.setContentDescription(title);tap(r,action);return r;
     }
     private void operate(View source,String description,Runnable action){
         if(!source.isEnabled())return;source.setEnabled(false);ManagementExperience.Wait w=new ManagementExperience.Wait(source);waits.add(w);w.start();
@@ -138,7 +152,7 @@ public final class LabActivity extends Activity {
         @Override public CharSequence getAccessibilityClassName(){return android.widget.Button.class.getName();}
     }
     private void dock(){LinearLayout dock=row();ManagementExperience.surface(dock,ManagementExperience.DOCK,0,"dock");dock.setPadding(d(8),d(3),d(8),d(3));for(int i=0;i<TABS.length;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(54),1);if(i>0)lp.leftMargin=d(2);dock.addView(new NavButton(i),lp);}root.addView(dock,new LinearLayout.LayoutParams(-1,d(60)));}
-    @Override public void onBackPressed(){if(commercial!=null&&commercial.overlay!=null){commercial.close();return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(commercial!=null&&commercial.overlay!=null){commercial.dismissSoft();return;}super.onBackPressed();}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(root!=null)ManagementExperience.restoreTree(root);}
     @Override protected void onDestroy(){generation++;handler.removeCallbacksAndMessages(null);for(ManagementExperience.Wait w:waits)w.stop(false);waits.clear();super.onDestroy();}
 }
