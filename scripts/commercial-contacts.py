@@ -43,43 +43,12 @@ with tempfile.TemporaryDirectory() as work:
 verify(app['live_url'](api,new))
 require(app['latest'](api)==new and app['active'](api)==active and app['setting']('driver_app_active')==general,'Concurrent change')
 
-# Diagnose provisioning independently of the APK build, without accessing customer data.
-import gzip, urllib.request, urllib.error
+# Measure byte-identical data literals in the deployed composition. No script content in logs.
+import gzip
 from collections import Counter
-print('Compressed module',len(gzip.compress(target.encode())))
-print('Binding types',dict(Counter(v['type'] for v in bindings.values())))
-for key,binding in bindings.items():
-    if binding['type']=='d1':
-        db=app['provider']('/d1/database/'+(binding.get('id') or binding['database_id']))
-        print('D1 metadata',key,db.get('version'),db.get('jurisdiction'))
-    if binding['type']=='service':
-        service=binding['service']
-        deployed=app['active'](service)
-        parts=app['files_on_worker'](service,deployed)
-        require(service==app['ORIGIN'] and b'export class PrivateDownloads extends WorkerEntrypoint' in parts['worker.mjs'],'Missing entrypoint')
-        print('Existing service target verified',deployed)
-print('Latest version identity verified',new)
-print('Script settings keys',sorted(app['provider'](app['worker_path'](api)+'/settings')))
-print('Current version',app['active'](api))
-if active!=new:
-    require(active==baseline and app['latest'](api)==new and app['active'](api)==baseline,'Concurrent change')
-    url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api+'/deployments'
-    request=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json','User-Agent':'Via-Release-QA/1.0'},
-        data=json.dumps({'strategy':'percentage','versions':[{'version_id':new,'percentage':100}]}).encode())
-    try:
-        with urllib.request.urlopen(request,timeout=90) as resp:require(json.load(resp)['success'],'Activation rejected')
-    except urllib.error.HTTPError as e:
-        print('Activation status',e.code,'ray', e.headers.get('cf-ray'),'date',e.headers.get('date'),'errors',[item.get('code') for item in json.load(e).get('errors',[])])
-        print('Verified active after failure',app['active'](api))
-        raise
-try:
-    for _ in range(12):
-        if app['active'](api)==new: break
-        time.sleep(3)
-    verify(app['live_url'](api))
-    require(app['files_on_worker'](api,new)['index.mjs']==target.encode(),'Active content differs')
-    require(app['setting']('driver_app_active')==general,'General changed')
-    print('CONTACTS_LIVE_OK',new,'100%',digest,'previous',baseline)
-except Exception:
-    if app['active'](api)==new and active==baseline:app['promote'](api,new,baseline)
-    raise
+for pattern in [r'[a-zA-Z0-9+/=]{3000,}',r"""["'][a-zA-Z0-9+/=]{3000,}["']""",r"""["']data:image/[a-z]+;base64,[a-zA-Z0-9+/=]{3000,}["']"""]:
+    counts=Counter(re.findall(pattern,target))
+    print('Literal inventory',len(counts),sorted([(len(k),n) for k,n in counts.items()],reverse=True)[:12])
+print('Compressed sizes by level',[(n,len(gzip.compress(target.encode(),compresslevel=n))) for n in (1,5,6,9)])
+print('Placement mode',app['provider'](app['worker_path'](api)+'/settings').get('placement',{}).get('mode'))
+print('Active unchanged',app['active'](api)==baseline)
