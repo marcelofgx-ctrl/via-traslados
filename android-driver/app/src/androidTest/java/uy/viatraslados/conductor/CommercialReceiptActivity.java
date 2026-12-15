@@ -18,7 +18,7 @@ public final class CommercialReceiptActivity extends Activity {
         if(!focused||reported||done==null)return;
         reported=true;
         android.os.ResultReceiver result=getIntent().getParcelableExtra("qaResult");
-        if(result==null){finish();return;}
+        if(result==null){if(!Intent.ACTION_SEND.equals(getIntent().getAction()))finish();return;}
         int[] at=new int[2];done.getLocationOnScreen(at);
         Bundle receipt=new Bundle();
         receipt.putString("status",done.getText().toString());
