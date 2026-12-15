@@ -180,10 +180,7 @@ final class CommercialShareFlow {
     }
     File write(String filename,byte[] bytes)throws IOException{
         File folder=new File(a.getCacheDir(),"commercial_share");if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("No se pudo preparar el archivo");
-        File[] files=folder.listFiles();if(files!=null)for(File f:files)if(f.isFile()&&System.currentTimeMillis()-f.lastModified()>86400000L){
-            try{a.revokeUriPermission(FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",f),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
-            f.delete();
-        }
+        File[] files=folder.listFiles();if(files!=null)for(File f:files)if(f.isFile()&&System.currentTimeMillis()-f.lastModified()>86400000L)f.delete();
         File file=new File(folder,filename);try(FileOutputStream out=new FileOutputStream(file)){out.write(bytes);}return file;
     }
     static byte[] image(Bitmap b,Bitmap.CompressFormat format)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();if(!b.compress(format,95,out))throw new IOException("Imagen no disponible");return out.toByteArray();}
@@ -259,20 +256,13 @@ final class CommercialShareFlow {
         for(String pkg:new String[]{"com.whatsapp","com.whatsapp.w4b"}){
             if(!checkSession())return false;
             Intent target=new Intent(intent).setPackage(pkg);
-            Uri uri=target.getParcelableExtra(Intent.EXTRA_STREAM);
-            boolean grant=false;
             try{
-                // Samsung and certain client versions expect an explicit read grant in addition
-                // to ClipData and FLAG_GRANT_READ_URI_PERMISSION. Only the target gets it.
-                if(uri!=null&&"content".equals(uri.getScheme())){
-                    try{a.grantUriPermission(pkg,uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);grant=true;}
-                    catch(RuntimeException unavailable){android.util.Log.i("ViaCommercial","handoff: explicit grant unavailable for "+pkg+"; trying intent grant");}
-                }
+                // ACTION_SEND + matching ClipData + FLAG_GRANT_READ_URI_PERMISSION
+                // grants read access for the receiving activity's task, not indefinitely.
                 activityLauncher.accept(target);
                 android.util.Log.i("ViaCommercial","handoff: Android accepted "+pkg);
                 return true;
             }catch(RuntimeException unavailable){
-                if(grant&&uri!=null)try{a.revokeUriPermission(pkg,uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
                 android.util.Log.w("ViaCommercial","handoff: "+pkg+" unavailable ("+unavailable.getClass().getSimpleName()+")");
             }
         }
