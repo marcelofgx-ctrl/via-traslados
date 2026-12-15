@@ -180,7 +180,10 @@ final class CommercialShareFlow {
     }
     File write(String filename,byte[] bytes)throws IOException{
         File folder=new File(a.getCacheDir(),"commercial_share");if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("No se pudo preparar el archivo");
-        File[] files=folder.listFiles();if(files!=null)for(File f:files)if(f.isFile()&&System.currentTimeMillis()-f.lastModified()>86400000L)f.delete();
+        File[] files=folder.listFiles();if(files!=null)for(File f:files)if(f.isFile()&&System.currentTimeMillis()-f.lastModified()>86400000L){
+            try{a.revokeUriPermission(FileProvider.getUriForFile(a,a.getPackageName()+".profilephotos",f),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
+            f.delete();
+        }
         File file=new File(folder,filename);try(FileOutputStream out=new FileOutputStream(file)){out.write(bytes);}return file;
     }
     static byte[] image(Bitmap b,Bitmap.CompressFormat format)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();if(!b.compress(format,95,out))throw new IOException("Imagen no disponible");return out.toByteArray();}
@@ -231,34 +234,47 @@ final class CommercialShareFlow {
         if(!checkSession())return;
         activityLauncher.accept(shareChooser(intent,title));
     }
-    // Request Android's read grant only for the chosen target. Never grant every installed app.
+    // Reuse the native Android sharing contract from the previously working releases.
+    // Explicit package launch first; Android sharesheet is an intentional recovery path for
+    // Samsung Dual Messenger, work profiles, nonstandard installations and restricted resolution.
     boolean launchWhatsApp(Intent intent){
         if(!checkSession())return false;
         if(tryWhatsApp(intent))return true;
-        // Some clients register only the VCF-specific MIME. Reuse the exact original logo and bytes.
         if("application/octet-stream".equals(intent.getType())&&intent.getClipData()!=null){
             ClipData clip=intent.getClipData();
             Intent vcard=new Intent(intent).setType("text/x-vcard");
             vcard.setClipData(new ClipData(clip.getDescription().getLabel(),new String[]{"text/x-vcard"},clip.getItemAt(0)));
             if(tryWhatsApp(vcard))return true;
         }
-        Toast.makeText(a,"WhatsApp y WhatsApp Business no pudieron abrir el archivo. Revisá la instalación y los permisos.",Toast.LENGTH_LONG).show();
-        return false;
+        if(!checkSession())return false;
+        try{
+            Toast.makeText(a,"Elegí WhatsApp en el selector de Android.",Toast.LENGTH_LONG).show();
+            activityLauncher.accept(shareChooser(intent,"Elegí WhatsApp"));return true;
+        }catch(RuntimeException unavailable){
+            android.util.Log.w("ViaCommercial","handoff: chooser unavailable ("+unavailable.getClass().getSimpleName()+")");
+            Toast.makeText(a,"No se pudo abrir WhatsApp ni el selector. Podés guardar el archivo y compartirlo desde la galería.",Toast.LENGTH_LONG).show();return false;
+        }
     }
     private boolean tryWhatsApp(Intent intent){
-        Intent standard=new Intent(intent).setPackage("com.whatsapp");
-        Intent business=new Intent(intent).setPackage("com.whatsapp.w4b");
-        android.content.pm.PackageManager pm=a.getPackageManager();
-        if(standard.resolveActivity(pm)!=null&&business.resolveActivity(pm)!=null){
-            Intent choice=shareChooser(standard,"Elegí WhatsApp");
-            choice.putExtra(Intent.EXTRA_INITIAL_INTENTS,new Intent[]{business});
-            try{activityLauncher.accept(choice);return true;}
-            catch(android.content.ActivityNotFoundException|SecurityException unavailable){/* Try individually. */}
-        }
-        for(Intent target:new Intent[]{standard,business}){
+        for(String pkg:new String[]{"com.whatsapp","com.whatsapp.w4b"}){
             if(!checkSession())return false;
-            try{activityLauncher.accept(target);return true;}
-            catch(android.content.ActivityNotFoundException|SecurityException unavailable){/* Try the other package. */}
+            Intent target=new Intent(intent).setPackage(pkg);
+            Uri uri=target.getParcelableExtra(Intent.EXTRA_STREAM);
+            boolean grant=false;
+            try{
+                // Samsung and certain client versions expect an explicit read grant in addition
+                // to ClipData and FLAG_GRANT_READ_URI_PERMISSION. Only the target gets it.
+                if(uri!=null&&"content".equals(uri.getScheme())){
+                    try{a.grantUriPermission(pkg,uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);grant=true;}
+                    catch(RuntimeException unavailable){android.util.Log.i("ViaCommercial","handoff: explicit grant unavailable for "+pkg+"; trying intent grant");}
+                }
+                activityLauncher.accept(target);
+                android.util.Log.i("ViaCommercial","handoff: Android accepted "+pkg);
+                return true;
+            }catch(RuntimeException unavailable){
+                if(grant&&uri!=null)try{a.revokeUriPermission(pkg,uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
+                android.util.Log.w("ViaCommercial","handoff: "+pkg+" unavailable ("+unavailable.getClass().getSimpleName()+")");
+            }
         }
         return false;
     }
