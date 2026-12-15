@@ -177,24 +177,35 @@ final class CommercialCenter {
             page(title(kind),kind==CommercialCards.PERSONAL?"Tu presentación personal de Vía Traslados":"Reservá tu viaje con anticipación",()->allowed(kind),body->{
                 preview(body,image,"Tarjeta Vía Traslados con QR institucional",this::qr);
                 java.util.ArrayList<View> actions=new java.util.ArrayList<>();
-                actions.add(glass.tile("whatsapp","WhatsApp",()->sendCard(kind,image)));
+                View whatsapp=glass.tile("whatsapp","WhatsApp",()->sendDirect(kind,image,defaultMessage(kind)));
+                // Keep optional editing without adding a second mandatory WhatsApp tap.
+                whatsapp.setOnLongClickListener(v->{if(allowed(kind)){sendCard(kind,image);return true;}return false;});
+                actions.add(whatsapp);
                 actions.add(glass.tile("download","Guardar",()->{if(allowed(kind))flow.download(image,null,false,()->allowed(kind));}));
                 actions.add(glass.tile("qr","QR",this::qr));
                 actions.add(glass.tile("share","Compartir",()->{if(allowed(kind)){try{flow.chooser(flow.cardAttachment(image,CommercialShareFlow.MESSAGE),"Compartir tarjeta");flow.record("Tarjeta · Selector abierto");}catch(Exception e){toast("No se pudo compartir.");}}}));
                 if(kind==CommercialCards.PERSONAL){
                     actions.add(glass.tile("nfc","NFC",()->{if(allowed(kind)){closeAll();CommercialNfc.open(a,()->allowed(kind),CommercialNfc.personalMessage(flow),true);}}));
-                    actions.add(glass.tile("contact","VCF",()->{if(allowed(kind))flow.sendRich(flow.photo(null),true);}));
+                    actions.add(glass.tile("contact","VCF",()->{if(allowed(kind)){closeAll();flow.sendRich(flow.photo(null),true);}}));
                 }else if(kind==CommercialCards.GENERIC)actions.add(glass.tile("nfc","NFC",this::nfc));
                 glass.tiles(body,actions.toArray(new View[0]));
             });
         }catch(Exception e){toast(kind==CommercialCards.TEAM?"No se encontraron los dos números comerciales completos. Actualizá los datos y volvé a intentar.":"No se pudo preparar la tarjeta. Revisá tu contacto.");}
     }
+    private String defaultMessage(int kind){return kind==CommercialCards.PERSONAL?"¡Hola! Soy "+CommercialShareFlow.firstName(flow.name)+", de Vía Traslados.":CommercialShareFlow.MESSAGE;}
+    private void sendDirect(int kind,Bitmap image,String message){
+        if(!allowed(kind)){toast("Tu sesión ya no permite usar esta tarjeta.");return;}
+        // Do not leave the full-screen translucent dialog in front of the OS share target.
+        // The activity still owns the session and performs the external launch.
+        closeAll();
+        flow.send(image,null,false,message);
+    }
     void sendCard(int kind,Bitmap image){
         if(!allowed(kind)){toast("Tu sesión ya no permite usar esta tarjeta.");return;}
         page("Enviar tarjeta","Editá el mensaje antes de compartir",()->allowed(kind),body->{
             EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(CommercialPremiumUi.INK);msg.setMinLines(2);msg.setMaxLines(4);
-            msg.setText(kind==CommercialCards.PERSONAL?"¡Hola! Soy "+CommercialShareFlow.firstName(flow.name)+", de Vía Traslados.":CommercialShareFlow.MESSAGE);msg.setContentDescription("Mensaje de la tarjeta");glass.add(body,msg,-2,6);
-            glass.tiles(body,glass.tile("whatsapp","WhatsApp",()->{if(allowed(kind))flow.send(image,null,false,msg.getText().toString());}),glass.tile("close","Volver",()->card(kind)));
+            msg.setText(defaultMessage(kind));msg.setContentDescription("Mensaje de la tarjeta");glass.add(body,msg,-2,6);
+            glass.tiles(body,glass.tile("whatsapp","WhatsApp",()->sendDirect(kind,image,msg.getText().toString())),glass.tile("close","Volver",()->card(kind)));
         });
     }
     void configureTeam(){
