@@ -154,7 +154,7 @@ final class CommercialCenter {
         View connector=new View(a){@Override protected void onDraw(Canvas c){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float w=getWidth(),h=getHeight();p.setShader(new LinearGradient(0,0,w,0,new int[]{0xffa9d1ca,0xff81e6d4},null,Shader.TileMode.CLAMP));Path q=new Path();q.moveTo(0,0);q.cubicTo(w*.30f,h*.40f,w*.70f,h*.40f,w,0);q.lineTo(w,h);q.cubicTo(w*.70f,h*.60f,w*.30f,h*.60f,0,h);q.close();c.drawPath(q,p);}};
         connector.setTag("commercial-connector");FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(glass.d(13),glass.d(21),Gravity.TOP|Gravity.RIGHT);cp.rightMargin=width+glass.d(2);cp.topMargin=top+glass.d(offset+22);overlay.addView(connector,cp);glass.appear(connector,4,0,210);
     }
-    void shareQr(){try{if(allowed(CommercialCards.GENERIC)){flow.chooser(flow.cardAttachment(flow.officialQr(),CommercialShareFlow.WEB),"Compartir QR");flow.record("QR · Selector abierto");}}catch(Exception e){toast("No se pudo compartir el QR.");}}
+    void shareQr(){try{if(allowed(CommercialCards.GENERIC)){android.content.Intent intent=flow.cardAttachment(flow.officialQr(),CommercialShareFlow.WEB);closeAll();flow.chooser(intent,"Compartir QR");flow.record("QR · Selector abierto");}}catch(Exception e){toast("No se pudo compartir el QR.");}}
     void activity(){page("Actividad comercial","Acciones locales · no confirma entregas",body->flow.historyContent(body));}
     void nfcHelp(){page("Cómo funciona NFC","Compartí Vía Traslados",body->{ui.line(body,"Programá una etiqueta física compatible con la web. El pasajero podrá leerla con su teléfono. Para compartir directamente entre teléfonos usá QR o Compartir.",13,CommercialPremiumUi.INK,false);glass.tiles(body,glass.tile("nfc","Preparar etiqueta",this::nfc),glass.tile("qr","Mostrar QR",this::qr));});}
     Bitmap make(int kind)throws Exception{
@@ -183,7 +183,7 @@ final class CommercialCenter {
                 actions.add(whatsapp);
                 actions.add(glass.tile("download","Guardar",()->{if(allowed(kind))flow.download(image,null,false,()->allowed(kind));}));
                 actions.add(glass.tile("qr","QR",this::qr));
-                actions.add(glass.tile("share","Compartir",()->{if(allowed(kind)){try{flow.chooser(flow.cardAttachment(image,CommercialShareFlow.MESSAGE),"Compartir tarjeta");flow.record("Tarjeta · Selector abierto");}catch(Exception e){toast("No se pudo compartir.");}}}));
+                actions.add(glass.tile("share","Compartir",()->{if(allowed(kind)){try{android.content.Intent intent=flow.cardAttachment(image,CommercialShareFlow.MESSAGE);closeAll();flow.chooser(intent,"Compartir tarjeta");flow.record("Tarjeta · Selector abierto");}catch(Exception e){toast("No se pudo compartir.");}}}));
                 if(kind==CommercialCards.PERSONAL){
                     actions.add(glass.tile("nfc","NFC",()->{if(allowed(kind)){closeAll();CommercialNfc.open(a,()->allowed(kind),CommercialNfc.personalMessage(flow),true);}}));
                     actions.add(glass.tile("contact","VCF",()->{if(allowed(kind)){closeAll();flow.sendRich(flow.photo(null),true);}}));
@@ -234,7 +234,7 @@ final class CommercialCenter {
     }
     void nearby(int kind){
         if(!allowed(kind)){toast("Tu sesión ya no permite usar esta tarjeta.");return;}
-        try{flow.chooser(flow.cardAttachment(make(kind),CommercialShareFlow.MESSAGE),"Compartir cerca");flow.record("Compartir tarjeta");}
+        try{android.content.Intent intent=flow.cardAttachment(make(kind),CommercialShareFlow.MESSAGE);closeAll();flow.chooser(intent,"Compartir cerca");flow.record("Compartir tarjeta");}
         catch(Exception e){toast("No se pudo compartir la tarjeta.");}
     }
     void qr(){
@@ -245,7 +245,7 @@ final class CommercialCenter {
                 ImageView img=new ImageView(a);img.setImageBitmap(original);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setContentDescription("QR oficial a viatraslados.com");img.setBackgroundColor(Color.WHITE);ui.append(body,img,238,8);
                 ui.line(body,"viatraslados.com",19,CommercialPremiumUi.INK,true);
                 glass.tiles(body,glass.tile("share","Compartir",this::shareQr),glass.tile("download","Guardar",()->flow.download(original,null,false)),glass.tile("globe","Abrir web",()->{
-                    try{a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(CommercialShareFlow.WEB)));}
+                    try{closeAll();a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(CommercialShareFlow.WEB)));}
                     catch(RuntimeException unavailable){toast("No se pudo abrir viatraslados.com. Revisá tu navegador.");}
                 }));
             });
