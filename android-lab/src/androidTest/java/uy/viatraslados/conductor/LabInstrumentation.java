@@ -32,6 +32,38 @@ public final class LabInstrumentation extends Instrumentation {
         for(int i=0;i<5;i++){Rect rr=regions[i];check(rr.left>=0&&rr.top>=0&&rr.right<=image.getWidth()&&rr.bottom<=image.getHeight(),"caption clipped "+i);int white=0;for(int y=rr.top;y<rr.bottom;y++)for(int x=rr.left;x<rr.right;x++){int color=image.getPixel(x,y);if(Color.red(color)>220&&Color.green(color)>220&&Color.blue(color)>220)white++;}check(white>30,"caption not rendered in real screenshot "+i+" "+white);}
         try(OutputStream out=new FileOutputStream(new File(a.getFilesDir(),name))){check(image.compress(Bitmap.CompressFormat.PNG,100,out),"write screenshot");}finally{image.recycle();}
     }
+    private View tagged(LabActivity a,String key){return a.getWindow().getDecorView().findViewWithTag("commercial-"+key);}
+    private void commercialClick(LabActivity a,String key){runOnMainSync(()->{View v=tagged(a,key);check(v!=null&&v.isShown(),"commercial missing "+key);check(v.performClick(),"commercial click "+key);});waitForIdleSync();}
+    private void commercialTest(LabActivity a)throws Exception{
+        for(int role=0;role<3;role++){
+            final int r=role;runOnMainSync(()->a.commercial.role=r);
+            commercialClick(a,"trigger");commercialClick(a,"Tarjetas");
+            runOnMainSync(()->{
+                check((tagged(a,"Mi tarjeta personalizada")!=null)==(r==2),"personal permission");
+                check((tagged(a,"Tarjeta institucional")!=null)==(r>=1),"institutional permission");
+                check((tagged(a,"Configuración comercial")!=null)==(r==2),"config permission");
+                check(tagged(a,"Tarjeta Vía Traslados")!=null,"generic permitted");
+                View p=tagged(a,"menu"),q=tagged(a,"submenu");int[] x=new int[2],y=new int[2];p.getLocationOnScreen(x);q.getLocationOnScreen(y);check(y[0]+q.getWidth()<=x[0],"cascades must fit without overlap");
+            });
+            commercialClick(a,"Tarjeta Vía Traslados");runOnMainSync(()->check(tagged(a,"VCF")==null,"no private contact in generic"));
+            commercialClick(a,"Guardar");check(new File(a.getFilesDir(),"tarjeta-0.png").length()>1024,"actual local PNG export");
+            commercialClick(a,"Cerrar ventana");
+        }
+        commercialClick(a,"trigger");commercialClick(a,"Tarjetas");commercialClick(a,"Mi tarjeta personalizada");
+        runOnMainSync(()->check(tagged(a,"VCF")!=null&&tagged(a,"NFC")!=null,"personal actions"));
+        commercialClick(a,"VCF");commercialClick(a,"Guardar VCF");check(new File(a.getFilesDir(),"lab-contact.vcf").length()>40,"actual VCF export");
+        commercialClick(a,"Cerrar ventana");
+        commercialClick(a,"trigger");commercialClick(a,"NFC");commercialClick(a,"Etiqueta Vía Traslados");commercialClick(a,"Simular lectura y escritura");
+        runOnMainSync(()->check(find(a.getWindow().getDecorView(),"Etiqueta simulada · verificada")!=null,"NFC simulation state"));
+        commercialClick(a,"Cerrar ventana");
+        commercialClick(a,"trigger");commercialClick(a,"Código QR");commercialClick(a,"Mostrar QR");commercialClick(a,"Guardar");check(new File(a.getFilesDir(),"qr.png").length()>100,"verified QR exported");
+        commercialClick(a,"Cerrar ventana");
+        commercialClick(a,"trigger");commercialClick(a,"Configuración comercial");commercialClick(a,"Guardar configuración local");commercialClick(a,"Cerrar ventana");
+        commercialClick(a,"trigger");commercialClick(a,"Actividad");runOnMainSync(()->check(a.commercial.history.size()>=6,"local activity recorded"));commercialClick(a,"Cerrar ventana");
+        nav(a,1);commercialClick(a,"trigger");commercialClick(a,"Tarjetas");commercialClick(a,"Tarjeta Vía Traslados");commercialClick(a,"WhatsApp");commercialClick(a,"Simular apertura del selector");
+        runOnMainSync(()->check(find(a.getWindow().getDecorView(),"Solicitudes ficticias: 0")!=null,"return to original tab"));
+        nav(a,0);
+    }
     @Override public void onStart(){Bundle result=new Bundle();LabActivity activity=null;try{
         float[] hsv=new float[3];
         for(int[] palette:new int[][]{ManagementExperience.INDIGO,ManagementExperience.VIOLET,ManagementExperience.ALERT,ManagementExperience.DANGER,ManagementExperience.METRIC}){
@@ -40,11 +72,11 @@ public final class LabInstrumentation extends Instrumentation {
         Context c=getTargetContext();check("uy.viatraslados.lab".equals(c.getPackageName()),"isolated package");
         PackageInfo p=c.getPackageManager().getPackageInfo(c.getPackageName(),PackageManager.GET_PERMISSIONS|PackageManager.GET_SERVICES|PackageManager.GET_PROVIDERS);
         check(p.requestedPermissions==null||p.requestedPermissions.length==0,"lab must have no permissions");check(p.services==null||p.services.length==0,"no services");check(p.providers==null||p.providers.length==0,"no providers");
-        activity=(LabActivity)startActivitySync(new Intent(c,LabActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitForIdleSync();snapshot(activity,"lab-gestion.png");
+        activity=(LabActivity)startActivitySync(new Intent(c,LabActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));waitForIdleSync();snapshot(activity,"lab-gestion.png");commercialTest(activity);
         nav(activity,1);click(activity,"Nueva solicitud de ejemplo");click(activity,"Aceptar solicitud ficticia");nav(activity,2);click(activity,"Finalizar traslado de ejemplo");nav(activity,3);
         final LabActivity a=activity;runOnMainSync(()->check(find(a.getWindow().getDecorView(),"Traslados de prueba finalizados: 1")!=null,"synthetic workflow"));
         nav(activity,4);nav(activity,0);snapshot(activity,"lab-gestion-return.png");
-        result.putString("stream","\nLAB_OFFLINE_OK: no permissions, equal service card widths and heights, actual navigation captions, synthetic request/trip/history workflow and return screenshot\n");
+        result.putString("stream","\nLAB_OFFLINE_OK: no permissions, equal service card widths and heights, actual navigation captions, synthetic request/trip/history workflow, cascading commercial menu roles, PNG/VCF/QR exports, NFC simulation and return screenshot\n");
         finish(Activity.RESULT_OK,result);
     }catch(Throwable t){result.putString("stream","\nLAB_FAILED: "+android.util.Log.getStackTraceString(t));finish(Activity.RESULT_CANCELED,result);}finally{if(activity!=null){final LabActivity a=activity;runOnMainSync(a::finish);}}}
 }
