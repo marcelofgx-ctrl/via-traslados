@@ -34,47 +34,106 @@ final class LabCommercial {
             if(key.equals("qr")){for(int[] q:new int[][]{{2,2},{15,2},{2,15}}){c.drawRect(q[0],q[1],q[0]+7,q[1]+7,p);c.drawRect(q[0]+2,q[1]+2,q[0]+5,q[1]+5,p);}c.drawLine(13,13,20,13,p);c.drawLine(17,16,17,22,p);c.drawLine(21,18,21,22,p);}
             else if(key.equals("nfc")){c.drawCircle(5,12,1,p);for(int i=0;i<3;i++){int r=4+i*4;c.drawArc(5-r,12-r,5+r,12+r,-63,126,false,p);}}
             else if(key.equals("share")){c.drawCircle(5,12,2.5f,p);c.drawCircle(19,5,2.5f,p);c.drawCircle(19,19,2.5f,p);c.drawLine(7,11,16.5f,6,p);c.drawLine(7,13,16.5f,18,p);}
+            else if(key.equals("activity")){for(int i=0;i<3;i++){float left=3+i*7;c.drawRoundRect(left,20-(i+1)*5,left+4,21,1.2f,1.2f,p);}}
+            else if(key.equals("tag")){Path q=new Path();q.moveTo(3,12);q.lineTo(12,3);q.lineTo(21,3);q.lineTo(21,12);q.lineTo(12,21);q.close();c.drawPath(q,p);c.drawCircle(16,8,1.6f,p);c.drawLine(8,13,13,8,p);c.drawLine(11,16,16,11,p);}
+            else if(key.equals("info")){c.drawCircle(12,12,10,p);c.drawCircle(12,7,.8f,p);c.drawLine(12,11,12,17,p);c.drawLine(10,17,14,17,p);}
+            else if(key.equals("team")){c.drawCircle(8,7,3,p);c.drawCircle(17,8,2.6f,p);c.drawArc(1,12,15,23,180,180,false,p);c.drawArc(12,13,23,22,180,180,false,p);}
             else if(key.equals("close")){c.drawLine(6,6,18,18,p);c.drawLine(18,6,6,18,p);}
             else CommercialPremiumUi.draw(c,key,p);c.restore();
         }
     };}
-    LinearLayout panel(){LinearLayout p=col();p.setPadding(d(9),d(9),d(9),d(9));p.setBackground(bg(0xfffcffff,0xffc2ede5,20));p.setElevation(d(8));return p;}
+    // Native-resolution glass, specular highlights and curved reflections.
+    android.graphics.drawable.Drawable glass(int mode,int radius,int[] colors){
+        return new android.graphics.drawable.Drawable(){
+            final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);
+            @Override public void draw(Canvas canvas){
+                RectF r=new RectF(getBounds());r.inset(d(.65f),d(.65f));float w=r.width(),h=r.height(),rr=d(radius);if(w<=0||h<=0)return;
+                Path mask=new Path();mask.addRoundRect(r,rr,rr,Path.Direction.CW);
+                int save=canvas.save();canvas.clipPath(mask);
+                paint.setStyle(Paint.Style.FILL);paint.setShader(new LinearGradient(r.left,r.top,r.right,r.bottom,colors,null,Shader.TileMode.CLAMP));canvas.drawPath(mask,paint);
+                paint.setShader(new RadialGradient(r.left+w*.2f,r.top+h*.08f,Math.max(w,h)*.83f,new int[]{mode==0?0xbfffffff:0x65ffffff,0x00ffffff},null,Shader.TileMode.CLAMP));canvas.drawPath(mask,paint);
+                Path gloss=new Path();gloss.moveTo(r.left,r.top);gloss.lineTo(r.right,r.top);gloss.lineTo(r.right,r.top+h*.23f);gloss.cubicTo(r.left+w*.64f,r.top+h*.02f,r.left+w*.45f,r.top+h*.63f,r.left,r.top+h*.48f);gloss.close();
+                paint.setShader(new LinearGradient(0,r.top,0,r.top+h*.55f,new int[]{0x8cffffff,0x05ffffff},null,Shader.TileMode.CLAMP));canvas.drawPath(gloss,paint);
+                if(mode==2||mode==3){Path wave=new Path();wave.moveTo(r.left,r.bottom);wave.cubicTo(r.left+w*.35f,r.bottom+h*.05f,r.left+w*.53f,r.top+h*.43f,r.right,r.top+h*.64f);wave.lineTo(r.right,r.bottom);wave.close();paint.setShader(new LinearGradient(r.left,r.bottom,r.right,r.top+h*.45f,new int[]{0x0000eacb,0x8900eacb,0x00ffffff},null,Shader.TileMode.CLAMP));canvas.drawPath(wave,paint);}
+                canvas.restoreToCount(save);paint.setShader(null);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(mode==2?1.6f:1f));paint.setColor(mode==2?0xff89fff0:mode==3?0xff7ee4dc:0xeaffffff);canvas.drawRoundRect(r,rr,rr,paint);
+                r.inset(d(1.3f),d(1.3f));paint.setStrokeWidth(d(.65f));paint.setColor(mode==2?0xff00bdab:0x557aaeb1);canvas.drawRoundRect(r,Math.max(0,rr-d(1)),Math.max(0,rr-d(1)),paint);paint.setStyle(Paint.Style.FILL);
+            }
+            @Override public void setAlpha(int alpha){}
+            @Override public void setColorFilter(ColorFilter filter){}
+            @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+        };
+    }
+    int[] iconColors(String key){
+        switch(key){
+            case "qr":return new int[]{0xff32b9d2,0xff007a99,0xff00394f};
+            case "nfc":case "tag":return new int[]{0xff00cfb3,0xff008678,0xff003d44};
+            case "clock":case "activity":return new int[]{0xffbc9ef8,0xff7058b4,0xff342466};
+            case "settings":return new int[]{0xff5ed1e8,0xff08758d,0xff003c55};
+            case "whatsapp":return new int[]{0xff47ee94,0xff08a45f,0xff005f45};
+            case "share":return new int[]{0xff9ca9f1,0xff6565ae,0xff3c377e};
+            case "download":return new int[]{0xff5ccce9,0xff007d9e,0xff003e62};
+            default:return new int[]{0xff63d8ce,0xff008c86,0xff003b43};
+        }
+    }
+    FrameLayout jewel(String key,boolean selected){FrameLayout g=new FrameLayout(a);g.setBackground(glass(3,11,iconColors(key)));g.setElevation(d(selected?5:3));g.addView(glyph(key,Color.WHITE),new FrameLayout.LayoutParams(-1,-1));return g;}
+    LinearLayout panel(){LinearLayout p=col();p.setPadding(d(8),d(9),d(8),d(9));p.setBackground(glass(0,23,new int[]{0xfff8ffff,0xffd7eef1,0xff8acfcf}));p.setElevation(d(10));return p;}
     void close(){if(overlay!=null)host.removeView(overlay);overlay=null;primary=secondary=null;}
     void base(){close();overlay=new FrameLayout(a);overlay.setBackgroundColor(0x12002c30);overlay.setOnClickListener(v->close());host.addView(overlay,new FrameLayout.LayoutParams(-1,-1));}
+    String subtitle(String label){
+        switch(label){
+            case "Tarjetas":return "Presentación y contacto";
+            case "Código QR":return "Escanear y compartir";
+            case "NFC":return "Etiqueta y proximidad";
+            case "Actividad":return "Historial de acciones";
+            case "Configuración comercial":return "Contactos y presentación";
+            case "Etiqueta Vía Traslados":return "Configurar o preparar";
+            case "Cómo funciona":return "Guía rápida de uso";
+            default:return "";
+        }
+    }
     View option(String icon,String label,boolean selected,boolean cascade,Runnable action){
-        LinearLayout r=row();r.setPadding(d(5),d(3),d(4),d(3));r.setBackground(bg(selected?0xffb1e7dc:0xfffafffe,selected?0xff7ed6ca:0xffd9f2ee,12));
-        FrameLayout g=new FrameLayout(a);g.setBackground(bg(0xff24a99b,0xff005b62,9));g.addView(glyph(icon,Color.WHITE),new FrameLayout.LayoutParams(-1,-1));r.addView(g,new LinearLayout.LayoutParams(d(31),d(31)));
-        TextView t=text(label,12,true);t.setPadding(d(6),0,0,0);t.setMaxLines(3);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
-        if(cascade)r.addView(text("‹",19,true),new LinearLayout.LayoutParams(d(12),-2));click(r,label,action);return r;
+        LinearLayout r=row();r.setPadding(d(6),d(3),d(5),d(3));
+        r.setBackground(glass(selected?2:1,15,selected?new int[]{0xff007d78,0xff004e51,0xff002c35}:new int[]{0xfffcffff,0xffe2f2f4,0xffbce1e5}));r.setElevation(d(selected?4:1.5f));
+        FrameLayout g=jewel(icon,selected);r.addView(g,new LinearLayout.LayoutParams(d(33),d(33)));
+        LinearLayout lines=col();lines.setPadding(d(6),0,0,0);
+        TextView t=text(label,12.7f,true);t.setTextColor(selected?Color.WHITE:0xff082e37);t.setMaxLines(2);t.setIncludeFontPadding(false);lines.addView(t);
+        String desc=subtitle(label);if(!desc.isEmpty()){TextView sub=text(desc,9.2f,false);sub.setTextColor(selected?0xffd5fffa:0xff284f57);sub.setMaxLines(2);sub.setIncludeFontPadding(false);lines.addView(sub);}
+        r.addView(lines,new LinearLayout.LayoutParams(0,-2,1));
+        if(cascade||label.equals("Actividad")||label.equals("Configuración comercial")){View arrow=glyph("right",selected?Color.WHITE:INK);r.addView(arrow,new LinearLayout.LayoutParams(d(13),d(20)));}
+        click(r,label,action);return r;
     }
     int menuWidth(){return Math.min(d(184),(host.getWidth()-d(26))/2);}
     void open(View anchor){base();int[] at=new int[2],home=new int[2];anchor.getLocationOnScreen(at);host.getLocationOnScreen(home);int top=Math.max(d(6),at[1]-home[1]+anchor.getHeight()+d(4));menu(top,"");}
     void menu(int top,String category){
-        if(primary!=null)overlay.removeView(primary);if(secondary!=null)overlay.removeView(secondary);secondary=null;
+        View connectorOld=overlay.findViewWithTag("commercial-connector");if(connectorOld!=null)overlay.removeView(connectorOld);if(primary!=null)overlay.removeView(primary);if(secondary!=null)overlay.removeView(secondary);secondary=null;
         primary=panel();primary.setTag("commercial-menu");primary.setClickable(true);
         String[] labels=role==2?new String[]{"Tarjetas","Código QR","NFC","Actividad","Configuración comercial"}:new String[]{"Tarjetas","Código QR","NFC","Actividad"};
-        String[] icons={"contact","qr","nfc","clock","settings"};
+        String[] icons={"contact","qr","nfc","activity","settings"};
         for(int i=0;i<labels.length;i++){final String l=labels[i];final int index=i;add(primary,option(icons[i],l,category.equals(l),i<3,()->{
             if(index<3)menu(top,l);else if(index==3)activity();else settings();
-        }),48,i==0?0:4);}
+        }),56,i==0?0:3);}
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(menuWidth(),-2,Gravity.TOP|Gravity.RIGHT);p.rightMargin=d(9);p.topMargin=top;overlay.addView(primary,p);
         View pointer=new View(a){@Override protected void onDraw(Canvas c){Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setColor(0xfff8fffd);Path q=new Path();q.moveTo(0,getHeight());q.lineTo(getWidth()/2f,0);q.lineTo(getWidth(),getHeight());q.close();c.drawPath(q,paint);}};
         View old=overlay.findViewWithTag("commercial-pointer");if(old!=null)overlay.removeView(old);pointer.setTag("commercial-pointer");FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(d(22),d(11),Gravity.TOP|Gravity.RIGHT);pp.topMargin=top-d(10);pp.rightMargin=d(20);overlay.addView(pointer,pp);
         if(category.isEmpty())return;
         secondary=panel();secondary.setClickable(true);secondary.setTag("commercial-submenu");
-        int offset=category.equals("Tarjetas")?0:category.equals("Código QR")?52:104;
+        int offset=category.equals("Tarjetas")?0:category.equals("Código QR")?59:118;
         if(category.equals("Tarjetas")){
             if(role==2)add(secondary,option("contact","Mi tarjeta personalizada",false,false,()->card(2)),50,0);
-            if(role>=1)add(secondary,option("contact","Tarjeta institucional",false,false,()->card(1)),50,3);
+            if(role>=1)add(secondary,option("team","Tarjeta institucional",false,false,()->card(1)),50,3);
             add(secondary,option("send","Tarjeta Vía Traslados",false,false,()->card(0)),50,3);
         }else if(category.equals("Código QR")){
             add(secondary,option("qr","Mostrar QR",false,false,this::qr),48,0);
             add(secondary,option("share","Compartir QR",false,false,()->sharePreview("QR institucional",qrImage())),48,3);
         }else{
-            add(secondary,option("nfc","Etiqueta Vía Traslados",false,false,()->nfc(false)),50,0);
-            add(secondary,option("message","Cómo funciona",false,false,()->message("NFC","Requiere una etiqueta física compatible. La lectura y escritura aquí son simuladas.")),50,3);
+            add(secondary,option("tag","Etiqueta Vía Traslados",false,false,()->nfc(false)),50,0);
+            add(secondary,option("info","Cómo funciona",false,false,()->message("NFC","Requiere una etiqueta física compatible. La lectura y escritura aquí son simuladas.")),50,3);
         }
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(menuWidth(),-2,Gravity.TOP|Gravity.RIGHT);sp.rightMargin=menuWidth()+d(13);sp.topMargin=top+d(offset);overlay.addView(secondary,sp);
+        View connector=new View(a){@Override protected void onDraw(Canvas c){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setShader(new LinearGradient(0,0,getWidth(),0,new int[]{0xffe8ffff,0xff30e6cf},null,Shader.TileMode.CLAMP));Path q=new Path();q.moveTo(0,0);q.lineTo(getWidth(),getHeight()/2f);q.lineTo(0,getHeight());q.close();c.drawPath(q,p);}};
+        View stale=overlay.findViewWithTag("commercial-connector");if(stale!=null)overlay.removeView(stale);
+        connector.setTag("commercial-connector");FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(d(13),d(21),Gravity.TOP|Gravity.RIGHT);cp.rightMargin=menuWidth()+d(2);cp.topMargin=top+d(offset+22);overlay.addView(connector,cp);
+
     }
     LinearLayout page(String title,String detail){base();LinearLayout p=panel();p.setClickable(true);p.setTag("commercial-page");
         LinearLayout head=row();TextView t=text(title,19,true);head.addView(t,new LinearLayout.LayoutParams(0,-2,1));View x=glyph("close",TEAL);head.addView(x,new LinearLayout.LayoutParams(d(44),d(44)));click(x,"Cerrar ventana",this::close);add(p,head,-2,0);
@@ -109,7 +168,7 @@ final class LabCommercial {
         p.setColor(0xff004c48);c.drawRect(0,625,1200,690,p);words(c,"Reservá con anticipación",45,669,37,Color.WHITE,true,800);words(c,"LAB · MUESTRA",923,666,24,Color.WHITE,true,250);return b;
     }
     void image(LinearLayout body,Bitmap b,int height){ImageView v=new ImageView(a);v.setImageBitmap(b);v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setContentDescription("Vista previa");add(body,v,height,8);}
-    View tile(String key,String label,Runnable action){LinearLayout l=col();l.setGravity(Gravity.CENTER);FrameLayout g=new FrameLayout(a);g.setBackground(bg(key.equals("whatsapp")?0xff27b776:0xff36aaa4,key.equals("whatsapp")?0xff007c50:0xff006066,13));g.setElevation(d(2));g.addView(glyph(key,Color.WHITE),new FrameLayout.LayoutParams(-1,-1));l.addView(g,new LinearLayout.LayoutParams(d(43),d(43)));TextView t=text(label,11,true);t.setGravity(Gravity.CENTER);add(l,t,-2,4);click(l,label,action);return l;}
+    View tile(String key,String label,Runnable action){LinearLayout l=col();l.setGravity(Gravity.CENTER);FrameLayout g=jewel(key,false);l.addView(g,new LinearLayout.LayoutParams(d(46),d(46)));TextView t=text(label,11.5f,true);t.setGravity(Gravity.CENTER);add(l,t,-2,4);click(l,label,action);return l;}
     void tiles(LinearLayout body,View... items){for(int i=0;i<items.length;i+=3){LinearLayout r=row();r.setGravity(Gravity.CENTER);for(int j=i;j<Math.min(i+3,items.length);j++)r.addView(items[j],new LinearLayout.LayoutParams(0,d(72),1));add(body,r,-2,3);}}
     void card(int kind){if(kind>role)return;String title=kind==2?"Mi tarjeta personalizada":kind==1?"Tarjeta institucional":"Tarjeta Vía Traslados";Bitmap b=artwork(kind);LinearLayout body=page(title,"Vista previa · datos ficticios");image(body,b,185);
         ArrayList<View> t=new ArrayList<>();t.add(tile("whatsapp","WhatsApp",()->sharePreview(title,b)));t.add(tile("download","Guardar",()->save("tarjeta-"+kind,b)));t.add(tile("qr","QR",this::qr));t.add(tile("share","Compartir",()->sharePreview(title,b)));
