@@ -25,7 +25,7 @@ final class CommercialCenter {
     private String[] loadedContacts;
     private final java.util.ArrayList<Dialog> pages=new java.util.ArrayList<>();
     private final android.os.Handler pageHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    void closeAll(){for(Dialog dialog:new java.util.ArrayList<>(pages))dialog.dismiss();pages.clear();loadedContacts=null;}
+    void closeAll(){focus(0,false);for(Dialog dialog:new java.util.ArrayList<>(pages))dialog.dismiss();pages.clear();loadedContacts=null;}
     String[] teamNumbers(){return loadedContacts!=null?loadedContacts:team.get();}
     CommercialCenter(MainActivity a,CommercialShareFlow flow,BooleanSupplier admin,BooleanSupplier owner,java.util.function.Supplier<String[]> team){
         this.a=a;this.flow=flow;this.current=flow.current;this.admin=admin;this.owner=owner;this.team=team;premium=flow.premium;ui=flow.ui;glass=new CommercialGlass(a,current);
@@ -142,7 +142,7 @@ final class CommercialCenter {
         if(kind==CommercialCards.TEAM&&teamNumbers().length!=2){
             a.requestCommercialContacts(null,contacts->{
                 if(!allowed(kind))return;
-                if(contacts==null){toast("No se pudo consultar la tarjeta institucional.");return;}
+                if(contacts==null){page("Tarjeta institucional","Contactos comerciales no disponibles",()->allowed(kind),body->{ui.line(body,"No se pudo consultar el servidor. No se utilizarán teléfonos sin verificar.",13,CommercialPremiumUi.INK,false);glass.tiles(body,glass.tile("refresh","Reintentar",()->card(kind)),glass.tile("send","Tarjeta Vía",()->card(CommercialCards.GENERIC)));});return;}
                 if(contacts.length!=2){if(owner.getAsBoolean())configureTeam();else toast("La presentación institucional no está disponible por el momento.");return;}
                 loadedContacts=contacts;card(kind);
             });return;
@@ -158,7 +158,7 @@ final class CommercialCenter {
                 actions.add(glass.tile("qr","QR",this::qr));
                 actions.add(glass.tile("share","Compartir",()->{if(allowed(kind)){try{flow.chooser(flow.cardAttachment(image,CommercialShareFlow.MESSAGE),"Compartir tarjeta");flow.record("Tarjeta · Selector abierto");}catch(Exception e){toast("No se pudo compartir.");}}}));
                 if(kind==CommercialCards.PERSONAL){
-                    actions.add(glass.tile("nfc","NFC",()->{if(allowed(kind))CommercialNfc.open(a,()->allowed(kind),CommercialNfc.personalMessage(flow),true);}));
+                    actions.add(glass.tile("nfc","NFC",()->{if(allowed(kind)){closeAll();CommercialNfc.open(a,()->allowed(kind),CommercialNfc.personalMessage(flow),true);}}));
                     actions.add(glass.tile("contact","VCF",()->{if(allowed(kind))flow.sendRich(flow.photo(null),true);}));
                 }else if(kind==CommercialCards.GENERIC)actions.add(glass.tile("nfc","NFC",this::nfc));
                 glass.tiles(body,actions.toArray(new View[0]));
@@ -177,7 +177,7 @@ final class CommercialCenter {
         if(!allowed(CommercialCards.PERSONAL))return;
         a.requestCommercialContacts(null,contacts->{
             if(!allowed(CommercialCards.PERSONAL))return;
-            if(contacts==null){toast("No se pudo consultar la configuración comercial.");return;}
+            if(contacts==null){page("Contactos comerciales","No se pudo consultar el servidor",()->allowed(CommercialCards.PERSONAL),body->{ui.line(body,"La configuración debe estar disponible en el servidor antes de guardar los teléfonos del equipo.",13,CommercialPremiumUi.INK,false);glass.tiles(body,glass.tile("refresh","Reintentar",this::configureTeam),glass.tile("close","Cerrar",this::dismissSoft));});return;}
             page("Contactos comerciales","Indicá únicamente los números destinados a las tarjetas del equipo.",()->allowed(CommercialCards.PERSONAL),body->{
                 final EditText first=new EditText(a),second=new EditText(a);
                 for(EditText field:new EditText[]{first,second}){field.setInputType(android.text.InputType.TYPE_CLASS_PHONE);field.setTextColor(CommercialPremiumUi.INK);field.setSingleLine(true);field.setHint("+598 9…");ui.append(body,field,48,10);}
@@ -215,6 +215,6 @@ final class CommercialCenter {
     }
     void nfc(){
         if(!allowed(CommercialCards.GENERIC))return;
-        CommercialNfc.open(a,()->allowed(CommercialCards.GENERIC),CommercialNfc.publicMessage(),false);
+        closeAll();CommercialNfc.open(a,()->allowed(CommercialCards.GENERIC),CommercialNfc.publicMessage(),false);
     }
 }
