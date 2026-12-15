@@ -43,12 +43,27 @@ with tempfile.TemporaryDirectory() as work:
 verify(app['live_url'](api,new))
 require(app['latest'](api)==new and app['active'](api)==active and app['setting']('driver_app_active')==general,'Concurrent change')
 try:
-    for delay in (0,10,30):
+    for delay in (0,):
         time.sleep(delay)
         if app['active'](api)==new: break
         require(app['latest'](api)==new and app['active'](api)==baseline,'Version drift')
         try:
-            app['promote'](api,baseline,new)
+            import urllib.request, urllib.error
+            url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api+'/deployments'
+            request=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'},
+                data=json.dumps({'strategy':'percentage','versions':[{'version_id':new,'percentage':100}], 'annotations':{'workers/message':'Commercial contacts 1.4.24'}}).encode())
+            try:
+                with urllib.request.urlopen(request,timeout=90) as resp:
+                    require(json.load(resp)['success'],'Activation rejected')
+            except urllib.error.HTTPError as e:
+                for item in json.load(e).get('errors',[]):
+                    summary=re.sub(r'[A-Za-z0-9_-]{26,}', '[redacted]', str(item.get('message','')).split('\n')[0])
+                    print('Activation response',e.code,item.get('code'),summary[:260], 'source bytes',len(target.encode()))
+                raise
+            for _ in range(12):
+                if app['active'](api)==new:break
+                time.sleep(3)
+            require(app['active'](api)==new,'Activation not confirmed')
             break
         except RuntimeError as err:
             if 'HTTP 500 ([10013])' not in str(err) or delay==30: raise
