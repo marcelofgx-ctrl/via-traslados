@@ -35,10 +35,10 @@ final class ManagementReferenceArt {
         ART.put(key,image);return image;
     }
     private static void fill(Canvas c,RectF b,Shader shader){
-        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setShader(shader);c.drawRect(b,p);
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);p.setShader(shader);c.drawRect(b,p);
     }
     private static void path(Canvas c,Path path,Shader shader){
-        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setShader(shader);c.drawPath(path,p);
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);p.setShader(shader);c.drawPath(path,p);
     }
     private static void glow(Canvas c,RectF b,float x,float y,float radius,int color){
         if(radius<=0)return;
@@ -50,7 +50,7 @@ final class ManagementReferenceArt {
         float sw=b.width()/scale,sh=b.height()/scale;
         Rect src=new Rect(Math.max(0,Math.round((bmp.getWidth()-sw)/2)),Math.max(0,Math.round((bmp.getHeight()-sh)/2)),Math.min(bmp.getWidth(),Math.round((bmp.getWidth()+sw)/2)),Math.min(bmp.getHeight(),Math.round((bmp.getHeight()+sh)/2)));
         int layer=c.saveLayer(b,null);
-        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);c.drawBitmap(bmp,src,b,p);
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG);c.drawBitmap(bmp,src,b,p);
         p.setColor(Color.WHITE);p.setShader(new LinearGradient(b.left,b.top,b.right,b.top,fadeLeft?new int[]{0x00ffffff,0xffffffff,0xffffffff}:new int[]{0xffffffff,0xffffffff,0x00ffffff},fadeLeft?new float[]{0,.22f,1}:new float[]{0,.76f,1},Shader.TileMode.CLAMP));
         p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));c.drawRect(b,p);c.restoreToCount(layer);
     }
@@ -98,39 +98,66 @@ final class ManagementReferenceArt {
             int hue="available".equals(kind)?0xff19ed37:0xff88dcf1;
             path(c,wave,new LinearGradient(x+w*.38f,b.bottom,x+w*.8f,y+h*.40f,new int[]{hue&0x00ffffff,0xef25f33c,0x0000bb23},null,Shader.TileMode.CLAMP));
         }
+        // Vector satin filaments restricted to the decorative right-hand area.
+        // Stroke width is expressed in device pixels, never a stretched texture.
+        boolean material="shield".equals(kind)||"layers".equals(kind)||"calendar".equals(kind)
+            ||"calculator".equals(kind)||"settings".equals(kind)||"people".equals(kind)
+            ||"bell".equals(kind)||"pause".equals(kind)||"metric-document".equals(kind);
+        if(material){
+            Paint fine=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);
+            fine.setStyle(Paint.Style.STROKE);fine.setStrokeWidth(Math.max(.7f,h*.006f));
+            fine.setShader(new LinearGradient(x+w*.43f,y,b.right,b.bottom,
+                new int[]{0x00ffffff,0x16d6ffff,0x43f1ffff,0x00ffffff},
+                new float[]{0,.46f,.78f,1},Shader.TileMode.CLAMP));
+            for(int i=0;i<15;i++){
+                float k=i/14f;Path thread=new Path();
+                thread.moveTo(x+w*(.43f+k*.22f),b.bottom);
+                thread.cubicTo(x+w*(.75f+k*.10f),b.bottom-h*.04f,
+                    x+w*(.68f+k*.23f),y+h*(.25f+k*.14f),b.right,y+h*(.07f+k*.42f));
+                c.drawPath(thread,fine);
+            }
+            Path satin=new Path();satin.moveTo(x+w*.46f,b.bottom);
+            satin.cubicTo(x+w*.72f,b.bottom,x+w*.72f,y+h*.12f,b.right,y+h*.12f);
+            satin.lineTo(b.right,b.bottom);satin.close();
+            path(c,satin,new LinearGradient(x+w*.48f,b.bottom,b.right,y,
+                new int[]{0x00ffffff,0x112bffff,0x00ffffff},null,Shader.TileMode.CLAMP));
+        }
         if("metric-people".equals(kind)||"people".equals(kind)){
-            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(light?0x6645a68d:0x4a004d60);
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);p.setColor(light?0x6645a68d:0x4a004d60);
             float u=h*.25f;for(int i=0;i<2;i++){float cx=b.right-h*.70f+i*u*1.25f;c.drawCircle(cx,y+h*.36f,u*.45f,p);c.drawRoundRect(cx-u*.75f,y+h*.51f,cx+u*.75f,b.bottom+h*.1f,u*.67f,u*.67f,p);}
         }else if("calculator".equals(kind)){
-            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(0x65a4f5ee);float u=h*.095f;
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);p.setColor(0x65a4f5ee);float u=h*.095f;
             for(int i=0;i<4;i++){float left=b.right-h*.88f+i*u*1.65f;c.drawRect(left,b.bottom-u*(i+1)*1.25f,left+u,b.bottom,p);}
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,h*.033f));p.setStrokeCap(Paint.Cap.ROUND);
             Path a=new Path();a.moveTo(b.right-h*.95f,b.bottom-h*.25f);a.quadTo(b.right-h*.47f,b.bottom-h*.36f,b.right-h*.30f,y+h*.36f);a.moveTo(b.right-h*.55f,y+h*.39f);a.lineTo(b.right-h*.30f,y+h*.36f);a.lineTo(b.right-h*.34f,y+h*.62f);c.drawPath(a,p);
         }else if("settings".equals(kind)||"metric-document".equals(kind)){
             int save=c.save();float d=h*.76f;c.translate(b.right-d*1.14f,y+h*.30f);c.scale(d/24,d/24);
-            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(0x44c4f6ee);p.setStrokeWidth(1.4f);p.setStyle(Paint.Style.STROKE);drawGlyph(c,"settings".equals(kind)?"settings":"document",p);c.restoreToCount(save);
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);p.setColor(0x44c4f6ee);p.setStrokeWidth(1.4f);p.setStyle(Paint.Style.STROKE);drawGlyph(c,"settings".equals(kind)?"settings":"document",p);c.restoreToCount(save);
         }
     }
     static void edge(Canvas c,RectF b,float radius,String kind,boolean strong){
         if("hero".equals(kind)||"nav-idle".equals(kind)||"dock".equals(kind))return;
-        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1,b.height()*.016f));
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(1,b.height()*.013f));
         p.setShader(new LinearGradient(b.left,b.top,b.right,b.bottom,new int[]{0xe8ffffff,0xa8b1f2ee,0xc8ffffff},null,Shader.TileMode.CLAMP));
         c.drawRoundRect(b,radius,radius,p);p.setShader(null);
         float inset=Math.max(1,b.height()*.028f);RectF inner=new RectF(b);inner.inset(inset,inset);if(inner.isEmpty())return;
-        p.setStrokeWidth(Math.max(1,b.height()*.012f));
+        p.setStrokeWidth(Math.max(.7f,b.height()*.008f));
         p.setShader(new LinearGradient(inner.left,inner.top,inner.left,inner.bottom,new int[]{strong?0xff8fffee:0x60ffffff,0x00ffffff,strong?0xff86ffed:0x70ffffff},null,Shader.TileMode.CLAMP));c.drawRoundRect(inner,Math.max(0,radius-inset),Math.max(0,radius-inset),p);
         if(strong){p.setShader(null);p.setColor(0x6687ffeb);p.setStrokeWidth(Math.max(1,b.height()*.04f));c.drawRoundRect(inner,radius,radius,p);}
     }
     static View glyph(Context c,String kind,int color,boolean highlight){
         return new View(c){
-            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);
             {setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
             @Override protected void onDraw(Canvas canvas){
                 super.onDraw(canvas);float s=Math.min(getWidth(),getHeight())/28f;int save=canvas.save();
                 canvas.translate((getWidth()-24*s)/2,(getHeight()-24*s)/2);canvas.scale(s,s);
                 p.setStrokeWidth(1.65f);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeCap(Paint.Cap.ROUND);p.setStyle(Paint.Style.STROKE);
-                if(highlight){p.setColor(0x805dd7e2);p.setStrokeWidth(2.5f);drawGlyph(canvas,kind,p);p.setStrokeWidth(1.65f);}
+                if(highlight){
+                    // Crisp small depth pass rather than a broad coloured blur.
+                    canvas.save();canvas.translate(.25f,.40f);p.setColor(0x6600242c);p.setStrokeWidth(1.95f);drawGlyph(canvas,kind,p);canvas.restore();p.setStrokeWidth(1.65f);
+                }
                 p.setColor(color);drawGlyph(canvas,kind,p);canvas.restoreToCount(save);
             }
         };
@@ -176,7 +203,7 @@ final class ManagementReferenceArt {
         return new android.graphics.drawable.Drawable(){
             @Override public int getIntrinsicWidth(){return ManagementExperience.dp(c,dp);}
             @Override public int getIntrinsicHeight(){return ManagementExperience.dp(c,dp);}
-            @Override public void draw(Canvas canvas){Rect b=getBounds();float s=Math.min(b.width(),b.height())/26f;int save=canvas.save();canvas.translate(b.left+(b.width()-24*s)/2,b.top+(b.height()-24*s)/2);canvas.scale(s,s);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);drawGlyph(canvas,kind,p);canvas.restoreToCount(save);}
+            @Override public void draw(Canvas canvas){Rect b=getBounds();float s=Math.min(b.width(),b.height())/26f;int save=canvas.save();canvas.translate(b.left+(b.width()-24*s)/2,b.top+(b.height()-24*s)/2);canvas.scale(s,s);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);drawGlyph(canvas,kind,p);canvas.restoreToCount(save);}
             @Override public void setAlpha(int alpha){}
             @Override public void setColorFilter(ColorFilter filter){}
             @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
@@ -185,7 +212,7 @@ final class ManagementReferenceArt {
     static View medallion(Context c,String kind,int color,int inner,int edge,boolean luminous){
         FrameLayout frame=new FrameLayout(c);
         frame.setBackground(new android.graphics.drawable.Drawable(){
-            @Override public void draw(Canvas canvas){Rect b=getBounds();float x=b.exactCenterX(),y=b.exactCenterY(),r=Math.min(b.width(),b.height())/2f;if(r<=0)return;Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setShader(new RadialGradient(x-r*.32f,y-r*.37f,r*1.7f,new int[]{inner,edge},null,Shader.TileMode.CLAMP));canvas.drawCircle(x,y,r*.94f,p);
+            @Override public void draw(Canvas canvas){Rect b=getBounds();float x=b.exactCenterX(),y=b.exactCenterY(),r=Math.min(b.width(),b.height())/2f;if(r<=0)return;Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);p.setShader(new RadialGradient(x-r*.32f,y-r*.37f,r*1.7f,new int[]{inner,edge},null,Shader.TileMode.CLAMP));canvas.drawCircle(x,y,r*.94f,p);
                 if(luminous&&"car".equals(kind)){
                     p.setShader(new RadialGradient(x,y,r,new int[]{0x0000ff00,0x0000ff00,0xc000ff34,0x0000ff00},new float[]{0,.64f,.87f,1},Shader.TileMode.CLAMP));
                     canvas.drawCircle(x,y,r,p);
