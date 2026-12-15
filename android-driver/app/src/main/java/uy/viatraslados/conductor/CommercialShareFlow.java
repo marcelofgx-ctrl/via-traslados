@@ -228,8 +228,13 @@ final class CommercialShareFlow {
         activityLauncher.accept(shareChooser(intent,title));
     }
     void launchWhatsApp(Intent intent){
-        // Let Android resolve the installed WhatsApp variant, including cloned/work-profile apps.
-        // Do not filter packages or depend on resolveActivity() returning a visible component.
+        if(!checkSession())return;
+        // Explicit package starts do not require package-visibility queries.
+        // Preserve the Android chooser as fallback for cloned/work-profile apps.
+        for(String target:new String[]{"com.whatsapp","com.whatsapp.w4b"}){
+            try{activityLauncher.accept(new Intent(intent).setPackage(target));return;}
+            catch(android.content.ActivityNotFoundException|SecurityException unavailable){}
+        }
         chooser(intent,"Elegí WhatsApp");
     }
     Intent cardAttachment(Bitmap card,String message)throws IOException{
@@ -341,17 +346,18 @@ final class CommercialShareFlow {
             for(int k=0;k<Math.min(39,before.length());k++)next.put(before.getJSONObject(k));prefs.edit().putString(key,next.toString()).apply();
         }catch(org.json.JSONException ignored){}
     }
-    void showHistory(){
+    void historyContent(LinearLayout body){
         if(!checkSession())return;
-        LinearLayout body=ui.col();String key=a.commercialHistoryKey();
+        String key=a.commercialHistoryKey();
         try{
             org.json.JSONArray entries=new org.json.JSONArray(key.isEmpty()?"[]":a.getSharedPreferences("commercial_share_history_v1",0).getString(key,"[]"));
             if(entries.length()==0)ui.line(body,"Todavía no hay acciones de compartir registradas en este dispositivo.",13,INK,false);
             java.text.SimpleDateFormat date=new java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm",new java.util.Locale("es","UY"));date.setTimeZone(java.util.TimeZone.getTimeZone("America/Montevideo"));
-            for(int i=0;i<entries.length();i++){org.json.JSONObject row=entries.getJSONObject(i);LinearLayout item=panel();label(item,"clock",row.optString("kind"));ui.line(item,date.format(new java.util.Date(row.optLong("at")))+" · Selector abierto",11,INK,false);ui.append(body,item,-2,6);}
+            for(int i=0;i<entries.length();i++){org.json.JSONObject row=entries.getJSONObject(i);LinearLayout item=panel();label(item,"clock",row.optString("kind"));ui.line(item,date.format(new java.util.Date(row.optLong("at")))+" · Acción iniciada",11,INK,false);ui.append(body,item,-2,6);}
         }catch(org.json.JSONException ignored){ui.line(body,"No se pudo leer el historial local.",13,INK,false);}
-        ui.sheet("Historial de envíos","Acciones locales iniciadas; WhatsApp no confirma la entrega a esta app.",body);
     }
+    void showHistory(){if(!checkSession())return;LinearLayout body=ui.col();historyContent(body);ui.sheet("Actividad comercial","Acciones iniciadas; no confirma entregas.",body);}
+
     void exportOption(LinearLayout body,Dialog[] sheet,String icon,String title,String detail,int[] colors,Runnable action){
         ui.append(body,premium.option(icon,title,detail,colors,()->{if(sheet[0]!=null)sheet[0].dismiss();if(checkSession())action.run();}),-2,7);
     }
