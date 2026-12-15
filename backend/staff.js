@@ -159,7 +159,8 @@ export async function staffRoutes(req,env,path,send,err){
  if(path==='/api/admin/commercial-contacts'){
   if(actor?.role!=='admin'||actor.master||!actor.id)return err('Operación no autorizada',403);
   const normalizeCommercial=value=>{
-   let n=String(value??'').trim().replace(/[\s().-]/g,'');
+   if(typeof value!=='string'||value.length>32)return '';
+   let n=value.trim().replace(/[\s().-]/g,'');
    if(/^09\d{7}$/.test(n))n='+598'+n.slice(1);
    else if(/^5989\d{7}$/.test(n))n='+'+n;
    return /^\+5989\d{7}$/.test(n)?n:'';
@@ -175,8 +176,10 @@ export async function staffRoutes(req,env,path,send,err){
    if(!Array.isArray(p.phones)||p.phones.length!==2)return err('Ingresá dos números comerciales',400);
    const phones=p.phones.map(normalizeCommercial);
    if(!phones.every(Boolean)||phones[0]===phones[1])return err('Ingresá dos números comerciales distintos y válidos',400);
-   await env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES ('commercial_contacts_v1',?,unixepoch(),?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(JSON.stringify(phones),actor.id).run();
-   await audit(env,actor,'commercial-contacts','presentation','Dos contactos comerciales actualizados');
+   await env.DB.batch([
+    env.DB.prepare("INSERT INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES ('commercial_contacts_v1',?,unixepoch(),?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(JSON.stringify(phones),actor.id),
+    env.DB.prepare("INSERT INTO admin_audit(actor_id,action,target,detail) VALUES (?,'commercial-contacts','presentation','Dos contactos comerciales actualizados')").bind(actor.id)
+   ]);
    return send({phones});
   }
   return err('Método no disponible',405);
