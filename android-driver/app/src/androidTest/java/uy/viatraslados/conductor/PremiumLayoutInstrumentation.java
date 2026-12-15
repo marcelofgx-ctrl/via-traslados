@@ -30,7 +30,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         if(alertSignalOnly){checkAlertSignal();return;}
         if(!bioPhase.isEmpty()){checkBiometricLifecycle();return;}
         final Throwable[] error={null};
-        try{if(!visualOnly){checkPremiumRequests();checkPremiumTrips();checkPremiumHistory();checkCommercialShare();new CommercialTouchTest(this).run();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
+        try{if(!visualOnly){checkPremiumRequests();checkPremiumTrips();checkPremiumHistory();checkCommercialShare();checkCompactDashboard();checkUpdateFlow();checkVersionCenterPremium();checkAgendaPolicy();}if(!compactViewport)checkTrafficOverview();checkGeoDashboard();if(!compactViewport){checkAdminDetail();checkTripDetail();checkApprovedNewTrip();}}catch(Throwable t){error[0]=t;}
         if(error[0]==null&&!visualOnly)try{
             for(String asset:new String[]{"update_confirm.b64","update_open.b64"}){
                 try(java.io.InputStream in=getTargetContext().getAssets().open(asset)){
@@ -50,10 +50,12 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 for(String label:new String[]{"Deslizá para ir a recoger","Deslizá para confirmar llegada","Deslizá para iniciar viaje","Deslizá para finalizar viaje"})
                     uiStep("slider "+width+"/"+font+" "+label,()->checkSlider(width,font,label));
             }
+            // Cross-process input and accessibility exercise comes after pristine pixel checks.
+            new CommercialTouchTest(this).run();
         }catch(Throwable t){error[0]=t;}
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle, encrypted session vault and reservation refresh continuity\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: COMMERCIAL_TOUCH_OK with independent receiver and decoded QR, compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle, encrypted session vault and reservation refresh continuity\n");finish(-1,result);}
     }
 
     private void checkNativeQuote(){

@@ -6,7 +6,7 @@ import android.graphics.*;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
-import android.view.accessibility.AccessibilityNodeInfo;
+
 import android.widget.*;
 import com.google.zxing.*;
 import com.google.zxing.common.HybridBinarizer;
@@ -29,6 +29,10 @@ final class CommercialTouchTest {
     private int taps;
     private volatile String destination=NORMAL;
     private volatile Intent intercepted;
+    private final java.util.concurrent.BlockingQueue<Bundle> confirmations=new java.util.concurrent.LinkedBlockingQueue<>();
+    private final ResultReceiver reply=new ResultReceiver(null){
+        @Override protected void onReceiveResult(int resultCode,Bundle details){confirmations.offer(details);}
+    };
     private volatile int attempts,receipts,reads,writes;
     private volatile boolean fail,delay,onlyVcard;
     private volatile OperationalCenter.Reply pending;
@@ -41,6 +45,7 @@ final class CommercialTouchTest {
             }else if(!Intent.ACTION_CHOOSER.equals(action)&&!Intent.ACTION_VIEW.equals(action)&&!Intent.ACTION_CREATE_DOCUMENT.equals(action))return null;
             intercepted=new Intent(intent);receipts++;
             // Route only the OS boundary to our second UID. Android performs the actual URI grant.
+            intent.putExtra("qaResult",reply);
             intent.setPackage(null).setClassName(test.getContext().getPackageName(),CommercialReceiptActivity.class.getName());
             return null;
         }
@@ -153,25 +158,14 @@ final class CommercialTouchTest {
     private void open(String... path)throws Exception{management();tap(MENU);for(String label:path)tap(label);}
     private void card(String type)throws Exception{open("Tarjetas",type);waitView(PREVIEW);}
     private void close()throws Exception{tap("Cerrar ventana");management();}
-    private static AccessibilityNodeInfo receipt(AccessibilityNodeInfo node){
-        if(node==null)return null;
-        if("QA receipt".equals(String.valueOf(node.getContentDescription())))return node;
-        for(int j=0;j<node.getChildCount();j++){AccessibilityNodeInfo hit=receipt(node.getChild(j));if(hit!=null)return hit;}
-        return null;
-    }
     private void backFromReceiver(String expected)throws Exception{
-        long end=SystemClock.uptimeMillis()+8000;
-        do{
-            AccessibilityNodeInfo button=receipt(device.getRootInActiveWindow());
-            if(button!=null){
-                SystemClock.sleep(250);
-                check(expected.equals(String.valueOf(button.getText())),"second UID read: "+button.getText());
-                Rect r=new Rect();button.getBoundsInScreen(r);touch(r.centerX(),r.centerY());
-                management();SystemClock.sleep(480);test.waitForIdleSync();return;
-            }
-            SystemClock.sleep(100);
-        }while(SystemClock.uptimeMillis()<end);
-        throw new AssertionError("No separate-UID activity after "+taps+" touches");
+        Bundle result=confirmations.poll(15,java.util.concurrent.TimeUnit.SECONDS);
+        check(result!=null,"no receiver response after "+taps+" touches, app focused="+a.hasWindowFocus());
+        check(expected.equals(result.getString("status")),"second UID read: "+result.getString("status"));
+        check(result.getInt("uid")!=android.os.Process.myUid(),"independent receiver identity");
+        SystemClock.sleep(300);
+        touch(result.getInt("x"),result.getInt("y"));
+        management();SystemClock.sleep(480);test.waitForIdleSync();
     }
     private static void decodeQr(Bitmap b)throws Exception{
         int w=b.getWidth(),h=b.getHeight();int[] pixels=new int[w*h];b.getPixels(pixels,0,w,0,0,w,h);

@@ -11,10 +11,26 @@ import java.security.MessageDigest;
 
 /** In the separate instrumentation APK, with its own UID. No network or phone data. */
 public final class CommercialReceiptActivity extends Activity {
+    private Button done;
+    private boolean reported;
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused||reported||done==null)return;
+        reported=true;
+        android.os.ResultReceiver result=getIntent().getParcelableExtra("qaResult");
+        if(result==null){finish();return;}
+        int[] at=new int[2];done.getLocationOnScreen(at);
+        Bundle receipt=new Bundle();
+        receipt.putString("status",done.getText().toString());
+        receipt.putInt("uid",android.os.Process.myUid());
+        receipt.putInt("x",at[0]+done.getWidth()/2);
+        receipt.putInt("y",at[1]+done.getHeight()/2);
+        result.send(RESULT_OK,receipt);
+    }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         Intent envelope=getIntent();
-        Button done=new Button(this);
+        done=new Button(this);
         try{
             Intent data=Intent.ACTION_CHOOSER.equals(envelope.getAction())?
                 envelope.getParcelableExtra(Intent.EXTRA_INTENT):envelope;
