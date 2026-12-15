@@ -25,7 +25,30 @@ final class CommercialCenter {
     private String[] loadedContacts;
     private final java.util.ArrayList<Dialog> pages=new java.util.ArrayList<>();
     private final android.os.Handler pageHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    void closeAll(){focus(0,false);for(Dialog dialog:new java.util.ArrayList<>(pages))dialog.dismiss();pages.clear();loadedContacts=null;}
+    private long revision;
+    private boolean saving;
+    private void invalidateRequest(){revision++;saving=false;}
+    private void contacts(String[] phones,java.util.function.Consumer<String[]> done){
+        if(saving){toast("Se están guardando los teléfonos.");return;}
+        saving=phones!=null;
+        long request=++revision;
+        Dialog source=window;
+        Runnable timeout=()->{
+            if(request==revision){
+                invalidateRequest();
+                toast("No hubo respuesta. Volvé a consultar los contactos.");
+            }
+        };
+        pageHandler.postDelayed(timeout,35000);
+        pageHandler.postDelayed(()->{if(request==revision)toast(phones==null?"Consultando contactos…":"Guardando teléfonos…");},550);
+        a.requestCommercialContacts(phones,reply->{
+            pageHandler.removeCallbacks(timeout);
+            if(request!=revision||closing||source!=window||(source!=null&&!source.isShowing()))return;
+            invalidateRequest();
+            if(flow.checkSession())done.accept(reply);
+        });
+    }
+    void closeAll(){invalidateRequest();pageHandler.removeCallbacksAndMessages(null);focus(0,false);for(Dialog dialog:new java.util.ArrayList<>(pages))dialog.dismiss();pages.clear();loadedContacts=null;background=null;window=null;overlay=null;anchor=null;}
     String[] teamNumbers(){return loadedContacts!=null?loadedContacts:team.get();}
     CommercialCenter(MainActivity a,CommercialShareFlow flow,BooleanSupplier admin,BooleanSupplier owner,java.util.function.Supplier<String[]> team){
         this.a=a;this.flow=flow;this.current=flow.current;this.admin=admin;this.owner=owner;this.team=team;premium=flow.premium;ui=flow.ui;glass=new CommercialGlass(a,current);
@@ -43,7 +66,7 @@ final class CommercialCenter {
         focusAnimator.setInterpolator(new android.view.animation.PathInterpolator(.22f,.72f,.22f,1f));focusAnimator.addUpdateListener(x->draw.accept((Float)x.getAnimatedValue()));focusAnimator.start();
     }
     private void dismissSoft(){
-        if(window==null||closing)return;final Dialog d=window;closing=true;
+        if(window==null||closing)return;invalidateRequest();final Dialog d=window;closing=true;
         if(!ManagementExperience.animations(a)){d.dismiss();return;}
         focus(0,true);overlay.animate().alpha(0).setDuration(240).withEndAction(()->{if(d.isShowing())d.dismiss();}).start();
     }
@@ -56,14 +79,14 @@ final class CommercialCenter {
         overlay.setOnClickListener(v->dismissSoft());d.setContentView(overlay);d.setCanceledOnTouchOutside(false);
         Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);w.setStatusBarColor(0xff082e39);w.setNavigationBarColor(0xffeefaf7);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
         d.show();if(w!=null)w.setLayout(-1,-1);pages.add(d);focus(1,true);
-        Runnable verify=new Runnable(){@Override public void run(){if(!d.isShowing())return;if(!current.getAsBoolean()||a.isFinishing()||a.isDestroyed()){d.dismiss();return;}pageHandler.postDelayed(this,250);}};
-        d.setOnDismissListener(x->{pageHandler.removeCallbacks(verify);pages.remove(d);if(window==d){focus(0,false);background=null;window=null;overlay=null;closing=false;loadedContacts=null;}});
+        Runnable verify=new Runnable(){@Override public void run(){if(!d.isShowing())return;if(a.isFinishing()||a.isDestroyed()||!flow.checkSession()){d.dismiss();return;}pageHandler.postDelayed(this,250);}};
+        d.setOnDismissListener(x->{pageHandler.removeCallbacks(verify);pages.remove(d);if(window==d){invalidateRequest();if(background!=null)focus(0,false);background=null;window=null;overlay=null;closing=false;loadedContacts=null;}});
         pageHandler.postDelayed(verify,250);return d;
     }
     Dialog page(String title,String detail,java.util.function.Consumer<LinearLayout> content){return page(title,detail,current,content);}
     Dialog page(String title,String detail,BooleanSupplier guard,java.util.function.Consumer<LinearLayout> content){
         if(!guard.getAsBoolean())return null;
-        Dialog d=ensureWindow(guard);if(d==null)return null;overlay.removeAllViews();
+        Dialog d=ensureWindow(guard);if(d==null)return null;invalidateRequest();overlay.removeAllViews();
         LinearLayout panel=glass.panel();panel.setClickable(true);
         LinearLayout head=glass.row();TextView heading=glass.text(title,19,true);head.addView(heading,new LinearLayout.LayoutParams(0,-2,1));View x=glass.glyph("close",CommercialGlass.TEAL);head.addView(x,new LinearLayout.LayoutParams(glass.d(44),glass.d(44)));glass.click(x,"Cerrar ventana",this::dismissSoft);glass.add(panel,head,-2,0);
         if(!detail.isEmpty()){TextView subtitle=glass.text(detail,12,false);subtitle.setTextColor(CommercialGlass.MUTED);glass.add(panel,subtitle,-2,0);}
@@ -76,14 +99,14 @@ final class CommercialCenter {
         return d;
     }
     void option(LinearLayout body,String icon,String title,String detail,int[] palette,Runnable run){
-        ui.append(body,premium.option(icon,title,detail,palette,()->{if(current.getAsBoolean())run.run();}),62,7);
+        ui.append(body,premium.option(icon,title,detail,palette,()->{if(flow.checkSession())run.run();}),62,7);
     }
     void button(LinearLayout body,String icon,String title,boolean strong,Runnable run){
-        ui.append(body,premium.button(icon,title,strong,()->{if(current.getAsBoolean())run.run();}),48,7);
+        ui.append(body,premium.button(icon,title,strong,()->{if(flow.checkSession())run.run();}),48,7);
     }
     void preview(LinearLayout body,Bitmap card,String description,Runnable click){
         ImageView img=new ImageView(a);img.setImageBitmap(card);img.setAdjustViewBounds(true);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setContentDescription(description);img.setElevation(ui.dp(3));img.setBackground(CommercialPremiumUi.finish(a,CommercialPremiumUi.LIGHT,15,false));img.setClipToOutline(true);
-        if(click!=null)img.setOnClickListener(v->{if(current.getAsBoolean())click.run();});
+        if(click!=null)img.setOnClickListener(v->{if(flow.checkSession())click.run();});
         ui.append(body,img,-2,12);
     }
     Dialog open(){return open(null);}
@@ -100,7 +123,8 @@ final class CommercialCenter {
         return Math.max(glass.d(6),at[1]-origin[1]+anchor.getHeight()+glass.d(4));
     }
     void menu(String category){
-        if(!current.getAsBoolean()||window==null||closing)return;
+        if(!flow.checkSession()||window==null||closing)return;
+        invalidateRequest();
         overlay.removeAllViews();int width=menuWidth(),top=menuTop();
         LinearLayout main=glass.panel();main.setClickable(true);main.setTag("commercial-menu");
         String[] labels={"Tarjetas","Código QR","NFC","Actividad","Configuración comercial"};
@@ -130,7 +154,7 @@ final class CommercialCenter {
         View connector=new View(a){@Override protected void onDraw(Canvas c){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float w=getWidth(),h=getHeight();p.setShader(new LinearGradient(0,0,w,0,new int[]{0xffa9d1ca,0xff81e6d4},null,Shader.TileMode.CLAMP));Path q=new Path();q.moveTo(0,0);q.cubicTo(w*.30f,h*.40f,w*.70f,h*.40f,w,0);q.lineTo(w,h);q.cubicTo(w*.70f,h*.60f,w*.30f,h*.60f,0,h);q.close();c.drawPath(q,p);}};
         connector.setTag("commercial-connector");FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(glass.d(13),glass.d(21),Gravity.TOP|Gravity.RIGHT);cp.rightMargin=width+glass.d(2);cp.topMargin=top+glass.d(offset+22);overlay.addView(connector,cp);glass.appear(connector,4,0,210);
     }
-    void shareQr(){try{if(allowed(CommercialCards.GENERIC)){flow.chooser(flow.cardAttachment(flow.officialQr(),CommercialShareFlow.WEB),"Compartir QR");flow.record("QR compartido · Selector abierto");}}catch(Exception e){toast("No se pudo compartir el QR.");}}
+    void shareQr(){try{if(allowed(CommercialCards.GENERIC)){flow.chooser(flow.cardAttachment(flow.officialQr(),CommercialShareFlow.WEB),"Compartir QR");flow.record("QR · Selector abierto");}}catch(Exception e){toast("No se pudo compartir el QR.");}}
     void activity(){page("Actividad comercial","Acciones locales · no confirma entregas",body->flow.historyContent(body));}
     void nfcHelp(){page("Cómo funciona NFC","Compartí Vía Traslados",body->{ui.line(body,"Programá una etiqueta física compatible con la web. El pasajero podrá leerla con su teléfono. Para compartir directamente entre teléfonos usá QR o Compartir.",13,CommercialPremiumUi.INK,false);glass.tiles(body,glass.tile("nfc","Preparar etiqueta",this::nfc),glass.tile("qr","Mostrar QR",this::qr));});}
     Bitmap make(int kind)throws Exception{
@@ -138,23 +162,23 @@ final class CommercialCenter {
         return CommercialCards.make(flow,flow.officialQr(),kind,kind==CommercialCards.TEAM?teamNumbers():null);
     }
     void card(int kind){
-        if(!allowed(kind))return;
+        if(!allowed(kind)){toast("Tu sesión ya no permite usar esta tarjeta.");return;}
         if(kind==CommercialCards.TEAM&&teamNumbers().length!=2){
-            a.requestCommercialContacts(null,contacts->{
-                if(!allowed(kind))return;
+            contacts(null,contacts->{
+                if(!allowed(kind)){toast("Tu sesión ya no permite usar esta tarjeta.");return;}
                 if(contacts==null){page("Tarjeta institucional","Contactos comerciales no disponibles",()->allowed(kind),body->{ui.line(body,"No se pudo consultar el servidor. No se utilizarán teléfonos sin verificar.",13,CommercialPremiumUi.INK,false);glass.tiles(body,glass.tile("refresh","Reintentar",()->card(kind)),glass.tile("send","Tarjeta Vía",()->card(CommercialCards.GENERIC)));});return;}
                 if(contacts.length!=2){if(owner.getAsBoolean())configureTeam();else toast("La presentación institucional no está disponible por el momento.");return;}
                 loadedContacts=contacts;card(kind);
             });return;
         }
-        if(kind==CommercialCards.PERSONAL&&a.commercialPhoneNeedsConfirmation()){flow.confirmPhone(null,true);return;}
+        if(kind==CommercialCards.PERSONAL&&a.commercialPhoneNeedsConfirmation()){closeAll();flow.confirmPhone(null,true);return;}
         try{
             Bitmap image=make(kind);
             page(title(kind),kind==CommercialCards.PERSONAL?"Tu presentación personal de Vía Traslados":"Reservá tu viaje con anticipación",()->allowed(kind),body->{
                 preview(body,image,"Tarjeta Vía Traslados con QR institucional",this::qr);
                 java.util.ArrayList<View> actions=new java.util.ArrayList<>();
                 actions.add(glass.tile("whatsapp","WhatsApp",()->sendCard(kind,image)));
-                actions.add(glass.tile("download","Guardar",()->{if(allowed(kind))flow.download(image,null,false);}));
+                actions.add(glass.tile("download","Guardar",()->{if(allowed(kind))flow.download(image,null,false,()->allowed(kind));}));
                 actions.add(glass.tile("qr","QR",this::qr));
                 actions.add(glass.tile("share","Compartir",()->{if(allowed(kind)){try{flow.chooser(flow.cardAttachment(image,CommercialShareFlow.MESSAGE),"Compartir tarjeta");flow.record("Tarjeta · Selector abierto");}catch(Exception e){toast("No se pudo compartir.");}}}));
                 if(kind==CommercialCards.PERSONAL){
@@ -166,7 +190,7 @@ final class CommercialCenter {
         }catch(Exception e){toast(kind==CommercialCards.TEAM?"No se encontraron los dos números comerciales completos. Actualizá los datos y volvé a intentar.":"No se pudo preparar la tarjeta. Revisá tu contacto.");}
     }
     void sendCard(int kind,Bitmap image){
-        if(!allowed(kind))return;
+        if(!allowed(kind)){toast("Tu sesión ya no permite usar esta tarjeta.");return;}
         page("Enviar tarjeta","Editá el mensaje antes de compartir",()->allowed(kind),body->{
             EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(CommercialPremiumUi.INK);msg.setMinLines(2);msg.setMaxLines(4);
             msg.setText(kind==CommercialCards.PERSONAL?"¡Hola! Soy "+CommercialShareFlow.firstName(flow.name)+", de Vía Traslados.":CommercialShareFlow.MESSAGE);msg.setContentDescription("Mensaje de la tarjeta");glass.add(body,msg,-2,6);
@@ -174,9 +198,9 @@ final class CommercialCenter {
         });
     }
     void configureTeam(){
-        if(!allowed(CommercialCards.PERSONAL))return;
-        a.requestCommercialContacts(null,contacts->{
-            if(!allowed(CommercialCards.PERSONAL))return;
+        if(!allowed(CommercialCards.PERSONAL)){toast("Solo el fundador puede configurar estos contactos.");return;}
+        contacts(null,contacts->{
+            if(!allowed(CommercialCards.PERSONAL)){toast("Solo el fundador puede configurar estos contactos.");return;}
             if(contacts==null){page("Contactos comerciales","No se pudo consultar el servidor",()->allowed(CommercialCards.PERSONAL),body->{ui.line(body,"La configuración debe estar disponible en el servidor antes de guardar los teléfonos del equipo.",13,CommercialPremiumUi.INK,false);glass.tiles(body,glass.tile("refresh","Reintentar",this::configureTeam),glass.tile("close","Cerrar",this::dismissSoft));});return;}
             page("Contactos comerciales","Indicá únicamente los números destinados a las tarjetas del equipo.",()->allowed(CommercialCards.PERSONAL),body->{
                 final EditText first=new EditText(a),second=new EditText(a);
@@ -185,11 +209,11 @@ final class CommercialCenter {
                 if(contacts.length==2){first.setText(contacts[0]);second.setText(contacts[1]);}
                 ui.line(body,"Estos dos números aparecerán sin nombres personales en la tarjeta del equipo. No cambian los teléfonos de inicio de sesión.",12,CommercialPremiumUi.INK,false);
                 button(body,"contact","Guardar teléfonos comerciales",true,()->{
-                    if(!allowed(CommercialCards.PERSONAL))return;
-                    String x=CommercialShareFlow.recipient(first.getText().toString()),y=CommercialShareFlow.recipient(second.getText().toString());
-                    if(x.isEmpty()||y.isEmpty()||x.equals(y)){toast("Ingresá dos teléfonos válidos y distintos.");return;}
-                    a.requestCommercialContacts(new String[]{x,y},saved->{
-                        if(!allowed(CommercialCards.PERSONAL))return;
+                    if(!allowed(CommercialCards.PERSONAL)){toast("Solo el fundador puede configurar estos contactos.");return;}
+                    String x=CommercialShareFlow.teamPhone(first.getText().toString()),y=CommercialShareFlow.teamPhone(second.getText().toString());
+                    if(x.isEmpty()||y.isEmpty()||x.equals(y)){toast("Ingresá dos celulares uruguayos distintos (09… o +598 9…).");return;}
+                    contacts(new String[]{x,y},saved->{
+                        if(!allowed(CommercialCards.PERSONAL)){toast("Solo el fundador puede configurar estos contactos.");return;}
                         if(saved==null||saved.length!=2){toast("No se pudo guardar la configuración.");return;}
                         loadedContacts=saved;toast("Contactos comerciales guardados.");card(CommercialCards.TEAM);
                     });
@@ -198,23 +222,26 @@ final class CommercialCenter {
         });
     }
     void nearby(int kind){
-        if(!allowed(kind))return;
+        if(!allowed(kind)){toast("Tu sesión ya no permite usar esta tarjeta.");return;}
         try{flow.chooser(flow.cardAttachment(make(kind),CommercialShareFlow.MESSAGE),"Compartir cerca");flow.record("Compartir tarjeta");}
         catch(Exception e){toast("No se pudo compartir la tarjeta.");}
     }
     void qr(){
-        if(!allowed(CommercialCards.GENERIC))return;
+        if(!flow.checkSession())return;
         try{
             Bitmap original=flow.officialQr();
             page("Reservá tu viaje","Escaneá el código con la cámara de tu teléfono",body->{
                 ImageView img=new ImageView(a);img.setImageBitmap(original);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setContentDescription("QR oficial a viatraslados.com");img.setBackgroundColor(Color.WHITE);ui.append(body,img,238,8);
                 ui.line(body,"viatraslados.com",19,CommercialPremiumUi.INK,true);
-                glass.tiles(body,glass.tile("share","Compartir",this::shareQr),glass.tile("download","Guardar",()->flow.download(original,null,false)),glass.tile("globe","Abrir web",()->a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(CommercialShareFlow.WEB)))));
+                glass.tiles(body,glass.tile("share","Compartir",this::shareQr),glass.tile("download","Guardar",()->flow.download(original,null,false)),glass.tile("globe","Abrir web",()->{
+                    try{a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(CommercialShareFlow.WEB)));}
+                    catch(RuntimeException unavailable){toast("No se pudo abrir viatraslados.com. Revisá tu navegador.");}
+                }));
             });
         }catch(Exception e){toast("QR institucional no disponible.");}
     }
     void nfc(){
-        if(!allowed(CommercialCards.GENERIC))return;
+        if(!flow.checkSession())return;
         closeAll();CommercialNfc.open(a,()->allowed(CommercialCards.GENERIC),CommercialNfc.publicMessage(),false);
     }
 }
