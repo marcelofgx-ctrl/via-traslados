@@ -292,7 +292,7 @@ final class CommercialTouchTest {
             ui(()->{set("staffRole","driver");return null;});
             open("Tarjetas");check(ui(()->find(top(),TEAM)==null&&find(top(),PERSONAL)==null),"driver has public card only");
             tap(PUBLIC);waitView(PREVIEW);
-            ui(()->{set("sessionGeneration",1L);return null;});management();
+            ui(()->{set("sessionGeneration",((Long)get("sessionGeneration"))+1L);return null;});management();
             android.util.Log.i("ViaLayoutQA","COMMERCIAL_TOUCH_OK taps="+taps+" receipts="+receipts+" reads="+reads+" writes="+writes);
         }finally{
             test.removeMonitor(monitor);
