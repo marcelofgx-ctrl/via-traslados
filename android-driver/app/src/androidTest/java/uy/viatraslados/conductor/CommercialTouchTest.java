@@ -243,26 +243,40 @@ final class CommercialTouchTest {
         waitView("NFC no disponible");
         tap("Entendido");management();
     }
-    // No activity monitor interception in this test: the actual Android sharesheet
-    // must be rendered. This is not a claim to test a real installed WhatsApp client.
+    // The actual Android resolver must deliver the file to a registered independent UID.
+    // No ActivityMonitor, no fake package resolution, and no direct start of the receiver.
+    private android.view.accessibility.AccessibilityNodeInfo findNode(android.view.accessibility.AccessibilityNodeInfo node,String value){
+        if(node==null)return null;
+        if(value.equals(String.valueOf(node.getText()))||value.equals(String.valueOf(node.getContentDescription())))return node;
+        for(int k=0;k<node.getChildCount();k++){
+            android.view.accessibility.AccessibilityNodeInfo found=findNode(node.getChild(k),value);if(found!=null)return found;
+        }
+        return null;
+    }
+    private android.view.accessibility.AccessibilityNodeInfo waitNode(String label,long timeout)throws Exception{
+        long end=SystemClock.uptimeMillis()+timeout;
+        do{
+            android.view.accessibility.AccessibilityNodeInfo n=findNode(device.getRootInActiveWindow(),label);
+            if(n!=null&&n.isVisibleToUser())return n;
+            SystemClock.sleep(150);
+        }while(SystemClock.uptimeMillis()<end);
+        throw new AssertionError("Native resolver missing "+label);
+    }
     private void nativeResolverSmoke()throws Exception{
         test.removeMonitor(monitor);
         try{
             card(PUBLIC);
-            tap("Compartir");
-            String seen="";
-            long until=SystemClock.uptimeMillis()+10000;
-            boolean external=false;
-            do{
-                android.view.accessibility.AccessibilityNodeInfo node=device.getRootInActiveWindow();
-                if(node!=null){seen=String.valueOf(node.getPackageName());node.recycle();}
-                if(!seen.isEmpty()&&!seen.equals(a.getPackageName())&&!a.hasWindowFocus()){external=true;break;}
-                SystemClock.sleep(150);
-            }while(SystemClock.uptimeMillis()<until);
-            check(external,"real OS sharesheet foreground, package="+seen);
-            device.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
-            management();
-            android.util.Log.i("ViaLayoutQA","COMMERCIAL_NATIVE_RESOLVER_OK package="+seen);
+            // On clean Google APIs emulator images, WhatsApp is absent. The actual fallback
+            // opens the OS chooser. Test its visible receiver, not the package of the window.
+            tap("WhatsApp");
+            android.view.accessibility.AccessibilityNodeInfo target=waitNode("Via QA receptor",15000);
+            Rect bounds=new Rect();target.getBoundsInScreen(bounds);check(!bounds.isEmpty(),"real resolver target has bounds");
+            touch(bounds.centerX(),bounds.centerY());
+            android.view.accessibility.AccessibilityNodeInfo receipt=waitNode("QA receipt",15000);
+            check(test.getContext().getPackageName().equals(String.valueOf(receipt.getPackageName())),"receiver in independent package");
+            check(String.valueOf(receipt.getText()).startsWith("READ "),"native receiver read granted PNG: "+receipt.getText());
+            receipt.getBoundsInScreen(bounds);touch(bounds.centerX(),bounds.centerY());management();
+            android.util.Log.i("ViaLayoutQA","COMMERCIAL_NATIVE_RESOLVER_OK actual Android chooser delivered read-only PNG to registered independent receiver");
         }finally{test.addMonitor(monitor);}
     }
     void run()throws Exception{
