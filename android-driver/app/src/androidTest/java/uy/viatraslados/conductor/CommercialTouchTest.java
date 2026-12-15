@@ -243,6 +243,28 @@ final class CommercialTouchTest {
         waitView("NFC no disponible");
         tap("Entendido");management();
     }
+    // No activity monitor interception in this test: the actual Android sharesheet
+    // must be rendered. This is not a claim to test a real installed WhatsApp client.
+    private void nativeResolverSmoke()throws Exception{
+        test.removeMonitor(monitor);
+        try{
+            card(PUBLIC);
+            tap("Compartir");
+            String seen="";
+            long until=SystemClock.uptimeMillis()+10000;
+            boolean external=false;
+            do{
+                android.view.accessibility.AccessibilityNodeInfo node=device.getRootInActiveWindow();
+                if(node!=null){seen=String.valueOf(node.getPackageName());node.recycle();}
+                if(!seen.isEmpty()&&!seen.equals(a.getPackageName())&&!a.hasWindowFocus()){external=true;break;}
+                SystemClock.sleep(150);
+            }while(SystemClock.uptimeMillis()<until);
+            check(external,"real OS sharesheet foreground, package="+seen);
+            device.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+            management();
+            android.util.Log.i("ViaLayoutQA","COMMERCIAL_NATIVE_RESOLVER_OK package="+seen);
+        }finally{test.addMonitor(monitor);}
+    }
     void run()throws Exception{
         try{
             setup();
@@ -267,6 +289,7 @@ final class CommercialTouchTest {
             check(before+1==receipts,"native chooser recovery when explicit WhatsApp packages unavailable");
             receive(null,CommercialShareFlow.MESSAGE,false,false);
             card(PUBLIC);tap("Compartir");receive(null,CommercialShareFlow.MESSAGE,false,false);
+            nativeResolverSmoke();
             card(PERSONAL);tap(PREVIEW);tap("Compartir");receive(null,CommercialShareFlow.WEB,false,true);
             open("Código QR","Compartir QR");receive(null,CommercialShareFlow.WEB,false,true);
             card(PUBLIC);tap("QR");tap("Abrir web");
