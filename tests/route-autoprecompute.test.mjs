@@ -38,7 +38,8 @@ function db(){
    }
    return{meta:{changes:1}};
   },async all(){
-   if(sql.includes('FROM bookings ORDER BY')){
+   // Admin list excludes logically deleted bookings. All records in this fixture are active.
+   if(sql.includes('FROM bookings WHERE NOT EXISTS(')&&sql.includes("sd.setting_key='reservation_soft_delete:'||bookings.id")&&sql.includes('ORDER BY trip_date DESC')){
     return{results:bookings.map(b=>({
      ...b,assigned_driver_id:null,assigned_driver_name:null,
      route_distance_m:cache.get(b.id)?.distance_m??null,

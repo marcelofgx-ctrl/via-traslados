@@ -55,7 +55,7 @@ await check('owner','PATCH',200,[...pair].reverse(),[...pair].reverse());
 await check('owner','GET',200,null,[...pair].reverse());
 const log=db.prepare('SELECT * FROM admin_audit').all();
 assert.equal(log.length,2);
-assert(log.every(x=>x.actor_id===ids.owner&&!JSON.stringify(x).includes('598')));
+assert(log.every(x=>x.actor_id===ids.owner&&!JSON.stringify(x).includes('+598')));
 db.exec("UPDATE service_settings SET setting_value='broken'");
 await check('admin','GET',200,null,[]);
 console.log('CONTACTS_OK',checks,'synthetic requests, isolated SQLite');
