@@ -62,3 +62,43 @@ with tempfile.TemporaryDirectory() as work:
         print(result.stdout.strip())
 
 verify(app['live_url'](api,new))
+digest=hashlib.sha256(target.encode()).hexdigest()
+require(digest=='bdce7ce5015579672d6d6a8ce3a90f944af64a6593289cbaad561d602ab6e1ae','Expected tested compact bytes')
+require(active==baseline and app['latest'](api)==new and app['active'](api)==baseline,'Active or preview changed')
+def carry(name,b):
+    typ=b['type']
+    if typ in ('secret_text','plain_text'): return {'name':name,'type':'inherit'}
+    if typ=='d1':
+        result={'name':name,'type':typ,'id':b.get('id') or b['database_id']}
+        if b.get('jurisdiction'): result['jurisdiction']=b['jurisdiction']
+        elif name=='TRAFFIC_DB': result['jurisdiction']='eu'
+        return result
+    if typ=='service':
+        return {key:b[key] for key in ('name','type','service','entrypoint','environment') if b.get(key)}
+    if typ=='ratelimit':
+        return {key:b[key] for key in ('name','type','namespace_id','simple')}
+    raise RuntimeError('Unknown binding type: '+typ)
+print('Runtime keys',sorted(runtime),'binding types',[b['type'] for b in bindings.values()])
+metadata={'main_module':'index.mjs','compatibility_date':runtime['compatibility_date'],
+          'compatibility_flags':runtime.get('compatibility_flags') or [],
+          'bindings':[carry(k,b) for k,b in bindings.items()],
+          'annotations':{'workers/message':'Commercial contacts 1.4.24; previous '+baseline}}
+for key in ['usage_model','limits','placement','observability']:
+    if runtime.get(key) is not None: metadata[key]=runtime[key]
+require(app['active'](api)==baseline and app['latest'](api)==new,'Concurrent version')
+new=app['staged_version'](api,metadata,{'index.mjs':('application/javascript+module',target.encode())})
+print('Staged',new)
+after=app['version'](api,new)
+require(app['binding_map'](after)==bindings and after['resources']['script_runtime']==runtime,'Changed configuration')
+require(app['files_on_worker'](api,baseline,new)['index.mjs']==target.encode(),'Unexpected staged code')
+verify(app['live_url'](api,new))
+require(app['latest'](api)==new and app['active'](api)==baseline and app['setting']('driver_app_active')==general,'Concurrent change')
+try:
+    app['promote'](api,baseline,new)
+    verify(app['live_url'](api))
+    require(app['files_on_worker'](api,new)['index.mjs']==target.encode(),'Active content differs')
+    require(app['setting']('driver_app_active')==general,'General changed')
+    print('CONTACTS_LIVE_OK',new,'100%',digest,'previous',baseline)
+except Exception:
+    if app['active'](api)==new: app['promote'](api,new,baseline)
+    raise
