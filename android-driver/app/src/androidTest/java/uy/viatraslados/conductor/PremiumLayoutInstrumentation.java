@@ -944,7 +944,7 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 android.content.IntentFilter filter=new android.content.IntentFilter(android.content.Intent.ACTION_CHOOSER);
                 android.app.Instrumentation.ActivityMonitor monitor=addMonitor(filter,new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED,null),true);
                 try{
-                    uiStep("open commercial native screen "+contact,()->{dialog[0]=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true,intent->{outgoing.add(intent);a.startActivity(intent);}).open(contact);require(dialog[0]!=null&&dialog[0].isShowing(),"native commercial dialog opens");});
+                    uiStep("open commercial native screen "+contact,()->{dialog[0]=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true,intent->{a.startActivity(intent);outgoing.add(intent);}).open(contact);require(dialog[0]!=null&&dialog[0].isShowing(),"native commercial dialog opens");});
                     waitForIdleSync();
                     uiStep("click actual commercial send control "+contact,()->{
                         View root=dialog[0].getWindow().getDecorView();
@@ -963,13 +963,14 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                         require(findDescription(root,"Enviar VCF por WhatsApp")==null&&findDescription(root,"Descargar VCF")==null,"no duplicate contact buttons");
                         ((android.widget.EditText)message).setText("Tarjeta adjunta QA");
                         require(send.performClick(),"actual send button invokes callback");
-                        require(outgoing.size()==1,"exactly one system chooser launched");
-                        android.content.Intent chooser=outgoing.get(0);
-                        require(android.content.Intent.ACTION_CHOOSER.equals(chooser.getAction())&&(chooser.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0&&chooser.getClipData()!=null,"native chooser carries read grant");
-                        android.content.Intent payload=chooser.getParcelableExtra(android.content.Intent.EXTRA_INTENT);
-                        require(payload!=null&&android.content.Intent.ACTION_SEND.equals(payload.getAction())&&payload.getPackage()==null&&(contact?"text/x-vcard":"image/png").equals(payload.getType()),"correct native attachment type for each primary send action");
+                        require(outgoing.size()==1,"exactly one successful external launch");
+                        android.content.Intent launched=outgoing.get(0);
+                        boolean chooserUsed=android.content.Intent.ACTION_CHOOSER.equals(launched.getAction());
+                        require((launched.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0&&launched.getClipData()!=null,"handoff carries read grant");
+                        android.content.Intent payload=chooserUsed?launched.getParcelableExtra(android.content.Intent.EXTRA_INTENT):launched;
+                        require(payload!=null&&android.content.Intent.ACTION_SEND.equals(payload.getAction())&&(chooserUsed?payload.getPackage()==null:java.util.Arrays.asList("com.whatsapp","com.whatsapp.w4b").contains(payload.getPackage()))&&(contact?"text/x-vcard":"image/png").equals(payload.getType()),"correct native attachment for direct WhatsApp or fallback");
                         android.net.Uri stream=payload.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
-                        require(stream!=null&&stream.equals(chooser.getClipData().getItemAt(0).getUri())&&stream.equals(payload.getClipData().getItemAt(0).getUri()),"same granted URI on chooser and payload");
+                        require(stream!=null&&stream.equals(launched.getClipData().getItemAt(0).getUri())&&stream.equals(payload.getClipData().getItemAt(0).getUri()),"same granted URI on handoff and payload");
                         if(!contact){
                             require("Tarjeta adjunta QA".equals(payload.getStringExtra(android.content.Intent.EXTRA_TEXT)),"caption sent by institutional button");
                             try(java.io.InputStream in=a.getContentResolver().openInputStream(stream)){android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeStream(in);require(decoded!=null&&decoded.getWidth()==1200&&decoded.getHeight()==690,"actual button supplies full card image");}
