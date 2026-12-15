@@ -42,32 +42,25 @@ with tempfile.TemporaryDirectory() as work:
 
 verify(app['live_url'](api,new))
 require(app['latest'](api)==new and app['active'](api)==active and app['setting']('driver_app_active')==general,'Concurrent change')
+# The original staging request passed the preview but the provider could not promote it.
+# Retain exact code and bindings, including a pinned source version for inherited secrets.
+require(active==baseline,'Already active')
+metadata={'main_module':'index.mjs','compatibility_date':runtime['compatibility_date'],
+          'compatibility_flags':runtime.get('compatibility_flags') or [],
+          'bindings':[{'name':key,'type':'inherit','version_id':'latest'} for key in bindings],
+          'annotations':{'workers/message':'Commercial contacts 1.4.24; previous '+baseline}}
+for key in ['usage_model','limits','placement','observability']:
+    if runtime.get(key) is not None: metadata[key]=runtime[key]
+require(app['active'](api)==baseline and app['latest'](api)==new,'Concurrent version')
+new=app['staged_version'](api,metadata,{'index.mjs':('application/javascript+module',target.encode())})
+print('Staged',new)
+after=app['version'](api,new)
+require(app['binding_map'](after)==bindings and after['resources']['script_runtime']==runtime,'Changed configuration')
+require(app['files_on_worker'](api,baseline,new)['index.mjs']==target.encode(),'Unexpected staged code')
+verify(app['live_url'](api,new))
+require(app['latest'](api)==new and app['active'](api)==baseline and app['setting']('driver_app_active')==general,'Concurrent change')
 try:
-    for delay in (0,):
-        time.sleep(delay)
-        if app['active'](api)==new: break
-        require(app['latest'](api)==new and app['active'](api)==baseline,'Version drift')
-        try:
-            import urllib.request, urllib.error
-            url='https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/workers/scripts/'+api+'/deployments'
-            request=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'},
-                data=json.dumps({'strategy':'percentage','versions':[{'version_id':new,'percentage':100}], 'annotations':{'workers/message':'Commercial contacts 1.4.24'}}).encode())
-            try:
-                with urllib.request.urlopen(request,timeout=90) as resp:
-                    require(json.load(resp)['success'],'Activation rejected')
-            except urllib.error.HTTPError as e:
-                for item in json.load(e).get('errors',[]):
-                    summary=re.sub(r'[A-Za-z0-9_-]{26,}', '[redacted]', str(item.get('message','')).split('\n')[0])
-                    print('Activation response',e.code,item.get('code'),summary[:260], 'source bytes',len(target.encode()))
-                raise
-            for _ in range(12):
-                if app['active'](api)==new:break
-                time.sleep(3)
-            require(app['active'](api)==new,'Activation not confirmed')
-            break
-        except RuntimeError as err:
-            if 'HTTP 500 ([10013])' not in str(err) or delay==30: raise
-            print('Transient Cloudflare deployment error, rechecking both identities')
+    app['promote'](api,baseline,new)
     verify(app['live_url'](api))
     require(app['files_on_worker'](api,new)['index.mjs']==target.encode(),'Active content differs')
     require(app['setting']('driver_app_active')==general,'General changed')
