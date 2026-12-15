@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
+    <application android:label="Via QA receptor">
         <activity android:name="uy.viatraslados.conductor.CommercialReceiptActivity"
             android:exported="true" android:label="Via QA receptor" android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter>
