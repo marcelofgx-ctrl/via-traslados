@@ -16,6 +16,10 @@ final class LabCommercial {
     final ArrayList<String> history=new ArrayList<>();
     FrameLayout overlay;
     LinearLayout primary,secondary;
+    private android.animation.ValueAnimator focusAnimation;
+    private View focusedBackground;
+    private FrameLayout retiring;
+    float focusAmount=0f;
     int role=2; // synthetic founder / admin / driver
     String first="Teléfono de prueba 1",second="Teléfono de prueba 2";
     static final int INK=0xff103b40,TEAL=0xff006b65,MUTED=0xff496d70;
@@ -62,8 +66,15 @@ final class LabCommercial {
                 Path gloss=new Path();gloss.moveTo(r.left,r.top);gloss.lineTo(r.right,r.top);gloss.lineTo(r.right,r.top+h*.23f);gloss.cubicTo(r.left+w*.64f,r.top+h*.02f,r.left+w*.45f,r.top+h*.63f,r.left,r.top+h*.48f);gloss.close();
                 paint.setShader(new LinearGradient(0,r.top,0,r.top+h*.55f,new int[]{mode==0?0x55ffffff:mode==1?0x30ffffff:0x48ffffff,0x00ffffff},null,Shader.TileMode.CLAMP));canvas.drawPath(gloss,paint);
                 if(mode==2||mode==3){Path wave=new Path();wave.moveTo(r.left,r.bottom);wave.cubicTo(r.left+w*.35f,r.bottom+h*.05f,r.left+w*.53f,r.top+h*.43f,r.right,r.top+h*.64f);wave.lineTo(r.right,r.bottom);wave.close();paint.setShader(new LinearGradient(r.left,r.bottom,r.right,r.top+h*.45f,new int[]{0x0000eacb,0x4200eacb,0x00ffffff},null,Shader.TileMode.CLAMP));canvas.drawPath(wave,paint);}
-                canvas.restoreToCount(save);paint.setShader(null);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(mode==2?1.6f:1f));paint.setColor(mode==2?0xff89fff0:mode==3?0xff7ee4dc:0xeaffffff);canvas.drawRoundRect(r,rr,rr,paint);
-                r.inset(d(1.3f),d(1.3f));paint.setStrokeWidth(d(.65f));paint.setColor(mode==2?0xff00bdab:0x557aaeb1);canvas.drawRoundRect(r,Math.max(0,rr-d(1)),Math.max(0,rr-d(1)),paint);paint.setStyle(Paint.Style.FILL);
+                // Fine, localised satin reflection, not a thick white frame.
+                if(mode==1||mode==2){
+                    Path sweep=new Path();sweep.moveTo(r.left+w*.35f,r.bottom);sweep.cubicTo(r.left+w*.68f,r.bottom,r.left+w*.66f,r.top+h*.13f,r.right,r.top+h*.12f);sweep.lineTo(r.right,r.bottom);sweep.close();
+                    paint.setAlpha(255);paint.setShader(new LinearGradient(r.left+w*.45f,r.bottom,r.right,r.top,new int[]{0x00ffffff,mode==2?0x2435f5db:0x34ffffff,0x00ffffff},null,Shader.TileMode.CLAMP));canvas.drawPath(sweep,paint);
+                }
+                canvas.restoreToCount(save);
+                paint.setAlpha(255);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,d(mode==2?1.1f:.55f)));
+                paint.setShader(new LinearGradient(r.left,r.top,r.right,r.bottom,new int[]{mode==2?0xffaaffed:0xd9ffffff,mode==2?0xff13cbb4:0x6076a8ad,mode==2?0xff62e5cf:0x9ce8ffff},null,Shader.TileMode.CLAMP));canvas.drawRoundRect(r,rr,rr,paint);
+                paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);
             }
             @Override public void getOutline(Outline o){o.setRoundRect(getBounds(),d(radius));}
             @Override public void setAlpha(int alpha){}
@@ -102,17 +113,44 @@ final class LabCommercial {
         }
     }
     int blend(int a,int b,float t){return Color.rgb(Math.round(Color.red(a)*(1-t)+Color.red(b)*t),Math.round(Color.green(a)*(1-t)+Color.green(b)*t),Math.round(Color.blue(a)*(1-t)+Color.blue(b)*t));}
-    FrameLayout jewel(String key,boolean selected){FrameLayout g=new FrameLayout(a);g.setBackground(glass(3,11,iconColors(key)));g.setElevation(d(selected?5:3));g.addView(glyph(key,Color.WHITE),new FrameLayout.LayoutParams(-1,-1));return g;}
-    LinearLayout panel(){LinearLayout p=col();p.setPadding(d(8),d(9),d(8),d(9));p.setBackground(glass(0,23,new int[]{0xfffeffff,0xffe0f0f2,0xffb6ddde}));p.setElevation(d(10));return p;}
-    void close(){if(overlay!=null){overlay.animate().cancel();host.removeView(overlay);}overlay=null;primary=secondary=null;}
-    void dismissSoft(){final FrameLayout old=overlay;if(old==null)return;if(!ManagementExperience.animations(a)){close();return;}
-        overlay=null;primary=secondary=null;old.setClickable(true);old.animate().alpha(0).translationY(d(3)).setDuration(165).setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator()).withEndAction(()->host.removeView(old)).start();
+    FrameLayout jewel(String key,boolean selected){FrameLayout g=new FrameLayout(a);g.setBackground(glass(3,11,iconColors(key)));g.setElevation(d(selected?4:2));g.addView(glyph(key,Color.WHITE),new FrameLayout.LayoutParams(-1,-1));return g;}
+    LinearLayout panel(){LinearLayout p=col();p.setPadding(d(8),d(9),d(8),d(9));p.setBackground(glass(0,23,new int[]{0xffe9f4f2,0xffc7dedb,0xff93b9b8}));p.setElevation(d(7));return p;}
+    void focus(float target,boolean animated){
+        if(focusAnimation!=null){focusAnimation.cancel();focusAnimation=null;}
+        View current=host.getChildCount()>0?host.getChildAt(0):null;
+        if(current!=focusedBackground){if(focusedBackground!=null&&Build.VERSION.SDK_INT>=31)focusedBackground.setRenderEffect(null);focusedBackground=current;focusAmount=0f;}
+        final View background=focusedBackground;
+        if(background==null)return;
+        if(!animated||!ManagementExperience.animations(a)){applyFocus(background,target);return;}
+        focusAnimation=android.animation.ValueAnimator.ofFloat(focusAmount,target);focusAnimation.setDuration(240);
+        focusAnimation.setInterpolator(new android.view.animation.PathInterpolator(.22f,.72f,.22f,1f));
+        focusAnimation.addUpdateListener(v->applyFocus(background,(Float)v.getAnimatedValue()));
+        focusAnimation.start();
+    }
+    private void applyFocus(View background,float amount){
+        if(background!=focusedBackground)return;
+        focusAmount=amount;
+        if(Build.VERSION.SDK_INT>=31){
+            float radius=d(2.1f)*amount;
+            background.setRenderEffect(radius>.05f?RenderEffect.createBlurEffect(radius,radius,Shader.TileMode.CLAMP):null);
+        }
+    }
+    private void removeWindows(){
+        if(retiring!=null){retiring.animate().cancel();host.removeView(retiring);retiring=null;}
+        if(overlay!=null){overlay.animate().cancel();host.removeView(overlay);}
+        overlay=null;primary=secondary=null;
+    }
+    void close(){removeWindows();focus(0,false);}
+    void dismissSoft(){
+        final FrameLayout old=overlay;if(old==null)return;if(!ManagementExperience.animations(a)){close();return;}
+        overlay=null;primary=secondary=null;retiring=old;focus(0,true);
+        old.setClickable(true);old.animate().alpha(0).translationY(d(3)).setDuration(240).setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator()).withEndAction(()->{host.removeView(old);if(retiring==old)retiring=null;}).start();
     }
     void appear(View v,float x,float y,long duration){if(!ManagementExperience.animations(a))return;
         v.setAlpha(0);v.setTranslationX(d(x));v.setTranslationY(d(y));v.setScaleX(.985f);v.setScaleY(.985f);
         v.animate().alpha(1).translationX(0).translationY(0).scaleX(1).scaleY(1).setDuration(duration).setInterpolator(new android.view.animation.PathInterpolator(.22f,.72f,.22f,1f)).start();
     }
-    void base(){close();overlay=new FrameLayout(a);overlay.setBackgroundColor(0x08002c30);overlay.setOnClickListener(v->dismissSoft());host.addView(overlay,new FrameLayout.LayoutParams(-1,-1));}
+    void base(){removeWindows();overlay=new FrameLayout(a);overlay.setBackgroundColor(Build.VERSION.SDK_INT>=31?0x15072e32:0x26072e32);overlay.setOnClickListener(v->dismissSoft());host.addView(overlay,new FrameLayout.LayoutParams(-1,-1));focus(1,true);}
     String subtitle(String label){
         switch(label){
             case "Tarjetas":return "Presentación y contacto";
@@ -148,7 +186,7 @@ final class LabCommercial {
             if(index<3)menu(top,l);else if(index==3)activity();else settings();
         }),56,i==0?0:3);}
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(menuWidth(),-2,Gravity.TOP|Gravity.RIGHT);p.rightMargin=d(9);p.topMargin=top;overlay.addView(primary,p);if(firstOpen)appear(primary,0,-5,245);
-        View pointer=new View(a){@Override protected void onDraw(Canvas c){Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setColor(0xfff8fffd);Path q=new Path();q.moveTo(0,getHeight());q.lineTo(getWidth()/2f,0);q.lineTo(getWidth(),getHeight());q.close();c.drawPath(q,paint);}};
+        View pointer=new View(a){@Override protected void onDraw(Canvas c){Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setColor(0xffe9f4f2);Path q=new Path();q.moveTo(0,getHeight());q.lineTo(getWidth()/2f,0);q.lineTo(getWidth(),getHeight());q.close();c.drawPath(q,paint);}};
         View old=overlay.findViewWithTag("commercial-pointer");if(old!=null)overlay.removeView(old);pointer.setTag("commercial-pointer");FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(d(22),d(11),Gravity.TOP|Gravity.RIGHT);pp.topMargin=top-d(10);pp.rightMargin=d(20);overlay.addView(pointer,pp);if(firstOpen)appear(pointer,0,-3,220);
         if(category.isEmpty())return;
         secondary=panel();secondary.setClickable(true);secondary.setTag("commercial-submenu");
@@ -165,7 +203,7 @@ final class LabCommercial {
             add(secondary,option("info","Cómo funciona",false,false,()->message("NFC","Requiere una etiqueta física compatible. La lectura y escritura aquí son simuladas.")),50,3);
         }
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(menuWidth(),-2,Gravity.TOP|Gravity.RIGHT);sp.rightMargin=menuWidth()+d(13);sp.topMargin=top+d(offset);overlay.addView(secondary,sp);appear(secondary,8,0,235);
-        View connector=new View(a){@Override protected void onDraw(Canvas c){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setShader(new LinearGradient(0,0,getWidth(),0,new int[]{0xffe8ffff,0xff30e6cf},null,Shader.TileMode.CLAMP));Path q=new Path();q.moveTo(0,0);q.lineTo(getWidth(),getHeight()/2f);q.lineTo(0,getHeight());q.close();c.drawPath(q,p);}};
+        View connector=new View(a){@Override protected void onDraw(Canvas c){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setShader(new LinearGradient(0,0,getWidth(),0,new int[]{0xffa9d1ca,0xff81e6d4},null,Shader.TileMode.CLAMP));float w=getWidth(),h=getHeight();Path q=new Path();q.moveTo(0,0);q.cubicTo(w*.30f,h*.40f,w*.70f,h*.40f,w,0);q.lineTo(w,h);q.cubicTo(w*.70f,h*.60f,w*.30f,h*.60f,0,h);q.close();c.drawPath(q,p);}};
         View stale=overlay.findViewWithTag("commercial-connector");if(stale!=null)overlay.removeView(stale);
         connector.setTag("commercial-connector");FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(d(13),d(21),Gravity.TOP|Gravity.RIGHT);cp.rightMargin=menuWidth()+d(2);cp.topMargin=top+d(offset+22);overlay.addView(connector,cp);appear(connector,4,0,210);
 
