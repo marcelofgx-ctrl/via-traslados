@@ -5,7 +5,7 @@ app = runpy.run_path('scripts/apk-publish.py')
 api = app['API']
 require=app['require']
 baseline='3f42c2c7-67be-405b-b40e-97c7a3809c51'
-new='7c9dbd6e-d4ee-46fe-b898-50fbff5c97a8'
+new='ff59ec96-a140-41b5-ad73-fa3a376d7ed2'
 active=app['active'](api)
 print('Active and staged',active,app['latest'](api))
 require(active in (new,baseline) and app['latest'](api)==new,'API changed')
@@ -43,11 +43,25 @@ with tempfile.TemporaryDirectory() as work:
 verify(app['live_url'](api,new))
 require(app['latest'](api)==new and app['active'](api)==active and app['setting']('driver_app_active')==general,'Concurrent change')
 # The original staging request passed the preview but the provider could not promote it.
-# Retain exact code and bindings, including a pinned source version for inherited secrets.
+# Explicitly carry through structured bindings. Secret and plain text values always remain at Cloudflare.
 require(active==baseline,'Already active')
+def carry(name,b):
+    typ=b['type']
+    if typ in ('secret_text','plain_text'): return {'name':name,'type':'inherit'}
+    if typ=='d1':
+        result={'name':name,'type':typ,'id':b.get('id') or b['database_id']}
+        if b.get('jurisdiction'): result['jurisdiction']=b['jurisdiction']
+        elif name=='TRAFFIC_DB': result['jurisdiction']='eu'
+        return result
+    if typ=='service':
+        return {key:b[key] for key in ('name','type','service','entrypoint','environment') if b.get(key)}
+    if typ=='ratelimit':
+        return {key:b[key] for key in ('name','type','namespace_id','simple')}
+    raise RuntimeError('Unknown binding type: '+typ)
+print('Runtime keys',sorted(runtime),'binding types',[b['type'] for b in bindings.values()])
 metadata={'main_module':'index.mjs','compatibility_date':runtime['compatibility_date'],
           'compatibility_flags':runtime.get('compatibility_flags') or [],
-          'bindings':[{'name':key,'type':'inherit','version_id':'latest'} for key in bindings],
+          'bindings':[carry(k,b) for k,b in bindings.items()],
           'annotations':{'workers/message':'Commercial contacts 1.4.24; previous '+baseline}}
 for key in ['usage_model','limits','placement','observability']:
     if runtime.get(key) is not None: metadata[key]=runtime[key]
