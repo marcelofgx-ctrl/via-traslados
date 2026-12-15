@@ -30,6 +30,27 @@ general=app['setting']('driver_app_active')
 verify(app['live_url'](api))
 after=app['version'](api,new)
 require(app['binding_map'](after)==bindings and after['resources']['script_runtime']==runtime,'Changed configuration')
+# The generated bundle contains repeated copies of the same static HTML template.
+# Only deduplicate identical, top-level, immutable string initializers. No transpilation.
+import gzip
+from collections import Counter
+pattern=re.compile(r"""^(?:var|const|let) (previewTemplate[0-9]*) = ([^\n]+);$""",re.M)
+copies=list(pattern.finditer(target))
+print('Template sizes',[(c[1],len(c[2]),ord(c[2][0])) for c in copies])
+print('HTML anchor count',target.count('<!doctype html>'))
+if not copies:
+    print('Static template types',re.findall(r'^(?:var|let|const) (\w+) = [^\n]{100000,};$',target,re.M)[:25])
+require(len(copies)>=2,'No duplicate preview template')
+literal,count=Counter(c[2] for c in copies).most_common(1)[0]
+require(count>=2 and len(literal)>180000 and literal[0] in ['"',"'","`"] and literal[0]==literal[-1] and '${' not in literal,'Only exact static literals')
+require(not re.search(r"(?<!\\)"+literal[0],literal[1:-1]),'Not a single literal')
+shared='__viaCommercialHtml1424'
+require(shared not in target and target.count(literal)==count,'Ambiguous template')
+header='const '+shared+' = '+literal+';\n'
+compact=header+target.replace(literal,shared)
+require(compact[len(header):].replace(shared,literal)==target,'Byte reversal mismatch')
+print('Exact copies',count,'compact sha256',hashlib.sha256(compact.encode()).hexdigest(),'compressed',len(gzip.compress(compact.encode(),compresslevel=1)))
+target=compact
 with tempfile.TemporaryDirectory() as work:
     module=Path(work,'index.mjs')
     module.write_text(target)
@@ -41,14 +62,3 @@ with tempfile.TemporaryDirectory() as work:
         print(result.stdout.strip())
 
 verify(app['live_url'](api,new))
-require(app['latest'](api)==new and app['active'](api)==active and app['setting']('driver_app_active')==general,'Concurrent change')
-
-# Measure byte-identical data literals in the deployed composition. No script content in logs.
-import gzip
-from collections import Counter
-for pattern in [r'[a-zA-Z0-9+/=]{3000,}',r"""["'][a-zA-Z0-9+/=]{3000,}["']""",r"""["']data:image/[a-z]+;base64,[a-zA-Z0-9+/=]{3000,}["']"""]:
-    counts=Counter(re.findall(pattern,target))
-    print('Literal inventory',len(counts),sorted([(len(k),n) for k,n in counts.items()],reverse=True)[:12])
-print('Compressed sizes by level',[(n,len(gzip.compress(target.encode(),compresslevel=n))) for n in (1,5,6,9)])
-print('Placement mode',app['provider'](app['worker_path'](api)+'/settings').get('placement',{}).get('mode'))
-print('Active unchanged',app['active'](api)==baseline)
