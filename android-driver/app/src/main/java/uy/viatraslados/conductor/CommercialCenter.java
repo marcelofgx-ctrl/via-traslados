@@ -183,10 +183,10 @@ final class CommercialCenter {
                 actions.add(whatsapp);
                 actions.add(glass.tile("download","Guardar",()->{if(allowed(kind))flow.download(image,null,false,()->allowed(kind));}));
                 actions.add(glass.tile("qr","QR",this::qr));
-                actions.add(glass.tile("share","Compartir",()->{if(allowed(kind)){try{android.content.Intent intent=flow.cardAttachment(image,CommercialShareFlow.MESSAGE);closeAll();flow.chooser(intent,"Compartir tarjeta");flow.record("Tarjeta · Selector abierto");}catch(Exception e){toast("No se pudo compartir.");}}}));
+                actions.add(glass.tile("share","Compartir",()->{if(allowed(kind)){try{android.content.Intent intent=flow.cardAttachment(image,CommercialShareFlow.MESSAGE);handoff(()->flow.chooser(intent,"Compartir tarjeta"));flow.record("Tarjeta · Selector abierto");}catch(Exception e){toast("No se pudo compartir.");}}}));
                 if(kind==CommercialCards.PERSONAL){
                     actions.add(glass.tile("nfc","NFC",()->{if(allowed(kind)){closeAll();CommercialNfc.open(a,()->allowed(kind),CommercialNfc.personalMessage(flow),true);}}));
-                    actions.add(glass.tile("contact","VCF",()->{if(allowed(kind)){closeAll();flow.sendRich(flow.photo(null),true);}}));
+                    actions.add(glass.tile("contact","VCF",()->{if(allowed(kind)){handoff(()->flow.sendRich(flow.photo(null),true));}}));
                 }else if(kind==CommercialCards.GENERIC)actions.add(glass.tile("nfc","NFC",this::nfc));
                 glass.tiles(body,actions.toArray(new View[0]));
             });
@@ -195,10 +195,21 @@ final class CommercialCenter {
     private String defaultMessage(int kind){return kind==CommercialCards.PERSONAL?"¡Hola! Soy "+CommercialShareFlow.firstName(flow.name)+", de Vía Traslados.":CommercialShareFlow.MESSAGE;}
     private void sendDirect(int kind,Bitmap image,String message){
         if(!allowed(kind)){toast("Tu sesión ya no permite usar esta tarjeta.");return;}
-        // Do not leave the full-screen translucent dialog in front of the OS share target.
-        // The activity still owns the session and performs the external launch.
-        closeAll();
-        flow.send(image,null,false,message);
+        handoff(()->flow.send(image,null,false,message));
+    }
+    private void handoff(Runnable launch){
+        // MainActivity.onPause closes the commercial window when an external
+        // activity actually takes over. Do not hide it before attempting launch.
+        final Dialog source=window;
+        launch.run();
+        if(source!=null)pageHandler.postDelayed(()->{
+            if(window==source&&source.isShowing()&&source.getWindow()!=null
+                    &&source.getWindow().getDecorView().hasWindowFocus()){
+                android.util.Log.w("ViaCommercial","handoff: commercial window still focused");
+                flow.record("Envío · No se observó apertura externa");
+                toast("Si no se abrió WhatsApp, probá Compartir o Guardar. La tarjeta sigue disponible.");
+            }
+        },2200);
     }
     void sendCard(int kind,Bitmap image){
         if(!allowed(kind)){toast("Tu sesión ya no permite usar esta tarjeta.");return;}
