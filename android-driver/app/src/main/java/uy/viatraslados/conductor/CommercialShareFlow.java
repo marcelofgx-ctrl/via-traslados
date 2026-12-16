@@ -231,11 +231,18 @@ final class CommercialShareFlow {
         if(!checkSession())return;
         activityLauncher.accept(shareChooser(intent,title));
     }
-    // Reuse the native Android sharing contract from the previously working releases.
-    // Explicit package launch first; Android sharesheet is an intentional recovery path for
-    // Samsung Dual Messenger, work profiles, nonstandard installations and restricted resolution.
+    // The previously working releases used the system sharesheet first. Do not
+    // treat a package-targeted startActivity return as proof WhatsApp became visible.
     boolean launchWhatsApp(Intent intent){
         if(!checkSession())return false;
+        try{
+            activityLauncher.accept(shareChooser(intent,"Elegí WhatsApp"));
+            android.util.Log.i("ViaCommercial","handoff: system selector requested");
+            return true;
+        }catch(RuntimeException unavailable){
+            android.util.Log.w("ViaCommercial","handoff: chooser unavailable ("+unavailable.getClass().getSimpleName()+")");
+        }
+        // Retain package fallback only if Android rejects the system chooser.
         if(tryWhatsApp(intent))return true;
         if("application/octet-stream".equals(intent.getType())&&intent.getClipData()!=null){
             ClipData clip=intent.getClipData();
@@ -243,14 +250,9 @@ final class CommercialShareFlow {
             vcard.setClipData(new ClipData(clip.getDescription().getLabel(),new String[]{"text/x-vcard"},clip.getItemAt(0)));
             if(tryWhatsApp(vcard))return true;
         }
-        if(!checkSession())return false;
-        try{
-            Toast.makeText(a,"Elegí WhatsApp en el selector de Android.",Toast.LENGTH_LONG).show();
-            activityLauncher.accept(shareChooser(intent,"Elegí WhatsApp"));return true;
-        }catch(RuntimeException unavailable){
-            android.util.Log.w("ViaCommercial","handoff: chooser unavailable ("+unavailable.getClass().getSimpleName()+")");
-            Toast.makeText(a,"No se pudo abrir WhatsApp ni el selector. Podés guardar el archivo y compartirlo desde la galería.",Toast.LENGTH_LONG).show();return false;
-        }
+        record("WhatsApp · No se pudo iniciar el envío");
+        Toast.makeText(a,"Android no pudo abrir el selector ni WhatsApp. Podés guardar la tarjeta y compartirla desde la galería.",Toast.LENGTH_LONG).show();
+        return false;
     }
     private boolean tryWhatsApp(Intent intent){
         for(String pkg:new String[]{"com.whatsapp","com.whatsapp.w4b"}){
@@ -307,7 +309,7 @@ final class CommercialShareFlow {
             }else{
                 if(launchWhatsApp(cardAttachment(card,message)))record("WhatsApp · Tarjeta");
             }
-        }catch(Exception e){Toast.makeText(a,"No se pudo abrir el selector de envío. Intentá nuevamente.",Toast.LENGTH_LONG).show();}
+        }catch(Exception e){android.util.Log.w("ViaCommercial","handoff: attachment failed ("+e.getClass().getSimpleName()+")");record("WhatsApp · Error al preparar el envío");Toast.makeText(a,"No se pudo preparar o abrir el envío. Intentá nuevamente.",Toast.LENGTH_LONG).show();}
     }
     static byte[] vcfArchive(byte[] vcard)throws IOException{
         ByteArrayOutputStream buffer=new ByteArrayOutputStream();
