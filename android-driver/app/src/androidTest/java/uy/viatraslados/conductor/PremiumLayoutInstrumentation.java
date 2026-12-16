@@ -15,10 +15,16 @@ import org.json.JSONArray;
 public final class PremiumLayoutInstrumentation extends Instrumentation {
     private String bioPhase="";
     private boolean visualOnly,compactViewport,realSample,graphite;
-    private boolean commercialOnly;
+    private boolean commercialOnly,nativeResolverOnly;
     private boolean alertSignalOnly,refinedTripOnly,quoteOnly;
-    @Override public void onCreate(Bundle args){super.onCreate(args);commercialOnly=args!=null&&"true".equals(args.getString("commercial_touch"));quoteOnly=args!=null&&"true".equals(args.getString("quote_v137"));refinedTripOnly=args!=null&&"true".equals(args.getString("refined_trip"));alertSignalOnly=args!=null&&"true".equals(args.getString("alert_signal"));bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
+    @Override public void onCreate(Bundle args){super.onCreate(args);nativeResolverOnly=args!=null&&"true".equals(args.getString("commercial_native_resolver"));commercialOnly=args!=null&&"true".equals(args.getString("commercial_touch"));quoteOnly=args!=null&&"true".equals(args.getString("quote_v137"));refinedTripOnly=args!=null&&"true".equals(args.getString("refined_trip"));alertSignalOnly=args!=null&&"true".equals(args.getString("alert_signal"));bioPhase=args==null?"":args.getString("bio_phase","");visualOnly=args!=null&&"true".equals(args.getString("visual_only"));compactViewport=args!=null&&"true".equals(args.getString("compact_viewport"));realSample=args!=null&&"true".equals(args.getString("real_sample"));graphite=args!=null&&"true".equals(args.getString("graphite"));if(visualOnly){android.content.SharedPreferences prefs=getTargetContext().getSharedPreferences("security_dashboard_appearance",0);android.content.SharedPreferences.Editor edit=prefs.edit().clear();if(graphite)edit.putBoolean("graphite",true);edit.commit();}start();}
     @Override public void onStart(){
+        if(nativeResolverOnly){
+            Bundle result=new Bundle();
+            try{new CommercialTouchTest(this).runNativeOnly();result.putString("stream","\nCOMMERCIAL_NATIVE_RESOLVER_OK\n");finish(-1,result);}
+            catch(Throwable failure){android.util.Log.e("ViaLayoutQA","Native resolver failed",failure);result.putString("stream","\nNATIVE_RESOLVER_FAILED "+failure+"\n");finish(0,result);}
+            return;
+        }
         if(commercialOnly){
             Bundle result=new Bundle();
             try{new CommercialTouchTest(this).run();result.putString("stream","\nCOMMERCIAL_TOUCH_OK\n");finish(-1,result);}
@@ -50,12 +56,11 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 for(String label:new String[]{"Deslizá para ir a recoger","Deslizá para confirmar llegada","Deslizá para iniciar viaje","Deslizá para finalizar viaje"})
                     uiStep("slider "+width+"/"+font+" "+label,()->checkSlider(width,font,label));
             }
-            // Cross-process input and accessibility exercise comes after pristine pixel checks.
-            new CommercialTouchTest(this).run();
+            // Commercial touch and unmocked resolver are mandatory separate instrumentation invocations in the CI runner.
         }catch(Throwable t){error[0]=t;}
         Bundle result=new Bundle();
         if(error[0]!=null){result.putString("stream","\nLAYOUT FAILED: "+error[0]+"\n");finish(0,result);}
-        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: COMMERCIAL_TOUCH_OK with independent receiver and decoded QR, compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle, encrypted session vault and reservation refresh continuity\n");finish(-1,result);}
+        else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle, encrypted session vault and reservation refresh continuity\n");finish(-1,result);}
     }
 
     private void checkNativeQuote(){
