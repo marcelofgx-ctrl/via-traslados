@@ -155,6 +155,13 @@ final class CommercialTouchTest {
         EditText edit=(EditText)waitView(label);
         ui(()->{edit.setText(text);return null;});
     }
+    private int lastTrim=-10;
+    private void checkpoint(String stage){
+        Bundle out=new Bundle();
+        out.putString("stream","\nCOMMERCIAL_PROGRESS "+stage+" taps="+taps+" receipts="+receipts+
+            " nativeKiB="+Debug.getNativeHeapAllocatedSize()/1024+"\n");
+        test.sendStatus(1,out);
+    }
     private void management()throws Exception{
         waitView(MENU);SystemClock.sleep(125);
         check(ui(()->{
@@ -165,6 +172,15 @@ final class CommercialTouchTest {
                 &&find(root,"Gestión de traslados")!=null&&root.getAlpha()==1&&root.getScaleX()==1
                 &&root.getScaleY()==1&&root.getTranslationX()==0&&root.getTranslationY()==0;
         }),"restored dashboard");
+        // The stress test repeatedly creates full-sized card previews and dialogs.
+        // Release unreachable UI and bitmap wrappers between groups on the test thread.
+        if(taps-lastTrim>=10){
+            lastTrim=taps;
+            test.waitForIdleSync();
+            Runtime.getRuntime().gc();
+            System.runFinalization();
+            checkpoint("dashboard");
+        }
     }
     private void open(String... path)throws Exception{management();tap(MENU);for(String label:path)tap(label);}
     private void card(String type)throws Exception{open("Tarjetas",type);waitView(PREVIEW);}
@@ -305,7 +321,11 @@ final class CommercialTouchTest {
             card(PUBLIC);
             tap("WhatsApp");
             long until=SystemClock.uptimeMillis()+20000;
-            boolean selected=false;int expanded=0;
+            int selections=0,expanded=0;
+            long nextSelection=SystemClock.uptimeMillis()+1800;
+            Rect stable=new Rect();
+            long since=0;
+            checkpoint("resolver");
             while(SystemClock.uptimeMillis()<until){
                 android.view.accessibility.AccessibilityNodeInfo receipt=nativeNode("QA receipt");
                 if(receipt!=null&&test.getContext().getPackageName().equals(String.valueOf(receipt.getPackageName()))){
@@ -315,11 +335,26 @@ final class CommercialTouchTest {
                     return;
                 }
                 android.view.accessibility.AccessibilityNodeInfo target=nativeNode("Via QA receptor");
-                if(!selected&&target!=null){nativeClick(target);selected=true;SystemClock.sleep(350);continue;}
+                long now=SystemClock.uptimeMillis();
+                if(target!=null){
+                    Rect bounds=new Rect();target.getBoundsInScreen(bounds);
+                    if(!stable.equals(bounds)){stable.set(bounds);since=now;}
+                    // Wait for ranking, sheet motion and the initial tap guard. Android 9
+                    // can expose a label while the row is still covered by the collapsed sheet.
+                    if((selections==0||expanded>=selections)&&now>=nextSelection&&now-since>=650&&selections<3&&!bounds.isEmpty()){
+                        android.view.accessibility.AccessibilityNodeInfo root=device.getRootInActiveWindow();
+                        if(root!=null&&Objects.equals(String.valueOf(root.getPackageName()),String.valueOf(target.getPackageName()))){
+                            nativeClick(target);selections++;nextSelection=now+2800;
+                            stable.setEmpty();SystemClock.sleep(450);continue;
+                        }
+                    }
+                }else stable.setEmpty();
                 // Some system sharesheets hide the app grid in the collapsed panel.
-                if(!selected&&expanded<3&&SystemClock.uptimeMillis()>until-17000+expanded*3000){
+                if(expanded<3&&now>until-16000+expanded*3500&&(target==null||selections>0&&now>=nextSelection)){
                     String activities=shell("dumpsys activity activities");
-                    if(activities.contains("ChooserActivity")||activities.contains("ResolverActivity")){expandNativeChooser();expanded++;}
+                    if(activities.matches("(?s).*ResumedActivity[^\\n]*(ChooserActivity|ResolverActivity).*")){
+                        expandNativeChooser();expanded++;stable.setEmpty();nextSelection=now+1100;
+                    }
                 }
                 SystemClock.sleep(180);
             }
@@ -328,7 +363,7 @@ final class CommercialTouchTest {
                 android.util.Log.i("ViaLayoutQA","NATIVE_RESOLVER_STATE "+line.trim());
             String receivers=shell("cmd package query-activities --brief -a android.intent.action.SEND -t image/png");
             android.util.Log.i("ViaLayoutQA","NATIVE_RESOLVER_TARGETS "+receivers.replace((char)10,' '));
-            throw new AssertionError("Native resolver did not confirm independent receipt; selected="+selected+" expanded="+expanded);
+            throw new AssertionError("Native resolver did not confirm independent receipt; selections="+selections+" expanded="+expanded);
         }finally{
             info.flags=oldFlags;device.setServiceInfo(info);test.addMonitor(monitor);
         }
@@ -398,6 +433,7 @@ final class CommercialTouchTest {
             open("Tarjetas");check(ui(()->find(top(),TEAM)==null&&find(top(),PERSONAL)==null),"driver has public card only");
             tap(PUBLIC);waitView(PREVIEW);
             ui(()->{set("sessionGeneration",((Long)get("sessionGeneration"))+1L);return null;});management();
+            checkpoint("complete");
             android.util.Log.i("ViaLayoutQA","COMMERCIAL_TOUCH_OK taps="+taps+" receipts="+receipts+" reads="+reads+" writes="+writes);
         }finally{
             test.removeMonitor(monitor);
