@@ -210,12 +210,15 @@ final class CommercialTouchTest {
             Bitmap photo=BitmapFactory.decodeByteArray(logo,0,logo.length);
             check(photo.getWidth()==360&&photo.getHeight()==360&&photo.getPixel(180,180)!=photo.getPixel(0,0),"corporate JPEG");
             CommercialShareFlow f=new CommercialShareFlow(a,"Álvaro Ensayo","+59899000000",()->true);
-            check(Arrays.equals(logo,CommercialShareFlow.optimizedPhoto(f.photo(null))),"exact corporate logo");
+            Bitmap corporate=f.photo(null);
+            try{check(Arrays.equals(logo,CommercialShareFlow.optimizedPhoto(corporate)),"exact corporate logo");}
+            finally{corporate.recycle();photo.recycle();}
         }else{
             Bitmap image=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
             check(bytes[0]==(byte)137&&bytes[1]==80&&image!=null,"real PNG");
             if(!qr)check(image.getWidth()==1200&&image.getHeight()==690,"card dimensions");
-            decodeQr(qr?image:Bitmap.createBitmap(image,874,333,239,239));
+            Bitmap region=qr?image:Bitmap.createBitmap(image,874,333,239,239);
+            try{decodeQr(region);}finally{if(region!=image)region.recycle();image.recycle();}
         }
         String digest=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(bytes),2);
         backFromReceiver("READ "+digest);intercepted=null;
@@ -331,6 +334,15 @@ final class CommercialTouchTest {
             info.flags=oldFlags;device.setServiceInfo(info);test.addMonitor(monitor);
         }
     }
+    void runNativeOnly()throws Exception{
+        try{
+            setup();
+            nativeResolverSmoke();
+        }finally{
+            test.removeMonitor(monitor);
+            if(a!=null)ui(()->{set("staffToken",null);set("staffUserId","");a.finish();return null;});
+        }
+    }
     void run()throws Exception{
         try{
             setup();
@@ -355,7 +367,6 @@ final class CommercialTouchTest {
             check(before+1==receipts,"native chooser recovery when explicit WhatsApp packages unavailable");
             receive(null,CommercialShareFlow.MESSAGE,false,false);
             card(PUBLIC);tap("Compartir");receive(null,CommercialShareFlow.MESSAGE,false,false);
-            nativeResolverSmoke();
             card(PERSONAL);tap(PREVIEW);tap("Compartir");receive(null,CommercialShareFlow.WEB,false,true);
             open("Código QR","Compartir QR");receive(null,CommercialShareFlow.WEB,false,true);
             card(PUBLIC);tap("QR");tap("Abrir web");
