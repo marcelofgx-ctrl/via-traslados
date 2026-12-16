@@ -97,6 +97,8 @@ def review(run_id, expected_history=None):
         require(workflow["sha"] in {
             "946b506e03a2150622ff24dfc94785e26a0432e5",
             "4637bae0088322073d7d6ddc0bddf787907921b2",
+            # Cold AVD for sharing, separate visual AVD, bounded commands and host memory diagnostics.
+            "acfca0365d22642d5730c4bb59713e05355dcdec",
         }, "Compiler change requires review")
     tag = "v"+row["version"][2:].replace(".","")
     require(run["head_branch"].startswith("via-"+tag+"-"), "Unexpected development branch")
