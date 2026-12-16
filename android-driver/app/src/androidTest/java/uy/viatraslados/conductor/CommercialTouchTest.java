@@ -243,41 +243,93 @@ final class CommercialTouchTest {
         waitView("NFC no disponible");
         tap("Entendido");management();
     }
-    // The actual Android resolver must deliver the file to a registered independent UID.
-    // No ActivityMonitor, no fake package resolution, and no direct start of the receiver.
+    // The real OS resolver can use a collapsed bottom sheet, a scrolling grid, or
+    // a full screen on different SDK versions. Inspect all interactive windows.
     private android.view.accessibility.AccessibilityNodeInfo findNode(android.view.accessibility.AccessibilityNodeInfo node,String value){
         if(node==null)return null;
-        if(value.equals(String.valueOf(node.getText()))||value.equals(String.valueOf(node.getContentDescription())))return node;
+        String key=value.toLowerCase(Locale.ROOT);
+        String text=String.valueOf(node.getText()).toLowerCase(Locale.ROOT);
+        String desc=String.valueOf(node.getContentDescription()).toLowerCase(Locale.ROOT);
+        if(node.isVisibleToUser()&&(text.contains(key)||desc.contains(key)))return node;
         for(int k=0;k<node.getChildCount();k++){
             android.view.accessibility.AccessibilityNodeInfo found=findNode(node.getChild(k),value);if(found!=null)return found;
         }
         return null;
     }
-    private android.view.accessibility.AccessibilityNodeInfo waitNode(String label,long timeout)throws Exception{
-        long end=SystemClock.uptimeMillis()+timeout;
-        do{
-            android.view.accessibility.AccessibilityNodeInfo n=findNode(device.getRootInActiveWindow(),label);
-            if(n!=null&&n.isVisibleToUser())return n;
-            SystemClock.sleep(150);
-        }while(SystemClock.uptimeMillis()<end);
-        throw new AssertionError("Native resolver missing "+label);
+    private android.view.accessibility.AccessibilityNodeInfo nativeNode(String label){
+        for(android.view.accessibility.AccessibilityWindowInfo window:device.getWindows()){
+            android.view.accessibility.AccessibilityNodeInfo n=findNode(window.getRoot(),label);
+            if(n!=null)return n;
+        }
+        return findNode(device.getRootInActiveWindow(),label);
+    }
+    private void nativeClick(android.view.accessibility.AccessibilityNodeInfo node){
+        android.view.accessibility.AccessibilityNodeInfo target=node;
+        for(int i=0;i<6&&target!=null;i++,target=target.getParent()){
+            if(target.isClickable()&&target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)){
+                taps++;test.waitForIdleSync();return;
+            }
+        }
+        Rect b=new Rect();node.getBoundsInScreen(b);check(!b.isEmpty(),"native target bounds");touch(b.centerX(),b.centerY());
+    }
+    private void expandNativeChooser()throws Exception{
+        android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();
+        int x=m.widthPixels/2,from=(int)(m.heightPixels*.83),to=(int)(m.heightPixels*.30);
+        long down=SystemClock.uptimeMillis();
+        for(int k=0;k<=12;k++){
+            int action=k==0?MotionEvent.ACTION_DOWN:k==12?MotionEvent.ACTION_UP:MotionEvent.ACTION_MOVE;
+            MotionEvent ev=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,from+(to-from)*k/12,0);
+            ev.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            try{check(device.injectInputEvent(ev,true),"chooser expansion gesture");}finally{ev.recycle();}
+            SystemClock.sleep(25);
+        }
+        test.waitForIdleSync();
+    }
+    private String shell(String command)throws Exception{
+        try(android.os.ParcelFileDescriptor fd=device.executeShellCommand(command);
+            java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)){
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+            return out.toString("UTF-8");
+        }
     }
     private void nativeResolverSmoke()throws Exception{
         test.removeMonitor(monitor);
+        android.accessibilityservice.AccessibilityServiceInfo info=device.getServiceInfo();
+        int oldFlags=info.flags;
+        info.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        device.setServiceInfo(info);
         try{
             card(PUBLIC);
-            // On clean Google APIs emulator images, WhatsApp is absent. The actual fallback
-            // opens the OS chooser. Test its visible receiver, not the package of the window.
             tap("WhatsApp");
-            android.view.accessibility.AccessibilityNodeInfo target=waitNode("Via QA receptor",15000);
-            Rect bounds=new Rect();target.getBoundsInScreen(bounds);check(!bounds.isEmpty(),"real resolver target has bounds");
-            touch(bounds.centerX(),bounds.centerY());
-            android.view.accessibility.AccessibilityNodeInfo receipt=waitNode("QA receipt",15000);
-            check(test.getContext().getPackageName().equals(String.valueOf(receipt.getPackageName())),"receiver in independent package");
-            check(String.valueOf(receipt.getText()).startsWith("READ "),"native receiver read granted PNG: "+receipt.getText());
-            receipt.getBoundsInScreen(bounds);touch(bounds.centerX(),bounds.centerY());management();
-            android.util.Log.i("ViaLayoutQA","COMMERCIAL_NATIVE_RESOLVER_OK actual Android chooser delivered read-only PNG to registered independent receiver");
-        }finally{test.addMonitor(monitor);}
+            long until=SystemClock.uptimeMillis()+20000;
+            boolean selected=false;int expanded=0;
+            while(SystemClock.uptimeMillis()<until){
+                android.view.accessibility.AccessibilityNodeInfo receipt=nativeNode("QA receipt");
+                if(receipt!=null&&test.getContext().getPackageName().equals(String.valueOf(receipt.getPackageName()))){
+                    check(String.valueOf(receipt.getText()).startsWith("READ "),"native receiver read granted PNG: "+receipt.getText());
+                    nativeClick(receipt);management();
+                    android.util.Log.i("ViaLayoutQA","COMMERCIAL_NATIVE_RESOLVER_OK actual Android chooser delivered read-only PNG to independent receiver");
+                    return;
+                }
+                android.view.accessibility.AccessibilityNodeInfo target=nativeNode("Via QA receptor");
+                if(!selected&&target!=null){nativeClick(target);selected=true;SystemClock.sleep(350);continue;}
+                // Some system sharesheets hide the app grid in the collapsed panel.
+                if(!selected&&expanded<3&&SystemClock.uptimeMillis()>until-17000+expanded*3000){
+                    String activities=shell("dumpsys activity activities");
+                    if(activities.contains("ChooserActivity")||activities.contains("ResolverActivity")){expandNativeChooser();expanded++;}
+                }
+                SystemClock.sleep(180);
+            }
+            String activities=shell("dumpsys activity activities");
+            for(String line:activities.split("\\n"))if(line.contains("ResumedActivity")||line.contains("mResumedActivity")||line.contains("ChooserActivity")||line.contains("CommercialReceiptActivity"))
+                android.util.Log.i("ViaLayoutQA","NATIVE_RESOLVER_STATE "+line.trim());
+            String receivers=shell("cmd package query-activities --brief -a android.intent.action.SEND -t image/png");
+            android.util.Log.i("ViaLayoutQA","NATIVE_RESOLVER_TARGETS "+receivers.replace('\\n',' '));
+            throw new AssertionError("Native resolver did not confirm independent receipt; selected="+selected+" expanded="+expanded);
+        }finally{
+            info.flags=oldFlags;device.setServiceInfo(info);test.addMonitor(monitor);
+        }
     }
     void run()throws Exception{
         try{
