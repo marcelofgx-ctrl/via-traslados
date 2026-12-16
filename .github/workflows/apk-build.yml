@@ -107,74 +107,75 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 12
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api == 35 && '-feature -Vulkan' || '' }}
           script: |
-            adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            if test "${{ matrix.api }}" -ge 33; then adb shell pm grant uy.viatraslados.conductor.autoprecalcqa android.permission.POST_NOTIFICATIONS; fi
-            adb shell cmd notification set_dnd all || true
-            adb shell media volume --stream 5 --set 5 || true
-            adb shell am instrument -w -e alert_signal true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-alert-tests.txt
-            if ! grep -F 'ALERT_SIGNAL_OK' /tmp/via-alert-tests.txt; then adb logcat -d -s ViaAlertQA:I AndroidRuntime:E | tail -150; exit 1; fi
-            adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-regression.txt
-            if ! grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-regression.txt; then adb logcat -d -s ViaLayoutQA:I AndroidRuntime:E | tail -150; exit 1; fi
+            timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if test "${{ matrix.api }}" -ge 33; then timeout --kill-after=5s 60s adb shell pm grant uy.viatraslados.conductor.autoprecalcqa android.permission.POST_NOTIFICATIONS; fi
+            timeout --kill-after=5s 60s adb shell cmd notification set_dnd all || true
+            timeout --kill-after=5s 60s adb shell media volume --stream 5 --set 5 || true
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e alert_signal true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-alert-tests.txt'
+            if ! grep -F 'ALERT_SIGNAL_OK' /tmp/via-alert-tests.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaAlertQA:I AndroidRuntime:E | tail -150; exit 1; fi
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-regression.txt'
+            if ! grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-regression.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I AndroidRuntime:E | tail -150; exit 1; fi
             mkdir -p refined-evidence
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/requests-v145-native.png > refined-evidence/requests-v145.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/requests-v145-native.png > refined-evidence/requests-v145.png
             test -s refined-evidence/requests-v145.png
-            adb logcat -d -s ViaLayoutQA:I | grep -F REQUESTS_V145_NATIVE_OK
-            adb logcat -d -s ViaLayoutQA:I | grep -F TRIPS_V146_NATIVE_OK
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trips-v146-native.png > refined-evidence/trips-v146.png
+            timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I | grep -F REQUESTS_V145_NATIVE_OK
+            timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I | grep -F TRIPS_V146_NATIVE_OK
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trips-v146-native.png > refined-evidence/trips-v146.png
             test -s refined-evidence/trips-v146.png
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/reservation-selection-synthetic.png > refined-evidence/reservation-selection.png
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/reservation-nav-synthetic.png > refined-evidence/reservation-nav.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/reservation-selection-synthetic.png > refined-evidence/reservation-selection.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/reservation-nav-synthetic.png > refined-evidence/reservation-nav.png
             test -s refined-evidence/reservation-selection.png && test -s refined-evidence/reservation-nav.png
-            adb shell wm density 360
-            adb shell wm size 900x1845
-            adb shell settings put system font_scale 1.0
-            adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined.txt
+            timeout --kill-after=5s 60s adb shell wm density 360
+            timeout --kill-after=5s 60s adb shell wm size 900x1845
+            timeout --kill-after=5s 60s adb shell settings put system font_scale 1.0
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined.txt'
             grep -F 'REFINED_TRIP_OK' /tmp/via-refined.txt
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/normal.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/normal.png
             test -s refined-evidence/normal.png
-            adb shell wm size 720x1440
-            adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined-compact.txt
+            timeout --kill-after=5s 60s adb shell wm size 720x1440
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined-compact.txt'
             grep -F 'REFINED_TRIP_OK' /tmp/via-refined-compact.txt
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/compact.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/compact.png
             test -s refined-evidence/compact.png
-            adb shell wm size 972x2160
-            adb shell settings put system font_scale 1.3
-            adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined-largefont.txt
+            timeout --kill-after=5s 60s adb shell wm size 972x2160
+            timeout --kill-after=5s 60s adb shell settings put system font_scale 1.3
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e refined_trip true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-refined-largefont.txt'
             grep -F 'REFINED_TRIP_OK' /tmp/via-refined-largefont.txt
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/largefont.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/trip-refined-cancelled.png > refined-evidence/largefont.png
             test -s refined-evidence/largefont.png
-            adb shell settings put system font_scale 1.0
-            adb shell wm size 720x1440
-            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-compact.txt
+            timeout --kill-after=5s 60s adb shell settings put system font_scale 1.0
+            timeout --kill-after=5s 60s adb shell wm size 720x1440
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-compact.txt'
             grep -F 'QUOTE_V137_OK' /tmp/via-quote-compact.txt
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-compact.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-compact.png
             test -s refined-evidence/quote-compact.png
-            adb shell wm size 900x1890
-            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-normal.txt
+            timeout --kill-after=5s 60s adb shell wm size 900x1890
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-normal.txt'
             grep -F 'QUOTE_V137_OK' /tmp/via-quote-normal.txt
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-normal.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-normal.png
             test -s refined-evidence/quote-normal.png
-            adb shell wm size 972x2160
-            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-large.txt
+            timeout --kill-after=5s 60s adb shell wm size 972x2160
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-large.txt'
             grep -F 'QUOTE_V137_OK' /tmp/via-quote-large.txt
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-large.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-large.png
             test -s refined-evidence/quote-large.png
-            adb shell settings put system font_scale 1.3
-            adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-largefont.txt
+            timeout --kill-after=5s 60s adb shell settings put system font_scale 1.3
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e quote_v137 true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-quote-largefont.txt'
             grep -F 'QUOTE_V137_OK' /tmp/via-quote-largefont.txt
-            adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-largefont.png
+            timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/quote-v137.png > refined-evidence/quote-largefont.png
             test -s refined-evidence/quote-largefont.png
-            adb shell wm size reset
-            adb shell wm density reset
-            adb shell settings put system font_scale 1.0
+            timeout --kill-after=5s 60s adb shell wm size reset
+            timeout --kill-after=5s 60s adb shell wm density reset
+            timeout --kill-after=5s 60s adb shell settings put system font_scale 1.0
 
       - uses: actions/upload-artifact@v4
         if: always()
