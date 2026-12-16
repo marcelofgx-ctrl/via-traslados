@@ -107,13 +107,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 12
+        timeout-minutes: 18
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api == 35 && '-feature -Vulkan' || '' }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api == 35 && '-feature -Vulkan -memory 4096 -cores 2' || '' }}
           script: |
             timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
             timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -124,6 +124,10 @@ jobs:
             if ! grep -F 'ALERT_SIGNAL_OK' /tmp/via-alert-tests.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaAlertQA:I AndroidRuntime:E | tail -150; exit 1; fi
             bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-regression.txt'
             if ! grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-regression.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I AndroidRuntime:E | tail -150; exit 1; fi
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e commercial_touch true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-commercial.txt'
+            if ! grep -Fx 'COMMERCIAL_TOUCH_OK' /tmp/via-commercial.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I ViaCommercial:I AndroidRuntime:E | tail -150; exit 1; fi
+            bash -o pipefail -c 'timeout --kill-after=5s 120s adb shell am instrument -w -e commercial_native_resolver true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-native-resolver.txt'
+            if ! grep -Fx 'COMMERCIAL_NATIVE_RESOLVER_OK' /tmp/via-native-resolver.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I ViaCommercial:I AndroidRuntime:E | tail -150; exit 1; fi
             mkdir -p refined-evidence
             timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/requests-v145-native.png > refined-evidence/requests-v145.png
             test -s refined-evidence/requests-v145.png
