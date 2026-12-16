@@ -253,7 +253,8 @@ final class CommercialTouchTest {
         String key=value.toLowerCase(Locale.ROOT);
         String text=String.valueOf(node.getText()).toLowerCase(Locale.ROOT);
         String desc=String.valueOf(node.getContentDescription()).toLowerCase(Locale.ROOT);
-        if(node.isVisibleToUser()&&(text.contains(key)||desc.contains(key)))return node;
+        // Match the individual label, never an aggregate accessibility description of the entire app grid.
+        if(node.isVisibleToUser()&&(text.trim().equals(key)||desc.trim().equals(key)))return node;
         for(int k=0;k<node.getChildCount();k++){
             android.view.accessibility.AccessibilityNodeInfo found=findNode(node.getChild(k),value);if(found!=null)return found;
         }
@@ -267,13 +268,11 @@ final class CommercialTouchTest {
         return findNode(device.getRootInActiveWindow(),label);
     }
     private void nativeClick(android.view.accessibility.AccessibilityNodeInfo node){
-        android.view.accessibility.AccessibilityNodeInfo target=node;
-        for(int i=0;i<6&&target!=null;i++,target=target.getParent()){
-            if(target.isClickable()&&target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)){
-                taps++;test.waitForIdleSync();return;
-            }
-        }
-        Rect b=new Rect();node.getBoundsInScreen(b);check(!b.isEmpty(),"native target bounds");touch(b.centerX(),b.centerY());
+        Rect b=new Rect();node.getBoundsInScreen(b);
+        check(!b.isEmpty(),"native target bounds");
+        android.util.Log.i("ViaLayoutQA","NATIVE_TARGET "+node.getText()+" "+node.getContentDescription()+" "+b);
+        // Tap the exact label bounds. A clickable ancestor may be the entire chooser row.
+        touch(b.centerX(),b.centerY());
     }
     private void expandNativeChooser()throws Exception{
         android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();
