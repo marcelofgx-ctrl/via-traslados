@@ -125,7 +125,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu ${{ matrix.api >= 35 && 'swiftshader' || 'swiftshader_indirect' }} -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api >= 35 && '-feature -Vulkan -memory 2560 -cores 2' || '' }}
+          emulator-options: -no-window -gpu ${{ matrix.api >= 35 && 'lavapipe' || 'swiftshader_indirect' }} -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api >= 35 && '-memory 3072 -cores 2' || '' }}
           script: |
             timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
             timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -143,7 +143,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu ${{ matrix.api >= 35 && 'swiftshader' || 'swiftshader_indirect' }} -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api >= 35 && '-feature -Vulkan -memory 2560 -cores 2' || '' }}
+          emulator-options: -no-window -gpu ${{ matrix.api >= 35 && 'lavapipe' || 'swiftshader_indirect' }} -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api >= 35 && '-memory 3072 -cores 2' || '' }}
           script: |
             timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
             timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -212,6 +212,8 @@ jobs:
         run: |
           if test -f /tmp/via-sampler.pid; then kill "$(cat /tmp/via-sampler.pid)" || true; fi
           tail -120 /tmp/via-runner-memory.txt || true
+          df -h /tmp
+          find /tmp/android-runner -name '*.dmp' -printf 'Crash dump %s bytes\n' 2>/dev/null || true
           if test -r /sys/fs/cgroup/memory.events; then cat /sys/fs/cgroup/memory.events; fi
           sudo dmesg | grep -Ei 'out of memory|killed process|oom-kill|qemu.*segfault' | tail -12 || true
       - uses: actions/upload-artifact@v4
