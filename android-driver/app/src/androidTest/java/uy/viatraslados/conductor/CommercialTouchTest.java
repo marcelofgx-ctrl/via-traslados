@@ -34,11 +34,12 @@ final class CommercialTouchTest {
         @Override protected void onReceiveResult(int resultCode,Bundle details){confirmations.offer(details);}
     };
     private volatile int attempts,receipts,reads,writes;
-    private volatile boolean fail,delay,onlyVcard;
+    private volatile boolean fail,delay,onlyVcard,rejectChooser;
     private volatile OperationalCenter.Reply pending;
     private final Instrumentation.ActivityMonitor monitor=new Instrumentation.ActivityMonitor(){
         @Override public Instrumentation.ActivityResult onStartActivity(Intent intent){
             String action=intent.getAction();
+            if(Intent.ACTION_CHOOSER.equals(action)&&rejectChooser)throw new ActivityNotFoundException("QA selector unavailable");
             if(Intent.ACTION_SEND.equals(action)){
                 attempts++;
                 if((onlyVcard&&!"text/x-vcard".equals(intent.getType()))||!destination.equals(intent.getPackage()))throw new ActivityNotFoundException("QA package not installed");
@@ -384,9 +385,11 @@ final class CommercialTouchTest {
             edit("Número comercial","099 000 000");tap("Confirmar teléfono");
             waitView(PREVIEW);hold("WhatsApp");tap("Volver");hold("WhatsApp");
             edit("Mensaje de la tarjeta","Hola, prueba con á y &");
-            tap("WhatsApp");receive(NORMAL,"Hola, prueba con á y &",false,false);
+            tap("WhatsApp");receive(null,"Hola, prueba con á y &",false,false);
+            card(PERSONAL);tap("WhatsApp");receive(null,"¡Hola! Soy Álvaro, de Vía Traslados.",false,false);
+            card(PERSONAL);tap("VCF");receive(null,null,true,false);
+            rejectChooser=true;
             card(PERSONAL);tap("WhatsApp");receive(NORMAL,"¡Hola! Soy Álvaro, de Vía Traslados.",false,false);
-            card(PERSONAL);tap("VCF");receive(NORMAL,null,true,false);
             destination=BUSINESS;
             int before=attempts;
             card(PUBLIC);tap("WhatsApp");
@@ -396,9 +399,9 @@ final class CommercialTouchTest {
             onlyVcard=true;
             card(PERSONAL);tap("VCF");receive(BUSINESS,null,true,false);
             onlyVcard=false;
-            destination="neither";before=receipts;
+            rejectChooser=false;destination="neither";before=receipts;
             card(PUBLIC);tap("WhatsApp");
-            check(before+1==receipts,"native chooser recovery when explicit WhatsApp packages unavailable");
+            check(before+1==receipts,"native chooser first, independent of package availability");
             receive(null,CommercialShareFlow.MESSAGE,false,false);
             card(PUBLIC);tap("Compartir");receive(null,CommercialShareFlow.MESSAGE,false,false);
             card(PERSONAL);tap(PREVIEW);tap("Compartir");receive(null,CommercialShareFlow.WEB,false,true);
