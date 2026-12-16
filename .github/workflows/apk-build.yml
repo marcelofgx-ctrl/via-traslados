@@ -106,6 +106,36 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Monitor runner memory during Android tests
+        run: |
+          free -m
+          (while true; do
+             date -u
+             free -m
+             ps -eo comm,rss --sort=-rss | head -7
+             sleep 10
+           done) > /tmp/via-runner-memory.txt 2>&1 < /dev/null &
+          echo $! > /tmp/via-sampler.pid
+      - uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 18
+        with:
+          avd-name: commercial
+          emulator-port: 5556
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu ${{ matrix.api >= 35 && 'lavapipe' || 'swiftshader_indirect' }} -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api >= 35 && '-memory 3072 -cores 2' || '' }}
+          script: |
+            timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
+            timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if test "${{ matrix.api }}" -ge 33; then timeout --kill-after=5s 60s adb shell pm grant uy.viatraslados.conductor.autoprecalcqa android.permission.POST_NOTIFICATIONS; fi
+            timeout --kill-after=5s 60s adb shell cmd notification set_dnd all || true
+            timeout --kill-after=5s 60s adb shell media volume --stream 5 --set 5 || true
+            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e commercial_touch true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-commercial.txt'
+            if ! grep -Fx 'COMMERCIAL_TOUCH_OK' /tmp/via-commercial.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I ViaCommercial:I AndroidRuntime:E | tail -150; exit 1; fi
+            bash -o pipefail -c 'timeout --kill-after=5s 120s adb shell am instrument -w -e commercial_native_resolver true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-native-resolver.txt'
+            if ! grep -Fx 'COMMERCIAL_NATIVE_RESOLVER_OK' /tmp/via-native-resolver.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I ViaCommercial:I AndroidRuntime:E | tail -150; exit 1; fi
       - uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 18
         with:
@@ -113,7 +143,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api == 35 && '-feature -Vulkan -memory 4096 -cores 2' || '' }}
+          emulator-options: -no-window -gpu ${{ matrix.api >= 35 && 'lavapipe' || 'swiftshader_indirect' }} -no-snapshot -no-boot-anim -camera-back none -no-audio ${{ matrix.api >= 35 && '-memory 3072 -cores 2' || '' }}
           script: |
             timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/debug/app-debug.apk
             timeout --kill-after=5s 60s adb install -r android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -124,10 +154,6 @@ jobs:
             if ! grep -F 'ALERT_SIGNAL_OK' /tmp/via-alert-tests.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaAlertQA:I AndroidRuntime:E | tail -150; exit 1; fi
             bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-regression.txt'
             if ! grep -F 'PREMIUM_LAYOUT_OK' /tmp/via-regression.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I AndroidRuntime:E | tail -150; exit 1; fi
-            bash -o pipefail -c 'timeout --kill-after=5s 180s adb shell am instrument -w -e commercial_touch true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-commercial.txt'
-            if ! grep -Fx 'COMMERCIAL_TOUCH_OK' /tmp/via-commercial.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I ViaCommercial:I AndroidRuntime:E | tail -150; exit 1; fi
-            bash -o pipefail -c 'timeout --kill-after=5s 120s adb shell am instrument -w -e commercial_native_resolver true uy.viatraslados.conductor.autoprecalcqa.test/uy.viatraslados.conductor.PremiumLayoutInstrumentation | tee /tmp/via-native-resolver.txt'
-            if ! grep -Fx 'COMMERCIAL_NATIVE_RESOLVER_OK' /tmp/via-native-resolver.txt; then timeout --kill-after=5s 15s adb logcat -d -s ViaLayoutQA:I ViaCommercial:I AndroidRuntime:E | tail -150; exit 1; fi
             mkdir -p refined-evidence
             timeout --kill-after=5s 60s adb exec-out run-as uy.viatraslados.conductor.autoprecalcqa cat files/requests-v145-native.png > refined-evidence/requests-v145.png
             test -s refined-evidence/requests-v145.png
@@ -181,6 +207,15 @@ jobs:
             timeout --kill-after=5s 60s adb shell wm density reset
             timeout --kill-after=5s 60s adb shell settings put system font_scale 1.0
 
+      - name: Report Android resource usage
+        if: always()
+        run: |
+          if test -f /tmp/via-sampler.pid; then kill "$(cat /tmp/via-sampler.pid)" || true; fi
+          tail -120 /tmp/via-runner-memory.txt || true
+          df -h /tmp
+          find /tmp/android-runner -name '*.dmp' -printf 'Crash dump %s bytes\n' 2>/dev/null || true
+          if test -r /sys/fs/cgroup/memory.events; then cat /sys/fs/cgroup/memory.events; fi
+          sudo dmesg | grep -Ei 'out of memory|killed process|oom-kill|qemu.*segfault' | tail -12 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
