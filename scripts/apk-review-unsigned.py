@@ -91,7 +91,13 @@ def review(run_id, expected_history=None):
                 "Unexpected reservation")
     workflow = gh("contents/.github/workflows/apk-build.yml?ref="+commit)
     if expected_history is not None:
-        require(workflow["sha"] == "946b506e03a2150622ff24dfc94785e26a0432e5", "Compiler change requires review")
+        # Exact reviewed compiler revisions only. The second adds bounded ADB calls,
+        # mandatory separate commercial and native-resolver tests on all four APIs,
+        # and API35 emulator resource settings; all original evidence checks remain.
+        require(workflow["sha"] in {
+            "946b506e03a2150622ff24dfc94785e26a0432e5",
+            "4637bae0088322073d7d6ddc0bddf787907921b2",
+        }, "Compiler change requires review")
     tag = "v"+row["version"][2:].replace(".","")
     require(run["head_branch"].startswith("via-"+tag+"-"), "Unexpected development branch")
     jobs = gh(f"actions/runs/{run_id}/attempts/{run['run_attempt']}/jobs?per_page=100")
