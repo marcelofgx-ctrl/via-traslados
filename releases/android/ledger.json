@@ -692,10 +692,47 @@
     {
       "code": 4218,
       "version": "0.1.4.25",
-      "source": "be0994741161395213ec126d8f9886159b5bb9d3",
+      "source": "4b28da34d45e2f3de6384064a8c0eb2d162c2417",
       "recoveryCode": 4219,
       "recoveryVersion": "0.1.4.24-rollback",
       "recoverySource": "ac2799d3460e5ae45efcd098a4646a53efc077a7",
+      "channel": "founder",
+      "buildRun": 49780929633,
+      "buildBranch": "via-v1425-infra-20261216",
+      "buildCommit": "b9be24a3f464a8e5070b150eee35a22049f632ac",
+      "approvedBuildWorkflowBlob": "67c29b658ab0117d9076aff4e0dea73bd599bbce",
+      "approvedBuildEvent": "push",
+      "approvedBuildAttempt": 2,
+      "approvedBuildLedgerBlob": "5cf68ee47fe25dd60149f88f1f3bbe98db6bc4d5",
+      "buildWorkflow": "apk-build.yml",
+      "unsignedCandidate": {
+        "id": 16988904147,
+        "archiveSha256": "f67255b87014612fffa03dcff8d3f83cb12104ec2dcad31d7778b2c62d194067",
+        "apkSha256": "3bc1ea00c8019d81a46c3a67d4525c695a767e18616d54e34521837a2ac7b109"
+      },
+      "unsignedRecovery": {
+        "id": 16991011541,
+        "archiveSha256": "830e5f72f4d137cbb8bb2461902abe7a73f94dfa8525994a20abe6385d5e1533",
+        "apkSha256": "21191d9325364369793e88171f007cd72c415df50bade58b5da79b300f0f47ce"
+      },
+      "signingRun": 49784377570,
+      "signingCommit": "0f6158870bd49309d5a2b434fefefe5c6ffb4534",
+      "signingWorkflow": "apk-sign.yml",
+      "artifactId": 16992488998,
+      "artifactName": "via-v1425-and-recovery-encrypted",
+      "artifactDigest": "c25f58a3d64866a9df262cfb49940172f7de0ce026a16a3eff9afa9915124fbd",
+      "sha256": "6418c16c309e134490157dbe980363feb24f931559cec2cbe9c0bfd7c4fb1403",
+      "recoverySha256": "76aa94b7dc5c53bbf33c455bbdb0b262c9094bc8824804d4bf54b7bd56ba8fb2",
+      "testedPreviousCode": 4216,
+      "testedPreviousSha256": "2b25080fd2823b15149a785a1626de19e9dd3f0964c5990d0865b01b0d99431f"
+    },
+    {
+      "code": 4220,
+      "version": "0.1.4.26",
+      "source": "ca690a62746dc2b76e283f36190b9506303d5d3c",
+      "recoveryCode": 4221,
+      "recoveryVersion": "0.1.4.25-rollback",
+      "recoverySource": "4b28da34d45e2f3de6384064a8c0eb2d162c2417",
       "channel": "founder"
     }
   ]
