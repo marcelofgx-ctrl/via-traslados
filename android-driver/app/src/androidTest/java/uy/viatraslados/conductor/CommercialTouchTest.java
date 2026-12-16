@@ -325,7 +325,7 @@ final class CommercialTouchTest {
             for(String line:activities.split("\\n"))if(line.contains("ResumedActivity")||line.contains("mResumedActivity")||line.contains("ChooserActivity")||line.contains("CommercialReceiptActivity"))
                 android.util.Log.i("ViaLayoutQA","NATIVE_RESOLVER_STATE "+line.trim());
             String receivers=shell("cmd package query-activities --brief -a android.intent.action.SEND -t image/png");
-            android.util.Log.i("ViaLayoutQA","NATIVE_RESOLVER_TARGETS "+receivers.replace('\\n',' '));
+            android.util.Log.i("ViaLayoutQA","NATIVE_RESOLVER_TARGETS "+receivers.replace((char)10,' '));
             throw new AssertionError("Native resolver did not confirm independent receipt; selected="+selected+" expanded="+expanded);
         }finally{
             info.flags=oldFlags;device.setServiceInfo(info);test.addMonitor(monitor);
