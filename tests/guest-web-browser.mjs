@@ -19,7 +19,13 @@ async function asset(url){
  assert(!u.pathname.startsWith('/api/'));
  const key=u.pathname;
  if(!downloaded.has(key)){
-  const res=await fetch(new URL(key,host),{headers:{'Cache-Control':'no-cache','User-Agent':'Via-QA/1.0'},redirect:'error',signal:AbortSignal.timeout(20000)});
+  let dest=new URL(key,host),res;
+  for(let i=0;i<5;i++){
+   assert.equal(dest.origin,host);assert(!dest.pathname.startsWith('/api/'));
+   res=await fetch(dest,{headers:{'Cache-Control':'no-cache','User-Agent':'Via-QA/1.0'},redirect:'manual',signal:AbortSignal.timeout(20000)});
+   if(![301,302,303,307,308].includes(res.status))break;
+   const next=res.headers.get('location');assert(next,'redirect without location');dest=new URL(next,dest);
+  }
   if(!res.ok)throw Error('Asset HTTP '+res.status+' '+key);
   downloaded.set(key,{body:Buffer.from(await res.arrayBuffer()),contentType:res.headers.get('content-type')||'application/octet-stream'});
  }
