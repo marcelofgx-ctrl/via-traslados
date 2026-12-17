@@ -10,6 +10,8 @@ assert(source&&candidate);
 const baseline=(await import(pathToFileURL(source))).default,worker=(await import(pathToFileURL(candidate))).default;
 const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));
 // Apply the existing production migrations to the disposable fixture only.
+// The active schedule guard expects this column; the repository base schema predates it.
+if(!db.prepare('PRAGMA table_info(booking_quotes)').all().some(c=>c.name==='expected_schedule_revision'))db.exec('ALTER TABLE booking_quotes ADD COLUMN expected_schedule_revision INTEGER NOT NULL DEFAULT 0');
 for(const migration of ['010_operational_gate.sql','011_operational_enforcement.sql','014_booking_schedule_changes.sql'])db.exec(readFileSync(new URL('../backend/migrations/'+migration,import.meta.url),'utf8'));
 const ddl=JSON.parse(readFileSync(locationDDL,'utf8'));assert.equal(ddl.name,'booking_locations');assert(/^CREATE TABLE/i.test(ddl.sql));db.exec(ddl.sql);
 const hash=s=>createHash('sha256').update(s).digest('hex');
