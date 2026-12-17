@@ -1,0 +1,45 @@
+name: Passenger access 1.4.27 isolated QA
+on:
+  push:
+    branches: [via-v1427-passenger-access-20261217]
+    paths: ['web/guest-access/**','backend/guest-phone.js','backend/passenger-guest.js','scripts/via-guest-web-patch.cjs','tests/guest-web-browser.mjs','android-driver/**','.github/workflows/via-v1427-passenger-access-qa.yml']
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: node tests/guest-web-browser.mjs guest-qa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-browser-evidence
+          path: guest-qa/*.png
+          if-no-files-found: warn
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: gradle -p android-driver -PviaOperationPreview :app:assembleDebug --no-daemon --stacktrace
