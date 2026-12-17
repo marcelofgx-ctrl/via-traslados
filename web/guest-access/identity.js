@@ -8,7 +8,7 @@
  function guestReset(remove=true){
   guestRevision++;guestMode=false;guestDraft=null;guestCaptcha='';guestBusy=false;form.noValidate=guestOriginalNoValidate;
   try{if(guestWidget!==null)window.turnstile?.remove(guestWidget)}catch{}
-  guestWidget=null;if(remove)$('via-guest-panel')?.remove();
+  guestWidget=null;if(remove){$('via-guest-panel')?.remove();$('via-access-choice')?.remove();}
   if(guestIdentityHint){guestIdentityHint.node.hidden=guestIdentityHint.wasHidden;guestIdentityHint=null;}
  }
  function guestCaptchaLoad(){
@@ -37,6 +37,7 @@
  }
  function showGuestContact(){
   if(hasSession()||current()||S.isDemo()||!$('phone-first')?.parentNode)return false;
+  $('via-access-choice')?.remove();
   guestMode=true;draftMode='guest_contact';form.noValidate=true;
   hidden('known-customer',true);hidden('phone-first',true);hidden('return-form',true);hidden('new-account',true);hidden('turnstile-box',true);
   $('identity-heading').textContent='Tus datos de contacto';
@@ -110,10 +111,41 @@
   }
   changeStep(2);guestCaptchaLoad();return true;
  }
+ function showAccessChoice(){
+  if(hasSession()||current()||S.isDemo()||!$('phone-first')?.parentNode)return false;
+  guestReset();draftMode='trip';
+  for(const id of ['known-customer','phone-first','return-form','new-account','turnstile-box'])hidden(id,true);
+  $('identity-heading').textContent='¿Cómo querés continuar?';
+  $('identity-description').textContent='Elegí cómo solicitar tu traslado.';
+  const original=$('phone-first'),panel=guestNode('div','via-access-choice');
+  Object.assign(panel.style,{display:'grid',gap:'12px',margin:'12px 0',boxSizing:'border-box'});
+  const stage=original.closest('.wizard-step'),hint=stage&&[...stage.querySelectorAll('p,small,div')].find(el=>el.children.length===0&&el.textContent.trim().startsWith('Tu PIN se puede recuperar por correo verificado.'));
+  if(hint){guestIdentityHint={node:hint,wasHidden:hint.hidden};hint.hidden=true;}
+  function card(id,title,desc,action,guest,handler){
+   const box=guestNode('div',null,'via-access-card');
+   Object.assign(box.style,{display:'grid',gap:'10px',padding:'16px',borderRadius:'20px',border:'1px solid '+(guest?'#ddcaa5':'#a8d6cb'),background:guest?'linear-gradient(145deg,#fffdfa,#f8f0df)':'linear-gradient(145deg,#f4fbf9,#e5f4ee)',color:guest?'#73572d':'#164b40'});
+   const h=guestNode('strong',null,null,title);h.style.fontSize='19px';
+   const d=guestNode('p',null,null,desc);Object.assign(d.style,{margin:'0',fontSize:'14px',lineHeight:'1.45'});
+   const button=guestNode('button',id,'primary-btn wizard-next',action);button.type='button';
+   Object.assign(button.style,{width:'100%',boxSizing:'border-box',background:guest?'#83632e':'#076e66',color:'#fff',border:'0',borderRadius:'12px',minHeight:'48px',whiteSpace:'normal'});
+   button.addEventListener('click',handler);box.append(h,d,button);return box;
+  }
+  const registered=card('via-access-registered','Viajar con mi cuenta','Gestioná tus reservas y próximos viajes.','Ingresar o registrarme →',false,guestRegistered);
+  const guest=card('via-access-guest','Viajar como invitado','Sin crear una cuenta, sin código de correo ni PIN.','Continuar como invitado →',true,async()=>{
+   const btn=$('via-access-guest');if(!btn||btn.disabled)return;
+   const epoch=identityEpoch,attempt=viaContactAttempt;btn.disabled=true;
+   let allow=false;try{allow=await S.guestAccess();}catch{}
+   if(epoch!==identityEpoch||attempt!==viaContactAttempt||!panel.isConnected)return;
+   if(!allow||current()||hasSession()){guestRegistered();return error('Ahora es necesario ingresar o registrarse. Conservamos tu viaje.');}
+   if(!showGuestContact())guestRegistered();
+  });
+  panel.append(registered,guest);original.insertAdjacentElement('afterend',panel);
+  changeStep(2);return true;
+ }
  async function enterContactPolicy(epoch=identityEpoch,attempt=viaContactAttempt){
   let allow=false;try{allow=await S.guestAccess();}catch{}
   if(epoch!==identityEpoch||attempt!==viaContactAttempt)return;
-  if(allow&&!current()&&showGuestContact())return;
+  if(allow&&!current()&&showAccessChoice())return;
   guestReset();remembered();changeStep(2);loadCaptcha();
  }
  async function submitGuest(){

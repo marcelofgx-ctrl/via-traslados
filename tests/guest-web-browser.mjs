@@ -76,14 +76,14 @@ async function setup({candidate,allow=true,revoke=false}){
  await page.locator('#time').evaluate(e=>{e.value='14:30';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));});
  await page.locator('#to-contact').click();
  await page.waitForFunction(()=>document.querySelector('#wizard-progress-label')?.textContent==='PASO 2 DE 3');
- if(revoke)allowGuest=false;
- return {context,page,calls,pageErrors};
+ return {context,page,calls,pageErrors,revoke:()=>{allowGuest=false;}};
 }
 try{
  const b=await setup({candidate:false,allow:false});const c=await setup({candidate:true,allow:false});
  for(const x of [b,c]){
   assert.equal(await x.page.locator('#phone-first').isVisible(),true);
   assert.equal(await x.page.locator('#via-guest-panel').count(),0);
+  assert.equal(await x.page.locator('#via-access-choice').count(),0);
   assert.equal(await x.page.locator('#identity-heading').textContent(),'Tu celular, tu cuenta');
  }
  // Compare the actual DOM's existing step-2 markup, not a reconstructed design.
@@ -92,7 +92,17 @@ try{
  assert.equal(now,old,'registered step DOM changed');
  await b.page.screenshot({path:path.join(root,'secure-baseline.png')});await c.page.screenshot({path:path.join(root,'secure-candidate.png')});
  await b.context.close();await c.context.close();
+ const reg=await setup({candidate:true,allow:true});
+ assert.equal(await reg.page.locator('#via-access-registered').isVisible(),true);
+ assert.equal(await reg.page.locator('#via-access-guest').isVisible(),true);
+ assert.equal(await reg.page.locator('#via-guest-panel').count(),0);
+ await reg.page.screenshot({path:path.join(root,'access-choice.png')});
+ await reg.page.locator('#via-access-registered').click();
+ assert.equal(await reg.page.locator('#phone-first').isVisible(),true);
+ assert.equal(await reg.page.locator('#via-access-choice').count(),0);
+ await reg.context.close();
  const x=await setup({candidate:true,allow:true});
+ await x.page.locator('#via-access-guest').click();
  await x.page.locator('#via-guest-name').fill('Persona de prueba');
  await x.page.locator('#via-guest-country').selectOption('AR');
  await x.page.locator('#via-guest-phone').fill('011 15 1234 5678');
@@ -109,11 +119,17 @@ try{
  const posts=x.calls.filter(q=>q.method==='POST'&&q.path==='/api/requests/guest');
  assert.equal(posts.length,1);assert.equal(posts[0].body.phone,'+5491112345678');assert.equal(posts[0].body.name,'Persona de prueba');assert(!Object.hasOwn(posts[0].body,'email'));
  assert.equal(x.pageErrors.length,0,x.pageErrors.join('\n'));await x.context.close();
- const r=await setup({candidate:true,allow:true,revoke:true});
+ const denied=await setup({candidate:true,allow:true});
+ denied.revoke();await denied.page.locator('#via-access-guest').click();
+ await denied.page.locator('#phone-first').waitFor({state:'visible'});
+ assert.equal(await denied.page.locator('#via-guest-panel').count(),0);
+ await denied.context.close();
+ const r=await setup({candidate:true,allow:true});
+ await r.page.locator('#via-access-guest').click();
  await r.page.locator('#via-guest-name').fill('Persona de prueba');
  await r.page.locator('#via-guest-phone').fill('099 123 456');
  await r.page.locator('#via-guest-consent').check();await r.page.waitForTimeout(200);
- await r.page.locator('#via-guest-next').click();await r.page.locator('#verify-and-book').click();
+ await r.page.locator('#via-guest-next').click();r.revoke();await r.page.locator('#verify-and-book').click();
  await r.page.waitForFunction(()=>document.querySelector('#wizard-progress-label')?.textContent==='PASO 2 DE 3'&&!document.querySelector('#via-guest-panel'));
  assert(!r.calls.some(q=>q.method==='POST'&&q.path==='/api/requests/guest'));
  assert.equal(r.pageErrors.length,0,r.pageErrors.join('\n'));await r.context.close();
