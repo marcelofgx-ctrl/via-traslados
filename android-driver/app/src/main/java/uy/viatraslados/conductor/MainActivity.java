@@ -3617,7 +3617,8 @@ public final class MainActivity extends Activity {
         LinearLayout customerHeader=row();
         int personSize=tripCompact()?21:28;customerHeader.addView(dashboardIcon("person",false,personSize),new LinearLayout.LayoutParams(dp(personSize),dp(personSize)));
         LinearLayout customerWords=column();customerWords.setPadding(dp(6),0,dp(3),0);
-        compactLine(customerWords,"PASAJERO",tripCompact()?10:11,0xff354151,true,1);
+        final boolean guestPassenger=item.optBoolean("guest",false);
+        compactLine(customerWords,guestPassenger?"INVITADO · TEL. SIN VERIFICAR":"PASAJERO",tripCompact()?10:11,0xff354151,true,1);
         compactLine(customerWords,item.optString("name","Sin nombre"),tripCompact()?13:15,ink,true,0);
         customerHeader.addView(customerWords,new LinearLayout.LayoutParams(0,-2,1));
         String phone=item.optString("phone","");
@@ -3629,7 +3630,7 @@ public final class MainActivity extends Activity {
         call.setTextSize(12);call.setTextColor(0xff087342);call.setBackground(ripple(0xffd8f8df,0,14));
         call.setGravity(Gravity.CENTER);call.setMinHeight(0);call.setIncludeFontPadding(false);
         call.setPadding(dp(10),0,dp(10),0);
-        call.setEnabled(!phone.isEmpty());
+        call.setEnabled(!phone.isEmpty()&&!"null".equals(phone));
         LinearLayout callChip=row();callChip.setBackground(ripple(0xffd8f8df,0,14));callChip.setPadding(dp(8),0,dp(2),0);tripShadow(callChip,2);callChip.setOnClickListener(v->{if(call.isEnabled())call.performClick();});callChip.setEnabled(call.isEnabled());callChip.addView(new AlertGlyph(this,"phone",0xff087342),new LinearLayout.LayoutParams(dp(18),dp(18)));call.setBackgroundColor(Color.TRANSPARENT);callChip.addView(call,new LinearLayout.LayoutParams(-2,dp(32)));customerHeader.addView(callChip,new LinearLayout.LayoutParams(-2,dp(32)));
         people.addView(customerHeader);
         String email=item.optString("email","");
@@ -3637,8 +3638,15 @@ public final class MainActivity extends Activity {
         if(!phone.isEmpty()){
             LinearLayout phoneCell=column();tripContact(phoneCell,"phone",phone);contacts.addView(phoneCell,new LinearLayout.LayoutParams(0,-2,1));
         }
-        if(!email.isEmpty()){
+        if(!guestPassenger&&!email.isEmpty()&&!"null".equals(email)){
             LinearLayout mailCell=column();tripContact(mailCell,"mail",email);contacts.addView(mailCell,new LinearLayout.LayoutParams(0,-2,1.8f));
+        }else if(guestPassenger&&phone.matches("\\+[1-9][0-9]{7,14}")){
+            TextView whatsapp=actionText("WhatsApp",accent,v->{
+                if(BuildConfig.VIA_PREVIEW||BuildConfig.VIA_ONLINE_QA||BuildConfig.VIA_DRIVER_PROFILE_QA){message("QA: contacto sintético.");return;}
+                if(!commercialAvailable())return;
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/"+phone.substring(1))));}
+                catch(Exception e){message("No se pudo abrir WhatsApp.");}
+            });whatsapp.setTextSize(12);whatsapp.setGravity(Gravity.CENTER);contacts.addView(whatsapp,new LinearLayout.LayoutParams(-2,dp(36)));
         }
         if(contacts.getChildCount()>0)people.addView(contacts);
         appendCard(body,people,tripGap(7));
