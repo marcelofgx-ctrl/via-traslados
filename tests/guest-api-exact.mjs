@@ -1,0 +1,87 @@
+// Exact Worker QA: SQLite fixture only, synthetic identities, no real API/booking
+// requests. The only permitted external fetch is replaced with synthetic Turnstile.
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+const [source,candidate]=process.argv.slice(2);
+assert(source&&candidate);
+const baseline=(await import(pathToFileURL(source))).default,worker=(await import(pathToFileURL(candidate))).default;
+const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));
+const hash=s=>createHash('sha256').update(s).digest('hex');
+function prepare(sql,args=[]){
+ return {bind(...a){return prepare(sql,a);},async first(col){try{const r=db.prepare(sql).get(...args);return col?r?.[col]:r??null;}catch(e){console.error('SYNTHETIC_SQL_ERROR',String(e.message));throw e;}},async all(){return{results:db.prepare(sql).all(...args)};},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};
+}
+const env={DB:{prepare,async batch(qs){db.exec('BEGIN');try{const out=[];for(const q of qs)out.push(await q.run());db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},
+ PUBLIC_ORIGIN:'https://viatraslados.com',OPERATOR_ORIGIN:'https://viatraslados.com',VIA_GUEST_INTAKE_READY:'1',
+ OTP_PEPPER:'synthetic-only-no-production-key-123456789',TURNSTILE_SECRET_KEY:'synthetic-key',
+ VIA_FOUNDER_PHONE:'+59899123456',VIA_FOUNDER_EMAIL:'founder@example.invalid',OPERATOR_KEY_HASH:hash('synthetic-master-operator-key')};
+const founder={id:crypto.randomUUID(),token:hash('founder-token'),email:env.VIA_FOUNDER_EMAIL,phone:env.VIA_FOUNDER_PHONE};
+const admin={id:crypto.randomUUID(),token:hash('admin-token'),email:'admin@example.invalid',phone:'+59899222222'};
+const driver={id:crypto.randomUUID(),token:hash('driver-token'),email:'driver@example.invalid',phone:'+59899333333'};
+for(const p of [founder,admin,driver]){
+ db.prepare("INSERT INTO staff_users(id,email,display_name,password_salt,password_hash,iterations,role,status) VALUES (?,?,?,?,?,?,?,?)").run(p.id,p.email,'QA Synthetic','fake-salt','fake-hash',100000,p===driver?'driver':'admin','approved');
+ db.prepare('INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES (?,?,unixepoch())').run(p.id,p.phone);
+ db.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES (?,?,unixepoch()+3600)').run(hash(p.token),p.id);
+}
+const customer={email:'passenger@example.invalid',token:hash('passenger-token')};
+db.prepare('INSERT INTO customers(email,name,phone) VALUES (?,?,?)').run(customer.email,'QA Passenger','+59899444444');
+db.prepare('INSERT INTO customer_sessions(token_hash,email,expires_at,created_at) VALUES (?,?,unixepoch()+3600,unixepoch())').run(hash(customer.token),customer.email);
+let captchaCalls=0;
+globalThis.fetch=async (url,opts)=>{
+ assert.equal(String(url),'https://challenges.cloudflare.com/turnstile/v0/siteverify','unexpected external request');
+ captchaCalls++;assert.equal(opts.body.get('remoteip'),'192.0.2.55');
+ return new Response(JSON.stringify({success:true,action:'guest_request',hostname:'viatraslados.com'}),{status:200});
+};
+function request(path,{actor=null,method='GET',body,origin=true,country='UY',headers={}}={}){
+ const hdr={'Content-Type':'application/json','User-Agent':'Via-QA-Synthetic','CF-Connecting-IP':'192.0.2.55',...(origin?{Origin:env.PUBLIC_ORIGIN}:{}),...(actor?{Authorization:'Bearer '+actor.token}:{}),...headers};
+ const req=new Request('https://via-traslados-api.marcelof-gx.workers.dev'+path,{method,headers:hdr,...(body!==undefined?{body:JSON.stringify(body)}:{})});
+ if(country)Object.defineProperty(req,'cf',{value:{country,colo:'MVD'}});
+ return req;
+}
+const call=(path,options,which=worker)=>which.fetch(request(path,options),env,{});
+const data=async(path,options)=>{const r=await call(path,options);return{status:r.status,json:await r.json()}};
+const config='/api/admin/passenger-access',policy='/api/public/passenger-access',guest='/api/requests/guest';
+const set=(actor,mode)=>data(config,{actor,method:'PATCH',body:{mode},origin:false});
+const count=(table)=>Number(db.prepare('SELECT count(*) AS n FROM '+table).get().n);
+try{
+ const baseStatus=await call('/api/public/status',{},baseline),newStatus=await call('/api/public/status',{});
+ assert.equal(newStatus.status,baseStatus.status);assert.deepEqual(await newStatus.json(),await baseStatus.json());
+ const baseHealth=await call('/api/health',{},baseline),newHealth=await call('/api/health',{});
+ assert.equal(newHealth.status,baseHealth.status);assert.deepEqual(await newHealth.json(),await baseHealth.json());
+ const proof=await data('/api/admin/team',{actor:founder,origin:false});assert.equal(proof.status,200,JSON.stringify(proof.json));assert.equal(proof.json.canManageRoles,true);
+ assert.equal((await data(config,{actor:founder,origin:false})).json.mode,'registered');
+ assert.deepEqual((await data(policy,{})).json,{guestAllowed:false});
+ const trip={name:'Invitado QA',phone:'+5491112345678',origin:'Montevideo Shopping',destination:'Aeropuerto Internacional de Carrasco',date:new Date(Date.now()+7*864e5).toISOString().slice(0,10),time:'14:30',passengers:1,bags:0,consent:true,turnstileToken:'synthetic-token'};
+ assert.equal((await data(guest,{method:'POST',body:trip})).status,403);
+ for(const actor of [null,admin,driver])assert.equal((await set(actor,'guest_uy')).status,403);
+ assert.equal((await data(config,{method:'PATCH',origin:false,headers:{'X-Operator-Key':'synthetic-master-operator-key'},body:{mode:'guest_uy'}})).status,403);
+ delete env.VIA_GUEST_INTAKE_READY;
+ assert.equal((await set(founder,'guest_uy')).status,409);
+ env.VIA_GUEST_INTAKE_READY='1';
+ const enabled=await set(founder,'guest_uy');assert.equal(enabled.status,200,JSON.stringify(enabled.json));assert.equal(enabled.json.mode,'guest_uy');
+ assert.equal((await data(policy,{})).json.guestAllowed,true);
+ assert.equal((await data(policy,{country:'AR',headers:{'CF-IPCountry':'UY'}})).json.guestAllowed,false);
+ assert.equal((await data(guest,{method:'POST',body:trip,country:'AR',headers:{'CF-IPCountry':'UY'}})).status,403);
+ const made=await data(guest,{method:'POST',body:trip});assert.equal(made.status,201,JSON.stringify(made.json));assert.equal(made.json.guest,true);assert.equal(made.json.phoneVerified,false);
+ const id=made.json.id,token=made.json.access_token;
+ assert.equal(count('bookings'),1);assert.equal(count('customers'),1);assert.equal(db.prepare('SELECT email FROM bookings WHERE id=?').get(id).email,'');
+ assert.equal((await data(guest,{method:'POST',body:trip})).status,409);
+ assert.equal((await data('/api/requests/'+id,{headers:{'X-Booking-Token':token}})).status,200);
+ assert.equal((await data('/api/requests/'+id,{headers:{'X-Booking-Token':'b'.repeat(64)}})).status,404);
+ assert.equal((await data('/api/requests/'+id,{actor:customer,headers:{'X-Booking-Token':token}})).status,404);
+ const list=await data('/api/operator/requests',{actor:founder,origin:false});assert.equal(list.status,200,JSON.stringify(list.json));
+ const item=list.json.find(x=>x.id===id);assert(item);assert.equal(item.guest,true);assert.equal(item.phoneVerified,false);assert.equal(item.phone,trip.phone);assert.equal(item.email,null);
+ assert.equal((await set(founder,'registered')).json.mode,'registered');
+ assert.equal((await data(guest,{method:'POST',body:{...trip,time:'15:30'}})).status,403);
+ assert.equal((await data('/api/requests/'+id,{headers:{'X-Booking-Token':token}})).status,200);
+ const registered=await data('/api/requests',{method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:trip.date,time:'16:00',passengers:1,bags:0}});
+ assert.equal(registered.status,201,JSON.stringify(registered.json));
+ const mine=await data('/api/customer/bookings',{actor:customer});assert.equal(mine.status,200);assert(!mine.json.some(x=>x.id===id));assert(mine.json.some(x=>x.id===registered.json.id));
+ db.prepare('UPDATE staff_contacts SET email_verified_at=NULL WHERE staff_id=?').run(founder.id);
+ assert.equal((await set(founder,'guest_uy')).status,403);
+ assert.equal(captchaCalls,2);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM admin_audit WHERE action='passenger-access'").get().n,2);
+ console.log('EXACT_WORKER_GUEST_AND_REGISTERED_ISOLATION_OK');
+}finally{db.close();}

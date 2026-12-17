@@ -46,10 +46,7 @@ function validateGuestTrip(p){
  if(q.name.length<2||q.origin.length<4||q.destination.length<4||q.origin.toLowerCase()===q.destination.toLowerCase())throw Error('Datos incorrectos');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(q.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(q.time))throw Error('Fecha u hora incorrectas');
  const t=new Date(q.date+'T'+q.time+':00-03:00');
- if(!Number.isFinite(t.getTime())||t.toISOString().slice(0,10)!==new Date(q.date+'T00:00:00-03:00').toISOString().slice(0,10)) {
-  // Compare calendar date in the requested local zone, including late night.
-  if(!Number.isFinite(t.getTime()))throw Error('Fecha inválida');
- }
+ if(!Number.isFinite(t.getTime()))throw Error('Fecha inválida');
  const d=new Date(q.date+'T12:00:00Z');
  if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==q.date||t.getTime()<Date.now()||t.getTime()>Date.now()+366*864e5)throw Error('Fecha fuera de rango');
  if(!Number.isInteger(q.passengers)||q.passengers<1||q.passengers>8||!Number.isInteger(q.bags)||q.bags<0||q.bags>5)throw Error('Pasajeros o valijas inválidos');
