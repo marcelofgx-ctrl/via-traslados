@@ -97,6 +97,8 @@ try{
  await x.page.locator('#via-guest-country').selectOption('AR');
  await x.page.locator('#via-guest-phone').fill('011 15 1234 5678');
  await x.page.locator('#via-guest-consent').check();
+ const visual=await x.page.locator('#via-guest-name').evaluate(el=>{const s=getComputedStyle(el);return {height:el.getBoundingClientRect().height,radius:parseFloat(s.borderTopLeftRadius),width:el.getBoundingClientRect().width};});
+ assert(visual.height>=36&&visual.radius>=6&&visual.width>=180,'Guest input must match the established mobile form controls');
  await x.page.waitForTimeout(200);
  await x.page.screenshot({path:path.join(root,'guest-contact.png')});
  await x.page.locator('#via-guest-next').click();

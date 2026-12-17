@@ -1,5 +1,5 @@
  // Guest access is a separate, ephemeral identity choice inside existing step 2.
- let guestMode=false,guestDraft=null,guestCaptcha='',guestWidget=null,guestBusy=false,guestRevision=0;
+ let guestMode=false,guestDraft=null,guestCaptcha='',guestWidget=null,guestBusy=false,guestRevision=0,guestIdentityHint=null;
  const guestCodes=guestCountryCodes(),guestOriginalNoValidate=form.noValidate;
  function guestNumber(country,value){return guestPhoneFromCountry(country,value);}
  function guestNode(tag,id,cls,txt){
@@ -9,6 +9,7 @@
   guestRevision++;guestMode=false;guestDraft=null;guestCaptcha='';guestBusy=false;form.noValidate=guestOriginalNoValidate;
   try{if(guestWidget!==null)window.turnstile?.remove(guestWidget)}catch{}
   guestWidget=null;if(remove)$('via-guest-panel')?.remove();
+  if(guestIdentityHint){guestIdentityHint.node.hidden=guestIdentityHint.wasHidden;guestIdentityHint=null;}
  }
  function guestCaptchaLoad(){
   if(!guestMode||guestWidget!==null||!window.VIA_CONFIG?.turnstileSiteKey)return;
@@ -42,25 +43,49 @@
   $('identity-description').textContent='No necesitás crear una cuenta para pedir esta cotización.';
   let panel=$('via-guest-panel');
   if(!panel){
-   panel=guestNode('div','via-guest-panel');
-   const field=(label,id,control)=>{const wrap=guestNode('label',null,'field');const title=guestNode('span',null,null,label);wrap.htmlFor=id;wrap.append(title,control);panel.append(wrap);};
-   const name=guestNode('input','via-guest-name');name.type='text';name.autocomplete='name';name.maxLength=100;name.placeholder='Nombre y apellido';
+   const original=$('phone-first'),originalPhone=$('account-phone');
+   const originalLabel=original.querySelector('label[for="account-phone"]')||originalPhone?.closest('label')||original.querySelector('label');
+   const copyStyle=(target,source,properties)=>{
+    if(!source)return;
+    const computed=getComputedStyle(source);
+    for(const key of properties){const value=computed.getPropertyValue(key);if(value)target.style.setProperty(key,value);}
+   };
+   panel=guestNode('div','via-guest-panel',original.className);
+   panel.classList.remove('hidden');panel.style.display='block';panel.style.boxSizing='border-box';
+   copyStyle(panel,original,['padding','border','border-radius','background-color','background-image','box-shadow','margin-top','margin-bottom']);
+   const controlStyle=control=>{
+    copyStyle(control,originalPhone,['background-color','border','border-radius','padding','font-size','font-family','color','box-shadow','min-height','height']);
+    Object.assign(control.style,{display:'block',width:'100%',minWidth:'0',boxSizing:'border-box'});
+    if(!control.style.height||control.style.height==='auto')control.style.height='44px';
+   };
+   const field=(label,id,control)=>{
+    const wrap=guestNode('div',null,'via-guest-field');wrap.style.marginBottom='12px';
+    const title=guestNode('label',null,originalLabel?.className||'',label);title.htmlFor=id;
+    copyStyle(title,originalLabel,['color','font-family','font-size','font-weight','letter-spacing','text-transform','line-height']);
+    Object.assign(title.style,{display:'block',marginBottom:'6px',textTransform:'uppercase',fontWeight:'600',letterSpacing:'.06em',fontSize:'11px',color:'#55716a'});
+    wrap.append(title,control);panel.append(wrap);return wrap;
+   };
+   const name=guestNode('input','via-guest-name',originalPhone?.className||'');name.type='text';name.autocomplete='name';name.maxLength=100;name.placeholder='Nombre y apellido';controlStyle(name);
    field('Nombre y apellido','via-guest-name',name);
-   const country=guestNode('select','via-guest-country');country.setAttribute('aria-label','País y prefijo telefónico');
+   const country=guestNode('select','via-guest-country',originalPhone?.className||'');country.setAttribute('aria-label','País y prefijo telefónico');country.autocomplete='tel-country-code';controlStyle(country);
    const display=typeof Intl.DisplayNames==='function'?new Intl.DisplayNames(['es'],{type:'region',fallback:'code'}):null;
    const all=Object.keys(guestCodes).map(k=>({k,label:display?.of(k)||k})).sort((a,b)=>a.label.localeCompare(b.label,'es'));
    for(const item of [{k:'UY',label:display?.of('UY')||'Uruguay'},...all.filter(x=>x.k!=='UY')]){
     const flag=String.fromCodePoint(...[...item.k].map(c=>127397+c.charCodeAt(0)));
-    const option=guestNode('option',null,null,flag+' '+item.label+' (+'+guestCodes[item.k]+')');option.value=item.k;country.append(option);
+    const option=guestNode('option',null,null,flag+' +'+guestCodes[item.k]+' · '+item.label);option.value=item.k;country.append(option);
    }
-   country.value='UY';field('País y prefijo','via-guest-country',country);
-   const phone=guestNode('input','via-guest-phone');phone.type='tel';phone.inputMode='tel';phone.autocomplete='tel-national';phone.maxLength=30;phone.placeholder='099 123 456';
-   country.addEventListener('change',()=>{phone.placeholder=country.value==='UY'?'099 123 456':'Número nacional con código de área';});
-   field('Teléfono / WhatsApp','via-guest-phone',phone);
-   const consent=guestNode('input','via-guest-consent');consent.type='checkbox';
-   const label=guestNode('label',null,'field');label.htmlFor=consent.id;label.append(consent,document.createTextNode(' Acepto las condiciones y el tratamiento de mis datos para gestionar esta solicitud.'));
-   const originalConsent=$('privacy-consent')?.closest('label');if(originalConsent)for(const link of originalConsent.querySelectorAll('a'))label.append(document.createTextNode(' '),link.cloneNode(true));
-   panel.append(label,guestNode('div','via-guest-turnstile'));
+   country.value='UY';
+   const phone=guestNode('input','via-guest-phone',originalPhone?.className||'');phone.type='tel';phone.inputMode='tel';phone.autocomplete='tel-national';phone.maxLength=30;phone.placeholder='099 123 456';controlStyle(phone);
+   country.addEventListener('change',()=>{phone.placeholder=country.value==='UY'?'099 123 456':'Número nacional';});
+   const phoneRow=guestNode('div');Object.assign(phoneRow.style,{display:'grid',gridTemplateColumns:'minmax(0,126px) minmax(0,1fr)',gap:'8px',alignItems:'center'});
+   country.style.paddingLeft='9px';country.style.paddingRight='4px';country.style.fontSize='13px';
+   phoneRow.append(country,phone);field('Teléfono / WhatsApp','via-guest-phone',phoneRow);
+   const help=guestNode('p',null,null,'Te contactaremos por este número para enviarte la cotización.');Object.assign(help.style,{fontSize:'12px',lineHeight:'1.5',color:'#67817a',margin:'0 0 12px'});panel.append(help);
+   const consent=guestNode('input','via-guest-consent');consent.type='checkbox';consent.style.accentColor='#087c75';Object.assign(consent.style,{width:'17px',height:'17px',margin:'2px 0 0',flexShrink:'0'});
+   const label=guestNode('label');label.htmlFor=consent.id;Object.assign(label.style,{display:'flex',gap:'8px',alignItems:'flex-start',fontSize:'12px',lineHeight:'1.5',color:'#49675f',marginBottom:'10px'});
+   const consentText=guestNode('span',null,null,'Acepto las condiciones y el tratamiento de mis datos para gestionar esta solicitud.');
+   const originalConsent=$('privacy-consent')?.closest('label');if(originalConsent)for(const link of originalConsent.querySelectorAll('a'))consentText.append(document.createTextNode(' '),link.cloneNode(true));
+   label.append(consent,consentText);panel.append(label,guestNode('div','via-guest-turnstile'));
    const next=guestNode('button','via-guest-next','primary-btn wizard-next','Continuar con la solicitud →');next.type='button';
    next.addEventListener('click',()=>{
     if(!guestMode||guestBusy||current())return;
@@ -78,7 +103,10 @@
     $('verify-and-book').textContent='Confirmar solicitud →';changeStep(3);
    });
    const login=guestNode('button','via-guest-registered','secondary-btn','Ingresar o registrarme');login.type='button';login.addEventListener('click',guestRegistered);
+   next.style.width='100%';login.style.width='100%';login.style.marginTop='8px';login.style.boxSizing='border-box';
    panel.append(next,login);$('phone-first').insertAdjacentElement('afterend',panel);
+   const stage=original.closest('.wizard-step');const hint=stage&&[...stage.querySelectorAll('p,small,div')].find(el=>el.children.length===0&&el.textContent.trim().startsWith('Tu PIN se puede recuperar por correo verificado.'));
+   if(hint){guestIdentityHint={node:hint,wasHidden:hint.hidden};hint.hidden=true;}
   }
   changeStep(2);guestCaptchaLoad();return true;
  }
