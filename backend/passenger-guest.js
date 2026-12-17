@@ -2,6 +2,7 @@
 // The empty email sentinel is non-authenticatable under normalizeEmail; bookings
 // retain their unique token. This code is not activated in production by default.
 import {expectedChallengeHostname} from './origins.js';
+import {guestPhoneInternational} from './guest-phone.js';
 import {guestEligible,readAccess,ACCESS_KEY,GUEST_UY} from './passenger-access.js';
 const RATE="INSERT INTO otp_rate_limits (rate_key,window_started,attempts) VALUES (?,unixepoch(),1) ON CONFLICT(rate_key) DO UPDATE SET window_started=CASE WHEN unixepoch()-window_started>=? THEN unixepoch() ELSE window_started END,attempts=CASE WHEN unixepoch()-window_started>=? THEN 1 ELSE attempts+1 END RETURNING attempts";
 const encoder=new TextEncoder();
@@ -14,16 +15,13 @@ const hashKey=async(env,s)=>{
 };
 export function guestIntakeReady(env){
  // Separate deployment interlock: do not set until exact live API + PWA,
- // international-number validator and all operational regressions pass.
+ // international-number validation and all operational regressions pass.
  return env.VIA_GUEST_INTAKE_READY==='1'&&typeof env.OTP_PEPPER==='string'&&env.OTP_PEPPER.length>=32&&Boolean(env.TURNSTILE_SECRET_KEY&&env.PUBLIC_ORIGIN);
 }
 export function normalizeGuestPhone(value){
- if(typeof value!=='string'||value.length>30)throw Error('Ingresá un número internacional válido.');
- const p=value.trim().replace(/[ ()-]/g,'');
- // Structural E.164 validation; full country-specific library remains a release gate.
- if(!/^\+[1-9][0-9]{7,14}$/.test(p)||/^\+[1-9]0{7,14}$/.test(p))throw Error('Ingresá un número internacional válido.');
- if(p.startsWith('+598')&&!/^\+598[249][0-9]{7}$/.test(p))throw Error('Revisá el número uruguayo.');
- return p;
+ const normalized=guestPhoneInternational(value);
+ if(!normalized)throw Error('Ingresá un número internacional válido.');
+ return normalized;
 }
 async function limit(env,scope,max,seconds){
  const row=await env.DB.prepare(RATE).bind(await hashKey(env,scope),seconds,seconds).first();

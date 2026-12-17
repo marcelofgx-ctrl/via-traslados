@@ -8,6 +8,6 @@ async function createGuest(payload){
  // Only these values are sent. Never include an email, verification token or account ID.
  const body=Object.fromEntries(['name','phone','origin','destination','date','time','passengers','bags','notes','consent','turnstileToken','originLocation','destinationLocation'].map(k=>[k,payload[k]]));
  const res=await request('/api/requests/guest',{method:'POST',body:JSON.stringify(body)});
- if(!/^VIA-[A-Z0-9-]+$/.test(res?.id||'')||!/[a-f0-9]{64}/.test(res?.access_token||'')||res.guest!==true)throw Error('Respuesta de solicitud inválida.');
+ if(!/^VIA-[A-Z0-9-]+$/.test(res?.id||'')||!/^[a-f0-9]{64}$/.test(res?.access_token||'')||res.guest!==true)throw Error('Respuesta de solicitud inválida.');
  remember(res.id,res.access_token);return res;
 }
