@@ -242,12 +242,12 @@ final class CommercialCenter {
             boolean guest="guest_uy".equals(data.optString("mode"));
             boolean ready=data.optBoolean("guestReady",false);
             ui.line(body,guest?"Activo: acceso flexible · Uruguay":"Activo: registro obligatorio",15,CommercialPremiumUi.INK,true);
-            ui.line(body,"El modo seguro conserva la autenticación por correo. El modo invitado admite únicamente conexiones de Uruguay, con teléfonos internacionales.",13,CommercialPremiumUi.INK,false);
+            ui.line(body,"Con invitados habilitados, los pasajeros con IP de Uruguay pueden elegir entre ingresar con su cuenta o viajar sin registrarse. Desde el exterior se exige registro.",13,CommercialPremiumUi.INK,false);
             if(!ready)ui.line(body,"El modo invitado aún no está disponible en el servidor.",12,CommercialPremiumUi.INK,false);
             if(guest||ready)button(body,"settings",guest?"Exigir registro":"Permitir invitados de Uruguay",true,()->{
                 if(!allowed(CommercialCards.PERSONAL))return;
                 String mode=guest?"registered":"guest_uy";
-                page("Confirmar modalidad",guest?"Se exigirá registro para nuevas solicitudes.":"Se admitirán nuevas cotizaciones sin registro, únicamente desde IP de Uruguay.",()->allowed(CommercialCards.PERSONAL),confirmation->{
+                page("Confirmar modalidad",guest?"Se exigirá registro para nuevas solicitudes.":"Los pasajeros con IP de Uruguay podrán elegir entre registrarse o solicitar como invitados.",()->allowed(CommercialCards.PERSONAL),confirmation->{
                     button(confirmation,"settings","Confirmar cambio",true,()->{
                         if(!allowed(CommercialCards.PERSONAL))return;
                         Dialog pending=page("Acceso de pasajeros","Guardando y verificando política…",()->allowed(CommercialCards.PERSONAL),b->{});
@@ -255,7 +255,14 @@ final class CommercialCenter {
                         a.requestPassengerAccess(mode,result->{
                             if(window!=pending||revision!=request||closing||!allowed(CommercialCards.PERSONAL))return;
                             if(result==null){toast("No se confirmó el cambio. Consultá el estado nuevamente.");configurePassengerAccess();return;}
-                            showPassengerAccess(result);
+                            a.requestPassengerAccess(null,verified->{
+                                if(window!=pending||revision!=request||closing||!allowed(CommercialCards.PERSONAL))return;
+                                if(verified==null||!mode.equals(verified.optString("mode"))||("guest_uy".equals(mode)&&!verified.optBoolean("guestReady",false))){
+                                    toast("El servidor no confirmó la modalidad solicitada. Consultá el estado nuevamente.");
+                                    configurePassengerAccess();return;
+                                }
+                                showPassengerAccess(verified);
+                            });
                         });
                     });
                     button(confirmation,"close","Cancelar cambio",false,()->showPassengerAccess(data));

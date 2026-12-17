@@ -33,7 +33,7 @@ final class CommercialTouchTest {
     private final ResultReceiver reply=new ResultReceiver(null){
         @Override protected void onReceiveResult(int resultCode,Bundle details){confirmations.offer(details);}
     };
-    private volatile int attempts,receipts,reads,writes,policyWrites;
+    private volatile int attempts,receipts,reads,writes,policyWrites,policyReads;
     private volatile String policyMode="registered";
     private volatile boolean policyReady=false,policyFail=false;
     private volatile boolean fail,delay,onlyVcard,rejectChooser;
@@ -77,7 +77,7 @@ final class CommercialTouchTest {
             set("commercialApi",(OperationalCenter.Api)(method,path,body,reply)->{
                 if("/api/admin/passenger-access".equals(path)){
                     if("GET".equals(method)){
-                        check(body==null,"policy GET has no payload");
+                        check(body==null,"policy GET has no payload");policyReads++;
                         reply.call(policyFail?503:200,policyFail?"{}":policyJson(),"");
                     }else{
                         check("PATCH".equals(method)&&body!=null&&body.length()==1&&policyReady,"policy PATCH shape and readiness");
@@ -438,11 +438,12 @@ final class CommercialTouchTest {
             policyReady=true;open("Configuración comercial","Acceso de pasajeros");
             tap("Permitir invitados de Uruguay");tap("Cancelar cambio");
             waitView("Activo: registro obligatorio");check(policyWrites==0,"cancel never writes");
+            int verifyReads=policyReads;
             tap("Permitir invitados de Uruguay");tap("Confirmar cambio");
-            waitView("Activo: acceso flexible · Uruguay");check(policyWrites==1,"activate writes once");close();
+            waitView("Activo: acceso flexible · Uruguay");check(policyWrites==1,"activate writes once");check(policyReads==verifyReads+1,"activate verifies independent server GET");close();
             open("Configuración comercial","Acceso de pasajeros");
-            waitView("Activo: acceso flexible · Uruguay");tap("Exigir registro");tap("Confirmar cambio");
-            waitView("Activo: registro obligatorio");check(policyWrites==2,"restore secure policy writes once");close();
+            waitView("Activo: acceso flexible · Uruguay");verifyReads=policyReads;tap("Exigir registro");tap("Confirmar cambio");
+            waitView("Activo: registro obligatorio");check(policyWrites==2,"restore secure policy writes once");check(policyReads==verifyReads+1,"restore verifies independent server GET");close();
             policyFail=true;open("Configuración comercial","Acceso de pasajeros");
             waitView("No se pudo verificar la política. No se aplicaron cambios.");
             policyFail=false;tap("Reintentar");waitView("Activo: registro obligatorio");close();
