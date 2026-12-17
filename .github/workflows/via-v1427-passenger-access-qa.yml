@@ -26,7 +26,7 @@ jobs:
           path: guest-qa/*.png
           if-no-files-found: warn
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +40,15 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('android-driver/settings.gradle');s=p.read_text()
+          s,n=re.subn(r'        maven \{\s*url = uri\("https://repo1\.maven\.org/maven2"\)\s*content \{[^}]+\}\s*\}', '        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',s)
+          assert n==1
+          s=s.replace('repositories { google(); mavenCentral(); gradlePluginPortal() }','repositories { google(); maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() }')
+          p.write_text(s)
+          PY
       - run: gradle -p android-driver -PviaOperationPreview :app:assembleDebug --no-daemon --stacktrace
