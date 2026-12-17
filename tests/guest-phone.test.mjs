@@ -7,7 +7,9 @@ test('pinned metadata covers 245 regions and validates source example numbers',(
  for(const [region,phone] of examples)assert.equal(guestPhoneInternational(phone,region),phone,region+': '+phone);
 });
 test('phone region independent of IP and valid national prefix parsing',()=>{
- for(const [country,raw,expected] of [['UY','099 123 456','+59899123456'],['AR','011 15 1234 5678','+5491112345678'],['BR','011 98765-4321','+5511987654321'],['GB','07911 123456','+447911123456'],['ES','612345678','+34612345678'],['IT','0212345678','+390212345678']])assert.equal(guestPhoneFromCountry(country,raw),expected,country);
+ for(const [country,raw,expected] of [['UY','099 123 456','+59899123456'],['AR','011 15 1234 5678','+5491112345678'],['BR','011 98765-4321','+5511987654321'],['GB','07400 123456','+447400123456'],['ES','612345678','+34612345678'],['IT','0212345678','+390212345678']])assert.equal(guestPhoneFromCountry(country,raw),expected,country);
  for(const p of ['+999123456789','+598099123456','+59890123456','+54123456789','+0000000000','+123'])assert.equal(guestPhoneInternational(p),'',p);
  assert.equal(guestPhoneFromCountry('UY','+5491112345678'),'');
+ assert.equal(guestPhoneFromCountry('GB','07911 123456'),'');
+ assert.equal(guestPhoneFromCountry('GG','07911 123456'),'+447911123456');
 });
