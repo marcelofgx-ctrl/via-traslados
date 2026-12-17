@@ -1,0 +1,49 @@
+name: Restore verified passenger web · emergency rollback
+on:
+  push:
+    branches: [via-v1427-passenger-access-20261217]
+    paths: ['.github/workflows/via-v1427-web-restore.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Restore only the previous known-good web version if live HTML is served as a download
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import runpy,urllib.request,time
+          p=runpy.run_path('scripts/apk-publish.py')
+          web=p['WEB'];api=p['API'];active=p['active'];old='5cea6598-356e-4515-9991-dcd2e88d11e6';bad='ded28d05-7343-44e1-b9a6-796fef30bc1b';expected_api='fbc18300-5ea7-4ce0-bb76-a322c42f769e'
+          def headers(url):
+           req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'Via-Web-Restore/1'})
+           with urllib.request.urlopen(req,timeout=20) as r:
+            return r.status,r.headers.get('Content-Type',''),r.headers.get('Content-Disposition',''),r.read(256)
+          def html(h):
+           return h[0]==200 and 'text/html' in h[1].lower() and 'attachment' not in h[2].lower()
+          assert active(api)==expected_api,'API changed; abort'
+          current=active(web);assert current in (bad,old),'Unrelated web deployment; abort'
+          current_h=headers('https://viatraslados.com/')
+          print('LIVE_BEFORE',current,current_h[:3])
+          if current==bad:
+           assert not html(current_h),'Web HTML is already healthy; do not roll back'
+           h=headers('https://'+old[:8]+'-via-traslados-web-prod.marcelof-gx.workers.dev/')
+           print('PREVIOUS_PREVIEW',h[:3]);assert html(h),'Previous version not healthy'
+           p['promote'](web,bad,old)
+          for i in range(12):
+           h=headers('https://viatraslados.com/')
+           if html(h):break
+           time.sleep(3)
+          assert html(h) and active(web)==old and active(api)==expected_api
+          print('WEB_RESTORED',old,h[:3],'API_UNCHANGED',expected_api)
+          PY
