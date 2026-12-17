@@ -770,7 +770,35 @@
       "recoveryCode": 4223,
       "recoveryVersion": "0.1.4.26-rollback",
       "recoverySource": "ca690a62746dc2b76e283f36190b9506303d5d3c",
-      "channel": "founder"
+      "channel": "founder",
+      "buildRun": 50094747945,
+      "buildBranch": "via-v1427-passenger-access-20261217",
+      "buildCommit": "c077a3e836564e7245d5edc7c5cb729b740a95b3",
+      "approvedBuildWorkflowBlob": "67c29b658ab0117d9076aff4e0dea73bd599bbce",
+      "approvedBuildEvent": "push",
+      "approvedBuildAttempt": 2,
+      "approvedBuildLedgerBlob": "1736f016817b971af9f5d218c3f49bfa225e8c99",
+      "buildWorkflow": "apk-build.yml",
+      "unsignedCandidate": {
+        "id": 17134794548,
+        "archiveSha256": "1d3b9bd0c9c0db85dc96264daa9ac73bcc3de525a32e22487b6c7cb8293ff7b6",
+        "apkSha256": "4357a4d5e9c665fa89ddbdeaca58b9b9b5e2711b756e7bb8c42584951e3f742c"
+      },
+      "unsignedRecovery": {
+        "id": 17134219038,
+        "archiveSha256": "d0bfcfb057d271228008e714be794838e19cac9471819ccebb1a73b3b8b2a468",
+        "apkSha256": "6d4a92329ccc9e65d112d5e76ddfdc6f3d52c335cf21acb1e73c773e2c4530ca"
+      },
+      "signingRun": 50117253079,
+      "signingCommit": "c96d3945aebbbea5e82019c7ed8c49e928dc95f9",
+      "signingWorkflow": "apk-sign.yml",
+      "artifactId": 17145716806,
+      "artifactName": "via-v1427-and-recovery-encrypted",
+      "artifactDigest": "8156c48a3c372e7c2ca6d50a4a10ff5c96010f4a44dce8701851a8f53a95a89f",
+      "sha256": "fb8a0b35bf7477c90301cfa244490e769290c451a0060330dde82d42ecc90133",
+      "recoverySha256": "8f4a596cd8b32adc5e53ff62bd324ffa85e9a1daae106cf9a370dd50284dae57",
+      "testedPreviousCode": 4220,
+      "testedPreviousSha256": "ae7ff536da15c21722575dda7ddbe04e1783cf42994569cd7efd0266d65a6c9f"
     },
     {
       "code": 4224,
