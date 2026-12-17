@@ -59,7 +59,7 @@ try{
  const proof=await data('/api/admin/team',{actor:founder,origin:false});assert.equal(proof.status,200,JSON.stringify(proof.json));assert.equal(proof.json.canManageRoles,true);
  assert.equal((await data(config,{actor:founder,origin:false})).json.mode,'registered');
  assert.deepEqual((await data(policy,{})).json,{guestAllowed:false});
- const trip={name:'Invitado QA',phone:'+5491112345678',origin:'Montevideo Shopping',destination:'Aeropuerto Internacional de Carrasco',date:new Date(Date.now()+7*864e5).toISOString().slice(0,10),time:'14:30',passengers:1,bags:0,consent:true,turnstileToken:'synthetic-token'};
+ const trip={name:'Invitado QA',phone:'+5491112345678',origin:'Montevideo Shopping',destination:'Aeropuerto Internacional de Carrasco',date:new Date(Date.now()+7*864e5).toISOString().slice(0,10),time:'14:30',passengers:1,bags:0,consent:true,turnstileToken:'synthetic-token',originLocation:{lat:-34.90,lng:-56.15,source:'pin',postalStatus:'unknown'},destinationLocation:{lat:-34.83,lon:-56.03,source:'pin',numberIsApproximate:true}};
  assert.equal((await data(guest,{method:'POST',body:trip})).status,403);
  for(const actor of [null,admin,driver])assert.equal((await set(actor,'guest_uy')).status,403);
  assert.equal((await data(config,{method:'PATCH',origin:false,headers:{'X-Operator-Key':'synthetic-master-operator-key'},body:{mode:'guest_uy'}})).status,403);
@@ -73,6 +73,7 @@ try{
  const made=await data(guest,{method:'POST',body:trip});assert.equal(made.status,201,JSON.stringify(made.json));assert.equal(made.json.guest,true);assert.equal(made.json.phoneVerified,false);
  const id=made.json.id,token=made.json.access_token;
  assert.equal(count('bookings'),1);assert.equal(count('customers'),1);assert.equal(db.prepare('SELECT email FROM bookings WHERE id=?').get(id).email,'');
+ const points=db.prepare('SELECT * FROM booking_locations WHERE booking_id=?').get(id);assert.equal(points.origin_lat,-34.90);assert.equal(points.origin_lng,-56.15);assert.equal(points.destination_lat,-34.83);assert.equal(points.destination_lng,-56.03);assert.equal(points.destination_number_approximate,1);
  assert.equal((await data(guest,{method:'POST',body:trip})).status,409);
  assert.equal((await data('/api/requests/'+id,{headers:{'X-Booking-Token':token}})).status,200);
  assert.equal((await data('/api/requests/'+id,{headers:{'X-Booking-Token':'b'.repeat(64)}})).status,404);

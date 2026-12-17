@@ -46,7 +46,17 @@ export const INSERT_GUEST=`INSERT INTO bookings (id,customer_name,phone,email,or
  AND trip_date=? AND trip_time=? AND created_at>=datetime('now','-10 minutes'))`;
 export const INSERT_EVENT=`INSERT INTO booking_events(booking_id,old_status,new_status,actor)
  SELECT ?,NULL,'requested','passenger' WHERE EXISTS(SELECT 1 FROM bookings WHERE id=? AND access_token_hash=? AND email='')`;
-export async function guestRequest(req,env,send,err,validateTrip,ctx,schedule){
+// Preserve the selected map point, without treating client metadata as identity or proof.
+function guestPoint(p){
+ if(!p||typeof p!=='object'||Array.isArray(p))return null;
+ const lat=p.lat,lon=p.lon??p.lng;
+ if(typeof lat!=='number'||typeof lon!=='number'||!Number.isFinite(lat)||!Number.isFinite(lon)||lat< -36||lat> -30||lon< -59||lon> -52)return null;
+ const tag=v=>typeof v==='string'&&/^[a-z0-9_-]{1,40}$/i.test(v)?v:null;
+ return {lat,lon,source:tag(p.source),postalStatus:tag(p.postalStatus)||'unknown',approximate:p.numberIsApproximate===true?1:0};
+}
+const INSERT_LOCATION=`INSERT INTO booking_locations (booking_id,origin_lat,origin_lng,destination_lat,destination_lng,origin_source,destination_source,origin_postal_status,destination_postal_status,origin_number_approximate,destination_number_approximate)
+ SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM bookings WHERE id=? AND access_token_hash=? AND email='')`;
+export async function guestRequest(req,env,send,err,validateTrip,ctx,schedule,locations=false){
  const ready=guestIntakeReady(env),access=await readAccess(env,ready);
  if(!guestEligible(req,access.mode,access.guestReady))return err('Necesitás registrarte para solicitar un traslado.',403);
  const ip=req.headers.get('CF-Connecting-IP');
@@ -74,6 +84,10 @@ export async function guestRequest(req,env,send,err,validateTrip,ctx,schedule){
    env.DB.prepare(INSERT_GUEST).bind(id,booking.name,booking.phone,booking.origin,booking.destination,booking.date,booking.time,booking.passengers,booking.bags,booking.notes,tokenHash,ACCESS_KEY,JSON.stringify(GUEST_UY),booking.phone,booking.origin,booking.destination,booking.date,booking.time),
    env.DB.prepare(INSERT_EVENT).bind(id,id,tokenHash)
   ];
+  if(locations){
+   const op=guestPoint(p.originLocation),dp=guestPoint(p.destinationLocation);
+   statements.splice(1,0,env.DB.prepare(INSERT_LOCATION).bind(id,op?.lat??null,op?.lon??null,dp?.lat??null,dp?.lon??null,op?.source??null,dp?.source??null,op?.postalStatus||'unknown',dp?.postalStatus||'unknown',op?.approximate||0,dp?.approximate||0,id,tokenHash));
+  }
   const result=await env.DB.batch(statements);
   if(result?.[0]?.meta?.changes!==1)return err('No se pudo registrar la solicitud. Puede estar duplicada o requerir registro.',409);
   schedule?.(env,ctx,[{id,origin:booking.origin,destination:booking.destination,status:'requested'}],1);

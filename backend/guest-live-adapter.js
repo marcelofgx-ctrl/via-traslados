@@ -97,7 +97,7 @@ export function withGuestAccess(base,schedule=null){
   if(guest&&req.method==='POST'){
    if(!ready)return err('Necesitás registrarte para solicitar un traslado.',403);
    if(!await serviceOpen(base,req,env,ctx))return err('Vía Traslados está temporalmente fuera de servicio.',503);
-   return guestRequest(req,env,send,err,validateGuestTrip,ctx,schedule);
+   return guestRequest(req,env,send,err,validateGuestTrip,ctx,schedule,true);
   }
   return err('Método no permitido',405);
  }};
