@@ -43,8 +43,7 @@ jobs:
            with urllib.request.urlopen(req,timeout=20) as res:r=json.load(res)
            assert r['conclusion']=='success' and r['head_sha']==sha
           PY
-          npm install --no-save --ignore-scripts --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0
-          # esbuild platform binary is provided by the pinned optional dependency.
+          npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0
           node -e "require('esbuild').transformSync('const x=1')"
           git worktree add --detach "$RUNNER_TEMP/via-web-tools" 00611bbde4333203e1b2809863099293c572ce83
       - name: Reproduce approved package and deploy with registered default and rollback

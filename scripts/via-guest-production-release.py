@@ -24,7 +24,7 @@ assert json.loads(general)['code']==json.loads(offer)['activeCode']
 source=runpy.run_path(str(root/'scripts/v371-api-source.py'))['active_source']()
 assert digest(source.encode())=='bdce7ce5015579672d6d6a8ce3a90f944af64a6593289cbaad561d602ab6e1ae'
 (package/'baseline-api.mjs').write_text(source)
-subprocess.run(['node',str(root/'scripts/via-guest-api-candidate.cjs'),str(package/'baseline-api.mjs'),str(package/'candidate-api.mjs'),digest(source.encode())],check=True)
+subprocess.run(['node',str(root/'scripts/via-guest-api-candidate.cjs'),str(package/'baseline-api.mjs'),str(package/'candidate-api.mjs'),digest(source.encode())],check=True,cwd=root)
 newcode=(package/'candidate-api.mjs').read_bytes()
 assert digest(newcode)=='deff31506bf3144c0de6a2b380d643c0139499c33468ea2f8f8fc331f1a57e62','API candidate differs from reviewed QA'
 websource=R['O']['get_live_worker_source']()
