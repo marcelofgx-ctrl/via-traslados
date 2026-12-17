@@ -1,0 +1,24 @@
+name: Vía Traslados · live web diagnosis (read only)
+on:
+  push:
+    branches: [via-v1427-passenger-access-20261217]
+    paths: ['.github/workflows/via-live-web-diagnosis.yml','tests/via-live-web-diagnosis.mjs']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: node tests/via-live-web-diagnosis.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-web-evidence
+          path: live-web-evidence/
