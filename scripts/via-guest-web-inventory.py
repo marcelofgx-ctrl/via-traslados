@@ -9,7 +9,10 @@ out.mkdir(parents=True,exist_ok=False)
 state=json.loads(evidence.read_text());before=state['after'];web=state['candidate'];api=version(API)
 assert state['production_verified'] is True and len(before)==82
 assert web=='5cea6598-356e-4515-9991-dcd2e88d11e6' and version(WEB)==web
-assert P['latest_uploaded_version'](WEB)==web and P['latest_uploaded_version'](API)==api
+# A known emergency rollback leaves a newer, inactive web version in the inventory.
+latest_web=P['latest_uploaded_version'](WEB);latest_api=P['latest_uploaded_version'](API)
+assert latest_web in {web,'ded28d05-7343-44e1-b9a6-796fef30bc1b'}
+assert api in {'a8e70135-04e2-40dc-917e-2bbe1158724d','fbc18300-5ea7-4ce0-bb76-a322c42f769e'} and latest_api==api
 def digest(b):return hashlib.sha256(b).hexdigest()
 def inventory(d):return {str(p.relative_to(d)):digest(p.read_bytes()) for p in d.rglob('*') if p.is_file()}
 source=out/'baseline';source.mkdir()
@@ -44,7 +47,7 @@ webBindings=binding_summary(WEB,web);apiBindings=binding_summary(API,api)
 assert {'ASSETS','VIA_POI_API','POI_CACHE','TRAFFIC_DB','TRAFFIC_BUDGET'}<=set(webBindings)
 assert {'DB','PUBLIC_ORIGIN','TURNSTILE_SECRET_KEY','OTP_PEPPER'}<=set(apiBindings)
 assert version(WEB)==web and version(API)==api
-assert P['latest_uploaded_version'](WEB)==web and P['latest_uploaded_version'](API)==api
+assert P['latest_uploaded_version'](WEB)==latest_web and P['latest_uploaded_version'](API)==latest_api
 report={'apiVersion':api,'webVersion':web,'before':before,'after':after,'modified':sorted(allowed),'bindingNamesAndTypes':{'web':webBindings,'api':apiBindings},'activated':False}
 (out/'release-inventory.json').write_text(json.dumps(report,indent=2,sort_keys=True))
 print('EXACT_WEB_PACKAGE_READY',len(after),'UNCHANGED',len(after)-len(allowed),'MODIFIED',sorted(allowed))
