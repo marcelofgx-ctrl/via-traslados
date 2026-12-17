@@ -1,0 +1,65 @@
+name: Passenger access 1.4.27 · coordinated production release
+on:
+  push:
+    branches: [via-v1427-passenger-access-20261217]
+    paths: ['.github/workflows/via-v1427-passenger-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-web-v121-release-evidence
+          run-id: 48107995398
+          github-token: ${{ github.token }}
+          path: original-web
+      - uses: actions/download-artifact@v4
+        with:
+          name: guest-web-release-inventory
+          run-id: 50096265874
+          github-token: ${{ github.token }}
+          path: reviewed-web
+      - name: Verify reviewed QA and prepare local tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,json,urllib.request
+          for run,sha in [(50118073658,'7ca9b3fd49cc699a4dfc4b2129d0483b95b6344c'),(50118073720,'7ca9b3fd49cc699a4dfc4b2129d0483b95b6344c'),(50096265874,'42405496568e0036848a6fb8a8ab012f0b36c345')]:
+           req=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+str(run),headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+           with urllib.request.urlopen(req,timeout=20) as res:r=json.load(res)
+           assert r['conclusion']=='success' and r['head_sha']==sha
+          PY
+          npm install --no-save --ignore-scripts --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0
+          # esbuild platform binary is provided by the pinned optional dependency.
+          node -e "require('esbuild').transformSync('const x=1')"
+          git worktree add --detach "$RUNNER_TEMP/via-web-tools" 00611bbde4333203e1b2809863099293c572ce83
+      - name: Reproduce approved package and deploy with registered default and rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/via-guest-web-inventory.py "$RUNNER_TEMP/via-web-tools" "$GITHUB_WORKSPACE/original-web/release.json" "$RUNNER_TEMP/via-guest-web"
+          python3 scripts/via-guest-production-release.py "$RUNNER_TEMP/via-web-tools" "$RUNNER_TEMP/via-guest-web" "$GITHUB_WORKSPACE/reviewed-web/release-inventory.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-production-deployment-proof
+          path: ${{ runner.temp }}/via-guest-web/deployment.json
+          if-no-files-found: warn
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/via-guest-web"
