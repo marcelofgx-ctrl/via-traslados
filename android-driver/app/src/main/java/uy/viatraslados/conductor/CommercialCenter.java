@@ -247,9 +247,8 @@ final class CommercialCenter {
             if(guest||ready)button(body,"settings",guest?"Exigir registro":"Permitir invitados de Uruguay",true,()->{
                 if(!allowed(CommercialCards.PERSONAL))return;
                 String mode=guest?"registered":"guest_uy";
-                new android.app.AlertDialog.Builder(a).setTitle("Confirmar modalidad")
-                    .setMessage(guest?"Se exigirá registro para nuevas solicitudes.":"Se admitirán nuevas cotizaciones sin registro, únicamente desde IP de Uruguay.")
-                    .setNegativeButton("Cancelar",null).setPositiveButton("Confirmar",(d,w)->{
+                page("Confirmar modalidad",guest?"Se exigirá registro para nuevas solicitudes.":"Se admitirán nuevas cotizaciones sin registro, únicamente desde IP de Uruguay.",()->allowed(CommercialCards.PERSONAL),confirmation->{
+                    button(confirmation,"settings","Confirmar cambio",true,()->{
                         if(!allowed(CommercialCards.PERSONAL))return;
                         Dialog pending=page("Acceso de pasajeros","Guardando y verificando política…",()->allowed(CommercialCards.PERSONAL),b->{});
                         final long request=revision;
@@ -258,7 +257,9 @@ final class CommercialCenter {
                             if(result==null){toast("No se confirmó el cambio. Consultá el estado nuevamente.");configurePassengerAccess();return;}
                             showPassengerAccess(result);
                         });
-                    }).show();
+                    });
+                    button(confirmation,"close","Cancelar cambio",false,()->showPassengerAccess(data));
+                });
             });
             button(body,"refresh","Actualizar estado",false,this::configurePassengerAccess);
         });
