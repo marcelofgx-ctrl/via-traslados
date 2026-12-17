@@ -104,6 +104,20 @@ public final class MainActivity extends Activity {
     private boolean commercialAdmin(){return commercialAvailable()&&"admin".equals(staffRole);}
     private boolean commercialOwner(){return commercialAdmin()&&canManageRoles;}
     private OperationalCenter.Api commercialApi=(method,path,payload,reply)->api(method,path,payload,reply::call);
+    void requestPassengerAccess(String mode,java.util.function.Consumer<JSONObject> completed){
+        if(!commercialOwner()){completed.accept(null);return;}
+        final String account=staffUserId;final long generation=sessionGeneration;
+        JSONObject payload=null;
+        if(mode!=null)try{payload=new JSONObject().put("mode",mode);}catch(Exception e){completed.accept(null);return;}
+        commercialApi.call(mode==null?"GET":"PATCH","/api/admin/passenger-access",payload,(code,body,error)->{
+            if(!commercialOwner()||generation!=sessionGeneration||!account.equals(staffUserId))return;
+            if(code!=200){completed.accept(null);return;}
+            try{JSONObject result=new JSONObject(body);String actual=result.getString("mode");
+                if(!("registered".equals(actual)||"guest_uy".equals(actual))||(mode!=null&&!mode.equals(actual))){completed.accept(null);return;}
+                completed.accept(result);
+            }catch(Exception e){completed.accept(null);}
+        });
+    }
     void requestCommercialContacts(String[] numbers,java.util.function.Consumer<String[]> completed){
         if(!commercialAdmin()||(numbers!=null&&!commercialOwner())){completed.accept(null);return;}
         final String account=staffUserId;final long generation=sessionGeneration;
