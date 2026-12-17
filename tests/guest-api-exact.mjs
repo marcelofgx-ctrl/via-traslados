@@ -13,7 +13,7 @@ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../backend/s
 for(const migration of ['010_operational_gate.sql','014_booking_schedule_changes.sql'])db.exec(readFileSync(new URL('../backend/migrations/'+migration,import.meta.url),'utf8'));
 const hash=s=>createHash('sha256').update(s).digest('hex');
 function prepare(sql,args=[]){
- return {bind(...a){return prepare(sql,a);},async first(col){try{const r=db.prepare(sql).get(...args);return col?r?.[col]:r??null;}catch(e){console.error('SYNTHETIC_SQL_ERROR',String(e.message));throw e;}},async all(){return{results:db.prepare(sql).all(...args)};},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};
+ return {bind(...a){return prepare(sql,a);},async first(col){try{const r=db.prepare(sql).get(...args);return col?r?.[col]:r??null;}catch(e){console.error('SYNTHETIC_SQL_ERROR',String(e.message));throw e;}},async all(){try{return{results:db.prepare(sql).all(...args)};}catch(e){console.error('SYNTHETIC_SQL_ALL_ERROR',e.message);throw e;}},async run(){try{return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}catch(e){console.error('SYNTHETIC_SQL_RUN_ERROR',e.message);throw e;}}};
 }
 const env={DB:{prepare,async batch(qs){db.exec('BEGIN');try{const out=[];for(const q of qs)out.push(await q.run());db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},
  PUBLIC_ORIGIN:'https://viatraslados.com',OPERATOR_ORIGIN:'https://viatraslados.com',VIA_GUEST_INTAKE_READY:'1',
@@ -32,7 +32,7 @@ db.prepare('INSERT INTO customers(email,name,phone) VALUES (?,?,?)').run(custome
 db.prepare('INSERT INTO customer_sessions(token_hash,email,expires_at,created_at) VALUES (?,?,unixepoch()+3600,unixepoch())').run(hash(customer.token),customer.email);
 let captchaCalls=0;
 globalThis.fetch=async (url,opts)=>{
- assert.equal(String(url),'https://challenges.cloudflare.com/turnstile/v0/siteverify','unexpected external request');
+ if(String(url)!=='https://challenges.cloudflare.com/turnstile/v0/siteverify'){const u=new URL(typeof url==='string'?url:url.url||url.href);console.error('BLOCKED_SYNTHETIC_EXTERNAL',u.hostname,u.pathname);throw Error('unexpected external request');}
  captchaCalls++;assert.equal(opts.body.get('remoteip'),'192.0.2.55');
  return new Response(JSON.stringify({success:true,action:'guest_request',hostname:'viatraslados.com'}),{status:200});
 };
@@ -42,7 +42,7 @@ function request(path,{actor=null,method='GET',body,origin=true,country='UY',hea
  if(country)Object.defineProperty(req,'cf',{value:{country,colo:'MVD'}});
  return req;
 }
-const call=(path,options,which=worker)=>which.fetch(request(path,options),env,{});
+const call=async(path,options,which=worker)=>{const pending=[];const ctx={waitUntil(p){pending.push(Promise.resolve(p));},passThroughOnException(){}};const result=await which.fetch(request(path,options),env,ctx);await Promise.all(pending);return result;};
 const data=async(path,options)=>{const r=await call(path,options);return{status:r.status,json:await r.json()}};
 const config='/api/admin/passenger-access',policy='/api/public/passenger-access',guest='/api/requests/guest';
 const set=(actor,mode)=>data(config,{actor,method:'PATCH',body:{mode},origin:false});
@@ -78,7 +78,12 @@ try{
  assert.equal((await set(founder,'registered')).json.mode,'registered');
  assert.equal((await data(guest,{method:'POST',body:{...trip,time:'15:30'}})).status,403);
  assert.equal((await data('/api/requests/'+id,{headers:{'X-Booking-Token':token}})).status,200);
- const registered=await data('/api/requests',{method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:trip.date,time:'16:00',passengers:1,bags:0}});
+ const registeredOptions={method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:trip.date,time:'16:00',passengers:1,bags:0}};
+ const oldRegistered=await call('/api/requests',{...registeredOptions,body:{...registeredOptions.body,time:'16:30'}},baseline);
+ console.log('BASELINE_REGISTERED_STATUS',oldRegistered.status);
+ const registered=await data('/api/requests',registeredOptions);
+ console.log('CANDIDATE_REGISTERED_STATUS',registered.status);
+ assert.equal(oldRegistered.status,201,'Original production Worker must also pass the synthetic registered workflow');
  assert.equal(registered.status,201,JSON.stringify(registered.json));
  const mine=await data('/api/customer/bookings',{actor:customer});assert.equal(mine.status,200);assert(!mine.json.some(x=>x.id===id));assert(mine.json.some(x=>x.id===registered.json.id));
  db.prepare('UPDATE staff_contacts SET email_verified_at=NULL WHERE staff_id=?').run(founder.id);
