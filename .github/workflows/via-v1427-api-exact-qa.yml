@@ -46,6 +46,21 @@ jobs:
           digest=hashlib.sha256(source.encode()).hexdigest()
           (root/'baseline.mjs').write_text(source)
           (root/'inventory.json').write_text(json.dumps({'apiVersion':a,'webVersion':w,'sourceSha256':digest}))
+          # Fetch DDL only from the existing main D1; no customer or booking rows.
+          dburl=base.split('/workers/scripts/')[0]+'/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+          sql="SELECT name,sql FROM sqlite_master WHERE type='table' AND name='booking_locations'"
+          req=urllib.request.Request(dburl,data=json.dumps({'sql':sql,'params':[]}).encode(),headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'})
+          with urllib.request.urlopen(req,timeout=30) as res:ddl=json.load(res)
+          assert ddl['success'] and ddl['result'][0]['success']
+          rows=ddl['result'][0]['results']
+          assert len(rows)==1 and rows[0]['name']=='booking_locations' and isinstance(rows[0]['sql'],str)
+          (root/'booking-locations-ddl.json').write_text(json.dumps(rows[0]))
+          print('BOOKING_LOCATIONS_SCHEMA',rows[0]['sql'])
+          # Print only parameterized SQL and function signatures involving location persistence.
+          import re
+          for line in source.splitlines():
+           if 'INSERT INTO booking_locations' in line or 'UPDATE booking_locations' in line:
+            print('BOOKING_LOCATIONS_CONTRACT',line.strip()[:1600])
           print('READ_ONLY_INVENTORY',a,w,digest)
           PY
       - name: Assemble candidate without deployment
@@ -57,7 +72,7 @@ jobs:
       - name: Run exact candidate against synthetic SQLite and mocked external services
         run: |
           ROOT="$RUNNER_TEMP/via-guest-api"
-          node --experimental-sqlite tests/guest-api-exact.mjs "$ROOT/baseline.mjs" "$ROOT/candidate.mjs"
+          node --experimental-sqlite tests/guest-api-exact.mjs "$ROOT/baseline.mjs" "$ROOT/candidate.mjs" "$ROOT/booking-locations-ddl.json"
       - name: Clean private source material
         if: always()
         run: rm -rf "$RUNNER_TEMP/via-guest-api"

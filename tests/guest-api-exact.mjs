@@ -5,12 +5,13 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
-const [source,candidate]=process.argv.slice(2);
+const [source,candidate,locationDDL]=process.argv.slice(2);
 assert(source&&candidate);
 const baseline=(await import(pathToFileURL(source))).default,worker=(await import(pathToFileURL(candidate))).default;
 const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));
 // Apply the existing production migrations to the disposable fixture only.
 for(const migration of ['010_operational_gate.sql','014_booking_schedule_changes.sql'])db.exec(readFileSync(new URL('../backend/migrations/'+migration,import.meta.url),'utf8'));
+const ddl=JSON.parse(readFileSync(locationDDL,'utf8'));assert.equal(ddl.name,'booking_locations');assert(/^CREATE TABLE/i.test(ddl.sql));db.exec(ddl.sql);
 const hash=s=>createHash('sha256').update(s).digest('hex');
 function prepare(sql,args=[]){
  return {bind(...a){return prepare(sql,a);},async first(col){try{const r=db.prepare(sql).get(...args);return col?r?.[col]:r??null;}catch(e){console.error('SYNTHETIC_SQL_ERROR',String(e.message));throw e;}},async all(){try{return{results:db.prepare(sql).all(...args)};}catch(e){console.error('SYNTHETIC_SQL_ALL_ERROR',e.message);throw e;}},async run(){try{return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}catch(e){console.error('SYNTHETIC_SQL_RUN_ERROR',e.message);throw e;}}};
