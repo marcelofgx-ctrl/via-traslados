@@ -33,7 +33,9 @@ final class CommercialTouchTest {
     private final ResultReceiver reply=new ResultReceiver(null){
         @Override protected void onReceiveResult(int resultCode,Bundle details){confirmations.offer(details);}
     };
-    private volatile int attempts,receipts,reads,writes;
+    private volatile int attempts,receipts,reads,writes,policyWrites;
+    private volatile String policyMode="registered";
+    private volatile boolean policyReady=false,policyFail=false;
     private volatile boolean fail,delay,onlyVcard,rejectChooser;
     private volatile OperationalCenter.Reply pending;
     private final Instrumentation.ActivityMonitor monitor=new Instrumentation.ActivityMonitor(){
@@ -73,6 +75,17 @@ final class CommercialTouchTest {
             a.getSharedPreferences("commercial_contact_v1",0).edit().clear().commit();
             a.getSharedPreferences("commercial_share_history_v1",0).edit().clear().commit();
             set("commercialApi",(OperationalCenter.Api)(method,path,body,reply)->{
+                if("/api/admin/passenger-access".equals(path)){
+                    if("GET".equals(method)){
+                        check(body==null,"policy GET has no payload");
+                        reply.call(policyFail?503:200,policyFail?"{}":policyJson(),"");
+                    }else{
+                        check("PATCH".equals(method)&&body!=null&&body.length()==1&&policyReady,"policy PATCH shape and readiness");
+                        String mode=body.optString("mode");check("registered".equals(mode)||"guest_uy".equals(mode),"policy enum");
+                        policyMode=mode;policyWrites++;reply.call(200,policyJson(),"");
+                    }
+                    return;
+                }
                 check("/api/admin/commercial-contacts".equals(path),"endpoint");
                 if("GET".equals(method)){
                     reads++;check(body==null,"GET payload");
@@ -93,6 +106,7 @@ final class CommercialTouchTest {
         device=test.getUiAutomation();
         test.addMonitor(monitor);
     }
+    private String policyJson(){return "{\"mode\":\""+policyMode+"\",\"guestReady\":"+policyReady+"}";}
     private View top()throws Exception{
         Dialog d=(Dialog)get("commercialPrompt");
         if(d!=null&&d.isShowing())return d.getWindow().getDecorView();
@@ -417,8 +431,24 @@ final class CommercialTouchTest {
             open("NFC","Cómo funciona");tap("Preparar etiqueta");nfc();
             open("NFC","Cómo funciona");tap("Mostrar QR");waitView("QR oficial a viatraslados.com");close();
             open("Actividad");waitView("WhatsApp · VCF con logo");close();
-            fail=true;open("Configuración comercial");tap("Cerrar");management();
-            open("Configuración comercial");fail=false;tap("Reintentar");
+            open("Configuración comercial","Acceso de pasajeros");
+            waitView("Activo: registro obligatorio");
+            waitView("El modo invitado aún no está disponible en el servidor.");
+            check(ui(()->find(top(),"Permitir invitados de Uruguay")==null),"unready server cannot be activated");close();
+            policyReady=true;open("Configuración comercial","Acceso de pasajeros");
+            tap("Permitir invitados de Uruguay");tap("Cancelar cambio");
+            waitView("Activo: registro obligatorio");check(policyWrites==0,"cancel never writes");
+            tap("Permitir invitados de Uruguay");tap("Confirmar cambio");
+            waitView("Activo: acceso flexible · Uruguay");check(policyWrites==1,"activate writes once");close();
+            open("Configuración comercial","Acceso de pasajeros");
+            waitView("Activo: acceso flexible · Uruguay");tap("Exigir registro");tap("Confirmar cambio");
+            waitView("Activo: registro obligatorio");check(policyWrites==2,"restore secure policy writes once");close();
+            policyFail=true;open("Configuración comercial","Acceso de pasajeros");
+            waitView("No se pudo verificar la política. No se aplicaron cambios.");
+            policyFail=false;tap("Reintentar");waitView("Activo: registro obligatorio");close();
+            android.util.Log.i("ViaLayoutQA","PASSENGER_ACCESS_TOUCH_OK writes="+policyWrites);
+            fail=true;open("Configuración comercial","Contactos comerciales");tap("Cerrar");management();
+            open("Configuración comercial","Contactos comerciales");fail=false;tap("Reintentar");
             edit("Primer teléfono comercial","093 000 000");edit("Segundo teléfono comercial","093000000");
             tap("Guardar teléfonos comerciales");check(writes==0,"reject normalized duplicates");
             edit("Segundo teléfono comercial","094000000");tap("Guardar teléfonos comerciales");

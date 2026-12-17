@@ -131,7 +131,7 @@ final class CommercialCenter {
         String[] icons={"contact","qr","nfc","activity","settings"};
         for(int i=0;i<(allowed(CommercialCards.PERSONAL)?5:4);i++){
             final String label=labels[i];final int index=i;
-            glass.add(main,glass.option(icons[i],label,category.equals(label),i<3,()->{if(index<3)menu(label);else if(index==3)activity();else configureTeam();}),56,i==0?0:3);
+            glass.add(main,glass.option(icons[i],label,category.equals(label),i<3,()->{if(index<3)menu(label);else if(index==3)activity();else configureCommercial();}),56,i==0?0:3);
         }
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.RIGHT);p.rightMargin=glass.d(9);p.topMargin=top;overlay.addView(main,p);
         View pointer=new View(a){@Override protected void onDraw(Canvas c){Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);paint.setColor(0xffe9f4f2);Path q=new Path();q.moveTo(0,getHeight());q.lineTo(getWidth()/2f,0);q.lineTo(getWidth(),getHeight());q.close();c.drawPath(q,paint);}};
@@ -217,6 +217,51 @@ final class CommercialCenter {
             EditText msg=new EditText(a);msg.setTextSize(13);msg.setTextColor(CommercialPremiumUi.INK);msg.setMinLines(2);msg.setMaxLines(4);
             msg.setText(defaultMessage(kind));msg.setContentDescription("Mensaje de la tarjeta");glass.add(body,msg,-2,6);
             glass.tiles(body,glass.tile("whatsapp","WhatsApp",()->sendDirect(kind,image,msg.getText().toString())),glass.tile("close","Volver",()->card(kind)));
+        });
+    }
+    void configureCommercial(){
+        if(!allowed(CommercialCards.PERSONAL))return;
+        page("Configuración comercial","Acceso exclusivo del fundador",()->allowed(CommercialCards.PERSONAL),body->{
+            button(body,"contact","Contactos comerciales",false,this::configureTeam);
+            button(body,"settings","Acceso de pasajeros",true,this::configurePassengerAccess);
+        });
+    }
+    void configurePassengerAccess(){
+        if(!allowed(CommercialCards.PERSONAL))return;
+        Dialog source=page("Acceso de pasajeros","Consultando política segura del servidor…",()->allowed(CommercialCards.PERSONAL),body->{});
+        final long request=revision;
+        a.requestPassengerAccess(null,result->{
+            if(window!=source||revision!=request||closing||!allowed(CommercialCards.PERSONAL))return;
+            showPassengerAccess(result);
+        });
+    }
+    void showPassengerAccess(org.json.JSONObject data){
+        if(!allowed(CommercialCards.PERSONAL))return;
+        page("Acceso de pasajeros","La configuración se aplica en el servidor.",()->allowed(CommercialCards.PERSONAL),body->{
+            if(data==null){ui.line(body,"No se pudo verificar la política. No se aplicaron cambios.",13,CommercialPremiumUi.INK,false);button(body,"refresh","Reintentar",true,this::configurePassengerAccess);return;}
+            boolean guest="guest_uy".equals(data.optString("mode"));
+            boolean ready=data.optBoolean("guestReady",false);
+            ui.line(body,guest?"Activo: acceso flexible · Uruguay":"Activo: registro obligatorio",15,CommercialPremiumUi.INK,true);
+            ui.line(body,"El modo seguro conserva la autenticación por correo. El modo invitado admite únicamente conexiones de Uruguay, con teléfonos internacionales.",13,CommercialPremiumUi.INK,false);
+            if(!ready)ui.line(body,"El modo invitado aún no está disponible en el servidor.",12,CommercialPremiumUi.INK,false);
+            if(guest||ready)button(body,"settings",guest?"Exigir registro":"Permitir invitados de Uruguay",true,()->{
+                if(!allowed(CommercialCards.PERSONAL))return;
+                String mode=guest?"registered":"guest_uy";
+                page("Confirmar modalidad",guest?"Se exigirá registro para nuevas solicitudes.":"Se admitirán nuevas cotizaciones sin registro, únicamente desde IP de Uruguay.",()->allowed(CommercialCards.PERSONAL),confirmation->{
+                    button(confirmation,"settings","Confirmar cambio",true,()->{
+                        if(!allowed(CommercialCards.PERSONAL))return;
+                        Dialog pending=page("Acceso de pasajeros","Guardando y verificando política…",()->allowed(CommercialCards.PERSONAL),b->{});
+                        final long request=revision;
+                        a.requestPassengerAccess(mode,result->{
+                            if(window!=pending||revision!=request||closing||!allowed(CommercialCards.PERSONAL))return;
+                            if(result==null){toast("No se confirmó el cambio. Consultá el estado nuevamente.");configurePassengerAccess();return;}
+                            showPassengerAccess(result);
+                        });
+                    });
+                    button(confirmation,"close","Cancelar cambio",false,()->showPassengerAccess(data));
+                });
+            });
+            button(body,"refresh","Actualizar estado",false,this::configurePassengerAccess);
         });
     }
     void configureTeam(){
