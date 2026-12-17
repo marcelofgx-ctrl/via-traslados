@@ -1,5 +1,6 @@
 import {trafficRoutes} from './traffic.js';
 import {adminAccess} from './passenger-access.js';
+import {guestIntakeReady} from './passenger-guest.js';
 import {operationalRoutes} from './operational-v121.js';
 // Vía Traslados — auth de equipo y controles administrativos para D1.
 // La contraseña maestra legacy solo sirve como recuperación/arranque del administrador.
@@ -150,7 +151,7 @@ export async function staffRoutes(req,env,path,send,err){
  if(preparation||path==='/api/admin/operational-roster'||path==='/api/admin/reservation-center'||path.startsWith('/api/admin/reservation-center/'))return operationalRoutes(req,env,path,send,err,actor,await founderAuthorized());
  if(path.startsWith('/api/admin/traffic/'))return trafficRoutes(req,env,path,send,err,await founderAuthorized(),{actor});
  if(path.startsWith('/api/admin/commercial-mail/'))return commercialRoutes(req,env,path,send,err,actor,await founderAuthorized());
- if(path==='/api/admin/passenger-access')return adminAccess(req,env,send,err,actor,await founderAuthorized());
+ if(path==='/api/admin/passenger-access')return adminAccess(req,env,send,err,actor,await founderAuthorized(),guestIntakeReady(env));
  if(path==='/api/admin/app-versions')return versionRoutes(req,env,path,send,err,actor,await founderAuthorized());
  const lifecycle=path.match(/^\/api\/admin\/drivers\/([a-f0-9-]{36})\/lifecycle$/i);
  if(lifecycle&&req.method==='PATCH'){if(!await founderAuthorized())return err('Operación no autorizada',403);return driverLifecycle(req,env,lifecycle[1],actor,send,err);}

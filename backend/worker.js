@@ -8,6 +8,7 @@ import {customerSession,customerRoutes} from './customer-auth.js';
 import {customerPasskeyRoutes} from './customer-passkeys.js';
 import {allowedOriginsFor} from './origins.js';
 import {publicAccess} from './passenger-access.js';
+import {guestIntakeReady,guestRequest} from './passenger-guest.js';
 import {driverPolicy,visibilityFor,quoteBooking,releaseBooking,guideForBooking} from './dispatch-ops.js';
 const STEPS={requested:['quoted','cancelled'],quoted:['accepted','cancelled'],accepted:['confirmed','cancelled'],confirmed:['en_route','cancelled'],en_route:['arrived','cancelled'],arrived:['in_progress','cancelled'],in_progress:['completed'],completed:[],cancelled:[]};
 const FIELDS='id,origin,destination,trip_date,trip_time,passengers,bags,notes,status,price_uyu,created_at,updated_at';
@@ -18,11 +19,10 @@ const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32))).map(x=>x
 const clean=(x,max)=>String(x??'').trim().slice(0,max);
 const equal=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let delta=0;for(let i=0;i<a.length;i++)delta|=a.charCodeAt(i)^b.charCodeAt(i);return delta===0};
 export const validTransition=(from,to)=>Boolean(STEPS[from]?.includes(to));
-export function validateBooking(p){
+export function validateTrip(p){
  if(!p||typeof p!=='object'||Array.isArray(p))throw Error('Datos incorrectos');
  const q={name:clean(p.name,100),phone:clean(p.phone,30),email:clean(p.email,200),origin:clean(p.origin,200),destination:clean(p.destination,200),date:clean(p.date,10),time:clean(p.time,5),notes:clean(p.notes,500),passengers:Number(p.passengers),bags:Number(p.bags)};
  if(q.name.length<2||q.origin.length<4||q.destination.length<4||!/^\+?[\d\s()\-]{7,30}$/.test(q.phone))throw Error('Completá nombre, celular, origen y destino');
- q.email=normalizeEmail(q.email);
  if(q.origin.toLowerCase()===q.destination.toLowerCase())throw Error('Origen y destino deben ser distintos');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(q.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(q.time))throw Error('Fecha u hora incorrectas');
  const date=new Date(q.date+'T12:00:00Z');if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==q.date)throw Error('Fecha inválida');
@@ -30,12 +30,13 @@ export function validateBooking(p){
  if(!Number.isInteger(q.passengers)||q.passengers<1||q.passengers>8||!Number.isInteger(q.bags)||q.bags<0||q.bags>5)throw Error('Pasajeros o valijas inválidos');
  return q
 }
+export function validateBooking(p){const q=validateTrip(p);q.email=normalizeEmail(q.email);return q;}
 const publicRow=r=>({id:r.id,origin:r.origin,destination:r.destination,date:r.trip_date,time:r.trip_time,passengers:r.passengers,bags:r.bags,notes:r.notes,status:r.status,price:r.price_uyu,created_at:r.created_at,updated_at:r.updated_at,
  completedAt:r.status==='completed'?(r.completed_at??null):null,
  route:r.route_provider==='geoapify-traffic-v2'&&Number(r.route_distance_m)>0&&Number(r.route_duration_s)>0?
  {distanceKm:Math.round(Number(r.route_distance_m)/100)/10,durationMinutes:Math.ceil(Number(r.route_duration_s)/60),
   estimate:true,trafficIncluded:false,trafficModel:'approximated',source:'Geoapify',attribution:'© OpenStreetMap contributors · Powered by Geoapify'}:null});
-const operatorRow=r=>({...publicRow(r),name:r.customer_name,phone:r.phone,email:r.email,
+const operatorRow=r=>({...publicRow(r),name:r.customer_name,phone:r.phone,email:r.email||null,guest:r.email==='',phoneVerified:r.email===''?false:undefined,
  assignedDriverId:r.assigned_driver_id||null,assignedDriverName:r.assigned_driver_name||null,
  route:r.route_provider==='geoapify-traffic-v2'&&Number(r.route_distance_m)>0&&Number(r.route_duration_s)>0?
   {distanceKm:Math.round(Number(r.route_distance_m)/100)/10,
@@ -118,7 +119,7 @@ export default {async fetch(req,env,ctx){
   const phoneHandled=await staffPhoneRoutes(req,env,path,send,err);if(phoneHandled)return phoneHandled;
   const profileHandled=await driverIdentityRoutes(req,env,path,send,err);if(profileHandled)return profileHandled;
   const handled=await staffRoutes(req,env,path,send,err);if(handled)return handled;
-  if(path==='/api/public/passenger-access'&&req.method==='GET')return publicAccess(req,env,send);
+  if(path==='/api/public/passenger-access'&&req.method==='GET')return await webEnabled(env)?publicAccess(req,env,send,guestIntakeReady(env)):send({guestAllowed:false});
   if(path==='/api/public/route-preview'&&!await webEnabled(env))return err('Vía Traslados está temporalmente fuera de servicio.',503);
   const distanceHandled=await routeEstimateRoutes(req,env,path,send);if(distanceHandled)return distanceHandled;
   if((path.startsWith('/api/auth/')||path.startsWith('/api/customer/')||path==='/api/requests'||path.startsWith('/api/requests/'))&&!await webEnabled(env))return err('Vía Traslados está temporalmente fuera de servicio. Volvé a intentar más tarde.',503);
@@ -127,6 +128,7 @@ export default {async fetch(req,env,ctx){
   // Las peticiones WebAuthn deben despacharse ANTES del parser general de clientes.
   const passkeyHandled=await customerPasskeyRoutes(req,env,path,send);if(passkeyHandled)return passkeyHandled;
   const customerHandled=await customerRoutes(req,env,path,send);if(customerHandled)return customerHandled;
+  if(path==='/api/requests/guest'&&req.method==='POST')return guestRequest(req,env,send,err,validateTrip,ctx,scheduleMissingRoutes);
   if(path==='/api/requests'&&req.method==='POST'){
    if(Number(req.headers.get('Content-Length')||0)>6000)return err('Solicitud demasiado grande',413);
    const raw=await req.text();if(raw.length>6000)return err('Solicitud demasiado grande',413);

@@ -38,7 +38,7 @@ function db(){
    }
    return{meta:{changes:1}};
   },async all(){
-   if(sql.includes('FROM bookings ORDER BY')){
+   if(sql.includes('FROM bookings ORDER BY')||sql.includes('FROM bookings WHERE NOT EXISTS(SELECT 1 FROM service_settings sd WHERE sd.setting_key=\'reservation_soft_delete:\'||bookings.id) ORDER BY')){
     return{results:bookings.map(b=>({
      ...b,assigned_driver_id:null,assigned_driver_name:null,
      route_distance_m:cache.get(b.id)?.distance_m??null,
