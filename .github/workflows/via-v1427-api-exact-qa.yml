@@ -61,6 +61,11 @@ jobs:
           for line in source.splitlines():
            if 'INSERT INTO booking_locations' in line or 'UPDATE booking_locations' in line:
             print('BOOKING_LOCATIONS_CONTRACT',line.strip()[:1600])
+          # Parameter and field names around the existing location insert, to preserve the exact mapping.
+          for match in re.finditer(r'const points = env.DB.prepare\("INSERT INTO booking_locations',source):
+           sample=source[match.start():match.start()+2000]
+           end=sample.find('.run();')
+           print('BOOKING_LOCATIONS_PARAMETERS',sample[:end+7] if end>=0 else sample[:1100])
           print('READ_ONLY_INVENTORY',a,w,digest)
           PY
       - name: Assemble candidate without deployment

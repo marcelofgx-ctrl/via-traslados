@@ -1,0 +1,39 @@
+name: Passenger access complete web package · read-only QA
+on:
+  push:
+    branches: [via-v1427-passenger-access-20261217]
+    paths: ['scripts/via-guest-web-inventory.py','.github/workflows/via-v1427-web-inventory.yml','scripts/via-guest-web-patch.cjs','web/guest-access/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: via-web-v121-release-evidence
+          run-id: 48107995398
+          github-token: ${{ github.token }}
+          path: web-release-evidence
+      - name: Verify historical source and complete current web inventory, no production writes
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/via-web-verified-tools" 00611bbde4333203e1b2809863099293c572ce83
+          python3 scripts/via-guest-web-inventory.py "$RUNNER_TEMP/via-web-verified-tools" "$GITHUB_WORKSPACE/web-release-evidence/release.json" "$RUNNER_TEMP/via-guest-web"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guest-web-release-inventory
+          path: ${{ runner.temp }}/via-guest-web/release-inventory.json
+          if-no-files-found: error
+      - name: Clean temporary package
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/via-guest-web"

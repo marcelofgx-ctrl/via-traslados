@@ -10,11 +10,11 @@ assert(source&&candidate);
 const baseline=(await import(pathToFileURL(source))).default,worker=(await import(pathToFileURL(candidate))).default;
 const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));
 // Apply the existing production migrations to the disposable fixture only.
-for(const migration of ['010_operational_gate.sql','014_booking_schedule_changes.sql'])db.exec(readFileSync(new URL('../backend/migrations/'+migration,import.meta.url),'utf8'));
+for(const migration of ['010_operational_gate.sql','011_operational_enforcement.sql','014_booking_schedule_changes.sql'])db.exec(readFileSync(new URL('../backend/migrations/'+migration,import.meta.url),'utf8'));
 const ddl=JSON.parse(readFileSync(locationDDL,'utf8'));assert.equal(ddl.name,'booking_locations');assert(/^CREATE TABLE/i.test(ddl.sql));db.exec(ddl.sql);
 const hash=s=>createHash('sha256').update(s).digest('hex');
 function prepare(sql,args=[]){
- return {bind(...a){return prepare(sql,a);},async first(col){try{const r=db.prepare(sql).get(...args);return col?r?.[col]:r??null;}catch(e){console.error('SYNTHETIC_SQL_ERROR',String(e.message));throw e;}},async all(){try{return{results:db.prepare(sql).all(...args)};}catch(e){console.error('SYNTHETIC_SQL_ALL_ERROR',e.message);throw e;}},async run(){try{return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}catch(e){console.error('SYNTHETIC_SQL_RUN_ERROR',e.message);throw e;}}};
+ return {bind(...a){return prepare(sql,a);},async first(col){try{const r=db.prepare(sql).get(...args);return col?r?.[col]:r??null;}catch(e){console.error('SYNTHETIC_SQL_ERROR',String(e.message));throw e;}},async all(){try{return{results:db.prepare(sql).all(...args)};}catch(e){console.error('SYNTHETIC_SQL_ALL_ERROR',e.message);throw e;}},async run(){try{return{success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}catch(e){console.error('SYNTHETIC_SQL_RUN_ERROR',e.message);throw e;}}};
 }
 const env={DB:{prepare,async batch(qs){db.exec('BEGIN');try{const out=[];for(const q of qs)out.push(await q.run());db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},
  PUBLIC_ORIGIN:'https://viatraslados.com',OPERATOR_ORIGIN:'https://viatraslados.com',VIA_GUEST_INTAKE_READY:'1',
@@ -28,6 +28,7 @@ for(const p of [founder,admin,driver]){
  db.prepare('INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES (?,?,unixepoch())').run(p.id,p.phone);
  db.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES (?,?,unixepoch()+3600)').run(hash(p.token),p.id);
 }
+db.prepare('INSERT INTO driver_operational_overrides(staff_id,enabled,note,actor_id) VALUES (?,?,?,?)').run(founder.id,1,'Isolated QA only',founder.id);
 const customer={email:'passenger@example.invalid',token:hash('passenger-token')};
 db.prepare('INSERT INTO customers(email,name,phone) VALUES (?,?,?)').run(customer.email,'QA Passenger','+59899444444');
 db.prepare('INSERT INTO customer_sessions(token_hash,email,expires_at,created_at) VALUES (?,?,unixepoch()+3600,unixepoch())').run(hash(customer.token),customer.email);
@@ -79,6 +80,14 @@ try{
  assert.equal((await set(founder,'registered')).json.mode,'registered');
  assert.equal((await data(guest,{method:'POST',body:{...trip,time:'15:30'}})).status,403);
  assert.equal((await data('/api/requests/'+id,{headers:{'X-Booking-Token':token}})).status,200);
+ // A guest must retain the normal booking lifecycle even after new intake is disabled.
+ const quote=await data('/api/operator/requests/'+id,{actor:founder,method:'PATCH',origin:false,body:{status:'quoted',price:1200,scheduleRevision:0}});
+ console.log('GUEST_QUOTE_STATUS',quote.status);
+ assert.equal(quote.status,200,JSON.stringify(quote.json));assert.equal(quote.json.status,'quoted');
+ const accept=await data('/api/requests/'+id+'/accept',{method:'POST',headers:{'X-Booking-Token':token},body:{}});
+ console.log('GUEST_ACCEPT_STATUS',accept.status);
+ assert.equal(accept.status,200,JSON.stringify(accept.json));assert.equal(accept.json.status,'accepted');
+ assert.equal(db.prepare('SELECT status FROM bookings WHERE id=?').get(id).status,'accepted');
  const registeredOptions={method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:trip.date,time:'16:00',passengers:1,bags:0}};
  const oldRegistered=await call('/api/requests',{...registeredOptions,body:{...registeredOptions.body,time:'16:30'}},baseline);
  console.log('BASELINE_REGISTERED_STATUS',oldRegistered.status);
