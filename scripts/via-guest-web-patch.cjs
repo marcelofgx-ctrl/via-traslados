@@ -22,7 +22,7 @@ function prepare(assets,output){
  a=one(a,"  if(document.getElementById('via-turnstile-lib'))return;", "  const existing=document.getElementById('via-turnstile-lib');if(existing){existing.addEventListener('load',render,{once:true});return;}");
  s=one(s,'async function create(payload){',fragments('store.js')+'\nasync function create(payload){');
  s=one(s,'global.ViaStore={isDemo,startVerification,verifyCode,create,get,mine,list,operatorUpdate,','global.ViaStore={isDemo,startVerification,verifyCode,create,get,mine,list,operatorUpdate,guestAccess,createGuest,');
- sw=one(sw,"const VERSION='via-traslados-v1.2.1-prod-traffic-notice'","const VERSION='via-traslados-v1.2.1-guest-access-qa1'");
+ sw=one(sw,"const VERSION='via-traslados-v1.2.1-prod-traffic-notice'","const VERSION='via-traslados-v1.2.1-guest-choice-qa2'");
  sw=one(sw,"['/app.js','/reference.js','/index.html']","['/app.js','/store.js','/reference.js','/index.html']");
  fs.mkdirSync(output,{recursive:true});fs.writeFileSync(path.join(output,'app.js'),a);fs.writeFileSync(path.join(output,'store.js'),s);fs.writeFileSync(path.join(output,'sw.js'),sw);
  return {'app.js':hash(a),'store.js':hash(s),'sw.js':hash(sw)};

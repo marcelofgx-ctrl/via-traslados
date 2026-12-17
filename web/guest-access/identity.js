@@ -107,7 +107,7 @@
    next.style.width='100%';login.style.width='100%';login.style.marginTop='8px';login.style.boxSizing='border-box';
    panel.append(next,login);$('phone-first').insertAdjacentElement('afterend',panel);
    const stage=original.closest('.wizard-step');const hint=stage&&[...stage.querySelectorAll('p,small,div')].find(el=>el.children.length===0&&el.textContent.trim().startsWith('Tu PIN se puede recuperar por correo verificado.'));
-   if(hint){guestIdentityHint={node:hint,wasHidden:hint.hidden};hint.hidden=true;}
+   if(hint){if(!guestIdentityHint)guestIdentityHint={node:hint,wasHidden:hint.hidden};hint.hidden=true;}
   }
   changeStep(2);guestCaptchaLoad();return true;
  }
@@ -120,7 +120,7 @@
   const original=$('phone-first'),panel=guestNode('div','via-access-choice');
   Object.assign(panel.style,{display:'grid',gap:'12px',margin:'12px 0',boxSizing:'border-box'});
   const stage=original.closest('.wizard-step'),hint=stage&&[...stage.querySelectorAll('p,small,div')].find(el=>el.children.length===0&&el.textContent.trim().startsWith('Tu PIN se puede recuperar por correo verificado.'));
-  if(hint){guestIdentityHint={node:hint,wasHidden:hint.hidden};hint.hidden=true;}
+  if(hint){if(!guestIdentityHint)guestIdentityHint={node:hint,wasHidden:hint.hidden};hint.hidden=true;}
   function card(id,title,desc,action,guest,handler){
    const box=guestNode('div',null,'via-access-card');
    Object.assign(box.style,{display:'grid',gap:'10px',padding:'16px',borderRadius:'20px',border:'1px solid '+(guest?'#ddcaa5':'#a8d6cb'),background:guest?'linear-gradient(145deg,#fffdfa,#f8f0df)':'linear-gradient(145deg,#f4fbf9,#e5f4ee)',color:guest?'#73572d':'#164b40'});
