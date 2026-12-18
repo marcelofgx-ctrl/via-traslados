@@ -10,7 +10,7 @@ origin=p['active'](ORIGIN)
 active,latest,version,bindings,provider=p['active'],p['latest'],p['version'],p['binding_map'],p['provider']
 keys=['driver_app_active','driver_app_founder_offer','passenger_access_policy']
 snapshot={k:p['setting'](k) for k in keys}
-assert json.loads(snapshot['driver_app_active'])['code']==4220
+assert json.loads(snapshot['driver_app_active'])['code']==4226
 assert json.loads(snapshot['driver_app_founder_offer'])['code']==4226
 def guard(api):
  assert active(API)==api and active(WEB)==web and active(ORIGIN)==origin
@@ -49,7 +49,7 @@ typ,body=p['multipart']([('metadata',None,'application/json',json.dumps(metadata
 new=provider(p['worker_path'](API)+'/versions?bindings_inherit=strict',body,content_type=typ)['id']
 assert bindings(version(API,new))==bound and version(API,new)['resources']['script_runtime']==rt
 retry(lambda:smoke(new));guard(old);assert latest(API)==new
-state={'previousApi':old,'candidateApi':new,'webVersion':web,'originVersion':origin,'generalCode':4220,'founderCode':4226,'activated':False,'syntheticLifecycleVerified':True}
+state={'previousApi':old,'candidateApi':new,'webVersion':web,'originVersion':origin,'generalCode':4226,'founderCode':4226,'activated':False,'syntheticLifecycleVerified':True}
 (package/'deployment.json').write_text(json.dumps(state,indent=2))
 try:
  p['promote'](API,old,new);retry(smoke);guard(new)
