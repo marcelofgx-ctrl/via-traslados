@@ -1,32 +1,43 @@
-name: Guest lifecycle deployment baseline (read only)
+name: Guest lifecycle verified API-only release
 on:
   push:
     branches: [via-guest-lifecycle-20261218]
     paths: ['.github/workflows/via-guest-quote-release.yml']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: via-v30-poi-prod-api-web-atomic
   cancel-in-progress: false
 jobs:
-  baseline:
+  release:
     if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - name: Read active deployments and numeric APK channels only
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify reviewed source and run isolated regression
+        run: |
+          set -euo pipefail
+          git diff --exit-code 503912cfa3671e2dfb092d431ac91291f78445cb HEAD -- backend web tests scripts
+          python3 -m py_compile scripts/via-guest-lifecycle-api-{patch,release}.py
+          npm install --no-save --no-audit --no-fund esbuild@0.25.12
+          node --test tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs tests/guest-lifecycle.test.mjs tests/guest-quote-canonical.test.cjs
+      - name: Verify exact live API synthetic lifecycle before guarded promotion
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          python3 - <<'PY'
-          import json,runpy
-          p=runpy.run_path('scripts/apk-publish.py')
-          state={k:p['active'](p[k]) for k in ['API','WEB','ORIGIN']}
-          for key in ['driver_app_active','driver_app_founder_offer']:
-              raw=p['setting'](key)
-              state[key]=json.loads(raw).get('code') if raw else None
-          print('GUEST_LIFECYCLE_READONLY_BASELINE',json.dumps(state),flush=True)
-          PY
+          set -euo pipefail
+          python3 scripts/via-guest-lifecycle-api-release.py "$RUNNER_TEMP/via-guest-lifecycle"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-lifecycle-api-proof
+          path: ${{ runner.temp }}/via-guest-lifecycle/deployment.json
+          if-no-files-found: warn
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/via-guest-lifecycle"
