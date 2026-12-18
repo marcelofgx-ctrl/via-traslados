@@ -89,8 +89,20 @@ export async function guestRequest(req,env,send,err,validateTrip,ctx,schedule,lo
    statements.splice(1,0,env.DB.prepare(INSERT_LOCATION).bind(id,op?.lat??null,op?.lon??null,dp?.lat??null,dp?.lon??null,op?.source??null,dp?.source??null,op?.postalStatus||'unknown',dp?.postalStatus||'unknown',op?.approximate||0,dp?.approximate||0,id,tokenHash));
   }
   const result=await env.DB.batch(statements);
-  if(result?.[0]?.meta?.changes!==1)return err('No se pudo registrar la solicitud. Puede estar duplicada o requerir registro.',409);
-  schedule?.(env,ctx,[{id,origin:booking.origin,destination:booking.destination,status:'requested'}],1);
+  if(result?.[0]?.meta?.changes!==1){
+   // Confirm the exact booking and its event by the new random id and token hash.
+   // Never return a token or identifier for a different, possibly duplicate request.
+   const proof=await env.DB.prepare("SELECT b.id FROM bookings b WHERE b.id=? AND b.access_token_hash=? AND b.email='' AND EXISTS(SELECT 1 FROM booking_events e WHERE e.booking_id=b.id AND e.new_status='requested')").bind(id,tokenHash).first();
+   if(proof?.id!==id){
+    const now=await readAccess(env,ready);
+    if(!guestEligible(req,now.mode,now.guestReady))return err('Ahora es necesario ingresar o registrarse.',403);
+    const closed=await env.DB.prepare("SELECT setting_key FROM service_settings WHERE setting_key='public_web_enabled' AND setting_value='0'").bind().first();
+    if(closed)return err('El servicio no está disponible en este momento.',503);
+    return err('No se confirmó una nueva solicitud. Si ya la enviaste hace unos minutos, no la repitas. Contactá a Vía Traslados para verificarla.',409);
+   }
+  }
+  // Route enrichment is secondary; its failure must not hide a committed booking.
+  try{schedule?.(env,ctx,[{id,origin:booking.origin,destination:booking.destination,status:'requested'}],1);}catch{}
   return send({id,access_token:secret,status:'requested',guest:true,phoneVerified:false},201);
  }catch{return err('No se pudo registrar la solicitud. Intentá nuevamente.',503);}
 }
