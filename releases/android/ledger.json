@@ -807,6 +807,43 @@
       "recoveryCode": 4225,
       "recoveryVersion": "0.1.4.27-rollback",
       "recoverySource": "d9e3dccfdff934d2dc1aa849e68d87c4cfd9d9fa",
+      "channel": "founder",
+      "buildRun": 50164885411,
+      "buildBranch": "via-v1428-passenger-choice-20261217",
+      "buildCommit": "c18a4d474cca6d1524107fb0937eb165750a60f6",
+      "approvedBuildWorkflowBlob": "67c29b658ab0117d9076aff4e0dea73bd599bbce",
+      "approvedBuildEvent": "push",
+      "approvedBuildAttempt": 1,
+      "approvedBuildLedgerBlob": "3cef595a95d230b7ba1f32668c31a9a4b2a64363",
+      "buildWorkflow": "apk-build.yml",
+      "unsignedCandidate": {
+        "id": 17167523521,
+        "archiveSha256": "db114f41f855a17a3c432345d6bbc8eb63568b2790ff457e0dd48714128baf47",
+        "apkSha256": "52738f819a2c5aeac18822d00d0cc02e4d233811922f98a25e92b0aa9c9de353"
+      },
+      "unsignedRecovery": {
+        "id": 17167116888,
+        "archiveSha256": "e8d3f743b2b79b84ecbba873e729e4eff27676e86cf3f1a55bf79938fee2c599",
+        "apkSha256": "6dc7d2355f044070a03be1edd3b6bcac74aa9bb547d68738f24a1e8b33655e7f"
+      },
+      "signingRun": 50170614750,
+      "signingCommit": "726a0a8082ef31ad8e1e4506a089b1fe1dda230b",
+      "signingWorkflow": "apk-sign.yml",
+      "artifactId": 17171025434,
+      "artifactName": "via-v1428-and-recovery-encrypted",
+      "artifactDigest": "5f28e9a52c007f30a042efdb47317e6ab612be53a9a3e3d39a158815a6d134d3",
+      "sha256": "8cf16460f7ceb41605fd63f587d13233560c8ff9de5f0abbb29a0206a7cc3312",
+      "recoverySha256": "10ad2be0b12763aed4a1b0c95f107cd90944ba84e9f374e89abf638ee240be33",
+      "testedPreviousCode": 4222,
+      "testedPreviousSha256": "fb8a0b35bf7477c90301cfa244490e769290c451a0060330dde82d42ecc90133"
+    },
+    {
+      "code": 4226,
+      "version": "0.1.4.29",
+      "source": "4cb8115321ff1efba140f50b22b3c64793cf7114",
+      "recoveryCode": 4227,
+      "recoveryVersion": "0.1.4.28-rollback",
+      "recoverySource": "bb33196a3fde707bfdfe44704c3bb97e7a992e4e",
       "channel": "founder"
     }
   ]
