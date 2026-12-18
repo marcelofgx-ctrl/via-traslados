@@ -1,0 +1,30 @@
+name: Inspect reviewed guest token verifier source (read only)
+on:
+  push:
+    branches: [via-guest-quote-links-20261218]
+    paths: ['.github/workflows/via-guest-quote-anchor.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Inspect code-only booking authorization, never output bindings or credentials
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import runpy,hashlib,re
+          s=runpy.run_path('scripts/v371-api-source.py')['active_source']()
+          assert hashlib.sha256(s.encode()).hexdigest()=='e2c63e19a0391bdc0cdc1c55804a37ef9d713dc7fdadeb60baf5f4d81364425e'
+          s=s.split('\n;var __viaGuestAddonV1427 = ')[0]
+          for m in re.finditer(r'(?i)access_token_hash',s):
+            p=s[max(0,m.start()-320):m.end()+180]
+            if 'return' in p and ('await' in p or 'token' in p):
+              print('VERIFIER_ANCHOR',p.replace('\n',' ')[:530])
+          PY
