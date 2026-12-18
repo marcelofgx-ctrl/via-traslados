@@ -17,7 +17,7 @@
   const render=()=>{
    if(revision!==guestRevision||!guestMode||guestWidget!==null||!$('via-guest-turnstile')||!window.turnstile)return;
    try{guestWidget=window.turnstile.render('#via-guest-turnstile',{
-    sitekey:window.VIA_CONFIG.turnstileSiteKey,action:'guest_request',
+    sitekey:window.VIA_CONFIG.turnstileSiteKey,action:'guest_request',size:$('via-guest-turnstile').clientWidth>=300?'flexible':'compact',
     callback:t=>{if(guestMode&&revision===guestRevision)guestCaptcha=t;},
     'expired-callback':()=>{if(revision===guestRevision)guestCaptcha='';},
     'error-callback':()=>{if(revision===guestRevision)guestCaptcha='';}
@@ -40,8 +40,8 @@
   $('via-access-choice')?.remove();
   guestMode=true;draftMode='guest_contact';form.noValidate=true;
   hidden('known-customer',true);hidden('phone-first',true);hidden('return-form',true);hidden('new-account',true);hidden('turnstile-box',true);
-  $('identity-heading').textContent='Tus datos de contacto';
-  $('identity-description').textContent='No necesitás crear una cuenta para pedir esta cotización.';
+  $('identity-heading').textContent='Viajá como invitado';
+  $('identity-description').textContent='Dejanos un contacto para enviarte tu cotización. Sin crear una cuenta.';
   let panel=$('via-guest-panel');
   if(!panel){
    const original=$('phone-first'),originalPhone=$('account-phone');
@@ -53,14 +53,19 @@
    };
    panel=guestNode('div','via-guest-panel',original.className);
    panel.classList.remove('hidden');panel.style.display='block';panel.style.boxSizing='border-box';
-   copyStyle(panel,original,['padding','border','border-radius','background-color','background-image','box-shadow','margin-top','margin-bottom']);
+   Object.assign(panel.style,{padding:'14px',border:'1px solid #cbded7',borderRadius:'23px',background:'radial-gradient(ellipse at 100% 0%,#e1f3ec 0%,transparent 45%),linear-gradient(150deg,#fff 0%,#f8fcfa 100%)',boxShadow:'0 8px 25px #164b4010',margin:'12px 0 8px'});
+   const intro=guestNode('div',null,null);
+   Object.assign(intro.style,{display:'flex',alignItems:'center',gap:'10px',padding:'0 0 12px',borderBottom:'1px solid #d9e7e1',marginBottom:'12px'});
+   const mark=guestNode('span',null,null,'01');Object.assign(mark.style,{display:'grid',placeItems:'center',width:'38px',height:'38px',flexShrink:'0',borderRadius:'12px',background:'linear-gradient(145deg,#d9f0e5,#a9d8c7)',color:'#165f50',fontWeight:'800',fontSize:'13px'});
+   const introText=guestNode('div');const introTitle=guestNode('strong',null,null,'Tu contacto');const introHelp=guestNode('div',null,null,'Solo para coordinar este traslado.');
+   Object.assign(introTitle.style,{fontSize:'15px',color:'#184c40'});Object.assign(introHelp.style,{fontSize:'12px',lineHeight:'1.35',color:'#5b756e',marginTop:'3px'});introText.append(introTitle,introHelp);intro.append(mark,introText);panel.append(intro);
    const controlStyle=control=>{
     copyStyle(control,originalPhone,['background-color','border','border-radius','padding','font-size','font-family','color','box-shadow','min-height','height']);
     Object.assign(control.style,{display:'block',width:'100%',minWidth:'0',boxSizing:'border-box'});
-    if(!control.style.height||control.style.height==='auto')control.style.height='44px';
+    Object.assign(control.style,{height:'48px',minHeight:'48px',padding:'0 12px',background:'#fff',backgroundImage:'linear-gradient(180deg,#fff,#f8fbfa)',border:'1px solid #c9dcd5',borderRadius:'13px',fontSize:'16px',color:'#24473f',boxShadow:'inset 0 1px 3px #143c3410'});
    };
    const field=(label,id,control)=>{
-    const wrap=guestNode('div',null,'via-guest-field');wrap.style.marginBottom='12px';
+    const wrap=guestNode('div',null,'via-guest-field');wrap.style.marginBottom='10px';
     const title=guestNode('label',null,originalLabel?.className||'',label);title.htmlFor=id;
     copyStyle(title,originalLabel,['color','font-family','font-size','font-weight','letter-spacing','text-transform','line-height']);
     Object.assign(title.style,{display:'block',marginBottom:'6px',textTransform:'uppercase',fontWeight:'600',letterSpacing:'.06em',fontSize:'11px',color:'#55716a'});
@@ -78,15 +83,18 @@
    country.value='UY';
    const phone=guestNode('input','via-guest-phone',originalPhone?.className||'');phone.type='tel';phone.inputMode='tel';phone.autocomplete='tel-national';phone.maxLength=30;phone.placeholder='099 123 456';controlStyle(phone);
    country.addEventListener('change',()=>{phone.placeholder=country.value==='UY'?'099 123 456':'Número nacional';});
-   const phoneRow=guestNode('div');Object.assign(phoneRow.style,{display:'grid',gridTemplateColumns:'minmax(0,126px) minmax(0,1fr)',gap:'8px',alignItems:'center'});
-   country.style.paddingLeft='9px';country.style.paddingRight='4px';country.style.fontSize='13px';
+   const phoneRow=guestNode('div');Object.assign(phoneRow.style,{display:'grid',gridTemplateColumns:'minmax(0,134px) minmax(0,1fr)',gap:'8px',alignItems:'center'});
+   country.style.paddingLeft='8px';country.style.paddingRight='3px';country.style.fontSize='12px';
    phoneRow.append(country,phone);field('Teléfono / WhatsApp','via-guest-phone',phoneRow);
    const help=guestNode('p',null,null,'Te contactaremos por este número para enviarte la cotización.');Object.assign(help.style,{fontSize:'12px',lineHeight:'1.5',color:'#67817a',margin:'0 0 12px'});panel.append(help);
    const consent=guestNode('input','via-guest-consent');consent.type='checkbox';consent.style.accentColor='#087c75';Object.assign(consent.style,{width:'17px',height:'17px',margin:'2px 0 0',flexShrink:'0'});
    const label=guestNode('label');label.htmlFor=consent.id;Object.assign(label.style,{display:'flex',gap:'8px',alignItems:'flex-start',fontSize:'12px',lineHeight:'1.5',color:'#49675f',marginBottom:'10px'});
    const consentText=guestNode('span',null,null,'Acepto las condiciones y el tratamiento de mis datos para gestionar esta solicitud.');
    const originalConsent=$('privacy-consent')?.closest('label');if(originalConsent)for(const link of originalConsent.querySelectorAll('a'))consentText.append(document.createTextNode(' '),link.cloneNode(true));
-   label.append(consent,consentText);panel.append(label,guestNode('div','via-guest-turnstile'));
+   label.append(consent,consentText);Object.assign(label.style,{padding:'11px 10px',background:'#fff',border:'1px solid #e0eae5',borderRadius:'12px',marginBottom:'12px'});panel.append(label);
+   const security=guestNode('div');Object.assign(security.style,{padding:'9px 0 12px',borderTop:'1px solid #dbe8e1',display:'grid',gap:'7px'});
+   const securityTitle=guestNode('strong',null,null,'Verificación de seguridad');Object.assign(securityTitle.style,{color:'#27584b',fontSize:'12px',letterSpacing:'.02em'});
+   const captcha=guestNode('div','via-guest-turnstile');Object.assign(captcha.style,{width:'100%',minWidth:'0',overflow:'visible'});security.append(securityTitle,captcha);panel.append(security);
    const next=guestNode('button','via-guest-next','primary-btn wizard-next','Continuar con la solicitud →');next.type='button';
    next.addEventListener('click',()=>{
     if(!guestMode||guestBusy||current())return;
@@ -100,11 +108,12 @@
     hidden('verification-group',true);hidden('pin-create-group',true);hidden('booking-confirm',false);hidden('resend-code',true);
     $('verification-heading').textContent='Confirmá tu traslado';
     $('verification-description').textContent='Revisá tus datos. Te contactaremos con la cotización.';
-    const summary=$('booking-confirm'),heading=guestNode('strong',null,null,n),contact=guestNode('small',null,null,tel);heading.style.display='block';contact.style.display='block';contact.style.marginTop='4px';summary.replaceChildren(heading,contact);
+    const summary=$('booking-confirm'),heading=guestNode('strong',null,null,n),contact=guestNode('small',null,null,tel);heading.style.display='block';contact.style.display='block';contact.style.marginTop='4px';const details=guestNode('div');Object.assign(details.style,{marginTop:'12px',paddingTop:'10px',borderTop:'1px solid #dbe8e1',display:'grid',gap:'5px',fontSize:'13px'});for(const t of ['Desde: '+p.origin,'Hasta: '+p.destination,p.date+' · '+p.time])details.append(guestNode('div',null,null,t));summary.replaceChildren(heading,contact,details);
     $('verify-and-book').textContent='Confirmar solicitud →';changeStep(3);
    });
    const login=guestNode('button','via-guest-registered','secondary-btn','Ingresar o registrarme');login.type='button';login.addEventListener('click',guestRegistered);
-   next.style.width='100%';login.style.width='100%';login.style.marginTop='8px';login.style.boxSizing='border-box';
+   Object.assign(next.style,{width:'100%',minHeight:'50px',border:'1px solid #076c62',borderRadius:'15px',background:'linear-gradient(125deg,#159584,#076c62 75%,#06594f)',boxShadow:'0 5px 12px #0b72642b',color:'#fff',fontSize:'15px',whiteSpace:'normal',padding:'10px 12px'});
+   Object.assign(login.style,{width:'100%',marginTop:'8px',boxSizing:'border-box',minHeight:'42px',borderRadius:'13px',background:'transparent',border:'1px solid #cbded7',fontSize:'13px',color:'#276a59'});
    panel.append(next,login);$('phone-first').insertAdjacentElement('afterend',panel);
    const stage=original.closest('.wizard-step');const hint=stage&&[...stage.querySelectorAll('p,small,div')].find(el=>el.children.length===0&&el.textContent.trim().startsWith('Tu PIN se puede recuperar por correo verificado.'));
    if(hint){if(!guestIdentityHint)guestIdentityHint={node:hint,wasHidden:hint.hidden};hint.hidden=true;}
