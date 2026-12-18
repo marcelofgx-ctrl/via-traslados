@@ -50,10 +50,10 @@ test('guest has no account, token is hashed, duplicate blocked atomically, audit
 });
 test('policy switch while CAPTCHA is in progress prevents creation; public closure also blocks',async()=>{
  const f=fixture(),restore=captcha('guest_request','viatraslados.com',()=>{f.sql.prepare('UPDATE service_settings SET setting_value=? WHERE setting_key=?').run('"registered"','passenger_access_policy');});
- try{assert.equal((await run(req(),f.env)).status,409);assert.equal(count(f.sql,'bookings'),0);assert.equal(count(f.sql,'booking_events'),0);}finally{restore();}
+ try{assert.equal((await run(req(),f.env)).status,403);assert.equal(count(f.sql,'bookings'),0);assert.equal(count(f.sql,'booking_events'),0);}finally{restore();}
  f.sql.prepare('UPDATE service_settings SET setting_value=? WHERE setting_key=?').run('"guest_uy"','passenger_access_policy');
  f.sql.prepare('UPDATE service_settings SET setting_value=? WHERE setting_key=?').run('0','public_web_enabled');
- const r2=captcha();try{assert.equal((await run(req(),f.env)).status,409);assert.equal(count(f.sql,'bookings'),0);}finally{r2();f.sql.close();}
+ const r2=captcha();try{assert.equal((await run(req(),f.env)).status,503);assert.equal(count(f.sql,'bookings'),0);}finally{r2();f.sql.close();}
 });
 test('wrong Turnstile action or host, missing consent and injected email are refused',async()=>{
  const f=fixture();
@@ -72,5 +72,15 @@ test('phone and IP limits prevent excessive requests without storing raw identif
   for(let i=0;i<3;i++)await run(req({...trip,time:'16:0'+i,phone:'+549111234560'+i}),f.env);
   assert.equal((await run(req({...trip,time:'17:00',phone:'+5491112345699'}),f.env)).status,429);
   for(const row of f.sql.prepare('SELECT rate_key FROM otp_rate_limits').all())assert.match(row.rate_key,/^[a-f0-9]{64}$/);
+ }finally{restore();f.sql.close();}
+});
+
+test('ambiguous write metadata confirms only exact committed booking; schedule failure does not hide it',async()=>{
+ const f=fixture(),restore=captcha(),original=f.env.DB.batch;
+ f.env.DB.batch=async statements=>{const result=await original.call(f.env.DB,statements);result[0].meta.changes=0;return result;};
+ try{
+  const result=await guestRequest(req(),f.env,send,err,validateTrip,null,()=>{throw Error('route enrichment');});
+  assert.equal(result.status,201);assert.equal(count(f.sql,'bookings'),1);assert.equal(count(f.sql,'booking_events'),1);
+  const duplicate=await run(req(),f.env);assert.equal(duplicate.status,409);assert.match(duplicate.error,/no la repitas/i);assert.equal(count(f.sql,'bookings'),1);
  }finally{restore();f.sql.close();}
 });
