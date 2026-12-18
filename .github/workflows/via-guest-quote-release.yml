@@ -1,7 +1,7 @@
-name: Guest quote canonical path verified WEB-only release
+name: Guest lifecycle verified API-only release
 on:
   push:
-    branches: [via-guest-quote-canonical-20261218]
+    branches: [via-guest-lifecycle-20261218]
     paths: ['.github/workflows/via-guest-quote-release.yml']
 permissions:
   contents: read
@@ -13,39 +13,31 @@ jobs:
   release:
     if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
-      - uses: actions/download-artifact@v4
-        with:
-          name: guest-web-release-inventory
-          run-id: 50146536029
-          github-token: ${{ github.token }}
-          path: reviewed-web
-      - name: Verify exact reviewed inputs and install isolated test tools
+      - name: Verify reviewed source and run isolated regression
         run: |
           set -euo pipefail
-          git diff --exit-code b2e61c4dd73a6111a7a43c2c74a824652bb11c1c HEAD -- backend web tests scripts
-          python3 -m py_compile scripts/via-guest-quote-canonical-release.py
-          npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0 playwright@1.57.0
-          npx playwright install --with-deps chromium
-          node --test tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs tests/guest-quote-canonical.test.cjs
-          git worktree add --detach "$RUNNER_TEMP/via-web-tools" 00611bbde4333203e1b2809863099293c572ce83
-      - name: Verify real redirect and browser acceptance before guarded WEB-only promotion
+          git diff --exit-code 5880db35737710e8e9f54cad19750df84abd19ef HEAD -- backend web tests scripts
+          python3 -m py_compile scripts/via-guest-lifecycle-api-{patch,release}.py
+          npm install --no-save --no-audit --no-fund esbuild@0.25.12
+          node --test tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs tests/guest-lifecycle.test.mjs tests/guest-quote-canonical.test.cjs
+      - name: Verify exact live API synthetic lifecycle before guarded promotion
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
-          python3 scripts/via-guest-quote-canonical-release.py "$RUNNER_TEMP/via-web-tools" "$RUNNER_TEMP/via-guest-quote-links" "$GITHUB_WORKSPACE/reviewed-web/release-inventory.json"
+          python3 scripts/via-guest-lifecycle-api-release.py "$RUNNER_TEMP/via-guest-lifecycle"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: guest-quote-canonical-production-proof
-          path: ${{ runner.temp }}/via-guest-quote-links/deployment.json
+          name: guest-lifecycle-api-proof
+          path: ${{ runner.temp }}/via-guest-lifecycle/deployment.json
           if-no-files-found: warn
       - if: always()
-        run: rm -rf "$RUNNER_TEMP/via-guest-quote-links"
+        run: rm -rf "$RUNNER_TEMP/via-guest-lifecycle"
