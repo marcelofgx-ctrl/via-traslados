@@ -112,7 +112,7 @@ assert before!=after
 boundary=b' function changeStep(n){'
 assert after.count(boundary)==1
 after=after.replace(boundary,b'\n'+boundary,1)
-assert digest(after)=='fd89e9b9f833b06feaffb8e3ed9b916bb75804e56aff0943fcb353dbbdd5fc07'
+assert digest(after)=='5e102bfedb6ccff6e004b7395326b60f94c8ea817c8b6eac5505b92e545d95b5'
 app.write_bytes(after)
 sw=candidate/'sw.js';data=sw.read_bytes()
 oldcache=b'via-traslados-v1.2.1-guest-confirmation-premium'
