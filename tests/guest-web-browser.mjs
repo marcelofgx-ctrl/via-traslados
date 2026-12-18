@@ -8,6 +8,7 @@ import {chromium} from 'playwright';
 const require=createRequire(import.meta.url);
 const {prepare}=require('../scripts/via-guest-web-patch.cjs');
 const host='https://viatraslados.com';
+const baseline='https://5cea6598-via-traslados-web-prod.marcelof-gx.workers.dev';
 const root=path.resolve(process.argv[2]||'guest-qa');
 fs.mkdirSync(root,{recursive:true});
 const original=path.join(root,'source'),patched=path.join(root,'candidate');
@@ -19,9 +20,9 @@ async function asset(url){
  assert(!u.pathname.startsWith('/api/'));
  const key=u.pathname;
  if(!downloaded.has(key)){
-  let dest=new URL(key,host),res;
+  let dest=new URL(key,['/app.js','/store.js','/sw.js'].includes(key)?baseline:host),res;
   for(let i=0;i<5;i++){
-   assert.equal(dest.origin,host);assert(!dest.pathname.startsWith('/api/'));
+   assert([host,baseline].includes(dest.origin));assert(!dest.pathname.startsWith('/api/'));
    res=await fetch(dest,{headers:{'Cache-Control':'no-cache','User-Agent':'Via-QA/1.0'},redirect:'manual',signal:AbortSignal.timeout(20000)});
    if(![301,302,303,307,308].includes(res.status))break;
    const next=res.headers.get('location');assert(next,'redirect without location');dest=new URL(next,dest);
