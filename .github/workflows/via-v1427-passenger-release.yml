@@ -1,4 +1,4 @@
-name: Passenger access · verified web MIME repair
+name: Passenger access · verified web MIME repair (API probe)
 on:
   push:
     branches: [via-v1427-passenger-access-20261217]
