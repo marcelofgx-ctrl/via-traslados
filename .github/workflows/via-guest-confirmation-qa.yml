@@ -1,0 +1,33 @@
+name: Guest confirmation and premium web QA
+on:
+  push:
+    branches: [via-guest-submit-diagnosis-20261217]
+    paths: ['.github/workflows/via-guest-confirmation-qa.yml','backend/passenger-guest.js','web/guest-access/**','tests/passenger-guest.test.mjs','tests/guest-web-browser.mjs']
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: node --test tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs
+  web:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: node tests/guest-web-browser.mjs guest-qa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-premium-browser-evidence
+          path: guest-qa/*.png
+          if-no-files-found: warn
