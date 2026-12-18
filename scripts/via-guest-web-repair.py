@@ -1,5 +1,5 @@
 """Repair only the passenger web deployment. Existing API, APK release and policy are immutable."""
-import base64, concurrent.futures, hashlib, json, mimetypes, os, pathlib, runpy, subprocess, sys, time, urllib.parse, urllib.request
+import base64, concurrent.futures, hashlib, json, mimetypes, os, pathlib, runpy, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
 root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
 work,package,approved=map(pathlib.Path,sys.argv[1:4])
 os.chdir(work)
@@ -74,9 +74,13 @@ def api_smoke():
  host=p['live_url'](API).rstrip('/')
  status,_,body=retrieve(host+'/api/health')
  assert status==200 and json.loads(body)['ok']
- req=urllib.request.Request(host+'/api/public/passenger-access',headers={'Origin':'https://viatraslados.com','Cache-Control':'no-cache'})
- with urllib.request.urlopen(req,timeout=20) as res:
-  assert res.status==200 and isinstance(json.load(res).get('guestAllowed'),bool)
+ req=urllib.request.Request(host+'/api/public/passenger-access',headers={'Origin':'https://viatraslados.com','Cache-Control':'no-cache','User-Agent':'Via-Passenger-Release-Verification/1'})
+ try:
+  with urllib.request.urlopen(req,timeout=20) as res:
+   assert res.status==200 and isinstance(json.load(res).get('guestAllowed'),bool)
+ except urllib.error.HTTPError as exc:
+  print('PASSENGER_POLICY_SMOKE_HTTP',exc.code,exc.headers.get('Content-Type',''),exc.read(240).decode(errors='replace'),flush=True)
+  raise
 guard(old);api_smoke()
 source=R['O']['get_live_worker_source']()
 assert all(s in source for s in ['VIA_TRAFFIC_CAPTURE','TRAFFIC_BUDGET','env.ASSETS.fetch(request)'])
