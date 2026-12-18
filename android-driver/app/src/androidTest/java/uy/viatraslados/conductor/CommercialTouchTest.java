@@ -411,6 +411,19 @@ final class CommercialTouchTest {
             check((intent.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0,"scoped file grant");
             check(file.length()>5000,"nonempty real image");file.delete();card.recycle();
             b.put("status","confirmed");check(QuoteShareCard.title(b).equals("Tu viaje está confirmado"),"confirmation card");
+            for(String state:new String[]{"requested","quoted","accepted","confirmed","en_route","arrived","in_progress","completed","cancelled"}){
+                b.put("status",state);
+                if("requested".equals(state))b.put("price",org.json.JSONObject.NULL);else b.put("price",850);
+                String share="requested".equals(state)?"":link;
+                check(QuoteShareCard.shareable(b,share),"state card "+state);
+                check(!QuoteShareCard.statusLabel(state).isEmpty()&&!QuoteShareCard.stateMessage(state).isEmpty(),"state copy "+state);
+                check(QuoteShareCard.caption(b,share).contains(QuoteShareCard.stateMessage(state)),"message follows saved status");
+                Bitmap sample=QuoteShareCard.render(b,!share.isEmpty());check(sample.getWidth()==1080&&sample.getHeight()==1440,"state card size");sample.recycle();
+            }
+            b.put("status","requested").put("price",org.json.JSONObject.NULL);
+            check(!QuoteShareCard.hasPrice(b)&&!QuoteShareCard.caption(b,"").contains("https://"),"request receipt does not invent quote or acceptance link");
+            b.put("status","quoted").put("price",850);check(!QuoteShareCard.shareable(b,""),"quoted requires secure link");
+            b.put("guest",false);check(!QuoteShareCard.eligible(b),"registered passenger flow unchanged");
             return null;
         });
     }

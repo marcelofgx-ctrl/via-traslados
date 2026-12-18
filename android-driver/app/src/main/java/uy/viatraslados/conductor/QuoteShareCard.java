@@ -22,13 +22,27 @@ final class QuoteShareCard {
     private final Canvas c;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     QuoteShareCard(Canvas c){this.c=c;}
-    static boolean eligible(JSONObject b){String s=b.optString("status");return b.optBoolean("guest",false)&&("quoted".equals(s)||"accepted".equals(s)||"confirmed".equals(s));}
+    static boolean supports(String state){switch(state){case "requested":case "quoted":case "accepted":case "confirmed":case "en_route":case "arrived":case "in_progress":case "completed":case "cancelled":return true;default:return false;}}
+    static boolean eligible(JSONObject b){return b!=null&&b.optBoolean("guest",false)&&supports(b.optString("status"));}
+    static boolean linkAvailable(JSONObject b,String link){return eligible(b)&&validLink(b,link);}
+    static boolean shareable(JSONObject b,String link){return eligible(b)&&(linkAvailable(b,link)||((link==null||link.isEmpty())&&!"quoted".equals(b.optString("status"))));}
+    static boolean hasPrice(JSONObject b){return !"requested".equals(b.optString("status"))&&b.optInt("price",0)>0;}
     static String name(JSONObject b){String v=CommercialShareFlow.firstName(b.optString("name","")).replaceAll("[\\p{Cntrl}]","").trim();return v.isEmpty()?"":v;}
-    static String title(JSONObject b){return "confirmed".equals(b.optString("status"))?"Tu viaje está confirmado":"accepted".equals(b.optString("status"))?"Cotización aceptada":"Tu cotización";}
+    static String title(JSONObject b){switch(b.optString("status")){
+        case "requested":return "Recibimos tu solicitud";case "accepted":return "Cotización aceptada";case "confirmed":return "Tu viaje está confirmado";case "en_route":return "Vamos en camino";case "arrived":return "Tu conductor llegó";case "in_progress":return "Tu viaje comenzó";case "completed":return "¡Gracias por viajar!";case "cancelled":return "Traslado cancelado";default:return "Tu cotización";
+    }}
+    static String statusLabel(String state){switch(state){
+        case "requested":return "Pendiente de cotización";case "quoted":return "Pendiente de aceptación";case "accepted":return "Pendiente de confirmación";case "confirmed":return "Reserva confirmada";case "en_route":return "Conductor en camino";case "arrived":return "Conductor en origen";case "in_progress":return "Traslado en curso";case "completed":return "Traslado finalizado";case "cancelled":return "Reserva cancelada";default:return "";
+    }}
+    static String stateMessage(String state){switch(state){
+        case "requested":return "Recibimos tu solicitud de traslado. Te avisaremos cuando esté disponible la cotización.";case "quoted":return "Te compartimos la cotización de tu traslado.";case "accepted":return "Recibimos tu aceptación.";case "confirmed":return "Tu traslado de Vía Traslados está confirmado.";case "en_route":return "Tu conductor va hacia el punto de recogida.";case "arrived":return "Tu conductor ya llegó al punto de recogida.";case "in_progress":return "Tu traslado está en curso.";case "completed":return "Tu traslado ha finalizado. Gracias por elegir Vía Traslados.";case "cancelled":return "Tu solicitud o reserva ha sido cancelada.";default:return "";
+    }}
     static String caption(JSONObject b,String link){
-        if(!eligible(b)||!validLink(b,link))throw new IllegalArgumentException("Datos de cotización inválidos");
-        String hello=name(b).isEmpty()?"Hola":"Hola, "+name(b);
-        return hello+"! "+("confirmed".equals(b.optString("status"))?"Tu traslado de Vía Traslados está confirmado.":"accepted".equals(b.optString("status"))?"Recibimos tu aceptación.":"Te compartimos la cotización de tu traslado.")+"\n"+("quoted".equals(b.optString("status"))?"Consultá y aceptá tu cotización: ":"Consultá tu reserva: ")+link;
+        if(!shareable(b,link))throw new IllegalArgumentException("Datos de reserva inválidos");
+        String hello=name(b).isEmpty()?"Hola":"Hola, "+name(b),state=b.optString("status");
+        String message=hello+"! "+stateMessage(state);
+        if(linkAvailable(b,link))return message+"\n"+("quoted".equals(state)?"Consultá y aceptá tu cotización: ":"Consultá tu reserva: ")+link;
+        return message+"\nReferencia: "+b.optString("id");
     }
     static boolean validLink(JSONObject b,String link){
         if(link==null)return false;
@@ -59,12 +73,13 @@ final class QuoteShareCard {
         if(!Double.isFinite(value)||value<=0)return "Sin estimar";
         return distance?String.format(UY,"%.1f km",value):String.format(UY,"%.0f min",value);
     }
-    static Bitmap render(JSONObject b){
-        if(!eligible(b)||b.optInt("price",0)<1)throw new IllegalArgumentException("Cotización inválida");
+    static Bitmap render(JSONObject b){return render(b,true);}
+    static Bitmap render(JSONObject b,boolean linked){
+        if(!eligible(b)||("quoted".equals(b.optString("status"))&&!hasPrice(b)))throw new IllegalArgumentException("Reserva inválida");
         Bitmap image=Bitmap.createBitmap(W,H,Bitmap.Config.ARGB_8888);
-        QuoteShareCard g=new QuoteShareCard(new Canvas(image));g.draw(b);return image;
+        QuoteShareCard g=new QuoteShareCard(new Canvas(image));g.draw(b,linked);return image;
     }
-    private void draw(JSONObject b){
+    private void draw(JSONObject b,boolean linked){
         gradient(0,0,W,H,0,0xfffdfdfb,0xffd2eee6);
         // Curves, pearl highlights, restrained gold details.
         p.setShader(new RadialGradient(120,80,780,new int[]{0xffd2f0e8,0x00ffffff},null,Shader.TileMode.CLAMP));c.drawRect(0,0,W,H,p);p.setShader(null);
@@ -74,7 +89,7 @@ final class QuoteShareCard {
         center(name(b).isEmpty()?"Hola":"Hola, "+name(b),190,54,INK,true);
         center(title(b),264,72,INK,true);
         gradient(230,282,850,337,28,0xffe2f5ee,0xffa8ddcf);
-        String status=b.optString("status");center("quoted".equals(status)?"Pendiente de aceptación":"accepted".equals(status)?"Pendiente de confirmación":"Reserva confirmada",320,29,INK,true);
+        String status=b.optString("status");center(statusLabel(status),320,29,INK,true);
         rect(42,358,1038,794,38,0xfff7fbf9);stroke(42,358,1038,794,38,0xffb1d4c9);
         address("ORIGEN",b.optString("origin"),394);line(80,451,80,495,0xff73b8a8,3);address("DESTINO",b.optString("destination"),506);
         line(77,603,1003,603,0xffc9b582,2);
@@ -89,22 +104,22 @@ final class QuoteShareCard {
         text("Distancia estimada",96,705,25,MUTED,false,Paint.Align.LEFT,415);text(routeMetric(route,true),96,751,41,INK,true,Paint.Align.LEFT,415);
         text("Duración estimada",575,705,25,MUTED,false,Paint.Align.LEFT,415);text(routeMetric(route,false),575,751,41,INK,true,Paint.Align.LEFT,415);
         gradient(42,814,1038,1044,40,0xff07564d,0xff008e75);stroke(42,814,1038,1044,40,GOLD);
-        center("Importe del traslado",865,34,WHITE,false);
-        center("$ "+String.format(UY,"%,d",b.optInt("price"))+" UYU",994,106,WHITE,true);
+        center(hasPrice(b)?"Importe del traslado":"requested".equals(status)?"Tu solicitud fue recibida":"Importe del traslado",865,34,WHITE,false);
+        center(hasPrice(b)?"$ "+String.format(UY,"%,d",b.optInt("price"))+" UYU":"requested".equals(status)?"A cotizar":"Sin cotización",994,hasPrice(b)?106:73,WHITE,true);
         // Original conceptual vehicle artwork, not a representation of the assigned vehicle.
         try{byte[] bytes=Base64.decode(CAR,Base64.DEFAULT);Bitmap photo=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(photo!=null){c.drawBitmap(photo,null,new RectF(0,1062,W,1328),p);photo.recycle();}}catch(Exception ignored){}
         gradient(0,1328,W,H,0,0xff056e5d,0xff063c33);
-        center("quoted".equals(status)?"Aceptá tu cotización desde el enlace del mensaje.":"Consultá tu reserva desde el enlace del mensaje.",1376,33,WHITE,true);
+        center(linked?("quoted".equals(status)?"Aceptá tu cotización desde el enlace del mensaje.":"Consultá tu reserva desde el enlace del mensaje."):("requested".equals(status)?"Te avisaremos cuando esté lista tu cotización.":"Referencia: "+b.optString("id")),1376,33,WHITE,true);
         center("Distancia y duración aproximadas · Imagen ilustrativa",1417,23,0xffd1eee6,false);
     }
     static void show(MainActivity a,JSONObject b,String link,CommercialShareFlow flow){
-        if(!flow.checkSession()||!eligible(b)||!validLink(b,link)||CommercialShareFlow.recipient(b.optString("phone")).isEmpty())return;
-        Bitmap card=render(b);String caption=caption(b,link),phone=b.optString("phone");
+        if(!flow.checkSession()||!shareable(b,link)||CommercialShareFlow.recipient(b.optString("phone")).isEmpty())return;
+        Bitmap card=render(b,linkAvailable(b,link));String caption=caption(b,link),phone=b.optString("phone");
         LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(18,12,18,10);
         ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);preview.setContentDescription(title(b));content.addView(preview,new LinearLayout.LayoutParams(-1,-2));
         TextView who=new TextView(a);who.setText("Destinatario: "+phone+"\nElegí ese contacto al compartir la tarjeta.");who.setTextColor(INK);who.setPadding(6,8,6,8);content.addView(who);
         ScrollView scroll=new ScrollView(a);scroll.addView(content);
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Tarjeta del pasajero").setView(scroll).setNegativeButton("Cerrar",null).setNeutralButton("Solo enlace",null).setPositiveButton("WhatsApp",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Tarjeta del pasajero").setView(scroll).setNegativeButton("Cerrar",null).setNeutralButton(linkAvailable(b,link)?"Solo enlace":"Solo mensaje",null).setPositiveButton("WhatsApp",null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{if(!flow.checkSession())return;try{File file=flow.write("Cotizacion_"+java.util.UUID.randomUUID()+".jpg",CommercialShareFlow.image(card,Bitmap.CompressFormat.JPEG));if(flow.launchWhatsApp(flow.attachment(file,"image/jpeg",caption)))dialog.dismiss();}catch(Exception ex){Toast.makeText(a,"No se pudo preparar la tarjeta.",Toast.LENGTH_LONG).show();}});
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{if(!flow.checkSession())return;try{a.startActivity(new Intent(Intent.ACTION_VIEW,CommercialShareFlow.chatUri(phone,caption)));dialog.dismiss();}catch(Exception ex){Toast.makeText(a,"No se pudo abrir el chat.",Toast.LENGTH_LONG).show();}});

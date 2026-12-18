@@ -3809,7 +3809,7 @@ public final class MainActivity extends Activity {
                         JSONObject patch=new JSONObject().put("status",finalState);
                         api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,(code,result,error)->{
                             if(!pickupWatch.account.equals(staffUserId))return;
-                            if(code==200){if(pickupWatch.submit instanceof SlideConfirmButton)((SlideConfirmButton)pickupWatch.submit).showConfirmed();TripConfirmation.play(this);new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(!pickupWatch.account.equals(staffUserId))return;panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");refreshAfterReservationMutation();},330);}
+                            if(code==200){if(pickupWatch.submit instanceof SlideConfirmButton)((SlideConfirmButton)pickupWatch.submit).showConfirmed();TripConfirmation.play(this);new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(!pickupWatch.account.equals(staffUserId))return;panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");refreshAfterReservationMutation();if(item.optBoolean("guest",false))openGuestQuoteCard(item,finalState);},330);}
                             else{pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message(error.isEmpty()?"No se confirmó el cambio. Actualizá el viaje.":error);fetchBookings(false);}
                         });
                     }catch(Exception ex){pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message("No se pudo registrar el cambio.");}
@@ -4451,7 +4451,7 @@ public final class MainActivity extends Activity {
                                 panel.dismiss();
                                 message("Propuesta enviada. El viaje quedó asignado a tu cuenta.");
                                 refreshAfterReservationMutation();
-                                if(item.optBoolean("guest",false))openGuestQuoteCard(item);
+                                if(item.optBoolean("guest",false))openGuestQuoteCard(item,"quoted");
                             }else if(BuildConfig.VIA_PRODUCTION){
                                 // Do not re-enable from a rejected write before checking current state.
                                 api("GET","/api/operator/requests",null,(code,bodyText,problem)->{
@@ -4476,7 +4476,8 @@ public final class MainActivity extends Activity {
     }
 
     // Retrieve the server's current authorized quote and share link only after the committed change.
-    private void openGuestQuoteCard(JSONObject item){
+    private void openGuestQuoteCard(JSONObject item){openGuestQuoteCard(item,null);}
+    private void openGuestQuoteCard(JSONObject item,String expectedState){
         if(BuildConfig.VIA_PREVIEW||BuildConfig.VIA_ONLINE_QA||BuildConfig.VIA_DRIVER_PROFILE_QA||!commercialAvailable()||!item.optBoolean("guest",false))return;
         final String id=item.optString("id","");
         if(!id.matches("VIA-[A-Z0-9-]{3,80}"))return;
@@ -4486,8 +4487,10 @@ public final class MainActivity extends Activity {
             if(status!=200){message(error.isEmpty()?"No se pudo preparar el enlace. Podés reintentar desde la reserva.":error);return;}
             try{
                 JSONObject data=new JSONObject(result),booking=data.getJSONObject("booking");
-                if(!id.equals(booking.optString("id"))||!QuoteShareCard.eligible(booking)||!QuoteShareCard.validLink(booking,data.optString("link")))throw new IllegalArgumentException();
-                QuoteShareCard.show(this,booking,data.getString("link"),flow);
+                String link=data.isNull("link")?"":data.optString("link","");
+                if(!id.equals(booking.optString("id"))||!QuoteShareCard.shareable(booking,link))throw new IllegalArgumentException();
+                if(expectedState!=null&&!expectedState.equals(booking.optString("status"))){message("El estado cambió. Compartí la tarjeta actual desde el detalle.");return;}
+                QuoteShareCard.show(this,booking,link,flow);
             }catch(Exception e){message("No se pudo abrir la tarjeta de esta reserva.");}
         });
     }
@@ -4515,7 +4518,7 @@ public final class MainActivity extends Activity {
             if (status==200) {
                 message("Solicitud actualizada.");
                 refreshAfterReservationMutation();
-                if(item.optBoolean("guest",false)&&"confirmed".equals(patch.optString("status")))openGuestQuoteCard(item);
+                if(item.optBoolean("guest",false)&&QuoteShareCard.supports(patch.optString("status")))openGuestQuoteCard(item,patch.optString("status"));
             } else {
                 message(error.isEmpty()?"No fue posible guardar el cambio.":error);
                 fetchBookings(false);
