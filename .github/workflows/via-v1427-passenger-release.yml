@@ -1,4 +1,4 @@
-name: Passenger access 1.4.27 · coordinated production release
+name: Passenger access · verified web MIME repair
 on:
   push:
     branches: [via-v1427-passenger-access-20261217]
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: guest-web-release-inventory
-          run-id: 50096265874
+          run-id: 50146536029
           github-token: ${{ github.token }}
           path: reviewed-web
       - name: Verify reviewed QA and prepare local tools
@@ -38,26 +38,27 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import os,json,urllib.request
-          for run,sha in [(50118073658,'7ca9b3fd49cc699a4dfc4b2129d0483b95b6344c'),(50118073720,'7ca9b3fd49cc699a4dfc4b2129d0483b95b6344c'),(50096265874,'42405496568e0036848a6fb8a8ab012f0b36c345')]:
+          for run,sha in [(50146431879,'9e403809b59b0ce10a170e521fa7ae7bde66b590'),(50146536029,'7439cc5e0a2b59aa0e5388d81e41cb0d0c427699')]:
            req=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+str(run),headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
            with urllib.request.urlopen(req,timeout=20) as res:r=json.load(res)
            assert r['conclusion']=='success' and r['head_sha']==sha
           PY
-          npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0
+          npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0 playwright@1.57.0
+          npx playwright install --with-deps chromium
           node -e "require('esbuild').transformSync('const x=1')"
           git worktree add --detach "$RUNNER_TEMP/via-web-tools" 00611bbde4333203e1b2809863099293c572ce83
-      - name: Reproduce approved package and deploy with registered default and rollback
+      - name: Reproduce approved package and publish only the web with browser and MIME checks
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
           python3 scripts/via-guest-web-inventory.py "$RUNNER_TEMP/via-web-tools" "$GITHUB_WORKSPACE/original-web/release.json" "$RUNNER_TEMP/via-guest-web"
-          python3 scripts/via-guest-production-release.py "$RUNNER_TEMP/via-web-tools" "$RUNNER_TEMP/via-guest-web" "$GITHUB_WORKSPACE/reviewed-web/release-inventory.json"
+          python3 scripts/via-guest-web-repair.py "$RUNNER_TEMP/via-web-tools" "$RUNNER_TEMP/via-guest-web" "$GITHUB_WORKSPACE/reviewed-web/release-inventory.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: guest-production-deployment-proof
+          name: guest-web-repair-deployment-proof
           path: ${{ runner.temp }}/via-guest-web/deployment.json
           if-no-files-found: warn
       - if: always()
