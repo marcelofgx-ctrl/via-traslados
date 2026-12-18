@@ -3641,9 +3641,10 @@ public final class MainActivity extends Activity {
         if(!guestPassenger&&!email.isEmpty()&&!"null".equals(email)){
             LinearLayout mailCell=column();tripContact(mailCell,"mail",email);contacts.addView(mailCell,new LinearLayout.LayoutParams(0,-2,1.8f));
         }else if(guestPassenger&&phone.matches("\\+[1-9][0-9]{7,14}")){
-            TextView whatsapp=actionText("WhatsApp",accent,v->{
+            TextView whatsapp=actionText(QuoteShareCard.eligible(item)?"Tarjeta WhatsApp":"WhatsApp",accent,v->{
                 if(BuildConfig.VIA_PREVIEW||BuildConfig.VIA_ONLINE_QA||BuildConfig.VIA_DRIVER_PROFILE_QA){message("QA: contacto sintético.");return;}
                 if(!commercialAvailable())return;
+                if(QuoteShareCard.eligible(item)){openGuestQuoteCard(item);return;}
                 try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/"+phone.substring(1))));}
                 catch(Exception e){message("No se pudo abrir WhatsApp.");}
             });whatsapp.setTextSize(12);whatsapp.setGravity(Gravity.CENTER);contacts.addView(whatsapp,new LinearLayout.LayoutParams(-2,dp(36)));
@@ -4450,6 +4451,7 @@ public final class MainActivity extends Activity {
                                 panel.dismiss();
                                 message("Propuesta enviada. El viaje quedó asignado a tu cuenta.");
                                 refreshAfterReservationMutation();
+                                if(item.optBoolean("guest",false))openGuestQuoteCard(item);
                             }else if(BuildConfig.VIA_PRODUCTION){
                                 // Do not re-enable from a rejected write before checking current state.
                                 api("GET","/api/operator/requests",null,(code,bodyText,problem)->{
@@ -4471,6 +4473,23 @@ public final class MainActivity extends Activity {
             });
         });
         return panel;
+    }
+
+    // Retrieve the server's current authorized quote and share link only after the committed change.
+    private void openGuestQuoteCard(JSONObject item){
+        if(BuildConfig.VIA_PREVIEW||BuildConfig.VIA_ONLINE_QA||BuildConfig.VIA_DRIVER_PROFILE_QA||!commercialAvailable()||!item.optBoolean("guest",false))return;
+        final String id=item.optString("id","");
+        if(!id.matches("VIA-[A-Z0-9-]{3,80}"))return;
+        final CommercialShareFlow flow=commercialFlow();
+        api("GET","/api/operator/requests/"+Uri.encode(id)+"/guest-quote-link",null,(status,result,error)->{
+            if(!flow.checkSession())return;
+            if(status!=200){message(error.isEmpty()?"No se pudo preparar el enlace. Podés reintentar desde la reserva.":error);return;}
+            try{
+                JSONObject data=new JSONObject(result),booking=data.getJSONObject("booking");
+                if(!id.equals(booking.optString("id"))||!QuoteShareCard.eligible(booking)||!QuoteShareCard.validLink(booking,data.optString("link")))throw new IllegalArgumentException();
+                QuoteShareCard.show(this,booking,data.getString("link"),flow);
+            }catch(Exception e){message("No se pudo abrir la tarjeta de esta reserva.");}
+        });
     }
 
     private void confirmStatus(JSONObject item,String next,String title) {
@@ -4496,6 +4515,7 @@ public final class MainActivity extends Activity {
             if (status==200) {
                 message("Solicitud actualizada.");
                 refreshAfterReservationMutation();
+                if(item.optBoolean("guest",false)&&"confirmed".equals(patch.optString("status")))openGuestQuoteCard(item);
             } else {
                 message(error.isEmpty()?"No fue posible guardar el cambio.":error);
                 fetchBookings(false);
