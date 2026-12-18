@@ -108,6 +108,11 @@ after=before[:a]+fragment[c:d]+before[b:]
 assert after[:a]==before[:a] and after[after.index(end):]==before[b:]
 assert "'Elegí cómo querés viajar'".encode() in after
 assert before!=after
+# Match the browser QA artifact byte-for-byte: repository fragment has one additional trailing newline.
+boundary=b' function changeStep(n){'
+assert after.count(boundary)==1
+after=after.replace(boundary,b'\n'+boundary,1)
+assert digest(after)=='fd89e9b9f833b06feaffb8e3ed9b916bb75804e56aff0943fcb353dbbdd5fc07'
 app.write_bytes(after)
 sw=candidate/'sw.js';data=sw.read_bytes()
 oldcache=b'via-traslados-v1.2.1-guest-confirmation-premium'
