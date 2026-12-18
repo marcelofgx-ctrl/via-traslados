@@ -98,7 +98,7 @@ export function withGuestAccess(base,schedule=null){
     if(!actor||actor.master||!['admin','driver'].includes(actor.role))return err('Acceso no autorizado',403);
     if(!await serviceOpen(base,req,env,ctx))return err('El servicio está temporalmente fuera de servicio.',503);
     const result=await quoteShareFor(env,actor,share[1]);
-    return result?send(result):err('La cotización no está disponible para compartir.',404);
+    return result?send(result):err('La reserva no está disponible para compartir.',404);
    }catch{return err('No se pudo preparar el enlace seguro.',503);}
   }
   if(staff){
