@@ -1,0 +1,51 @@
+name: Guest quote link verified API and web release
+on:
+  push:
+    branches: [via-guest-quote-links-20261218]
+    paths: ['.github/workflows/via-guest-quote-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: guest-web-release-inventory
+          run-id: 50146536029
+          github-token: ${{ github.token }}
+          path: reviewed-web
+      - name: Verify exact reviewed inputs and install isolated test tools
+        run: |
+          set -euo pipefail
+          git diff --exit-code 762409d6a8e9d4a714084b9c353bd576ebbffb90 HEAD -- backend web tests scripts
+          python3 -m py_compile scripts/via-guest-quote-release.py scripts/via-guest-quote-api-patch.py
+          npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0 playwright@1.57.0
+          npx playwright install --with-deps chromium
+          node --test tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs
+          git worktree add --detach "$RUNNER_TEMP/via-web-tools" 00611bbde4333203e1b2809863099293c572ce83
+      - name: Verify exact API and fresh browser acceptance before guarded pair promotion
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/via-guest-quote-release.py "$RUNNER_TEMP/via-web-tools" "$RUNNER_TEMP/via-guest-quote-links" "$GITHUB_WORKSPACE/reviewed-web/release-inventory.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-quote-link-production-proof
+          path: ${{ runner.temp }}/via-guest-quote-links/deployment.json
+          if-no-files-found: warn
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/via-guest-quote-links"
