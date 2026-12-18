@@ -28,7 +28,7 @@ jobs:
       - name: Verify exact reviewed inputs and install isolated test tools
         run: |
           set -euo pipefail
-          git diff --exit-code 762409d6a8e9d4a714084b9c353bd576ebbffb90 HEAD -- backend web tests scripts
+          git diff --exit-code eea0310c329f956609e6e2bc3cc40fbdf7eff32b HEAD -- backend web tests scripts
           python3 -m py_compile scripts/via-guest-quote-release.py scripts/via-guest-quote-api-patch.py
           npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0 playwright@1.57.0
           npx playwright install --with-deps chromium
