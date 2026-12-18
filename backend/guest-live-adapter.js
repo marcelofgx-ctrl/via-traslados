@@ -2,6 +2,8 @@
 // original authentication, staff permissions, routes, cron or APK distribution.
 import {adminAccess,publicAccess} from './passenger-access.js';
 import {guestIntakeReady,guestRequest} from './passenger-guest.js';
+import {quoteShareFor} from './guest-quote-share.js';
+export {verifyGuestQuoteToken} from './guest-quote-share.js';
 const validId=id=>typeof id==='string'&&/^VIA-[A-Z0-9-]{3,80}$/.test(id);
 const JSON_HEADERS={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 function allowedOrigin(req,env,staff){
@@ -75,7 +77,7 @@ async function annotateGuest(res,env){
 export function withGuestAccess(base,schedule=null){
  if(typeof base?.fetch!=='function')throw Error('Invalid active Worker');
  return {...base,async fetch(req,env,ctx){
-  const path=new URL(req.url).pathname,staff=path==='/api/admin/passenger-access';
+  const path=new URL(req.url).pathname,share=/^\/api\/operator\/requests\/(VIA-[A-Z0-9-]{3,80})\/guest-quote-link$/.exec(path),staff=path==='/api/admin/passenger-access'||Boolean(share);
   const guest=path==='/api/requests/guest',policy=path==='/api/public/passenger-access';
   if(!staff&&!guest&&!policy){
    const res=await base.fetch(req,env,ctx);
@@ -86,6 +88,19 @@ export function withGuestAccess(base,schedule=null){
   if(req.method==='OPTIONS')return send(null,204);
   if(!env.DB)return err('Servicio no disponible',503);
   const ready=guestIntakeReady(env);
+  if(share){
+   if(req.method!=='GET')return err('Método no permitido',405);
+   if(req.headers.has('X-Operator-Key')||!/^Bearer [a-f0-9]{64}$/i.test(req.headers.get('Authorization')||''))return err('Acceso no autorizado',401);
+   try{
+    const proof=await base.fetch(internalGet(req,'/api/staff/me'),env,ctx);
+    if(proof.status!==200)return err('Acceso no autorizado',401);
+    const actor=(await proof.json())?.user;
+    if(!actor||actor.master||!['admin','driver'].includes(actor.role))return err('Acceso no autorizado',403);
+    if(!await serviceOpen(base,req,env,ctx))return err('El servicio está temporalmente fuera de servicio.',503);
+    const result=await quoteShareFor(env,actor,share[1]);
+    return result?send(result):err('La cotización no está disponible para compartir.',404);
+   }catch{return err('No se pudo preparar el enlace seguro.',503);}
+  }
   if(staff){
    const actor=await founder(base,req,env,ctx);
    return adminAccess(req,env,send,err,actor,Boolean(actor),ready);
