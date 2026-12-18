@@ -1,0 +1,31 @@
+name: Guest submission read-only diagnosis
+on:
+  push:
+    branches: [via-guest-submit-diagnosis-20261217]
+    paths: ['.github/workflows/via-guest-submit-diagnosis.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Read policy and aggregate submission evidence without personal data
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import runpy,json
+          p=runpy.run_path('scripts/apk-publish.py')
+          sql=p['sql']
+          print('ACTIVE',p['active'](p['API']),p['active'](p['WEB']))
+          print('POLICY',json.dumps(sql("SELECT setting_key,CASE WHEN setting_value IN ('0','1','\"guest_uy\"','\"registered\"') THEN setting_value ELSE 'unexpected' END AS value,datetime(updated_at,'unixepoch') AS changed_utc FROM service_settings WHERE setting_key IN ('passenger_access_policy','public_web_enabled')")))
+          print('GUEST_COUNTS',json.dumps(sql("SELECT count(*) AS total,coalesce(sum(CASE WHEN datetime(created_at)>=datetime('now','-1 hour') THEN 1 ELSE 0 END),0) AS last_hour,coalesce(sum(CASE WHEN datetime(created_at)>=datetime('now','-10 minutes') THEN 1 ELSE 0 END),0) AS last_ten_minutes,coalesce(sum(CASE WHEN created_at>=datetime('now','-10 minutes') AND datetime(created_at) IS NULL THEN 1 ELSE 0 END),0) AS invalid_timestamp_comparison FROM bookings WHERE email=''")))
+          print('GUEST_EVENT_COUNTS',json.dumps(sql("SELECT count(*) AS guest_with_event FROM bookings b WHERE b.email='' AND EXISTS(SELECT 1 FROM booking_events e WHERE e.booking_id=b.id AND e.new_status='requested')")))
+          print('BOOKINGS_SCHEMA',json.dumps(sql("SELECT name,type,dflt_value FROM pragma_table_info('bookings') WHERE name IN ('email','created_at','status')")))
+          print('POLICY_MATCH',json.dumps(sql("SELECT EXISTS(SELECT 1 FROM service_settings WHERE setting_key='passenger_access_policy' AND setting_value='\"guest_uy\"') AS allowed,EXISTS(SELECT 1 FROM service_settings WHERE setting_key='public_web_enabled' AND setting_value='0') AS closed")))
+          PY
