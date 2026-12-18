@@ -392,9 +392,32 @@ final class CommercialTouchTest {
             if(a!=null)ui(()->{set("staffToken",null);set("staffUserId","");a.finish();return null;});
         }
     }
+    private void quoteCardSynthetic()throws Exception{
+        ui(()->{
+            org.json.JSONObject b=new org.json.JSONObject().put("id","VIA-QUOTE-QA").put("guest",true).put("status","quoted")
+                .put("name","Sofía Ensayo").put("phone","+59899000000").put("origin","Shangrilá, Canelones").put("destination","Aeropuerto de Carrasco")
+                .put("date","2027-01-20").put("time","18:00").put("passengers",1).put("bags",1).put("price",850)
+                .put("route",new org.json.JSONObject().put("distanceKm",2.9).put("durationMinutes",13));
+            String link="https://viatraslados.com/reserva.html?id=VIA-QUOTE-QA#gq=gq1.1893456000."+new String(new char[64]).replace('\0','a');
+            check(QuoteShareCard.eligible(b)&&QuoteShareCard.validLink(b,link),"eligible secure synthetic quote");
+            check(!QuoteShareCard.validLink(b,link.replace("VIA-QUOTE-QA","VIA-OTHER-QA")),"reject different booking link");
+            check(QuoteShareCard.routeMetric(b.optJSONObject("route"),true).equals("2,9 km")&&QuoteShareCard.routeMetric(b.optJSONObject("route"),false).equals("13 min"),"real route labels");
+            check(QuoteShareCard.routeMetric(null,true).equals("Sin estimar"),"missing route cannot fabricate data");
+            Bitmap card=QuoteShareCard.render(b);check(card.getWidth()==1080&&card.getHeight()==1440,"portrait card");
+            CommercialShareFlow flow=new CommercialShareFlow(a,"QA Staff","+59899000000",()->true);
+            File file=flow.write("synthetic-quote.jpg",CommercialShareFlow.image(card,Bitmap.CompressFormat.JPEG));
+            Intent intent=flow.attachment(file,"image/jpeg",QuoteShareCard.caption(b,link));
+            check("image/jpeg".equals(intent.getType())&&intent.getClipData()!=null&&intent.getStringExtra(Intent.EXTRA_TEXT).contains(link),"image and exact link attachment");
+            check((intent.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0,"scoped file grant");
+            check(file.length()>5000,"nonempty real image");file.delete();card.recycle();
+            b.put("status","confirmed");check(QuoteShareCard.title(b).equals("Tu viaje está confirmado"),"confirmation card");
+            return null;
+        });
+    }
     void run()throws Exception{
         try{
             setup();
+            quoteCardSynthetic();
             open("Tarjetas",PERSONAL);
             edit("Número comercial","099 000 000");tap("Confirmar teléfono");
             waitView(PREVIEW);hold("WhatsApp");tap("Volver");hold("WhatsApp");
