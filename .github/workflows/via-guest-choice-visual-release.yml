@@ -1,0 +1,59 @@
+name: Premium identity choice web-only production release
+on:
+  push:
+    branches: [via-guest-submit-diagnosis-20261217]
+    paths: ['.github/workflows/via-guest-choice-visual-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: guest-web-release-inventory
+          run-id: 50146536029
+          github-token: ${{ github.token }}
+          path: reviewed-web
+      - name: Verify successful exact browser QA and release inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,json,urllib.request
+          req=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/50279793123',headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+          with urllib.request.urlopen(req,timeout=20) as r:x=json.load(r)
+          assert x['conclusion']=='success' and x['head_sha']=='9377b92c96bcab6317dae1cf18da03c973ff964e'
+          PY
+          git diff --exit-code 9377b92c96bcab6317dae1cf18da03c973ff964e HEAD -- backend web tests scripts/via-guest-web-patch.cjs scripts/via-guest-live-browser.mjs
+          git diff --exit-code 35f4bb7e85cba187d208ac7030917273c0a0cc1c HEAD -- scripts/via-guest-choice-visual-release.py
+          python3 -m py_compile scripts/via-guest-choice-visual-release.py
+          npm install --no-save --no-audit --no-fund playwright@1.57.0
+          npx playwright install --with-deps chromium
+          git worktree add --detach "$RUNNER_TEMP/via-web-tools" 00611bbde4333203e1b2809863099293c572ce83
+      - name: Verify all 82 assets and stage and promote existing WEB only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/via-guest-choice-visual-release.py "$RUNNER_TEMP/via-web-tools" "$RUNNER_TEMP/via-guest-choice-premium" "$GITHUB_WORKSPACE/reviewed-web/release-inventory.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-choice-premium-production-proof
+          path: ${{ runner.temp }}/via-guest-choice-premium/deployment.json
+          if-no-files-found: warn
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/via-guest-choice-premium"
