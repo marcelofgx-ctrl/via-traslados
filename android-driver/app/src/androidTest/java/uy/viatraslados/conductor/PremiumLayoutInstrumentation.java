@@ -1342,6 +1342,14 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
             StaffSession.Saved saved=StaffSession.read(c);
             require(saved!=null&&saved.actor.equals("qa-actor")&&saved.refresh.equals(refresh),"session restored");
             require(!c.getSharedPreferences("via_active_staff_session_v1",Context.MODE_PRIVATE).getAll().toString().contains(refresh),"no plaintext refresh credential");
+            require(StaffSession.foreground(c)==null,"monitor-only credential must not open UI");
+            require(StaffSession.rememberLogin(c,"qa-actor",refresh),"interactive login is remembered");
+            require(StaffSession.foreground(c)!=null,"foreground session remains eligible for validation");
+            StaffSession.lockUi(c);
+            require(StaffSession.foreground(c)==null,"manual lock survives reopening");
+            require(StaffSession.read(c)!=null,"manual lock does not stop monitor");
+            require(StaffSession.rememberLogin(c,"qa-actor",refresh),"unlock after authenticated sign-in");
+            require(StaffSession.foreground(c)!=null,"reauthenticated account can resume");
             require(new StaffSession.Result(0,"","",null).denied()==false,"network failure must not revoke");
             require(new StaffSession.Result(503,"","",null).denied()==false,"server failure must not revoke");
             require(new StaffSession.Result(401,"","",null).denied(),"expired credential denied");

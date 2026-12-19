@@ -312,9 +312,10 @@ public final class MainActivity extends Activity {
             tab = "solicitudes";
             dashboard();
         } else {
-            loginScreen();
-            // The monitor may retain its encrypted session, but a fresh UI must authenticate.
-            autoBiometricPending=BuildConfig.VIA_PRODUCTION&&BiometricVault.hasBinding(this);
+            if(!resumeVerifiedAccount()){
+                loginScreen();
+                autoBiometricPending=BuildConfig.VIA_PRODUCTION&&BiometricVault.hasBinding(this);
+            }
         }
     }
 
@@ -1479,7 +1480,7 @@ public final class MainActivity extends Activity {
     }
 
     private void rememberActiveSession(){
-        if(BuildConfig.VIA_PRODUCTION&&staffRefreshToken!=null&&!staffUserId.isEmpty()&&StaffSession.save(this,staffUserId,staffRefreshToken))
+        if(BuildConfig.VIA_PRODUCTION&&staffRefreshToken!=null&&!staffUserId.isEmpty()&&StaffSession.rememberLogin(this,staffUserId,staffRefreshToken))
             UpdateCheckJob.schedule(this);
     }
     private void maybeOpenUpdate(){
@@ -1489,38 +1490,75 @@ public final class MainActivity extends Activity {
 
     private void sessionRetryScreen(String detail){
         LinearLayout page=authPage("SESIÓN · VÍA TRASLADOS","Volver a conectar",detail);
-        page.addView(button("Reintentar",true,v->{if(staffToken!=null)fetchBookings(true);else loginScreen();}),new LinearLayout.LayoutParams(-1,dp(48)));
+        page.addView(button("Reintentar",true,v->{if(staffToken!=null)fetchBookings(true);else if(!resumeVerifiedAccount())loginScreen();}),new LinearLayout.LayoutParams(-1,dp(48)));
         spacer(page,10);
         page.addView(button("Usar otra cuenta",false,v->{StaffSession.clear(this);BiometricVault.clear(this);RequestMonitorService.stop(this);loginScreen();}),new LinearLayout.LayoutParams(-1,dp(46)));
     }
 
+    // Cold starts must validate the saved identity online before loading any private view.
+    private boolean resumeVerifiedAccount(){
+        if(!BuildConfig.VIA_PRODUCTION||staffToken!=null||renewingSession)return false;
+        final StaffSession.Saved saved=StaffSession.foreground(this);
+        if(saved==null)return false;
+        autoBiometricPending=false;
+        signInPending();
+        renewingSession=true;
+        final long generation=sessionGeneration;
+        executor.execute(()->{
+            StaffSession.Result result=StaffSession.renewForeground(getApplicationContext(),saved,null);
+            handler.post(()->{
+                if(isDestroyed()||isFinishing()||generation!=sessionGeneration||staffToken!=null)return;
+                renewingSession=false;
+                StaffSession.Saved current=StaffSession.foreground(this);
+                if(result.denied()&&current==null){
+                    if(BiometricVault.belongsTo(this,saved.actor))BiometricVault.clear(this,"Autorización vencida o revocada");
+                    RequestMonitorService.stop(this);RequestMonitorService.clearAlerts(this);
+                    loginScreen();message("Ingresá de nuevo para validar tu cuenta.");return;
+                }
+                if(current==null||!current.actor.equals(saved.actor)){loginScreen();return;}
+                if(!result.ok()||!current.refresh.equals(result.refresh)){
+                    sessionRetryScreen("No pudimos verificar la conexión. Tu sesión se conserva.");return;
+                }
+                applyVerifiedSession(current,result,true);
+            });
+        });
+        return true;
+    }
+    private void applyVerifiedSession(StaffSession.Saved saved,StaffSession.Result result,boolean login){
+        boolean initial=staffToken==null;
+        staffToken=result.token;staffRefreshToken=result.refresh;
+        staffUserId=saved.actor;operatorKey=null;
+        staffRole=result.user.optString("role","driver");
+        staffName=result.user.optString("name","");rememberCommercialContact(result.user);
+        JSONObject caps=result.user.optJSONObject("capabilities");
+        canManageRoles="admin".equals(staffRole)&&caps!=null&&caps.optBoolean("manageTeam",false);
+        adminLoaded=false;loading=false;authFlow=false;
+        if(initial){
+            tab="admin".equals(staffRole)?"administrar":"viajes";restoredSession=true;
+            UpdateCheckJob.schedule(this);
+        }
+        RequestMonitorService.updateToken(staffUserId,staffToken);
+        fetchBookings(login||initial);
+    }
     private void renewStaffSession(boolean login){
         if(!BuildConfig.VIA_PRODUCTION||renewingSession)return;
         // Renewal is permitted only within an already authenticated UI session.
         if(staffToken==null){loginScreen();return;}
         final StaffSession.Saved saved=StaffSession.read(this);
-        if(saved==null){loginScreen();return;}
+        if(saved==null||!saved.actor.equals(staffUserId)){loginScreen();return;}
         final String old=staffToken;
         final long generation=sessionGeneration;
         renewingSession=true;
         lastSessionRenewal=android.os.SystemClock.elapsedRealtime();
         executor.execute(()->{
-            StaffSession.Result result=StaffSession.renew(getApplicationContext(),saved,old);
+            StaffSession.Result result=StaffSession.renewForeground(getApplicationContext(),saved,old);
             handler.post(()->{
                 if(isDestroyed()||isFinishing()||sessionGeneration!=generation)return;
                 renewingSession=false;
                 if(result.ok()){
-                    boolean initial=staffToken==null;
-                    staffToken=result.token;staffRefreshToken=result.refresh;
-                    staffUserId=saved.actor;operatorKey=null;
-                    staffRole=result.user.optString("role","driver");
-                    staffName=result.user.optString("name","");rememberCommercialContact(result.user);
-                    JSONObject caps=result.user.optJSONObject("capabilities");
-                    canManageRoles="admin".equals(staffRole)&&caps!=null&&caps.optBoolean("manageTeam",false);
-                    adminLoaded=false;loading=false;authFlow=false;
-                    if(initial){tab="admin".equals(staffRole)?"administrar":"viajes";restoredSession=true;}
-                    RequestMonitorService.updateToken(staffUserId,staffToken);
-                    fetchBookings(login||initial);
+                    StaffSession.Saved current=StaffSession.foreground(this);
+                    if(current==null||!saved.actor.equals(current.actor)||!current.refresh.equals(result.refresh)){loginScreen();return;}
+                    applyVerifiedSession(current,result,login);
                 }else if(result.denied()){
                     BiometricVault.clear(this,"Sesión operativa revocada por el servidor");
                     RequestMonitorService.stop(this);RequestMonitorService.clearAlerts(this);
@@ -1597,6 +1635,7 @@ public final class MainActivity extends Activity {
                     if(login){
                         if(BuildConfig.VIA_ONBOARD_QA)qaWelcome();
                         else if(BuildConfig.VIA_ONLINE_QA)startQaSession(BuildConfig.VIA_DRIVER_PROFILE_QA?"driver":"admin");
+                        else if(BuildConfig.VIA_PRODUCTION&&staffToken!=null)sessionRetryScreen("No pudimos leer la agenda. Tu sesión se conserva.");
                         else loginScreen();
                     }
                 }
@@ -7572,7 +7611,7 @@ public final class MainActivity extends Activity {
         if(staffToken!=null&&BiometricVault.belongsTo(this,staffUserId)){
             security.addView(settingsAction("lock","Bloquear acceso · conservar huella",0xffe1f2ee,TEAL_DARK,()->{
                 if(tripWatch!=null){message("Finalizá el traslado activo antes de bloquear el acceso.");return;}
-                rememberActiveSession();loginScreen(true);
+                StaffSession.lockUi(this);loginScreen(true);
             }),new LinearLayout.LayoutParams(-1,-2));spacer(security,4);
         }
         security.addView(settingsAction("lock","Cerrar sesión",0xfffff1d8,0xff885b1b,()->closeStaffSession(false)),new LinearLayout.LayoutParams(-1,-2));
