@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
-const [source,candidate,locationDDL]=process.argv.slice(2);
+const [source,candidate,locationDDL,mode]=process.argv.slice(2);
 assert(source&&candidate);
 const baseline=(await import(pathToFileURL(source))).default,worker=(await import(pathToFileURL(candidate))).default;
 const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));
@@ -70,7 +70,7 @@ try{
  assert.equal((await data(policy,{})).json.guestAllowed,true);
  assert.equal((await data(policy,{country:'AR',headers:{'CF-IPCountry':'UY'}})).json.guestAllowed,false);
  assert.equal((await data(guest,{method:'POST',body:trip,country:'AR',headers:{'CF-IPCountry':'UY'}})).status,403);
- const made=await data(guest,{method:'POST',body:trip});assert.equal(made.status,201,JSON.stringify(made.json));assert.equal(made.json.guest,true);assert.equal(made.json.phoneVerified,false);
+ const made=await data(guest,{method:'POST',body:trip,headers:{'Accept-Language':'pt-BR'}});assert.equal(made.status,201,JSON.stringify(made.json));assert.equal(made.json.guest,true);assert.equal(made.json.phoneVerified,false);
  const id=made.json.id,token=made.json.access_token;
  assert.equal(count('bookings'),1);assert.equal(count('customers'),1);assert.equal(db.prepare('SELECT email FROM bookings WHERE id=?').get(id).email,'');
  const sharePath='/api/operator/requests/'+id+'/guest-quote-link';
@@ -94,6 +94,11 @@ try{
  assert.equal((await data(sharePath,{actor:driver,origin:false})).status,404);
  const share=await data(sharePath,{actor:founder,origin:false});
  assert.equal(share.status,200,JSON.stringify(share.json));assert.equal(share.json.booking.price,1200);assert.equal(share.json.booking.name,trip.name);assert.equal(share.json.booking.phone,trip.phone);
+ if(mode==='language'){
+  assert.equal(received.json.booking.language,'pt');
+  assert.equal(share.json.booking.language,'pt');
+  assert.equal(new URL(share.json.link).search,'?id='+id);
+ }
  const shareToken=new URLSearchParams(new URL(share.json.link).hash.slice(1)).get('gq');
  assert.match(shareToken,/^gq1\.\d{10}\.[a-f0-9]{64}$/);
  assert.equal(db.prepare('SELECT access_token_hash FROM bookings WHERE id=?').get(id).access_token_hash,hash(token));
@@ -126,7 +131,7 @@ try{
  const registeredOptions={method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:trip.date,time:'16:00',passengers:1,bags:0}};
  const oldRegistered=await call('/api/requests',{...registeredOptions,body:{...registeredOptions.body,time:'16:30'}},baseline);
  console.log('BASELINE_REGISTERED_STATUS',oldRegistered.status);
- const registered=await data('/api/requests',registeredOptions);
+ const registered=await data('/api/requests',{...registeredOptions,headers:{'Accept-Language':'en-GB'}});
  console.log('CANDIDATE_REGISTERED_STATUS',registered.status);
  assert.equal(oldRegistered.status,201,'Original production Worker must also pass the synthetic registered workflow');
  assert.equal(registered.status,201,JSON.stringify(registered.json));
@@ -136,5 +141,28 @@ try{
  assert.equal((await set(founder,'guest_uy')).status,403);
  assert.equal(captchaCalls,2);
  assert.equal(db.prepare("SELECT count(*) AS n FROM admin_audit WHERE action='passenger-access'").get().n,2);
+ if(mode==='language'){
+  const pref=key=>db.prepare('SELECT setting_value FROM service_settings WHERE setting_key=?').get('passenger_language:'+key)?.setting_value;
+  assert.equal(pref(id),'pt');assert.equal(pref(registered.json.id),'en');
+  assert.equal(db.prepare("SELECT count(*) n FROM service_settings WHERE setting_key GLOB 'passenger_language:*'").get().n,2);
+  env.RESEND_API_KEY='synthetic';env.RESEND_FROM='sender@example.invalid';
+  const sent=[];
+  globalThis.fetch=async(url,opts)=>{
+   if(String(url)==='https://challenges.cloudflare.com/turnstile/v0/siteverify')return Response.json({success:true,action:'otp',hostname:'viatraslados.com'});
+   assert.equal(String(url),'https://api.resend.com/emails');sent.push(JSON.parse(opts.body));
+   return Response.json({id:'synthetic'});
+  };
+  for(const [locale,word] of [['en-GB','verification'],['pt-BR','verificação'],['es-UY','verificación']]){
+   const email='test-'+locale.toLowerCase()+'@example.invalid';
+   const start=await data('/api/auth/start',{method:'POST',headers:{'Accept-Language':locale},body:{email,turnstileToken:'synthetic-value'}});
+   assert.equal(start.status,200);
+   const msg=sent.at(-1);assert.deepEqual(msg.to,[email]);assert(msg.text.includes(word));
+   const code=msg.text.match(/\b\d{6}\b/)[0];
+   const verify=await data('/api/auth/verify',{method:'POST',body:{email,code}});
+   assert.equal(verify.status,200);assert(verify.json.verificationToken);
+  }
+  assert.equal(sent.length,3);
+  console.log('EXACT_WORKER_LANGUAGE_GUEST_REGISTERED_AND_OTP_OK');
+ }
  console.log('EXACT_WORKER_GUEST_AND_REGISTERED_ISOLATION_OK');
 }finally{db.close();}
