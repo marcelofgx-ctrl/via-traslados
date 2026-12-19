@@ -427,10 +427,35 @@ final class CommercialTouchTest {
             return null;
         });
     }
+    // Artificially hold one real background executor task. Foreground confirmation must
+    // remain runnable and show/advance/close the real animated wait on the UI thread.
+    private void reservationWaitRegression()throws Exception{
+        java.util.concurrent.ExecutorService background=(java.util.concurrent.ExecutorService)get("backgroundExecutor");
+        java.util.concurrent.ExecutorService foreground=(java.util.concurrent.ExecutorService)get("executor");
+        java.util.concurrent.CountDownLatch entered=new java.util.concurrent.CountDownLatch(1), release=new java.util.concurrent.CountDownLatch(1), priority=new java.util.concurrent.CountDownLatch(1);
+        background.execute(()->{entered.countDown();try{release.await(5,java.util.concurrent.TimeUnit.SECONDS);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}});
+        OperationWait wait=null;
+        try{
+            check(entered.await(2,java.util.concurrent.TimeUnit.SECONDS),"background task held");
+            wait=ui(()->new OperationWait(a,"Verificando estado de la reserva…"));
+            final OperationWait active=wait;
+            ui(()->{check(active.isShowing()&&active.spinner.isIndeterminate()&&active.spinner.isShown(),"visible animated confirmation feedback");
+                check(active.status.getText().toString().contains("Verificando"),"verification phase");
+                active.phase("Guardando cambio de estado…");
+                check(active.status.getText().toString().contains("Guardando"),"saving phase");return null;});
+            foreground.execute(priority::countDown);
+            check(priority.await(2,java.util.concurrent.TimeUnit.SECONDS),"foreground not blocked by background fetch");
+            check(release.getCount()==1,"foreground completed while background still held");
+        }finally{
+            release.countDown();
+            if(wait!=null){final OperationWait active=wait;ui(()->{active.close();check(!active.isShowing(),"wait closes after result");return null;});}
+        }
+    }
     void run()throws Exception{
         try{
             setup();
             quoteCardSynthetic();
+            reservationWaitRegression();
             open("Tarjetas",PERSONAL);
             edit("Número comercial","099 000 000");tap("Confirmar teléfono");
             waitView(PREVIEW);hold("WhatsApp");tap("Volver");hold("WhatsApp");

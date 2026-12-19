@@ -56,6 +56,12 @@ public final class MainActivity extends Activity {
     private static final int LIGHT = Color.rgb(247, 250, 248);
     private static final int ORANGE = Color.rgb(211, 110, 43);
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    // Background snapshots and route estimates must never queue in front of a deliberate write.
+    private final ExecutorService backgroundExecutor = Executors.newSingleThreadExecutor();
+    private final okhttp3.OkHttpClient apiClient = new okhttp3.OkHttpClient.Builder()
+        .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(16, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LinearLayout root;
     private DriverProfileFlow driverProfile;
@@ -211,6 +217,7 @@ public final class MainActivity extends Activity {
     private String requestSearch = "";
     private boolean requestSearchVisible = false;
     private boolean loading = false;
+    private long reservationMutationGeneration=0;
     private long bookingSyncAt=0;
     private String bookingSyncState="initial";
     private TextView bookingSyncLabel;
@@ -231,9 +238,10 @@ public final class MainActivity extends Activity {
     private long versionRequestGeneration;
     private Dialog liveTripNotice;
     private TripWatch tripWatch;
+    private OperationWait guestCardWait;
     private static final class TripWatch {
         final Dialog panel;final String id,state,assignment,account;final long scheduleRevision;final String scheduleDate,scheduleTime;final boolean quoting,canQuote,canRelease;
-        Dialog confirmation;Button submit;TextView info;boolean sending=false;
+        Dialog confirmation;Button submit;TextView info;boolean sending=false;OperationWait wait;
         TripWatch(Dialog p,JSONObject item,String account,boolean quoting){
             panel=p;id=item.optString("id","");state=item.optString("status","");assignment=item.optString("assignedDriverId","");
             this.account=account;this.quoting=quoting;scheduleRevision=ScheduleAlert.revision(item);scheduleDate=item.optString("date");scheduleTime=item.optString("time");canQuote=item.optBoolean("canQuote",false);canRelease=item.optBoolean("canRelease",false);
@@ -377,6 +385,8 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(advanceRequestAlerts);
         handler.removeCallbacks(monitorStatusTick);
         handler.removeCallbacks(initialPermissionsGuide);
+        if(guestCardWait!=null){guestCardWait.close();guestCardWait=null;}
+        backgroundExecutor.shutdownNow();
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -1401,6 +1411,12 @@ public final class MainActivity extends Activity {
 
     private interface Done { void call(int status, String body, String error); }
     private void api(String method, String path, JSONObject payload, Done done) {
+        apiOn(executor,method,path,payload,done,null);
+    }
+    private void apiBackground(String method,String path,JSONObject payload,Done done){
+        apiOn(backgroundExecutor,method,path,payload,done,null);
+    }
+    private void apiOn(ExecutorService lane,String method,String path,JSONObject payload,Done done,Runnable stale){
         if (BuildConfig.VIA_PREVIEW) {
             handler.post(() -> {
                 if (isFinishing()) return;
@@ -1417,7 +1433,7 @@ public final class MainActivity extends Activity {
         final String key = operatorKey;
         final String token = staffToken;
         final long generation=sessionGeneration;
-        executor.execute(() -> {
+        lane.execute(() -> {
             int status = 0;
             String result = "";
             String error = "";
@@ -1433,11 +1449,9 @@ public final class MainActivity extends Activity {
                     okhttp3.RequestBody body = okhttp3.RequestBody.create(payload.toString(), media);
                     builder.method(method, body);
                 } else builder.get();
-                okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
-                    .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(16, java.util.concurrent.TimeUnit.SECONDS)
-                    .build();
-                try (okhttp3.Response response = client.newCall(builder.build()).execute()) {
+                okhttp3.Call call=apiClient.newCall(builder.build());
+                if(stale!=null)call.timeout().timeout(20,java.util.concurrent.TimeUnit.SECONDS);
+                try (okhttp3.Response response = call.execute()) {
                     status = response.code();
                     okhttp3.ResponseBody reply = response.body();
                     if (reply != null) {
@@ -1456,7 +1470,11 @@ public final class MainActivity extends Activity {
             final int code = status;
             final String body = result;
             final String err = error;
-            handler.post(() -> { if (!isFinishing()&&!isDestroyed()&&generation==sessionGeneration&&java.util.Objects.equals(token,staffToken)&&java.util.Objects.equals(key,operatorKey)) done.call(code, body, err); });
+            handler.post(() -> {
+                if(isFinishing()||isDestroyed())return;
+                if(generation==sessionGeneration&&java.util.Objects.equals(token,staffToken)&&java.util.Objects.equals(key,operatorKey))done.call(code,body,err);
+                else if(stale!=null)stale.run(); // UI cleanup only; never deliver the old account's data.
+            });
         });
     }
 
@@ -1517,13 +1535,21 @@ public final class MainActivity extends Activity {
     // A successful reservation mutation is not a new login. Keep the current UI/session
     // through a transient read failure; a real server-side revocation is still enforced.
     private void refreshAfterReservationMutation(){
+        reservationMutationGeneration++;
         fetchBookings(false);
     }
 
     private void fetchBookings(boolean login) {
         if ((operatorKey == null && staffToken == null) || loading || renewingSession) return;
         loading = true;bookingSyncState="loading";renderBookingSync();
-        api("GET", "/api/operator/requests", null, (status, result, error) -> handleBookingsReply(login,status,result,error));
+        final long mutationGeneration=reservationMutationGeneration;
+        Done reply=(status,result,error)->{
+            // An old read in flight must not publish a stale state after a confirmed write.
+            if(mutationGeneration!=reservationMutationGeneration){loading=false;fetchBookings(login);return;}
+            handleBookingsReply(login,status,result,error);
+        };
+        if(login)api("GET","/api/operator/requests",null,reply);
+        else apiBackground("GET","/api/operator/requests",null,reply);
     }
 
     private void handleBookingsReply(boolean login,int status,String result,String error){
@@ -3041,7 +3067,7 @@ public final class MainActivity extends Activity {
         if(routeFailures.containsKey(id)){showRouteState(id);return;}
         routeStarted.add(id);
         showRouteState(id);
-        api("GET","/api/operator/requests/"+Uri.encode(id)+"/route",null,(status,body,error)->{
+        apiBackground("GET","/api/operator/requests/"+Uri.encode(id)+"/route",null,(status,body,error)->{
             routeStarted.remove(id);
             if(status==200){
                 try {
@@ -3807,12 +3833,14 @@ public final class MainActivity extends Activity {
                     if(!panel.isShowing())return;
                     try{
                         JSONObject patch=new JSONObject().put("status",finalState);
-                        api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,(code,result,error)->{
-                            if(!pickupWatch.account.equals(staffUserId))return;
+                        tripWaitPhase(pickupWatch,"Guardando cambio de estado…");
+                        operationApi(pickupWatch,"PATCH","/api/operator/requests/"+Uri.encode(id),patch,(code,result,error)->{
+                            if(!pickupWatch.account.equals(staffUserId)){finishTripWait(pickupWatch,false);return;}
+                            finishTripWait(pickupWatch,false);
                             if(code==200){if(pickupWatch.submit instanceof SlideConfirmButton)((SlideConfirmButton)pickupWatch.submit).showConfirmed();TripConfirmation.play(this);new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(!pickupWatch.account.equals(staffUserId))return;panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");refreshAfterReservationMutation();if(item.optBoolean("guest",false))openGuestQuoteCard(item,finalState);},330);}
-                            else{pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message(error.isEmpty()?"No se confirmó el cambio. Actualizá el viaje.":error);fetchBookings(false);}
+                            else{message(error.isEmpty()?"No se confirmó el cambio. Actualizá el viaje antes de reintentar.":error);panel.dismiss();refreshAfterReservationMutation();}
                         });
-                    }catch(Exception ex){pickupWatch.sending=false;if(pickupWatch.submit!=null)pickupWatch.submit.setEnabled(true);message("No se pudo registrar el cambio.");}
+                    }catch(Exception ex){finishTripWait(pickupWatch,true);message("No se pudo registrar el cambio.");}
                 }));
                 pickupWatch.submit=slider;
                 if("en_route".equals(finalState))pickupPreparation(panel,footer,item,slider);else footer.addView(slider,new LinearLayout.LayoutParams(-1,dp(62)));
@@ -4007,12 +4035,14 @@ public final class MainActivity extends Activity {
         } catch(Exception e) { message("No fue posible abrir el mapa."); }
     }
 
-    private TripWatch watchTrip(Dialog panel,JSONObject item,boolean quoting){
+    private TripWatch watchTrip(Dialog panel,JSONObject item,boolean quoting){return watchTrip(panel,item,quoting,true);}
+    private TripWatch watchTrip(Dialog panel,JSONObject item,boolean quoting,boolean refreshOnOpen){
         clearTripWatch();
         TripWatch w=new TripWatch(panel,item,staffUserId,quoting);
         if(!BuildConfig.VIA_PRODUCTION)return w;
         tripWatch=w;
         panel.setOnDismissListener(ignored->{
+            finishTripWait(w,false);
             if(tripWatch==w){
                 tripWatch=null;
                 if(w.confirmation!=null)w.confirmation.dismiss();
@@ -4020,12 +4050,12 @@ public final class MainActivity extends Activity {
             }
         });
         handler.removeCallbacks(poll);
-        if(visible){handler.postDelayed(poll,5000);fetchBookings(false);}
+        if(visible){handler.postDelayed(poll,5000);if(refreshOnOpen)fetchBookings(false);}
         return w;
     }
     private void clearTripWatch(){
         TripWatch w=tripWatch;tripWatch=null;
-        if(w!=null){if(w.confirmation!=null)w.confirmation.dismiss();w.panel.dismiss();}
+        if(w!=null){finishTripWait(w,false);if(w.confirmation!=null)w.confirmation.dismiss();w.panel.dismiss();}
     }
     private JSONObject findTrip(JSONArray rows,String id){
         if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&id.equals(r.optString("id")))return r;}
@@ -4045,7 +4075,7 @@ public final class MainActivity extends Activity {
     }
     private void invalidateTrip(TripWatch w,int result){
         if(tripWatch!=w)return;
-        if(w.submit!=null)w.submit.setEnabled(false);
+        finishTripWait(w,false);if(w.submit!=null)w.submit.setEnabled(false);
         tripWatch=null;
         if(w.confirmation!=null)w.confirmation.dismiss();
         w.panel.dismiss();
@@ -4064,23 +4094,40 @@ public final class MainActivity extends Activity {
         notice.setOnDismissListener(dialog->{if(liveTripNotice==notice)liveTripNotice=null;scheduleRequestAlerts();});
         notice.show();
     }
+    private void beginTripWait(TripWatch w,String phase){
+        w.sending=true;if(w.submit!=null)w.submit.setEnabled(false);
+        if(w.wait==null)w.wait=new OperationWait(this,phase);else w.wait.phase(phase);
+    }
+    private void tripWaitPhase(TripWatch w,String phase){if(w.wait!=null)w.wait.phase(phase);}
+    private void finishTripWait(TripWatch w,boolean enable){
+        if(w.wait!=null){w.wait.close();w.wait=null;}
+        w.sending=false;if(enable&&w.submit!=null)w.submit.setEnabled(true);
+    }
+    private void operationApi(TripWatch w,String method,String path,JSONObject payload,Done done){
+        apiOn(executor,method,path,payload,done,()->{
+            if(tripWatch!=w)return;
+            finishTripWait(w,false);w.panel.dismiss();
+            message("La sesión cambió. Actualizá la reserva y verificá su estado antes de reintentar.");
+            fetchBookings(false);
+        });
+    }
     private void withFreshTrip(TripWatch w,Runnable action){
         if(!BuildConfig.VIA_PRODUCTION){action.run();return;}
         if(tripWatch!=w||!w.panel.isShowing()||w.sending||!w.account.equals(staffUserId))return;
-        w.sending=true;if(w.submit!=null)w.submit.setEnabled(false);
-        api("GET","/api/operator/requests",null,(status,response,error)->{
-            if(tripWatch!=w||!w.panel.isShowing()||!w.account.equals(staffUserId))return;
+        beginTripWait(w,"Verificando estado de la reserva…");
+        operationApi(w,"GET","/api/operator/requests",null,(status,response,error)->{
+            if(tripWatch!=w||!w.panel.isShowing()||!w.account.equals(staffUserId)){finishTripWait(w,false);return;}
             if(status!=200){
-                w.sending=false;if(w.submit!=null)w.submit.setEnabled(true);
+                finishTripWait(w,true);
                 message("No se pudo verificar el estado. No se envió ningún cambio. Intentá nuevamente.");return;
             }
             try{
                 JSONArray fresh=new JSONArray(response);JSONObject current=findTrip(fresh,w.id);
                 int result=tripGuard(w,current);
-                if(result!=LiveTripGuard.OK){bookings=fresh;w.sending=false;invalidateTrip(w,result);return;}
-                if(!visible){w.sending=false;if(w.submit!=null)w.submit.setEnabled(true);return;}
+                if(result!=LiveTripGuard.OK){bookings=fresh;invalidateTrip(w,result);return;}
+                if(!visible){finishTripWait(w,true);return;}
                 action.run();
-            }catch(Exception e){w.sending=false;if(w.submit!=null)w.submit.setEnabled(true);message("No se pudo verificar la solicitud. No se envió ningún cambio.");}
+            }catch(Exception e){finishTripWait(w,true);message("No se pudo verificar la solicitud. No se envió ningún cambio.");}
         });
     }
     private void styleQuoteBand(LinearLayout band,boolean selected){
@@ -4443,18 +4490,21 @@ public final class MainActivity extends Activity {
                         if(selectedExtras!=null)patch.put("quoteExtras",selectedExtras);
                         if(selectedReturn!=null)patch.put("returnLink",selectedReturn);
                         if(selectedReferral)patch.put("referralAcknowledged",true);
-                        api("PATCH","/api/operator/requests/"+Uri.encode(id),patch,
+                        tripWaitPhase(watch,"Enviando propuesta…");
+                        operationApi(watch,"PATCH","/api/operator/requests/"+Uri.encode(id),patch,
                             (status,result,error)->{
-                            if((BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)&&tripWatch!=watch)return;
-                            watch.sending=false;
+                            if((BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)&&tripWatch!=watch){finishTripWait(watch,false);return;}
                             if(status==200){
+                                finishTripWait(watch,false);
                                 panel.dismiss();
                                 message("Propuesta enviada. El viaje quedó asignado a tu cuenta.");
-                                refreshAfterReservationMutation();
                                 if(item.optBoolean("guest",false))openGuestQuoteCard(item,"quoted");
+                                refreshAfterReservationMutation();
                             }else if(BuildConfig.VIA_PRODUCTION){
                                 // Do not re-enable from a rejected write before checking current state.
-                                api("GET","/api/operator/requests",null,(code,bodyText,problem)->{
+                                tripWaitPhase(watch,"Verificando resultado…");
+                                operationApi(watch,"GET","/api/operator/requests",null,(code,bodyText,problem)->{
+                                    finishTripWait(watch,false);
                                     if(tripWatch!=watch)return;
                                     if(code==200)try{
                                         JSONArray fresh=new JSONArray(bodyText);
@@ -4466,9 +4516,9 @@ public final class MainActivity extends Activity {
                                     message(error.isEmpty()?"No se pudo confirmar el envío. Revisá el estado del traslado.":error);
                                     fetchBookings(false);
                                 });
-                            }else{submit.setEnabled(true);message(error);fetchBookings(false);}
+                            }else{finishTripWait(watch,true);message(error);fetchBookings(false);}
                         });
-                    }catch(Exception e){watch.sending=false;submit.setEnabled(true);message("No se pudo enviar la cotización.");}
+                    }catch(Exception e){finishTripWait(watch,true);message("No se pudo enviar la cotización.");}
                 });
             });
         });
@@ -4481,9 +4531,12 @@ public final class MainActivity extends Activity {
         if(BuildConfig.VIA_PREVIEW||BuildConfig.VIA_ONLINE_QA||BuildConfig.VIA_DRIVER_PROFILE_QA||!commercialAvailable()||!item.optBoolean("guest",false))return;
         final String id=item.optString("id","");
         if(!id.matches("VIA-[A-Z0-9-]{3,80}"))return;
+        if(!visible||guestCardWait!=null)return;
         final CommercialShareFlow flow=commercialFlow();
-        api("GET","/api/operator/requests/"+Uri.encode(id)+"/guest-quote-link",null,(status,result,error)->{
-            if(!flow.checkSession())return;
+        final OperationWait wait=new OperationWait(this,"Preparando tarjeta de WhatsApp…");guestCardWait=wait;
+        apiOn(executor,"GET","/api/operator/requests/"+Uri.encode(id)+"/guest-quote-link",null,(status,result,error)->{
+            wait.close();if(guestCardWait!=wait)return;guestCardWait=null;
+            if(!visible||!flow.checkSession())return;
             if(status!=200){message(error.isEmpty()?"No se pudo preparar el enlace. Podés reintentar desde la reserva.":error);return;}
             try{
                 JSONObject data=new JSONObject(result),booking=data.getJSONObject("booking");
@@ -4492,7 +4545,7 @@ public final class MainActivity extends Activity {
                 if(expectedState!=null&&!expectedState.equals(booking.optString("status"))){message("El estado cambió. Compartí la tarjeta actual desde el detalle.");return;}
                 QuoteShareCard.show(this,booking,link,flow);
             }catch(Exception e){message("No se pudo abrir la tarjeta de esta reserva.");}
-        });
+        },()->{wait.close();if(guestCardWait==wait)guestCardWait=null;});
     }
 
     private void confirmStatus(JSONObject item,String next,String title) {
@@ -4501,28 +4554,27 @@ public final class MainActivity extends Activity {
           .setNegativeButton("Volver",null)
           .setPositiveButton("Confirmar",null).create();
         dialog.show();
-        TripWatch watch=watchTrip(dialog,item,false);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        TripWatch watch=watchTrip(dialog,item,false,false);
+        watch.submit=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        watch.submit.setOnClickListener(v->{
             withFreshTrip(watch,()->{
                 try{
                     JSONObject patch=new JSONObject().put("status",next);
-                    dialog.dismiss();change(item,patch);
-                }catch(Exception e){watch.sending=false;message("No se pudo preparar la solicitud.");}
+                    tripWaitPhase(watch,"Guardando cambio de estado…");
+                    operationApi(watch,"PATCH","/api/operator/requests/"+Uri.encode(watch.id),patch,(status,result,error)->{
+                        finishTripWait(watch,false);
+                        dialog.dismiss();
+                        if(status==200){
+                            message("confirmed".equals(next)?"Servicio confirmado.":"Solicitud actualizada.");
+                            if(item.optBoolean("guest",false)&&QuoteShareCard.supports(next))openGuestQuoteCard(item,next);
+                            refreshAfterReservationMutation();
+                        }else{
+                            message("No se pudo confirmar el resultado. Actualizá y verificá el estado antes de reintentar."+(error.isEmpty()?"":" "+error));
+                            refreshAfterReservationMutation();
+                        }
+                    });
+                }catch(Exception e){finishTripWait(watch,true);message("No se pudo preparar la solicitud.");}
             });
-        });
-    }
-
-    private void change(JSONObject item,JSONObject patch) {
-        String path="/api/operator/requests/" + Uri.encode(item.optString("id"));
-        api("PATCH",path,patch,(status,result,error)->{
-            if (status==200) {
-                message("Solicitud actualizada.");
-                refreshAfterReservationMutation();
-                if(item.optBoolean("guest",false)&&QuoteShareCard.supports(patch.optString("status")))openGuestQuoteCard(item,patch.optString("status"));
-            } else {
-                message(error.isEmpty()?"No fue posible guardar el cambio.":error);
-                fetchBookings(false);
-            }
         });
     }
 
