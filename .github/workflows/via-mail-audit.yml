@@ -1,0 +1,51 @@
+name: Vía · Correos de reservas y hoteles · Diagnóstico sin envíos
+on:
+  push:
+    branches: [via-mail-audit-20261219]
+    paths: ['.github/workflows/via-mail-audit.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify reviewed source and run isolated regression
+        run: |
+          set -euo pipefail
+          git diff --exit-code 738772cfec33b2806e9f38e5dd3a5d31c2223976 HEAD -- backend web tests scripts
+          python3 -m py_compile scripts/via-receipts-diagnostic.py
+          node --check scripts/via-receipts-build.cjs
+      - name: Comprobar indicadores de la reserva de prueba sin datos de contacto
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/via-receipts-diagnostic.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mail-check
+          path: ${{ runner.temp }}/result.json
+          retention-days: 1
+          if-no-files-found: error
+      - name: Ensayo local sin credenciales ni envíos, sin publicar
+        if: always() && !cancelled()
+        run: |
+          set -euo pipefail
+          git diff --exit-code 738772cfec33b2806e9f38e5dd3a5d31c2223976 HEAD -- backend web tests scripts
+          npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0
+          node --test tests/passenger-receipts.test.mjs tests/passenger-language-api.test.mjs tests/trip-notices.test.mjs tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs tests/guest-lifecycle.test.mjs tests/guest-quote-canonical.test.cjs tests/commercial-*.test.mjs
+          dir="$RUNNER_TEMP/via-receipts"
+          node scripts/via-receipts-build.cjs "$dir/baseline.mjs" "$dir/candidate.mjs"
+          node tests/guest-lifecycle-api-exact.mjs "$dir/baseline.mjs" "$dir/candidate.mjs" "$dir/locations.json" receipts
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/via-receipts"
