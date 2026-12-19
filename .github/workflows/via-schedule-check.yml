@@ -63,8 +63,7 @@ jobs:
           if not info['knownOwner']:
               assert prior
           actor="(SELECT updated_by FROM service_settings WHERE setting_key='passenger_access_policy')" if info['knownOwner'] else "(SELECT driver_id FROM driver_assignments WHERE booking_id=?)"
-          summary=query("""SELECT
-            COUNT(*) conflicts,
+          summary=query("""SELECT COUNT(*) conflicts,
             COUNT(CASE WHEN other.id=? THEN 1 END) prior,
             COUNT(CASE WHEN other.status='quoted' THEN 1 END) offers,
             COUNT(CASE WHEN other.status='requested' THEN 1 END) assignedRequests,
