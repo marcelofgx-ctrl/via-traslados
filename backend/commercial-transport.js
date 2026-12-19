@@ -1,5 +1,3 @@
-// Isolated Gmail MIME transport. No route calls this module yet.
-// Only server-owned, validated assets can be passed by a future confirmation route.
 const enc=new TextEncoder();
 const EMAIL='via.traslados.uy@gmail.com';
 const TOKEN='https://oauth2.googleapis.com/token';
@@ -49,16 +47,34 @@ export function buildCommercialMime({email,subject,text,html,assets=[]}){
  ].join(EOL);
  return base64(enc.encode(raw)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 }
+export class CommercialAuthorizationRequired extends Error {}
+async function commercialIdentity(env,refreshToken,fetcher){
+ if(env.GMAIL_SENDER_EMAIL!==EMAIL||!refreshToken)throw Error('Gmail not configured');
+ const tok=await fetcher(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,client_secret:env.GMAIL_CLIENT_SECRET,refresh_token:refreshToken,grant_type:'refresh_token'}).toString(),redirect:'manual'});
+ if(!tok.ok){
+   const reason=await tok.json().catch(()=>({}));
+   if((tok.status===400||tok.status===401)&&reason?.error==='invalid_grant')throw new CommercialAuthorizationRequired('Gmail reauthorization required');
+   throw Error('Gmail token unavailable');
+ }
+ const token=await tok.json();if(typeof token.access_token!=='string'||!token.access_token)throw Error('Gmail token unavailable');
+ if(typeof token.scope==='string'&&!token.scope.split(/\s+/).some(s=>['https://www.googleapis.com/auth/gmail.send','https://www.googleapis.com/auth/gmail.compose','https://www.googleapis.com/auth/gmail.modify','https://mail.google.com/'].includes(s)))throw new CommercialAuthorizationRequired('Gmail reauthorization required');
+ const user=await fetcher(USERINFO,{headers:{Authorization:'Bearer '+token.access_token},redirect:'manual'});
+ if(!user.ok)throw Error('Could not validate sender');
+ const u=await user.json();if(u.email!==EMAIL||u.email_verified!==true)throw Error('Sender mismatch');
+ return token;
+}
+// A founder may check identity and reported scope without preparing or submitting a message.
+export async function checkCommercialPermission(env,refreshToken,fetcher=fetch){
+ try{
+   const token=await commercialIdentity(env,refreshToken,fetcher);
+   return token.scope?'verified':'identity_only';
+ }catch(e){return e instanceof CommercialAuthorizationRequired?'reconnect':'unavailable';}
+}
 async function commercialTransport(env,refreshToken,raw,fetcher,asDraft){
  // The caller must authorize one explicit reviewed proposal. No retry after an
  // ambiguous submission; reconciliation must be manual, avoiding duplicates.
  if(env.GMAIL_SENDER_EMAIL!==EMAIL||typeof refreshToken!=='string'||!refreshToken||typeof raw!=='string'||!raw||!/^[A-Za-z0-9_-]+$/.test(raw))throw Error('Gmail not configured');
- const tok=await fetcher(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,client_secret:env.GMAIL_CLIENT_SECRET,refresh_token:refreshToken,grant_type:'refresh_token'}).toString(),redirect:'manual'});
- if(!tok.ok)throw Error('Gmail reauthorization required');
- const token=await tok.json();if(typeof token.access_token!=='string'||!token.access_token)throw Error('Gmail token unavailable');
- const user=await fetcher(USERINFO,{headers:{Authorization:'Bearer '+token.access_token},redirect:'manual'});
- if(!user.ok)throw Error('Could not validate sender');
- const u=await user.json();if(u.email!==EMAIL||u.email_verified!==true)throw Error('Sender mismatch');
+ const token=await commercialIdentity(env,refreshToken,fetcher);
  const sent=await fetcher(asDraft?DRAFT:SEND,{method:'POST',headers:{Authorization:'Bearer '+token.access_token,'Content-Type':'application/json'},body:JSON.stringify(asDraft?{message:{raw}}:{raw}),redirect:'manual'});
  if(!sent.ok)throw Error(asDraft?'Gmail did not confirm draft creation; do not retry automatically':'Gmail did not confirm submission; do not retry automatically');
  const result=await sent.json();if(typeof result.id!=='string'||!result.id)throw Error('Gmail result unconfirmed');

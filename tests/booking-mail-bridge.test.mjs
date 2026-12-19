@@ -1,0 +1,62 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {receipt} from '../backend/passenger-notification.mjs';
+import {wrap as withReceipts,drain} from '../backend/booking-mail-bridge.mjs';
+import {seal} from '../backend/commercial-gmail.js';
+const id='VIA-TEST-001';
+const kinds=['requested','quoted','accepted','confirmed'];
+const row={id,email:'client@example.invalid',customer_name:'<User>',origin:'Café A&B',destination:'Destino',trip_date:'2027-03-21',trip_time:'18:00',price_uyu:1240};
+const file=p=>readFileSync(new URL('../backend/'+p,import.meta.url),'utf8');
+function fixture(email=row.email){
+ const db=new DatabaseSync(':memory:');
+ db.exec(file('schema.sql'));db.exec(file('migrations/012_commercial_gmail.sql'));db.exec(file('migrations/013_trip_notices.sql'));
+ db.exec(readFileSync(new URL('fixtures/mail-triggers.sql',import.meta.url),'utf8'));
+ db.exec("INSERT INTO service_settings(setting_key,setting_value) VALUES('trip_status_gmail','1')");
+ db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash) VALUES(?,?,'000',?,?,?,?,?,1,0,'test')").run(id,row.customer_name,email,row.origin,row.destination,row.trip_date,row.trip_time);
+ const env={GMAIL_SENDER_EMAIL:'via.traslados.uy@gmail.com',GMAIL_TOKEN_KEY:'b'.repeat(64),DB:{prepare(sql){return{bind(...args){this.args=args;return this},async first(){return db.prepare(sql).get(...(this.args||[]))},async run(){return db.prepare(sql).run(...(this.args||[]))}}}}};
+ return {env,db};
+}
+for(const lang of ['es','en','pt'])test('Four different passenger messages in '+lang,()=>{
+ const messages=kinds.map(k=>receipt(row,k,lang));
+ assert.equal(new Set(messages.map(m=>m.subject)).size,4);
+ assert(!messages[0].text.includes('UYU'));assert(messages.slice(1).every(m=>m.text.includes('UYU')));
+ for(const mail of messages){
+  assert.deepEqual(mail.to,[row.email]);assert(mail.text.includes('18:00 (Uruguay)'));
+  assert(mail.html.includes('Café A&amp;B'));assert(!mail.html.includes('<User>'));
+  assert(mail.text.includes('/mis-reservas?lang='+lang));assert(!mail.text.includes('access_token'));
+ }
+ assert(messages[2].text.includes(({es:'Falta la confirmación',en:'when the driver confirms',pt:'ainda precisa confirmar'})[lang]));
+});
+test('WhatsApp lookup preserves access restrictions and does not unmask a passenger',async()=>{
+ const {env,db}=fixture();
+ const call=(list,status=200)=>withReceipts({fetch:async()=>Response.json(list,{status})}).fetch(new Request('https://example.invalid/api/operator/requests?noticeFor='+id),env,{});
+ assert.equal((await call({},403)).status,403);
+ for(const phone of [null,'','hidden'])assert.deepEqual(await (await call([{id,phone}])).json(),[{id,phone}]);
+ assert.deepEqual(await (await call([{id,phone:'000'}])).json(),[{id,phone:'000',guest:false,language:'es'}]);
+ db.close();
+});
+for(const mode of ['race','denied','uncertain','guest','hidden','disabled','later-state'])test('original Gmail queue '+mode,async t=>{
+ const {env,db}=fixture(mode==='guest'?'':row.email);
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ if(mode==='hidden')db.prepare("INSERT INTO service_settings(setting_key,setting_value) VALUES(?,'1')").run('reservation_soft_delete:'+id);
+ if(mode==='disabled')db.exec("UPDATE service_settings SET setting_value='0' WHERE setting_key='trip_status_gmail'");
+ if(mode==='later-state')db.exec("UPDATE trip_status_mail SET kind='arrived'");
+ let submissions=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('oauth2.'))return mode==='denied'?Response.json({error:'invalid_grant'},{status:400}):Response.json({access_token:'mock'});
+  if(url.includes('openidconnect'))return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
+  assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  submissions++;
+  if(mode==='uncertain')throw Error('lost response');
+  return Response.json({id:'mock'});
+ });
+ await Promise.all([drain(env),drain(env)]);
+ await drain(env);
+ const r=db.prepare('SELECT state,attempts FROM trip_status_mail').get();
+ assert.equal(r.state,({race:'accepted',denied:'pending',uncertain:'uncertain',disabled:'pending'})[mode]||'skipped');
+ assert.equal(r.attempts,mode==='disabled'?0:1);
+ assert.equal(submissions,['race','uncertain'].includes(mode)?1:0);
+ db.close();
+});

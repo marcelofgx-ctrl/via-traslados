@@ -14,6 +14,7 @@ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../backend/s
 if(!db.prepare('PRAGMA table_info(booking_quotes)').all().some(c=>c.name==='expected_schedule_revision'))db.exec('ALTER TABLE booking_quotes ADD COLUMN expected_schedule_revision INTEGER NOT NULL DEFAULT 0');
 for(const migration of ['010_operational_gate.sql','011_operational_enforcement.sql','014_booking_schedule_changes.sql'])db.exec(readFileSync(new URL('../backend/migrations/'+migration,import.meta.url),'utf8'));
 const ddl=JSON.parse(readFileSync(locationDDL,'utf8'));assert.equal(ddl.name,'booking_locations');assert(/^CREATE TABLE/i.test(ddl.sql));db.exec(ddl.sql);
+
 const hash=s=>createHash('sha256').update(s).digest('hex');
 function prepare(sql,args=[]){
  return {bind(...a){return prepare(sql,a);},async first(col){try{const r=db.prepare(sql).get(...args);return col?r?.[col]:r??null;}catch(e){console.error('SYNTHETIC_SQL_ERROR',String(e.message));throw e;}},async all(){try{return{results:db.prepare(sql).all(...args)};}catch(e){console.error('SYNTHETIC_SQL_ALL_ERROR',e.message);throw e;}},async run(){try{return{success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}catch(e){console.error('SYNTHETIC_SQL_RUN_ERROR',e.message);throw e;}}};
@@ -94,7 +95,7 @@ try{
  assert.equal((await data(sharePath,{actor:driver,origin:false})).status,404);
  const share=await data(sharePath,{actor:founder,origin:false});
  assert.equal(share.status,200,JSON.stringify(share.json));assert.equal(share.json.booking.price,1200);assert.equal(share.json.booking.name,trip.name);assert.equal(share.json.booking.phone,trip.phone);
- if(mode==='language'){
+ if(mode==='language'||mode==='gmail'){
   assert.equal(received.json.booking.language,'pt');
   assert.equal(share.json.booking.language,'pt');
   assert.equal(new URL(share.json.link).search,'?id='+id);
@@ -128,20 +129,83 @@ try{
  }
  db.prepare("UPDATE bookings SET status='accepted' WHERE id=?").run(id);
  console.log('GUEST_ALL_STATES_REAL_SQL_AND_TOKEN_OK');
- const registeredOptions={method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:trip.date,time:'16:00',passengers:1,bags:0}};
+ const registeredOptions={method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:mode==='gmail'?new Date(Date.now()+10*864e5).toISOString().slice(0,10):trip.date,time:'16:00',passengers:1,bags:0}};
+ const receipts=[];
  const oldRegistered=await call('/api/requests',{...registeredOptions,body:{...registeredOptions.body,time:'16:30'}},baseline);
  console.log('BASELINE_REGISTERED_STATUS',oldRegistered.status);
+ assert.equal(receipts.length,0,'existing receipt sender detected');
+ if(mode==='gmail'){
+  for(const path of ['../backend/migrations/012_commercial_gmail.sql','../backend/migrations/013_trip_notices.sql','fixtures/mail-triggers.sql'])db.exec(readFileSync(new URL(path,import.meta.url),'utf8'));
+  const {seal}=await import('../backend/commercial-gmail.js');
+  Object.assign(env,{GMAIL_OAUTH_ENABLED:'true',GMAIL_COMMERCIAL_SEND_ENABLED:'true',GMAIL_SENDER_EMAIL:'via.traslados.uy@gmail.com',GMAIL_REDIRECT_URI:'https://viatraslados.com/oauth/gmail/callback',GMAIL_CLIENT_ID:'fake.apps.googleusercontent.com',GMAIL_CLIENT_SECRET:'x'.repeat(24),GMAIL_TOKEN_KEY:'b'.repeat(64)});
+  db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+  db.prepare("INSERT OR REPLACE INTO service_settings(setting_key,setting_value,updated_at,updated_by) VALUES('trip_status_gmail','1',unixepoch(),'test')").run();
+  let expired=true, hotelSends=0;
+  globalThis.fetch=async(url,opts)=>{
+   if(url==='https://oauth2.googleapis.com/token')return expired?Response.json({error:'invalid_grant'},{status:400}):Response.json({access_token:'mock',scope:'https://www.googleapis.com/auth/gmail.send'});
+   if(url==='https://openidconnect.googleapis.com/v1/userinfo')return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
+   assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+   const mime=Buffer.from(JSON.parse(opts.body).raw,'base64url').toString();
+   if(mime.includes('To: hotel@example.invalid\r\n'))hotelSends++;
+   else if(mime.includes('To: '+customer.email+'\r\n'))receipts.push(mime);
+   else assert(mime.includes('To: '+founder.email+'\r\n'));
+   return Response.json({id:'mock'});
+  };
+  const check=()=>data('/api/admin/commercial-mail/status?verify=1',{actor:founder,origin:false});
+  const denied=await check();
+  assert.equal(denied.status,200);assert.equal(denied.json.permission,'reconnect');
+  const {withCardDB}=await import('./commercial-card-fixture.mjs');
+  withCardDB(env);
+  const hotelDraft={hotel:'Hotel Demo',email:'hotel@example.invalid'};
+  const postHotel=(action,body)=>data('/api/admin/commercial-mail/'+action,{actor:founder,origin:false,method:'POST',body});
+  const preview=async()=>{
+   const r=await postHotel('preview',hotelDraft);assert.equal(r.status,200);assert(r.json.previewId);
+   return {...hotelDraft,previewId:r.json.previewId,confirmation:'ENVIAR',consent:true};
+  };
+  const first=await preview();
+  const blocked=await postHotel('send',first);
+  assert.equal(blocked.status,409);assert.match(blocked.json.error,/Gmail requiere autorización/);
+  assert.equal(hotelSends,0);
+  expired=false;
+  assert.equal((await postHotel('send',first)).status,409);assert.equal(hotelSends,0);
+  const renewed=await preview();
+  assert.equal((await postHotel('send',renewed)).json.sent,true);
+  assert.equal((await postHotel('send',renewed)).json.alreadySent,true);
+  assert.equal(hotelSends,1);
+  console.log('HOTEL_SIMULATED_DENIAL_RECONNECT_AND_SINGLE_SUBMISSION_OK');
+  assert.equal((await check()).json.permission,'verified');assert.equal(receipts.length,0);
+ }
  const registered=await data('/api/requests',{...registeredOptions,headers:{'Accept-Language':'en-GB'}});
  console.log('CANDIDATE_REGISTERED_STATUS',registered.status);
  assert.equal(oldRegistered.status,201,'Original production Worker must also pass the synthetic registered workflow');
  assert.equal(registered.status,201,JSON.stringify(registered.json));
  assert.equal((await data('/api/operator/requests/'+registered.json.id+'/guest-quote-link',{actor:founder,origin:false})).status,404);
  const mine=await data('/api/customer/bookings',{actor:customer});assert.equal(mine.status,200);assert(!mine.json.some(x=>x.id===id));assert(mine.json.some(x=>x.id===registered.json.id));
+ if(mode==='gmail'){
+  assert.equal(receipts.length,1,'one receipt for a new registered request');
+  const rid=registered.json.id,op='/api/operator/requests/'+rid;
+  const patch=body=>data(op,{actor:founder,origin:false,method:'PATCH',body});
+  const q=await patch({status:'quoted',price:1400,scheduleRevision:0});
+  assert.equal(q.status,200,'registered quote');assert.equal(receipts.length,2);
+  const contacts=await data('/api/operator/requests?noticeFor='+rid,{actor:founder,origin:false});
+  const contact=contacts.json.find(r=>r.id===rid);
+  assert.equal(contact.language,'en');assert.equal(contact.guest,false);
+  const ok=await data('/api/requests/'+rid+'/accept',{method:'POST',actor:customer,body:{}});
+  assert.equal(ok.status,200,'registered acceptance');assert.equal(receipts.length,3);
+  const final=await patch({status:'confirmed'});
+  assert.equal(final.status,200,'driver confirmation');assert.equal(receipts.length,4);
+  const subjects=receipts.map(mime=>[...mime.split('Subject: ')[1].split(/\r\n(?! )/)[0].matchAll(/=\?UTF-8\?B\?([^?]+)\?=/gi)].map(m=>Buffer.from(m[1],'base64').toString()).join(''));
+  for(const [i,title] of ['We received your request','Your quote is ready','You accepted the quote','Your ride is confirmed'].entries())assert(subjects[i].includes(title));
+  assert.deepEqual(db.prepare("SELECT kind FROM trip_status_mail WHERE audience='passenger' AND state='accepted' ORDER BY id").all().map(r=>r.kind),['requested','quoted','accepted','confirmed']);
+  assert.equal(contact.email,customer.email);
+  db.prepare("UPDATE service_settings SET setting_value='0' WHERE setting_key='trip_status_gmail'").run();
+  console.log('FOUR_PASSENGER_RECEIPTS_EXACT_WORKER_SIMULATED_OK');
+ }
  db.prepare('UPDATE staff_contacts SET email_verified_at=NULL WHERE staff_id=?').run(founder.id);
  assert.equal((await set(founder,'guest_uy')).status,403);
  assert.equal(captchaCalls,2);
  assert.equal(db.prepare("SELECT count(*) AS n FROM admin_audit WHERE action='passenger-access'").get().n,2);
- if(mode==='language'){
+ if(mode==='language'||mode==='gmail'){
   const pref=key=>db.prepare('SELECT setting_value FROM service_settings WHERE setting_key=?').get('passenger_language:'+key)?.setting_value;
   assert.equal(pref(id),'pt');assert.equal(pref(registered.json.id),'en');
   assert.equal(db.prepare("SELECT count(*) n FROM service_settings WHERE setting_key GLOB 'passenger_language:*'").get().n,2);
