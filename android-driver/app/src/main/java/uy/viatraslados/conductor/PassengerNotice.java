@@ -6,6 +6,12 @@ import org.json.JSONObject;
 /** Passenger copy. Operator controls remain in Spanish. */
 final class PassengerNotice {
     private PassengerNotice(){}
+    static String phone(String raw){
+        String n=raw==null?"":raw.trim().replaceAll("[\\s().-]","");
+        if(n.matches("9[0-9]{7}"))n="+598"+n;
+        else if(n.matches("(?:\\+|00)?59809[0-9]{7}"))n="+598"+n.substring(n.length()-8);
+        return CommercialShareFlow.recipient(n);
+    }
     static String lang(JSONObject b){
         String code=b.optString("language","es");
         return "pt".equals(code)||"en".equals(code)?code:"es";

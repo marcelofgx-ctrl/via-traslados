@@ -3690,7 +3690,7 @@ public final class MainActivity extends Activity {
             });whatsapp.setTextSize(12);whatsapp.setGravity(Gravity.CENTER);contacts.addView(whatsapp,new LinearLayout.LayoutParams(-2,dp(36)));
         }
         if(contacts.getChildCount()>0)people.addView(contacts);
-        if(BuildConfig.VIA_PRODUCTION&&!guestPassenger&&commercialAvailable()&&QuoteShareCard.supports(item.optString("status"))&&!CommercialShareFlow.recipient(phone).isEmpty()){
+        if(BuildConfig.VIA_PRODUCTION&&!guestPassenger&&commercialAvailable()&&QuoteShareCard.supports(item.optString("status"))&&!PassengerNotice.phone(phone).isEmpty()){
             TextView notifyPassenger=actionText("Avisar por WhatsApp",accent,v->preparePassengerNotice(item.optString("id"),item.optString("status")));
             notifyPassenger.setGravity(Gravity.CENTER);notifyPassenger.setTextSize(13);
             people.addView(notifyPassenger,new LinearLayout.LayoutParams(-1,dp(38)));
@@ -4622,7 +4622,7 @@ public final class MainActivity extends Activity {
                     message("El viaje cambió. Revisá el detalle antes de compartirlo.");return;
                 }
                 if(current.optBoolean("guest",false)){openGuestQuoteCard(current,state);return;}
-                String phone=CommercialShareFlow.recipient(current.optString("phone",""));
+                String phone=PassengerNotice.phone(current.optString("phone",""));
                 if(phone.isEmpty()||current.isNull("email")||current.optString("email","").trim().isEmpty()){
                     message("No hay un contacto disponible para WhatsApp.");return;
                 }
