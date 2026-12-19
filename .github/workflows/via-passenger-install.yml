@@ -1,0 +1,53 @@
+name: Passenger PWA 1.2.2 verified WEB-only release
+on:
+  push:
+    branches: [via-web-install-20261219]
+    paths: ['.github/workflows/via-passenger-install.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: guest-web-release-inventory
+          run-id: 50146536029
+          github-token: ${{ github.token }}
+          path: reviewed-web
+      - name: Verify exact reviewed inputs and install isolated test tools
+        run: |
+          set -euo pipefail
+          git diff --exit-code 23449a58fa6ff64244d9ee8e2661d342f09df5f8 HEAD -- backend web tests scripts
+          python3 -m py_compile scripts/via-passenger-install-release.py scripts/via-passenger-install-build.py
+          node --check web/passenger-install/via-install-v122.js
+          node --check tests/passenger-install-browser.mjs
+          npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0 playwright@1.57.0
+          npx playwright install --with-deps chromium
+          node --test tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs tests/guest-quote-canonical.test.cjs
+          git worktree add --detach "$RUNNER_TEMP/via-web-tools" 00611bbde4333203e1b2809863099293c572ce83
+      - name: Verify booking, tracking and install paths before and after WEB-only promotion
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/via-passenger-install-release.py "$RUNNER_TEMP/via-web-tools" "$RUNNER_TEMP/via-passenger-install" "$GITHUB_WORKSPACE/reviewed-web/release-inventory.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: passenger-install-production-proof
+          path: ${{ runner.temp }}/via-passenger-install/deployment.json
+          if-no-files-found: warn
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/via-passenger-install"
