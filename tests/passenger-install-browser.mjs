@@ -20,7 +20,7 @@ async function open(platform, width=384, height=823) {
     const req=route.request(), url = new URL(req.url());
     if (!['GET','HEAD'].includes(req.method()) || url.origin !== host || url.pathname.startsWith('/api/')) return route.abort();
     if (!local) return route.continue();
-    const path='test-web'+(url.pathname==='/'?'/index.html':url.pathname);
+    const path='localized'+(url.pathname==='/'?'/index.html':url.pathname);
     return existsSync(path) ? route.fulfill({path}) : route.abort();
   });
   await p.addInitScript(platform=>{
@@ -37,8 +37,8 @@ async function open(platform, width=384, height=823) {
   }, platform);
   await p.clock.install();
   await p.goto(host+'/',{waitUntil:'domcontentloaded',timeout:45000});
-  assert.equal(await p.locator('#via-visible-web-version').innerText(),'V1.2.2');
-  assert.equal(await p.locator('meta[name=via-release-version]').getAttribute('content'),'1.2.2');
+  assert.equal(await p.locator('#via-visible-web-version').innerText(),'V1.2.3');
+  assert.equal(await p.locator('meta[name=via-release-version]').getAttribute('content'),'1.2.3');
   return p;
 }
 async function visible(p,yes) {
@@ -101,6 +101,14 @@ try {
   await ios.close();
   console.log('PASS small-screen manual help, persistent opt-out, iPhone guide and appinstalled');
 
+  const pt=await open('android',384,823);
+  await pt.locator('[data-via-lang=pt]').click();
+  await advance(pt,31000,true);
+  assert.equal(await pt.locator('#via-install #install').innerText(),'Como instalar');
+  await pt.locator('#via-install #install').click();
+  assert.match(await pt.locator('#via-install p').innerText(),/menu/i);
+  await pt.close();
+  console.log('PASS Portuguese installation help');
   const q=await open('android',360,740);
   await q.locator('[data-via-lang=en]').click();
   await q.locator('#home-origin').focus();
