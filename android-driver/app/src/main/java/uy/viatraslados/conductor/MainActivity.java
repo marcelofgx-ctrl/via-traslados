@@ -2776,7 +2776,21 @@ public final class MainActivity extends Activity {
         if(tripAgendaCounts!=null)for(int i=0;i<4;i++)tripAgendaCounts[i].setText(""+counts[i]);
         java.util.LinkedHashMap<String,java.util.List<JSONObject>> groups=new java.util.LinkedHashMap<>();
         for(JSONObject item:TripAgendaPresentation.sorted(visibleRows,now,tripDescending)){String key=TripAgendaPresentation.group(item,now);groups.computeIfAbsent(key,k->new java.util.ArrayList<>()).add(item);}
-        if(groups.isEmpty()){LinearLayout empty=ui.col();empty.setGravity(Gravity.CENTER);empty.setPadding(dp(12),dp(13),dp(12),dp(13));ui.surface(empty,false,16,1);empty.addView(ui.art("coast"),new LinearLayout.LayoutParams(dp(160),dp(80)));ui.gap(empty,5);ui.line(empty,all.isEmpty()?"No hay próximos servicios":"Sin viajes para mostrar",16,RequestsPremiumUi.INK,true);TextView msg=ui.text(all.isEmpty()?"Los traslados futuros aparecerán aquí.":"Probá cambiar la fecha, el estado o la búsqueda.",12,RequestsPremiumUi.MUTED,false);msg.setGravity(Gravity.CENTER);empty.addView(msg);ui.append(container,empty,-2,6);}
+        if(groups.isEmpty()){LinearLayout empty=ui.col();empty.setGravity(Gravity.CENTER);empty.setPadding(dp(12),dp(13),dp(12),dp(13));ui.surface(empty,false,16,1);empty.addView(ui.art("coast"),new LinearLayout.LayoutParams(dp(160),dp(80)));ui.gap(empty,5);ui.line(empty,all.isEmpty()?"No hay próximos servicios":"Sin viajes para mostrar",16,RequestsPremiumUi.INK,true);TextView msg=ui.text(all.isEmpty()?"Los traslados futuros aparecerán aquí.":"Probá cambiar la fecha, el estado o la búsqueda.",12,RequestsPremiumUi.MUTED,false);msg.setGravity(Gravity.CENTER);empty.addView(msg);
+            if(all.isEmpty()){
+                final String account=staffUserId;
+                int pending=QuoteSchedule.pending(bookings,account,now);
+                if(pending>0){
+                    msg.setText(pending==1?"Una cotización tuya ya ocupa horario.":pending+" cotizaciones tuyas ya ocupan horario.");
+                    ui.gap(empty,7);
+                    ui.append(empty,ui.action("tag","Ver ofertas pendientes",false,()->{
+                        if(staffToken==null||!account.equals(staffUserId))return;
+                        tab="solicitudes";subtab="ofertas";requestFilter="all";requestSearch="";requestSearchVisible=false;
+                        dashboard();fetchBookings(false);
+                    }),44,0);
+                }
+            }
+            ui.append(container,empty,-2,6);}
         int index=0;for(java.util.Map.Entry<String,java.util.List<JSONObject>> entry:groups.entrySet()){String k=entry.getKey();String label="running".equals(k)?"En curso":"review".equals(k)?"Por revisar":RequestPresentation.relativeDay(k,now)+" · "+RequestPresentation.dayLabel(k);boolean expanded=tripFold.open("day|"+k,index++==0||"running".equals(k)||"review".equals(k));
             ui.append(container,ui.heading(label,entry.getValue().size()+" servicio"+(entry.getValue().size()==1?"":"s"),true,expanded,()->{tripFold.set("day|"+k,!expanded);renderTripAgenda();}),38,5);
             if(expanded)for(JSONObject item:entry.getValue())premiumTripAgendaCard(container,item,now,ui);
@@ -3253,7 +3267,7 @@ public final class MainActivity extends Activity {
         appendCard(parent,tile,7);
     }
 
-    private static String statusName(String state) {
+    static String statusName(String state) {
         switch (state) {
             case "requested": return "Nueva";
             case "quoted": return "Oferta enviada";
@@ -4131,6 +4145,38 @@ public final class MainActivity extends Activity {
             }catch(Exception e){finishTripWait(w,true);message("No se pudo verificar la solicitud. No se envió ningún cambio.");}
         });
     }
+    // The server rejected the write. Only a fresh, same-session feed may identify another booking.
+    private void showQuoteConflicts(TripWatch watch,JSONArray rows){
+        if(tripWatch!=watch||!watch.panel.isShowing()||!visible||!watch.account.equals(staffUserId))return;
+        java.util.List<JSONObject> matches=QuoteSchedule.conflicts(findTrip(rows,watch.id),rows,watch.account);
+        watch.confirmation=QuoteConflictSheet.show(this,matches,id->openQuoteConflict(watch,id));
+    }
+    private void openQuoteConflict(TripWatch watch,String conflictId){
+        if(tripWatch!=watch||watch.sending||!watch.panel.isShowing()||!watch.account.equals(staffUserId))return;
+        beginTripWait(watch,"Verificando el cruce de horario…");
+        operationApi(watch,"GET","/api/operator/requests",null,(code,response,error)->{
+            finishTripWait(watch,true);
+            if(tripWatch!=watch||!watch.panel.isShowing()||!visible||!watch.account.equals(staffUserId))return;
+            JSONArray fresh;
+            try{
+                if(code!=200)throw new org.json.JSONException("Unavailable");
+                fresh=new JSONArray(response);
+            }catch(org.json.JSONException invalid){
+                message("No se pudo verificar el cruce. Tu propuesta sigue abierta.");return;
+            }
+            JSONObject target=findTrip(fresh,watch.id);
+            int guard=tripGuard(watch,target);
+            if(guard!=LiveTripGuard.OK){bookings=fresh;invalidateTrip(watch,guard);return;}
+            for(JSONObject item:QuoteSchedule.conflicts(target,fresh,watch.account)){
+                if(conflictId.equals(item.optString("id"))){
+                    bookings=fresh;
+                    details(item); // Replaces the quote watch with the normal guarded detail screen.
+                    return;
+                }
+            }
+            showQuoteConflicts(watch,fresh);
+        });
+    }
     private void styleQuoteBand(LinearLayout band,boolean selected){
         band.setSelected(selected);
         band.setBackground(dashboardBackdrop(selected?0xff0f9a83:0xfffffefa,selected?0xff087069:0xfff7efde,12,selected?0xff53c4b3:0xffe5dfd2));
@@ -4506,14 +4552,20 @@ public final class MainActivity extends Activity {
                                 tripWaitPhase(watch,"Verificando resultado…");
                                 operationApi(watch,"GET","/api/operator/requests",null,(code,bodyText,problem)->{
                                     finishTripWait(watch,false);
-                                    if(tripWatch!=watch)return;
+                                    if(tripWatch!=watch||!watch.panel.isShowing()||!watch.account.equals(staffUserId))return;
+                                    boolean verified=false;
                                     if(code==200)try{
                                         JSONArray fresh=new JSONArray(bodyText);
                                         int guard=tripGuard(watch,findTrip(fresh,id));
                                         if(guard!=LiveTripGuard.OK){bookings=fresh;invalidateTrip(watch,guard);return;}
+                                        verified=true;
                                         submit.setEnabled(true);
-                                    }catch(Exception ignored){}
-                                    if(code!=200)info.setText("No pudimos verificar el estado. Volvé al listado antes de reintentar.");
+                                        if(QuoteSchedule.rejected(status,error)){
+                                            showQuoteConflicts(watch,fresh);
+                                            return;
+                                        }
+                                    }catch(org.json.JSONException malformed){ /* Never link stale records. */ }
+                                    if(!verified)info.setText("No pudimos verificar el estado. Volvé al listado antes de reintentar.");
                                     message(error.isEmpty()?"No se pudo confirmar el envío. Revisá el estado del traslado.":error);
                                     fetchBookings(false);
                                 });

@@ -63,6 +63,38 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
         else{result.putString("stream","\nPREMIUM_LAYOUT_OK: compact dashboard measurement and founder visibility checks; 16 real Android measurement cases, 16 schedule comparison cases, 32 slider gesture cases, personal agenda account/order/time checks, 2 Samsung guide crops commercial send background lifecycle, encrypted session vault and reservation refresh continuity\n");finish(-1,result);}
     }
 
+    private void checkQuoteConflict(MainActivity a)throws Throwable{
+        android.app.Dialog[] notice={null};
+        String[] selected={""};
+        try {
+            uiStep("synthetic quote overlap, exact driver and active rows only",()->{
+                JSONObject target=new JSONObject().put("id","VIA-QA-NEW").put("status","requested")
+                    .put("date","2032-12-19").put("time","10:00").put("assignedDriverId","qa-founder");
+                JSONObject offer=new JSONObject(target.toString()).put("id","VIA-QA-HOLD").put("status","quoted");
+                JSONObject other=new JSONObject(offer.toString()).put("id","VIA-QA-OTHER").put("assignedDriverId","other");
+                JSONObject closed=new JSONObject(offer.toString()).put("id","VIA-QA-CLOSED").put("status","completed");
+                JSONObject edge=new JSONObject(offer.toString()).put("id","VIA-QA-EDGE").put("time","11:30");
+                JSONArray rows=new JSONArray().put(target).put(offer).put(other).put(closed).put(edge);
+                require(QuoteSchedule.rejected(409,"Tenés otro viaje en ese horario")&&!QuoteSchedule.rejected(409,"Capacidad insuficiente"),"only overlap rejections");
+                require(QuoteSchedule.pending(rows,"qa-founder",0)==2,"pending count excludes other drivers and closed trips");
+                java.util.List<JSONObject> clashes=QuoteSchedule.conflicts(target,rows,"qa-founder");
+                require(clashes.size()==1&&clashes.get(0)==offer,"only the assigned pending offer overlaps");
+                require(QuoteSchedule.conflicts(target,rows,"").isEmpty(),"no fallback across accounts");
+                notice[0]=QuoteConflictSheet.show(a,clashes,id->selected[0]=id);
+            });
+            uiStep("open only the matching quote from the schedule notice",()->{
+                View root=notice[0].getWindow().getDecorView();
+                require(find(root,"Cruce de horario")!=null&&find(root,"VIA-QA-HOLD")!=null,"conflict reference rendered");
+                require(find(root,"VIA-QA-OTHER")==null&&find(root,"VIA-QA-CLOSED")==null,"no unrelated references");
+                View button=root.findViewWithTag("view-conflict-VIA-QA-HOLD");
+                require(button!=null&&button.performClick()&&"VIA-QA-HOLD".equals(selected[0]),"opens the right reference");
+                require(!notice[0].isShowing(),"dismissed after selection");
+            });
+        } finally {
+            if(notice[0]!=null)runOnMainSync(()->notice[0].dismiss());
+        }
+    }
+
     private void checkNativeQuote(){
         Bundle result=new Bundle();
         MainActivity activity=null;final android.app.Dialog[] dialog={null};final OperationalCenter.Reply[] pending={null};
@@ -133,7 +165,8 @@ public final class PremiumLayoutInstrumentation extends Instrumentation {
                 android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(page.getWidth(),page.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);page.draw(new android.graphics.Canvas(bmp));queueImage(a,bmp,"quote-v137.png");
             });
             flushImages();
-            result.putString("stream","\nQUOTE_V137_OK: native layout, selectable tariff, manual edit preservation, synthetic server only.\n");finish(-1,result);
+            checkQuoteConflict(a);
+            result.putString("stream","\nQUOTE_CONFLICT_OK\nQUOTE_V137_OK: native layout, selectable tariff, manual edit preservation, synthetic server only.\n");finish(-1,result);
         }catch(Throwable t){result.putString("stream","\nQUOTE_V137_FAILED: "+t+"\n");finish(0,result);}
         finally{final MainActivity cleanup=activity;if(cleanup!=null)runOnMainSync(()->{if(dialog[0]!=null)dialog[0].dismiss();cleanup.finish();});}
     }
