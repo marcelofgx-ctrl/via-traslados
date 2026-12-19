@@ -1,0 +1,86 @@
+name: Read-only quote scheduling consistency check
+on:
+  push:
+    branches: [via-schedule-check-20261219]
+    paths: ['.github/workflows/via-schedule-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Compare the active scheduling rule with anonymized overlap counts
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          """Check only anonymized conflict categories. No booking or user data in logs."""
+          import hashlib, json, os, re, urllib.request
+          
+          def query(sql, params=()):
+              assert sql.startswith('SELECT ') and ';' not in sql
+              url = 'https://api.cloudflare.com/client/v4/accounts/' + os.environ['CLOUDFLARE_ACCOUNT_ID'] + '/d1/database/dfc6a732-4817-4c49-8f2b-16ecaff3ecc0/query'
+              request = urllib.request.Request(url, data=json.dumps({'sql': sql, 'params': list(params)}).encode(),
+                  headers={'Authorization': 'Bearer ' + os.environ['CLOUDFLARE_API_TOKEN'], 'Content-Type': 'application/json'})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  res = json.load(response)
+              assert res['success'] and len(res['result']) == 1 and res['result'][0]['success']
+              return res['result'][0]['results']
+          
+          # The two reference codes never appear in the repository or the job log.
+          def key(s):
+              return hashlib.sha256(s.upper().encode()).hexdigest()
+          recent = {key(r['id']):r['id'] for r in query("SELECT id FROM bookings ORDER BY rowid DESC LIMIT 120")}
+          target = recent.get('10a85d26138ae772ff2aaf4f154822fc213c94dd536d9ae682b6932e6c257a6d')
+          prior = recent.get('939f4ba8610cf86a0ed61cba8c32923772110bdbf1194d030a614963bbd99aeb')
+          assert target, 'Target not found among recent requests'
+          
+          guards = query("SELECT sql FROM sqlite_master WHERE type='trigger' AND tbl_name='booking_quotes' AND instr(sql,'VIA_QUOTE_OVERLAP')>0")
+          assert len(guards)==1
+          live=re.sub(r'\s+', '', guards[0]['sql'].lower())
+          def check(s):
+              return re.sub(r'\s+', '', s.lower()) in live
+          pred = """other.id<>target.id
+                 AND other.status NOT IN ('cancelled','completed')
+                 AND CAST(strftime('%s',other.trip_date||' '||other.trip_time) AS INTEGER) <
+                   CAST(strftime('%s',target.trip_date||' '||target.trip_time) AS INTEGER)+
+                   MAX(3600,COALESCE(tr.duration_s,0))+1800
+                 AND CAST(strftime('%s',other.trip_date||' '||other.trip_time) AS INTEGER)+
+                   MAX(3600,COALESCE(othr.duration_s,0))+1800 >
+                   CAST(strftime('%s',target.trip_date||' '||target.trip_time) AS INTEGER)"""
+          print('GUARD',json.dumps(dict(samePredicate=check(pred),hasQuoteOverlap=check('VIA_QUOTE_OVERLAP'),excludesClosed=check("other.status NOT IN ('cancelled','completed')"))))
+          info=query("""SELECT b.status='requested' pending,
+            EXISTS(SELECT 1 FROM booking_quotes WHERE booking_id=b.id) sent,
+            EXISTS(SELECT 1 FROM driver_assignments WHERE booking_id=b.id) assigned,
+            EXISTS(SELECT 1 FROM booking_routes WHERE booking_id=b.id AND duration_s<=3600) minimumWindow,
+            EXISTS(SELECT 1 FROM service_settings WHERE setting_key='passenger_access_policy' AND updated_by IN (SELECT id FROM staff_users WHERE role='admin')) knownOwner,
+            EXISTS(SELECT 1 FROM bookings WHERE id=? AND status IN ('completed','cancelled')) priorClosed
+            FROM bookings b WHERE b.id=?""",[prior,target])[0]
+          print('REQUEST',json.dumps(info))
+          if not info['knownOwner']:
+              assert prior
+          actor="(SELECT updated_by FROM service_settings WHERE setting_key='passenger_access_policy')" if info['knownOwner'] else "(SELECT driver_id FROM driver_assignments WHERE booking_id=?)"
+          summary=query("""SELECT
+            COUNT(*) conflicts,
+            COUNT(CASE WHEN other.id=? THEN 1 END) prior,
+            COUNT(CASE WHEN other.status='quoted' THEN 1 END) offers,
+            COUNT(CASE WHEN other.status='requested' THEN 1 END) assignedRequests,
+            COUNT(CASE WHEN other.status NOT IN ('quoted','requested') THEN 1 END) agenda,
+            COUNT(CASE WHEN other.trip_date=target.trip_date AND other.trip_time=target.trip_time THEN 1 END) sameTime,
+            COUNT(CASE WHEN other.trip_date||other.trip_time<target.trip_date||target.trip_time THEN 1 END) earlier,
+            COUNT(CASE WHEN COALESCE(othr.duration_s,0)<=3600 THEN 1 END) minimumWindow,
+            COUNT(CASE WHEN EXISTS(SELECT 1 FROM service_settings WHERE setting_key IN ('reservation_archive:'||other.id,'reservation_soft_delete:'||other.id)) THEN 1 END) hidden,
+            COUNT(CASE WHEN EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=other.id AND q.driver_id=a.driver_id) THEN 1 END) sameDriverQuote,
+            COUNT(CASE WHEN other.status='quoted' AND NOT EXISTS(SELECT 1 FROM booking_quotes q WHERE q.booking_id=other.id) THEN 1 END) orphanOffers,
+            COUNT(CASE WHEN other.status='quoted' AND CAST(strftime('%s',other.trip_date||' '||other.trip_time) AS INTEGER)<unixepoch()-10800 THEN 1 END) pastOffers
+            FROM bookings target JOIN driver_assignments a ON a.driver_id="""+actor+"""
+            JOIN bookings other ON other.id=a.booking_id
+            LEFT JOIN booking_routes tr ON tr.booking_id=target.id
+            LEFT JOIN booking_routes othr ON othr.booking_id=other.id
+            WHERE target.id=? AND """+pred,[prior]+([] if info['knownOwner'] else [prior])+[target])[0]
+          assert all(type(v) is int for v in summary.values())
+          print('OVERLAP_COUNTS',json.dumps(summary))
+          PY
