@@ -1,3 +1,4 @@
+import {issueActiveAccess} from './active-session.mjs';
 // Vía Traslados: acceso con celular + contraseña, correo verificado y
 // credencial renovable que Android cifra con una clave biométrica en el Keystore.
 // Módulo separado para no alterar el sistema de reservas ni las cuentas de pasajeros.
@@ -289,7 +290,9 @@ export async function staffPhoneRoutes(req,env,path,send,err){
   const row=await env.DB.prepare("SELECT u.id,u.email,u.display_name,u.role,u.status,c.phone,c.email_verified_at FROM staff_refresh_tokens r JOIN staff_users u ON u.id=r.staff_id JOIN staff_contacts c ON c.staff_id=u.id WHERE r.token_hash=? AND r.revoked_at IS NULL AND r.expires_at>unixepoch() AND u.status='approved' AND c.email_verified_at IS NOT NULL").bind(await hash(key)).first();
   if(!row)return err('Sesión vencida o revocada',401);
   const token=random(32);
-  await env.DB.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES (?,?,?)').bind(await hash(token),row.id,now()+ACCESS_TTL).run();
+  if(p.keepSession===true){
+   if(!await issueActiveAccess(env.DB,await hash(key),row.id,await hash(token),now()+ACCESS_TTL))return err('Sesión vencida o revocada',401);
+  }else await env.DB.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES (?,?,?)').bind(await hash(token),row.id,now()+ACCESS_TTL).run();
   return send({token,expiresIn:ACCESS_TTL,user:{id:row.id,name:row.display_name,email:row.email,phone:row.phone,role:row.role,status:row.status,
    capabilities:{manageTeam:!!row.email_verified_at&&row.role==='admin'&&row.status==='approved'&&isFounder(env,row)}}});
  }
