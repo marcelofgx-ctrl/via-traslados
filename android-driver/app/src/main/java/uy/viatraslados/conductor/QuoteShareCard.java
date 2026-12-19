@@ -39,10 +39,7 @@ final class QuoteShareCard {
     }}
     static String caption(JSONObject b,String link){
         if(!shareable(b,link))throw new IllegalArgumentException("Datos de reserva inválidos");
-        String hello=name(b).isEmpty()?"Hola":"Hola, "+name(b),state=b.optString("status");
-        String message=hello+"! "+stateMessage(state);
-        if(linkAvailable(b,link))return message+"\n"+("quoted".equals(state)?"Consultá y aceptá tu cotización: ":"Consultá tu reserva: ")+link;
-        return message+"\nReferencia: "+b.optString("id");
+        return PassengerNotice.message(b,link);
     }
     static boolean validLink(JSONObject b,String link){
         if(link==null)return false;
@@ -73,6 +70,11 @@ final class QuoteShareCard {
         if(!Double.isFinite(value)||value<=0)return "Sin estimar";
         return distance?String.format(UY,"%.1f km",value):String.format(UY,"%.0f min",value);
     }
+    private static String localizedMetric(JSONObject b,JSONObject route,boolean distance){
+        String value=routeMetric(route,distance);
+        if("Sin estimar".equals(value))return PassengerNotice.pick(b,value,"Unavailable","Sem estimativa");
+        return "en".equals(PassengerNotice.lang(b))?value.replace(',','.'):value;
+    }
     static Bitmap render(JSONObject b){return render(b,true);}
     static Bitmap render(JSONObject b,boolean linked){
         if(!eligible(b)||("quoted".equals(b.optString("status"))&&!hasPrice(b)))throw new IllegalArgumentException("Reserva inválida");
@@ -86,37 +88,37 @@ final class QuoteShareCard {
         line(0,106,235,0,0xffe0c78f,3);
         gradient(300,32,394,126,22,0xff0a8873,0xff004439);text("V",347,103,66,WHITE,true,Paint.Align.CENTER,90);
         text("vía traslados",419,102,49,INK,true,Paint.Align.LEFT,435);
-        center(name(b).isEmpty()?"Hola":"Hola, "+name(b),190,54,INK,true);
-        center(title(b),264,72,INK,true);
+        center(PassengerNotice.greeting(b),190,54,INK,true);
+        center(PassengerNotice.copy(b,0),264,72,INK,true);
         gradient(230,282,850,337,28,0xffe2f5ee,0xffa8ddcf);
-        String status=b.optString("status");center(statusLabel(status),320,29,INK,true);
+        String status=b.optString("status");center(PassengerNotice.copy(b,1),320,29,INK,true);
         rect(42,358,1038,794,38,0xfff7fbf9);stroke(42,358,1038,794,38,0xffb1d4c9);
-        address("ORIGEN",b.optString("origin"),394);line(80,451,80,495,0xff73b8a8,3);address("DESTINO",b.optString("destination"),506);
+        address(PassengerNotice.pick(b,"ORIGEN","PICKUP","ORIGEM"),b.optString("origin"),394);line(80,451,80,495,0xff73b8a8,3);address(PassengerNotice.pick(b,"DESTINO","DESTINATION","DESTINO"),b.optString("destination"),506);
         line(77,603,1003,603,0xffc9b582,2);
         String date=b.optString("date"),time=b.optString("time");
-        try{date=java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("d MMM uuuu",UY));}catch(Exception ignored){}
+        try{date=java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("d MMM uuuu",PassengerNotice.locale(b)));}catch(Exception ignored){}
         text(date+" · "+time,78,651,35,INK,true,Paint.Align.LEFT,475);
         int n=b.optInt("passengers"),bags=b.optInt("bags");
-        text(n+(n==1?" pasajero":" pasajeros")+" · "+bags+(bags==1?" valija":" valijas"),1001,651,32,INK,true,Paint.Align.RIGHT,480);
+        text(n+(n==1?PassengerNotice.pick(b," pasajero"," passenger"," passageiro"):PassengerNotice.pick(b," pasajeros"," passengers"," passageiros"))+" · "+bags+(bags==1?PassengerNotice.pick(b," valija"," bag"," mala"):PassengerNotice.pick(b," valijas"," bags"," malas")),1001,651,32,INK,true,Paint.Align.RIGHT,480);
         JSONObject route=b.optJSONObject("route");
         gradient(76,676,523,769,20,0xffeff8f5,0xffd4eee5);stroke(76,676,523,769,20,GOLD);
         gradient(555,676,1003,769,20,0xffeff8f5,0xffd4eee5);stroke(555,676,1003,769,20,GOLD);
-        text("Distancia estimada",96,705,25,MUTED,false,Paint.Align.LEFT,415);text(routeMetric(route,true),96,751,41,INK,true,Paint.Align.LEFT,415);
-        text("Duración estimada",575,705,25,MUTED,false,Paint.Align.LEFT,415);text(routeMetric(route,false),575,751,41,INK,true,Paint.Align.LEFT,415);
+        text(PassengerNotice.pick(b,"Distancia estimada","Estimated distance","Distância estimada"),96,705,25,MUTED,false,Paint.Align.LEFT,415);text(localizedMetric(b,route,true),96,751,41,INK,true,Paint.Align.LEFT,415);
+        text(PassengerNotice.pick(b,"Duración estimada","Estimated duration","Duração estimada"),575,705,25,MUTED,false,Paint.Align.LEFT,415);text(localizedMetric(b,route,false),575,751,41,INK,true,Paint.Align.LEFT,415);
         gradient(42,814,1038,1044,40,0xff07564d,0xff008e75);stroke(42,814,1038,1044,40,GOLD);
-        center(hasPrice(b)?"Importe del traslado":"requested".equals(status)?"Tu solicitud fue recibida":"Importe del traslado",865,34,WHITE,false);
-        center(hasPrice(b)?"$ "+String.format(UY,"%,d",b.optInt("price"))+" UYU":"requested".equals(status)?"A cotizar":"Sin cotización",994,hasPrice(b)?106:73,WHITE,true);
+        center(hasPrice(b)?PassengerNotice.pick(b,"Importe del traslado","Ride fare","Valor do traslado"):"requested".equals(status)?PassengerNotice.pick(b,"Tu solicitud fue recibida","Request received","Solicitação recebida"):PassengerNotice.pick(b,"Importe del traslado","Ride fare","Valor do traslado"),865,34,WHITE,false);
+        center(hasPrice(b)?"$ "+String.format(PassengerNotice.locale(b),"%,d",b.optInt("price"))+" UYU":"requested".equals(status)?PassengerNotice.pick(b,"A cotizar","Awaiting quote","A orçar"):PassengerNotice.pick(b,"Sin cotización","No quote","Sem orçamento"),994,hasPrice(b)?106:73,WHITE,true);
         // Original conceptual vehicle artwork, not a representation of the assigned vehicle.
         try{byte[] bytes=Base64.decode(CAR,Base64.DEFAULT);Bitmap photo=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(photo!=null){c.drawBitmap(photo,null,new RectF(0,1062,W,1328),p);photo.recycle();}}catch(Exception ignored){}
         gradient(0,1328,W,H,0,0xff056e5d,0xff063c33);
-        center(linked?("quoted".equals(status)?"Aceptá tu cotización desde el enlace del mensaje.":"Consultá tu reserva desde el enlace del mensaje."):("requested".equals(status)?"Te avisaremos cuando esté lista tu cotización.":"Referencia: "+b.optString("id")),1376,33,WHITE,true);
-        center("Distancia y duración aproximadas · Imagen ilustrativa",1417,23,0xffd1eee6,false);
+        center(linked?("quoted".equals(status)?PassengerNotice.pick(b,"Aceptá tu cotización desde el enlace del mensaje.","Accept your quote using the link in the message.","Aceite seu orçamento pelo link da mensagem."):PassengerNotice.pick(b,"Consultá tu reserva desde el enlace del mensaje.","View your booking using the link in the message.","Consulte sua reserva pelo link da mensagem.")):("requested".equals(status)?PassengerNotice.pick(b,"Te avisaremos cuando esté lista tu cotización.","We’ll let you know when your quote is ready.","Avisaremos quando o orçamento estiver disponível."):PassengerNotice.pick(b,"Referencia: ","Reference: ","Referência: ")+b.optString("id")),1376,33,WHITE,true);
+        center(PassengerNotice.pick(b,"Distancia y duración aproximadas · Imagen ilustrativa","Estimated distance and time · Illustrative image","Distância e duração aproximadas · Imagem ilustrativa"),1417,23,0xffd1eee6,false);
     }
     static void show(MainActivity a,JSONObject b,String link,CommercialShareFlow flow){
         if(!flow.checkSession()||!shareable(b,link)||CommercialShareFlow.recipient(b.optString("phone")).isEmpty())return;
         Bitmap card=render(b,linkAvailable(b,link));String caption=caption(b,link),phone=b.optString("phone");
         LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(18,12,18,10);
-        ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);preview.setContentDescription(title(b));content.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);preview.setContentDescription(PassengerNotice.copy(b,0));content.addView(preview,new LinearLayout.LayoutParams(-1,-2));
         TextView who=new TextView(a);who.setText("Destinatario: "+phone+"\nElegí ese contacto al compartir la tarjeta.");who.setTextColor(INK);who.setPadding(6,8,6,8);content.addView(who);
         ScrollView scroll=new ScrollView(a);scroll.addView(content);
         AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Tarjeta del pasajero").setView(scroll).setNegativeButton("Cerrar",null).setNeutralButton(linkAvailable(b,link)?"Solo enlace":"Solo mensaje",null).setPositiveButton("WhatsApp",null).create();

@@ -3690,6 +3690,11 @@ public final class MainActivity extends Activity {
             });whatsapp.setTextSize(12);whatsapp.setGravity(Gravity.CENTER);contacts.addView(whatsapp,new LinearLayout.LayoutParams(-2,dp(36)));
         }
         if(contacts.getChildCount()>0)people.addView(contacts);
+        if(BuildConfig.VIA_PRODUCTION&&!guestPassenger&&commercialAvailable()&&QuoteShareCard.supports(item.optString("status"))&&!CommercialShareFlow.recipient(phone).isEmpty()){
+            TextView notifyPassenger=actionText("Avisar por WhatsApp",accent,v->preparePassengerNotice(item.optString("id"),item.optString("status")));
+            notifyPassenger.setGravity(Gravity.CENTER);notifyPassenger.setTextSize(13);
+            people.addView(notifyPassenger,new LinearLayout.LayoutParams(-1,dp(38)));
+        }
         appendCard(body,people,tripGap(7));
         LinearLayout driverCard=card();tripSurface(driverCard,0xfffff3e7,6);
         LinearLayout driverRow=row();
@@ -3852,7 +3857,7 @@ public final class MainActivity extends Activity {
                             if(!pickupWatch.account.equals(staffUserId)){finishTripWait(pickupWatch,false);return;}
                             finishTripWait(pickupWatch,false);
                             if(code==200){pickupWatch.sending=true; // Keep the live-state guard closed during the success animation.
-                                if(pickupWatch.submit instanceof SlideConfirmButton)((SlideConfirmButton)pickupWatch.submit).showConfirmed();TripConfirmation.play(this);new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(!pickupWatch.account.equals(staffUserId))return;panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");refreshAfterReservationMutation();if(item.optBoolean("guest",false))openGuestQuoteCard(item,finalState);},330);}
+                                if(pickupWatch.submit instanceof SlideConfirmButton)((SlideConfirmButton)pickupWatch.submit).showConfirmed();TripConfirmation.play(this);new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(!pickupWatch.account.equals(staffUserId))return;panel.dismiss();message("arrived".equals(finalState)?"Llegada registrada.":"en_route".equals(finalState)?"Recogida iniciada.":"in_progress".equals(finalState)?"Viaje iniciado.":"Viaje finalizado.");refreshAfterReservationMutation();offerPassengerNotice(item,finalState);},330);}
                             else{message(error.isEmpty()?"No se confirmó el cambio. Actualizá el viaje antes de reintentar.":error);panel.dismiss();refreshAfterReservationMutation();}
                         });
                     }catch(Exception ex){finishTripWait(pickupWatch,true);message("No se pudo registrar el cambio.");}
@@ -4545,7 +4550,7 @@ public final class MainActivity extends Activity {
                                 finishTripWait(watch,false);
                                 panel.dismiss();
                                 message("Propuesta enviada. El viaje quedó asignado a tu cuenta.");
-                                if(item.optBoolean("guest",false))openGuestQuoteCard(item,"quoted");
+                                offerPassengerNotice(item,"quoted");
                                 refreshAfterReservationMutation();
                             }else if(BuildConfig.VIA_PRODUCTION){
                                 // Do not re-enable from a rejected write before checking current state.
@@ -4576,6 +4581,55 @@ public final class MainActivity extends Activity {
             });
         });
         return panel;
+    }
+
+    // Only after a committed operation. Dismissal never changes a booking.
+    private void offerPassengerNotice(JSONObject item,String state){
+        if(!BuildConfig.VIA_PRODUCTION||!visible||!commercialAvailable()||!QuoteShareCard.supports(state)||isFinishing()||isDestroyed())return;
+        final String id=item.optString("id","");
+        if(!id.matches("VIA-[A-Z0-9-]{3,80}"))return;
+        final long session=sessionGeneration;
+        final String account=staffUserId;
+        final boolean quote="quoted".equals(state);
+        AlertDialog prompt=new AlertDialog.Builder(this)
+            .setTitle(quote?"Propuesta enviada":"Estado actualizado")
+            .setMessage(quote?"¿Querés compartir la cotización con el pasajero por WhatsApp?":"¿Querés avisarle al pasajero por WhatsApp?")
+            .setNegativeButton("Ahora no",null)
+            .setPositiveButton("Preparar mensaje",(dialog,which)->{
+                if(session==sessionGeneration&&account.equals(staffUserId))preparePassengerNotice(id,state);
+            }).create();
+        prompt.show();
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xff006b58);
+        prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xff496964);
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setAllCaps(false);
+        prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setAllCaps(false);
+    }
+
+    private void preparePassengerNotice(String id,String state){
+        if(!BuildConfig.VIA_PRODUCTION||!visible||!commercialAvailable()||guestCardWait!=null||!id.matches("VIA-[A-Z0-9-]{3,80}"))return;
+        final CommercialShareFlow flow=commercialFlow();
+        final OperationWait wait=new OperationWait(this,"Preparando mensaje…");
+        guestCardWait=wait;
+        apiOn(executor,"GET","/api/operator/requests?noticeFor="+Uri.encode(id),null,(status,body,error)->{
+            wait.close();
+            if(guestCardWait!=wait)return;
+            guestCardWait=null;
+            if(!visible||!flow.checkSession())return;
+            if(status!=200){message("No pudimos verificar el viaje. Volvé a intentarlo desde el detalle.");return;}
+            try{
+                JSONObject current=findTrip(new JSONArray(body),id);
+                if(current==null||!state.equals(current.optString("status"))){
+                    message("El viaje cambió. Revisá el detalle antes de compartirlo.");return;
+                }
+                if(current.optBoolean("guest",false)){openGuestQuoteCard(current,state);return;}
+                String phone=CommercialShareFlow.recipient(current.optString("phone",""));
+                if(phone.isEmpty()||current.isNull("email")||current.optString("email","").trim().isEmpty()){
+                    message("No hay un contacto disponible para WhatsApp.");return;
+                }
+                String text=PassengerNotice.message(current,null);
+                startActivity(new Intent(Intent.ACTION_VIEW,CommercialShareFlow.chatUri(phone,text)));
+            }catch(Exception ex){message("No pudimos abrir WhatsApp. Volvé a intentarlo desde el detalle.");}
+        },()->{wait.close();if(guestCardWait==wait)guestCardWait=null;});
     }
 
     // Retrieve the server's current authorized quote and share link only after the committed change.
@@ -4619,7 +4673,7 @@ public final class MainActivity extends Activity {
                         dialog.dismiss();
                         if(status==200){
                             message("confirmed".equals(next)?"Servicio confirmado.":"Solicitud actualizada.");
-                            if(item.optBoolean("guest",false)&&QuoteShareCard.supports(next))openGuestQuoteCard(item,next);
+                            offerPassengerNotice(item,next);
                             refreshAfterReservationMutation();
                         }else{
                             message("No se pudo confirmar el resultado. Actualizá y verificá el estado antes de reintentar."+(error.isEmpty()?"":" "+error));
@@ -6477,7 +6531,7 @@ public final class MainActivity extends Activity {
             api("GET","/api/admin/commercial-mail/status",null,(code,body,error)->{
                 if(!d.isShowing()||!session.equals(staffToken))return;
                 if(code!=200){connection.setText("Vista previa disponible · Envío no disponible");tech.setVisibility(View.GONE);return;}
-                try{JSONObject data=new JSONObject(body);connection.setText(data.optBoolean("canSend")?"✓  Envíos habilitados":"Vista previa disponible · Envíos no habilitados");tech.setVisibility(canManageRoles&&data.optBoolean("canManageGmail")?View.VISIBLE:View.GONE);}
+                try{JSONObject data=new JSONObject(body);connection.setText(data.optBoolean("canSend")?"Envío configurado":"Vista previa disponible · Envíos no habilitados");tech.setVisibility(canManageRoles&&data.optBoolean("canManageGmail")?View.VISIBLE:View.GONE);}
                 catch(Exception ex){connection.setText("No se pudo consultar el servicio");tech.setVisibility(View.GONE);}
             });
         };
@@ -6508,11 +6562,11 @@ public final class MainActivity extends Activity {
         });
         auth.setEnabled(false);
         status.addView(auth,new LinearLayout.LayoutParams(-1,dp(48)));
-        Button refresh=button("Actualizar estado",false,v->{});
+        Button refresh=button("Verificar permiso de Gmail",false,v->{});
         refresh.setOnClickListener(v->loadCommercialStatus(d,session,connection,auth,refresh,true));
         spacer(status,8);status.addView(refresh,new LinearLayout.LayoutParams(-1,dp(44)));
 
-        appendCard(content,status,12);addLine(content,"La cuenta institucional se autoriza una sola vez mientras el permiso de Google siga vigente. No se comparten credenciales con administradores.",12,MUTED,false,0);
+        appendCard(content,status,12);addLine(content,"Podés verificar el permiso de Google sin enviar correos. Si necesitás renovarlo, reconectá la cuenta institucional.",12,MUTED,false,0);
         Runnable refreshTask=()->loadCommercialStatus(d,session,connection,auth,refresh,false);
         commercialStatusRefresh=refreshTask;d.setOnDismissListener(x->{if(commercialStatusRefresh==refreshTask)commercialStatusRefresh=previous;if(previous!=null)previous.run();});
         views[1].addView(button("Volver",false,v->d.dismiss()),new LinearLayout.LayoutParams(-1,dp(48)));refreshTask.run();
@@ -6520,16 +6574,26 @@ public final class MainActivity extends Activity {
     private void loadCommercialStatus(Dialog d,String session,TextView connection,Button auth,Button refresh,boolean notify){
         if(!canManageRoles||!d.isShowing()||!session.equals(staffToken)||!refresh.isEnabled())return;
         refresh.setEnabled(false);refresh.setText("Consultando…");connection.setText("Consultando conexión…");
-        api("GET","/api/admin/commercial-mail/status",null,(code,body,error)->{
+        api("GET","/api/admin/commercial-mail/status"+(notify?"?verify=1":""),null,(code,body,error)->{
             if(!d.isShowing()||!session.equals(staffToken))return;
-            refresh.setEnabled(true);refresh.setText("Actualizar estado");
+            refresh.setEnabled(true);refresh.setText("Verificar permiso de Gmail");
             if(code!=200){connection.setText("Estado no disponible");auth.setEnabled(false);return;}
             try{JSONObject data=new JSONObject(body);boolean authorized=canManageRoles&&data.optBoolean("canManageGmail");
                 if(!authorized){d.dismiss();return;}
                 boolean connected=data.optBoolean("connected"),configured=data.optBoolean("configured");
-                connection.setText(connected?(data.optBoolean("canSend")?"Gmail conectado · Envío directo habilitado":"Gmail conectado · Envío no habilitado"):configured?"Cuenta pendiente de autorización":"Autorización pendiente de habilitación");
+                String label=connected?"Cuenta vinculada · Envío deshabilitado":configured?"Cuenta pendiente de autorización":"Autorización pendiente de habilitación";
+                if(connected&&data.optBoolean("canSend")){
+                    switch(data.optString("permission","unchecked")){
+                        case "verified": label="Cuenta y permiso de envío verificados";break;
+                        case "reconnect": label="Google requiere autorización. Reconectá la cuenta institucional.";break;
+                        case "identity_only": label="Cuenta verificada · Permiso de envío sin comprobar";break;
+                        case "unavailable": label="No pudimos verificar el permiso. Volvé a consultar en unos minutos.";break;
+                        default: label="Cuenta vinculada · Permiso de envío sin verificar";
+                    }
+                }
+                connection.setText(label);
                 auth.setEnabled(configured&&authorized);auth.setText(connected?"Reconectar cuenta institucional":"Conectar cuenta institucional");
-                if(notify)message(connection.getText().toString());
+
             }catch(Exception e){auth.setEnabled(false);connection.setText("Estado no disponible");}
         });
     }
@@ -6568,11 +6632,11 @@ public final class MainActivity extends Activity {
         String html=data.getString("html");
         if(html.length()>500000)throw new Exception("Preview exceeds limit");
         LinearLayout[] views=new LinearLayout[2];
-        Dialog d=premiumPage("PROPUESTA INSTITUCIONAL","Vista previa","No se ha enviado ningún correo","",views);
+        Dialog d=premiumPage("PROPUESTA INSTITUCIONAL","Vista previa","Propuesta para el establecimiento","",views);
         LinearLayout meta=card();
         addLine(meta,"Para: "+data.getString("email"),13,INK,true,6);
         addLine(meta,"Asunto: "+data.getString("subject"),13,MUTED,false,8);
-        addLine(meta,data.optBoolean("canSend")?"Listo para revisar · Envío con confirmación":"Vista previa · Envío no disponible",12,data.optBoolean("canSend")?TEAL_DARK:MUTED,true,7);
+        addLine(meta,data.optBoolean("canSend")?"Envío con confirmación manual":"Vista previa · Envío no disponible",12,data.optBoolean("canSend")?TEAL_DARK:MUTED,true,7);
         JSONArray cards=data.optJSONArray("attachments");
         if(cards!=null)addLine(meta,"Adjuntos · "+commercialAttachmentLabel(cards.length()),12,MUTED,false,0);
         appendCard(views[0],meta,10);
@@ -6617,11 +6681,16 @@ public final class MainActivity extends Activity {
                                         }
                                         if(result.optBoolean("drafted")){sendButton.setText("Borrador anterior detectado");message("Esta vista previa ya se utilizó. No se realizó otro envío.");return;}
                                     }catch(Exception ignored){}
-                                    sendButton.setText("Envío sin confirmar");message("Resultado no confirmado. Consultá con soporte antes de repetir.");
-                                }else{
-                                    sendButton.setText(code==409?"Operación bloqueada":"Envío sin confirmar");
-                                    message(error.isEmpty()?"Envío no confirmado. Consultá con soporte antes de repetir.":error);
                                 }
+                                if(!d.isShowing())return;
+                                boolean expired=code==409&&error.startsWith("Gmail requiere autorización.");
+                                boolean blocked=code==409||code==403||code==400;
+                                String title=expired?"Correo no enviado":blocked?"Operación bloqueada":"Envío sin confirmar";
+                                String detail=expired?(canManageRoles?"Google requiere autorización. En Configuración del correo institucional, elegí Reconectar cuenta institucional.":"Pedile al fundador que reconecte la cuenta institucional de Gmail."):
+                                    (blocked||code==503)&&!error.isEmpty()?error:
+                                    (canManageRoles?"Revisá la carpeta Enviados de Gmail antes de generar otra propuesta.":"Pedile al fundador que revise Enviados antes de generar otra propuesta.");
+                                sendButton.setText(title);
+                                new AlertDialog.Builder(this).setTitle(title).setMessage(detail+"\n\nLa aplicación no repetirá el envío automáticamente.").setPositiveButton("Entendido",null).show();
                             });
                         }catch(Exception ex){sendingEffect.stop();d.setCancelable(true);editButton.setEnabled(true);sendButton.setEnabled(true);sendButton.setText("Enviar propuesta");message("No se pudo preparar el envío.");}
                     });
