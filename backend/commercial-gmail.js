@@ -2,7 +2,7 @@
 import {normalizeStaffPhone} from './staff-phone.js';
 import {previewTemplate} from './commercial-template.js';
 import {CARD_FILENAME,CARD_SHA256,commercialMessage} from './commercial-cards.js';
-import {buildCommercialMime,sendCommercialViaGmail,createCommercialDraft} from './commercial-transport.js';
+import {CommercialAuthorizationRequired,checkCommercialPermission,buildCommercialMime,sendCommercialViaGmail,createCommercialDraft} from './commercial-transport.js';
 const encoder=new TextEncoder(), decoder=new TextDecoder();
 const EMAIL='via.traslados.uy@gmail.com';
 const SCOPE='https://www.googleapis.com/auth/gmail.send';
@@ -84,10 +84,16 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
  if((action==='authorize'||action==='draft')&&!founder)return err('Configuración reservada al fundador',403);
  if(action==='status'&&req.method==='GET'){
    const ready=!qa&&configured(env);
-   const token=ready?await env.DB.prepare('SELECT sender FROM commercial_gmail_token WHERE id=1').first():null;
+   const verify=founder&&ready&&new URL(req.url).searchParams.get('verify')==='1';
+   const token=ready?await env.DB.prepare(verify?'SELECT sender,encrypted_refresh FROM commercial_gmail_token WHERE id=1':'SELECT sender FROM commercial_gmail_token WHERE id=1').first():null;
    const connected=token?.sender===EMAIL,canSend=connected&&env.GMAIL_COMMERCIAL_SEND_ENABLED==='true';
    const publicStatus={canSend,canManageGmail:!!founder&&!qa,qa,templateReady:TEMPLATE_READY};
-   return send(founder?{...publicStatus,configured:ready,connected,canDraft:canSend,diagnosticVersion:'386.0'}:publicStatus);
+   let permission='unchecked';
+   if(verify&&canSend){
+     try{permission=await checkCommercialPermission(env,await unseal(env,token.encrypted_refresh));}
+     catch{permission='unavailable';}
+   }
+   return send(founder?{...publicStatus,configured:ready,connected,canDraft:canSend,permission,diagnosticVersion:'1433.0'}:publicStatus);
  }
  if(action==='preview'&&req.method==='POST'){
    try{if(Number(req.headers.get('Content-Length')||0)>1500)return err('Datos demasiado extensos',413);const raw=await req.text();if(raw.length>1500)return err('Datos demasiado extensos',413);const p=commercialPreview(JSON.parse(raw));
@@ -152,7 +158,12 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
      await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sent',gmail_id=? WHERE id=? AND state='sending'").bind(asDraft?'draft:'+result.id:result.id,claim.id).run();
      // Legacy outbox 'sent' is a completed submission; draft: prefix distinguishes it from a real send.
      return asDraft?send({drafted:true,id:result.id,openUrl:'https://mail.google.com/mail/u/via.traslados.uy@gmail.com/#drafts'}):send({sent:true,id:result.id});
-   }catch{
+   }catch(e){
+     if(e instanceof CommercialAuthorizationRequired){
+       // Credential rejection precedes submission. Invalidate this preview without retry.
+       await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='preview',expires_at=0 WHERE id=? AND state='sending'").bind(claim.id).run().catch(()=>{});
+       return err('Gmail requiere autorización. No se envió el correo. El fundador debe reconectar la cuenta institucional.',409);
+     }
      await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='uncertain' WHERE id=? AND state='sending'").bind(claim.id).run().catch(()=>{});
      return err(asDraft?'Borrador no confirmado. Revisá Gmail Borradores y, si falta permiso, reconectá la cuenta. No se repetirá automáticamente.':'Envío no confirmado. Consultá al fundador antes de repetir. No se reintentará automáticamente.',502);
    }

@@ -14,6 +14,7 @@ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../backend/s
 if(!db.prepare('PRAGMA table_info(booking_quotes)').all().some(c=>c.name==='expected_schedule_revision'))db.exec('ALTER TABLE booking_quotes ADD COLUMN expected_schedule_revision INTEGER NOT NULL DEFAULT 0');
 for(const migration of ['010_operational_gate.sql','011_operational_enforcement.sql','014_booking_schedule_changes.sql'])db.exec(readFileSync(new URL('../backend/migrations/'+migration,import.meta.url),'utf8'));
 const ddl=JSON.parse(readFileSync(locationDDL,'utf8'));assert.equal(ddl.name,'booking_locations');assert(/^CREATE TABLE/i.test(ddl.sql));db.exec(ddl.sql);
+if(mode==='receipts')db.exec(readFileSync(new URL('../backend/migrations/015_passenger_receipts.sql',import.meta.url),'utf8'));
 const hash=s=>createHash('sha256').update(s).digest('hex');
 function prepare(sql,args=[]){
  return {bind(...a){return prepare(sql,a);},async first(col){try{const r=db.prepare(sql).get(...args);return col?r?.[col]:r??null;}catch(e){console.error('SYNTHETIC_SQL_ERROR',String(e.message));throw e;}},async all(){try{return{results:db.prepare(sql).all(...args)};}catch(e){console.error('SYNTHETIC_SQL_ALL_ERROR',e.message);throw e;}},async run(){try{return{success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}catch(e){console.error('SYNTHETIC_SQL_RUN_ERROR',e.message);throw e;}}};
@@ -94,7 +95,7 @@ try{
  assert.equal((await data(sharePath,{actor:driver,origin:false})).status,404);
  const share=await data(sharePath,{actor:founder,origin:false});
  assert.equal(share.status,200,JSON.stringify(share.json));assert.equal(share.json.booking.price,1200);assert.equal(share.json.booking.name,trip.name);assert.equal(share.json.booking.phone,trip.phone);
- if(mode==='language'){
+ if(mode==='language'||mode==='receipts'){
   assert.equal(received.json.booking.language,'pt');
   assert.equal(share.json.booking.language,'pt');
   assert.equal(new URL(share.json.link).search,'?id='+id);
@@ -128,20 +129,48 @@ try{
  }
  db.prepare("UPDATE bookings SET status='accepted' WHERE id=?").run(id);
  console.log('GUEST_ALL_STATES_REAL_SQL_AND_TOKEN_OK');
- const registeredOptions={method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:trip.date,time:'16:00',passengers:1,bags:0}};
+ const registeredOptions={method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:mode==='receipts'?new Date(Date.now()+10*864e5).toISOString().slice(0,10):trip.date,time:'16:00',passengers:1,bags:0}};
+ const receipts=[];
+ if(mode==='receipts'){
+  assert.equal(count('via_passenger_receipts'),0,'guest reservations must not produce emails');
+  env.RESEND_API_KEY='synthetic';env.RESEND_FROM='sender@example.invalid';
+  globalThis.fetch=async(url,opts)=>{
+   if(String(url)!=='https://api.resend.com/emails')throw Error('external requests forbidden');
+   receipts.push(JSON.parse(opts.body));return Response.json({id:'synthetic'});
+  };
+ }
  const oldRegistered=await call('/api/requests',{...registeredOptions,body:{...registeredOptions.body,time:'16:30'}},baseline);
  console.log('BASELINE_REGISTERED_STATUS',oldRegistered.status);
+ assert.equal(receipts.length,0,'existing receipt sender detected');
  const registered=await data('/api/requests',{...registeredOptions,headers:{'Accept-Language':'en-GB'}});
  console.log('CANDIDATE_REGISTERED_STATUS',registered.status);
  assert.equal(oldRegistered.status,201,'Original production Worker must also pass the synthetic registered workflow');
  assert.equal(registered.status,201,JSON.stringify(registered.json));
  assert.equal((await data('/api/operator/requests/'+registered.json.id+'/guest-quote-link',{actor:founder,origin:false})).status,404);
  const mine=await data('/api/customer/bookings',{actor:customer});assert.equal(mine.status,200);assert(!mine.json.some(x=>x.id===id));assert(mine.json.some(x=>x.id===registered.json.id));
+ if(mode==='receipts'){
+  assert.equal(receipts.length,1,'one receipt for a new registered request');
+  const rid=registered.json.id,op='/api/operator/requests/'+rid;
+  const patch=body=>data(op,{actor:founder,origin:false,method:'PATCH',body});
+  const q=await patch({status:'quoted',price:1400,scheduleRevision:0});
+  assert.equal(q.status,200,'registered quote');assert.equal(receipts.length,2);
+  const contacts=await data('/api/operator/requests?noticeFor='+rid,{actor:founder,origin:false});
+  const contact=contacts.json.find(r=>r.id===rid);
+  assert.equal(contact.language,'en');assert.equal(contact.guest,false);
+  const ok=await data('/api/requests/'+rid+'/accept',{method:'POST',actor:customer,body:{}});
+  assert.equal(ok.status,200,'registered acceptance');assert.equal(receipts.length,3);
+  const final=await patch({status:'confirmed'});
+  assert.equal(final.status,200,'driver confirmation');assert.equal(receipts.length,4);
+  assert.deepEqual(receipts.map(m=>m.subject.split(' · ')[1]),['We received your request','Your quote is ready','You accepted the quote','Your ride is confirmed']);
+  for(const msg of receipts){assert.deepEqual(msg.to,[customer.email]);assert(msg.text.includes(rid));assert(!msg.text.includes(registered.json.access_token))}
+  assert.equal(db.prepare("SELECT count(*) n FROM via_passenger_receipts WHERE state='submitted'").get().n,4);
+  console.log('FOUR_PASSENGER_RECEIPTS_EXACT_WORKER_SIMULATED_OK');
+ }
  db.prepare('UPDATE staff_contacts SET email_verified_at=NULL WHERE staff_id=?').run(founder.id);
  assert.equal((await set(founder,'guest_uy')).status,403);
  assert.equal(captchaCalls,2);
  assert.equal(db.prepare("SELECT count(*) AS n FROM admin_audit WHERE action='passenger-access'").get().n,2);
- if(mode==='language'){
+ if(mode==='language'||mode==='receipts'){
   const pref=key=>db.prepare('SELECT setting_value FROM service_settings WHERE setting_key=?').get('passenger_language:'+key)?.setting_value;
   assert.equal(pref(id),'pt');assert.equal(pref(registered.json.id),'en');
   assert.equal(db.prepare("SELECT count(*) n FROM service_settings WHERE setting_key GLOB 'passenger_language:*'").get().n,2);
