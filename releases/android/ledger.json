@@ -955,6 +955,43 @@
       "recoveryCode": 4233,
       "recoveryVersion": "0.1.4.31-rollback",
       "recoverySource": "e409243b23d46433355aafc728df24a536f70e96",
+      "channel": "founder",
+      "buildRun": 50474469019,
+      "buildBranch": "via-v1432-quote-conflict-20261219",
+      "buildCommit": "5c682b65432c57b74315e3be813561df3b75ce9f",
+      "approvedBuildWorkflowBlob": "67c29b658ab0117d9076aff4e0dea73bd599bbce",
+      "approvedBuildEvent": "push",
+      "approvedBuildAttempt": 1,
+      "approvedBuildLedgerBlob": "b50080ee09d958bee6d3c6dc47932bdb5f2d0fad",
+      "buildWorkflow": "apk-build.yml",
+      "unsignedCandidate": {
+        "id": 17304626692,
+        "archiveSha256": "139a3a5d4cd28aec8c60848353700ca8efaef607e707941399c1145dca4c79dd",
+        "apkSha256": "67bd48ce46750517f1fc570733eb11df72c7e328d01cf3e819cbb8e0fb058fb1"
+      },
+      "unsignedRecovery": {
+        "id": 17303784704,
+        "archiveSha256": "5a24eb518b9c740c2feaf3bc80ce26d62d639c9e3c00e74e61ef77d770c86a3f",
+        "apkSha256": "511b9b8e76a43b95632bc531ed3961c068ea69baab0ff75a6e4990a90333ecb3"
+      },
+      "signingRun": 50475376717,
+      "signingCommit": "c1b0af8ab920473810970b672792a2b7430836a6",
+      "signingWorkflow": "apk-sign.yml",
+      "artifactId": 17304633035,
+      "artifactName": "via-v1432-and-recovery-encrypted",
+      "artifactDigest": "0bb4dce00569048300b834e98fe005ebdaf21213ef37d5ab5696e6ab45f47f88",
+      "sha256": "db934a49b66db32b7f4b4909712e91bab58291ccfd9c76425516b1454923aa68",
+      "recoverySha256": "570b07ed894b6404c667368c1cacb744048b73e90177f318eb3ed20b0d7efaa3",
+      "testedPreviousCode": 4230,
+      "testedPreviousSha256": "b52a4687f88cbff87b4ebe7a60a08fea2acbb6139fa48e9e4e503536be8998ff"
+    },
+    {
+      "code": 4234,
+      "version": "0.1.4.33",
+      "source": "7d76a94cef1943311fd29c785ba97129a8710105",
+      "recoveryCode": 4235,
+      "recoveryVersion": "0.1.4.32-rollback",
+      "recoverySource": "e5d54bf6fad28caf8cc112723d4f4b0ab6e83bc5",
       "channel": "founder"
     }
   ]
