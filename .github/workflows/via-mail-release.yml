@@ -1,0 +1,47 @@
+name: Vía · Gmail de hoteles y reservas · API con verificación y reversión
+on:
+  push:
+    branches: [via-gmail-bridge-20261219]
+    paths: ['.github/workflows/via-mail-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify reviewed source and run isolated regression
+        run: |
+          set -euo pipefail
+          git diff --exit-code 4d371b2eed1eb25deb2f27b40089693b6374b15d HEAD -- backend web tests scripts
+          python3 -m py_compile scripts/via-mail-release.py
+          node --check scripts/via-mail-bridge.cjs
+          npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0
+          node --test tests/passenger-language-api.test.mjs tests/trip-notices.test.mjs tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs tests/guest-lifecycle.test.mjs tests/guest-quote-canonical.test.cjs tests/commercial-*.test.mjs tests/booking-mail-bridge.test.mjs
+      - name: Verify exact live API synthetic lifecycle before guarded promotion
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/via-mail-release.py "$RUNNER_TEMP/via-mail-bridge"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gmail-bridge-proof
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/via-mail-bridge/deployment.json
+            ${{ runner.temp }}/via-mail-bridge/mail-summary.json
+          if-no-files-found: warn
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/via-mail-bridge"
