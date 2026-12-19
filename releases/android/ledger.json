@@ -993,6 +993,15 @@
       "recoveryVersion": "0.1.4.32-rollback",
       "recoverySource": "e5d54bf6fad28caf8cc112723d4f4b0ab6e83bc5",
       "channel": "founder"
+    },
+    {
+      "code": 4236,
+      "version": "0.1.4.34",
+      "source": "8a390c3d13d8f2d1e0a842b26e09c87540f115b8",
+      "recoveryCode": 4237,
+      "recoveryVersion": "0.1.4.33-rollback",
+      "recoverySource": "7d76a94cef1943311fd29c785ba97129a8710105",
+      "channel": "founder"
     }
   ]
 }
