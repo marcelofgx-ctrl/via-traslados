@@ -29,6 +29,7 @@ let apiRows = rows;
 let denied = false;
 let blocked = 0;
 const missing = new Set();
+const missingResponses = [];
 
 async function exercise(engine, width, height) {
  const browser = await (engine === 'chromium' ? chromium.launch({executablePath:process.env.LOCAL_CHROME || '/usr/bin/chromium',args:['--no-sandbox']}) : webkit.launch());
@@ -45,7 +46,11 @@ async function exercise(engine, width, height) {
   if(url.origin !== 'https://fixture.invalid' || request.method() !== 'GET') { blocked++; return route.abort(); }
   const name = decodeURIComponent(url.pathname).replace(/^\/+/, '');
   const path = resolve(root, name);
-  if(!path.startsWith(root+'/') || !existsSync(path)) { missing.add(name); return route.fulfill({status:404,body:''}); }
+  if(!path.startsWith(root+'/') || !existsSync(path)) {
+   missing.add(name);
+   if(name.startsWith('mine-')) missingResponses.push({reference:url.pathname.slice(1)+url.search,status:404});
+   return route.fulfill({status:404,body:''});
+  }
   return route.fulfill({status:200,contentType:mime[ext(path)] || 'application/octet-stream',body:readFileSync(path)});
  });
  await context.addInitScript(p => localStorage.setItem('via-customer-session-v1', JSON.stringify({
@@ -115,4 +120,13 @@ assert.deepEqual([...missing].filter(name=>name.startsWith('mine-')).sort(),[
  'mine-v29110-theme.css','mine-v29110-theme.js','mine-v29111-fidelity.css',
  'mine-v29112-cohesion.css','mine-v29112-cohesion.js','mine-v29113-inicio.css'
 ].sort());
+const expectedMissing = [
+ 'mine-brand-v2919.css?v=1','mine-guest-v2918.css?v=1','mine-guest-v2918.js?v=1',
+ 'mine-identity-v291.css?v=2','mine-premium-v2917.css?v=1','mine-premium-v2917.js?v=1',
+ 'mine-v29110-theme.css?v=1','mine-v29110-theme.js?v=1','mine-v29111-fidelity.css?v=1',
+ 'mine-v29112-cohesion.css?v=1','mine-v29112-cohesion.js?v=1','mine-v29113-inicio.css?v=1'
+];
+assert.deepEqual([...new Set(missingResponses.map(item=>item.reference))].sort(),expectedMissing.sort());
+assert(missingResponses.length >= expectedMissing.length);
+assert(missingResponses.every(item=>item.status===404));
 console.log(`Synthetic browser QA complete; blocked external requests: ${blocked}`);
