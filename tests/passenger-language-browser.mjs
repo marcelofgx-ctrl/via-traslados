@@ -34,8 +34,25 @@ try {
    return existsSync(path)?route.fulfill({path}):route.abort();
  });
  const open=async path=>{await page.goto(host+path,{waitUntil:'domcontentloaded',timeout:45000});await page.locator('[data-via-lang=pt]').waitFor({state:'attached'})};
- const choose=async code=>{await page.locator('[data-via-lang='+code+']').click();assert.equal(await page.locator('[aria-pressed=true][data-via-lang]').innerText(),code.toUpperCase())};
+ const choose=async code=>{await page.locator('[data-via-lang='+code+']').click();assert.equal(await page.locator('[aria-pressed=true][data-via-lang]').innerText(),({es:'ESP',en:'ENG',pt:'POR'})[code])};
  await open('/');
+ // Verify real geometry and flag artwork at narrow mobile and desktop widths.
+ for(const width of [320,360,384,412,1280]){
+  await page.setViewportSize({width,height:823});
+  const layout=await page.evaluate(()=>{
+   const h=document.querySelector('.premium-header.design-header'), control=h.querySelector('.via123-languages');
+   const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+   return {viewport:document.documentElement.clientWidth,header:rect(h),brand:rect(h.querySelector('.premium-brand')),bell:rect(h.querySelector('.alert-link')),menu:rect(h.querySelector('#menu-toggle')),control:rect(control),buttons:[...control.querySelectorAll('button')].map(b=>({label:b.innerText,rect:rect(b),flag:getComputedStyle(b,'::before').backgroundImage,active:getComputedStyle(b).backgroundImage})),active:control.querySelectorAll('[aria-pressed=true]').length}
+  });
+  assert.equal(layout.active,1);
+  assert.deepEqual(layout.buttons.map(b=>b.label),['ESP','ENG','POR']);
+  assert(layout.control.left>=0&&layout.control.right<=layout.viewport+1,JSON.stringify(layout));
+  const noOverlap=(a,b)=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1;
+  for(const item of [layout.brand,layout.bell,layout.menu])assert(noOverlap(item,layout.control),JSON.stringify(layout));
+  for(const b of layout.buttons)assert(b.rect.width>=29&&b.rect.height>=32&&b.flag.includes('data:image/svg+xml'),JSON.stringify(b));
+  assert(layout.buttons.some(b=>b.active.includes('linear-gradient')));
+ }
+ await page.setViewportSize({width:384,height:823});
  await page.locator('#home-origin').fill('Calle Origen 123');
  for(const [code,label] of [['en','Request a ride'],['pt','Solicitar traslado'],['es','Solicitar traslado'],['en','Request a ride']]){
   await choose(code);

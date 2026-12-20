@@ -14,6 +14,7 @@
   }
   document.documentElement.lang=locales[lang];
   const options = ['es','en','pt'];
+  const labels = {es:'ESP',en:'ENG',pt:'POR'};
   const original = new WeakMap();
   const norm = s => s.trim().replace(/\s+/g,' ');
   const tr = s => lang==='es' || !Object.hasOwn(catalog,s) ? s : catalog[s][lang==='en'?0:1];
@@ -120,7 +121,8 @@
     control.className='via120-languages via123-languages';
     control.setAttribute('role','group');control.setAttribute('aria-label','Idioma');
     for(const code of options){
-      const b=document.createElement('button');b.type='button';b.dataset.viaLang=code;b.textContent=code.toUpperCase();
+      const b=document.createElement('button');b.type='button';b.dataset.viaLang=code;b.textContent=labels[code];
+      b.setAttribute('translate','no');
       b.setAttribute('aria-label',({es:'Español',en:'English',pt:'Português do Brasil'})[code]);
       b.onclick=()=>select(code);control.append(b);
     }

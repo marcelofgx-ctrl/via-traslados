@@ -1,11 +1,19 @@
 .via123-bar{display:flex;justify-content:flex-end;margin:6px auto;max-width:740px;padding:0 12px;box-sizing:border-box}
-.via123-languages{background:#fff;border:1px solid #83b8ae;display:inline-flex;overflow:hidden;border-radius:20px;flex:none}
-.via123-languages button[data-via-lang]{cursor:pointer;background:#fff;color:#115d50;width:auto;min-width:30px;min-height:32px;font:700 11px system-ui;padding:5px 6px;border:0;border-radius:0}
-.via123-languages button[data-via-lang][aria-pressed=true]{background:#006b5b;color:#fff}
-.via123-languages button:focus-visible{outline:2px solid #2f89da;outline-offset:-3px}
-@media(max-width:420px){.premium-header .via123-languages button[data-via-lang]{min-width:25px;padding:5px 4px;font-size:10px}}
+.via123-languages{background:#f5fbf9;border:1px solid #83b8ae;display:inline-flex;align-items:center;gap:2px;padding:2px;box-sizing:border-box;border-radius:24px;flex:none;white-space:nowrap}
+.via123-languages button[data-via-lang]{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px;background:transparent;color:#115d50;width:auto;min-width:48px;min-height:36px;font:700 11px/1 system-ui;padding:5px 6px;border:0;border-radius:20px;box-shadow:none;transition:background-color .18s ease,color .18s ease,box-shadow .18s ease}
+.via123-languages button[data-via-lang]::before{content:"";display:block;width:17px;height:12px;flex:none;background-size:100% 100%;background-repeat:no-repeat;border-radius:2px;box-shadow:0 0 0 .5px #0002}
+.via123-languages button[data-via-lang=es]::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2030%2020%22%3E%3Cpath%20fill%3D%22%23AA151B%22%20d%3D%22M0%200h30v20H0z%22%2F%3E%3Cpath%20fill%3D%22%23F1BF00%22%20d%3D%22M0%205h30v10H0z%22%2F%3E%3Cpath%20fill%3D%22%23AA151B%22%20d%3D%22M8%208h4v5H8z%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M9%209h1v2H9z%22%2F%3E%3C%2Fsvg%3E")}
+.via123-languages button[data-via-lang=en]::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2060%2040%22%3E%3Cpath%20fill%3D%22%23012169%22%20d%3D%22M0%200h60v40H0z%22%2F%3E%3Cpath%20stroke%3D%22%23fff%22%20stroke-width%3D%229%22%20d%3D%22m0%200%2060%2040M60%200%200%2040%22%2F%3E%3Cpath%20stroke%3D%22%23C8102E%22%20stroke-width%3D%223%22%20d%3D%22m0%200%2060%2040M60%200%200%2040%22%2F%3E%3Cpath%20stroke%3D%22%23fff%22%20stroke-width%3D%2213%22%20d%3D%22M30%200v40M0%2020h60%22%2F%3E%3Cpath%20stroke%3D%22%23C8102E%22%20stroke-width%3D%227%22%20d%3D%22M30%200v40M0%2020h60%22%2F%3E%3C%2Fsvg%3E")}
+.via123-languages button[data-via-lang=pt]::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2030%2020%22%3E%3Cpath%20fill%3D%22%23009B3A%22%20d%3D%22M0%200h30v20H0z%22%2F%3E%3Cpath%20fill%3D%22%23FFDF00%22%20d%3D%22m15%202%2012%208-12%208L3%2010z%22%2F%3E%3Ccircle%20fill%3D%22%23002776%22%20cx%3D%2215%22%20cy%3D%2210%22%20r%3D%225%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221%22%20d%3D%22M10.3%208.4q5-.7%209.3%203%22%2F%3E%3C%2Fsvg%3E")}
+.via123-languages button[data-via-lang][aria-pressed=true]{background:linear-gradient(145deg,#078975,#006052);color:#fff;box-shadow:0 1px 3px #004e4333}
+.via123-languages button:focus-visible{outline:2px solid #2f89da;outline-offset:-2px}
+@media(hover:hover){.via123-languages button[data-via-lang][aria-pressed=false]:hover{background-color:#e4f3ef}}
+@media(max-width:480px){.premium-header .via123-languages{gap:1px;padding:2px}
+.premium-header .via123-languages button[data-via-lang]{min-width:40px;min-height:34px;padding:4px 3px;gap:2px;font-size:10px}
+.premium-header .via123-languages button[data-via-lang]::before{width:14px;height:10px}}
 @media(max-width:360px){body.premium-page:not(.in-booking) .premium-header.design-header .wordmark{font-size:14px!important}
-.premium-header .via123-languages button[data-via-lang]{min-width:22px;padding:5px 3px}}
+.premium-header .via123-languages button[data-via-lang]{flex-direction:column;min-width:29px;min-height:35px;padding:3px;gap:3px}}
+@media(prefers-reduced-motion:reduce){.via123-languages button[data-via-lang]{transition:none}}
 html[lang="pt-BR"] .reference-option strong{font-size:11px!important}
 @media(max-width:650px){
 html[lang="en-GB"] body.premium-page.in-booking #solicitar .wizard-step[data-step="1"] .wizard-route .route-field.has-approximate-door .field-label::after{content:" · approx. number"}
