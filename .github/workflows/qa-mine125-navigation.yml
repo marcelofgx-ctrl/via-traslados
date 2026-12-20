@@ -1,0 +1,80 @@
+name: QA independent - WEB navigation regression
+on:
+  push:
+    branches: [qa/web-source-v124-20261220]
+    paths: ['.github/workflows/qa-mine125-navigation.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c04931a78c2c80979108524d5e56b1973659d75b
+          path: fixture
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 10abc236081d694279c8d67dba52c28b723376ef
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a03afb738ea79ad90b36bb6be6414db81e283ea0
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Recover exact static package and isolate patch
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json,runpy,shutil
+          root=Path('fixture/qa-web-snapshot')
+          def hashes(folder):
+              return {str(p.relative_to(folder)):hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.rglob('*') if p.is_file()}
+          assert hashlib.sha256((root/'manifest.json').read_bytes()).hexdigest()=='452cb67d0e680d5277829924c7e4cab444eefada1f28c8dc37a9cf59b5caa45a'
+          assert hashes(root/'assets')==json.loads((root/'manifest.json').read_text())['assetHashes']
+          for kind in ('baseline','candidate'):
+              output=Path(kind)/'qa-output'
+              shutil.copytree(root/'assets',output)
+              runpy.run_path(kind+'/scripts/mine125-build.py')['build'](output)
+              assert len(hashes(output))==102
+          a=hashes(Path('baseline/qa-output'));b=hashes(Path('candidate/qa-output'))
+          assert set(a)==set(b) and {n for n in a if a[n]!=b[n]}=={'index.html'}
+          print('Verified 99 inputs and 102 assets; only index.html differs')
+          PY
+      - name: Install browser test tools
+        working-directory: candidate
+        run: |
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.57.0
+          npx playwright install --with-deps chromium webkit
+      - name: Compare baseline with candidate in Chromium and WebKit
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          mkdir -p ../evidence
+          python3 -m http.server 9981 --bind 127.0.0.1 --directory ../baseline/qa-output > ../evidence/baseline-server.log 2>&1 &
+          python3 -m http.server 9982 --bind 127.0.0.1 --directory qa-output > ../evidence/candidate-server.log 2>&1 &
+          for port in 9981 9982; do
+            for i in $(seq 1 20); do curl -fsS "http://127.0.0.1:$port/index.html" >/dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$port/index.html" >/dev/null
+          done
+          node --check tests/mine125-browser.mjs
+          set +e
+          node tests/mine125-browser.mjs http://127.0.0.1:9981 > ../evidence/baseline-chromium.log 2>&1
+          echo "BASELINE_EXIT=$?" | tee -a ../evidence/baseline-chromium.log
+          set -e
+          node tests/mine125-browser.mjs http://127.0.0.1:9982 | tee ../evidence/candidate-chromium.log
+          sed -e "s/import {chromium}/import {webkit}/" -e "s/await chromium.launch()/await webkit.launch()/" tests/mine125-browser.mjs > tests/mine125-navigation-webkit-qa.mjs
+          node tests/mine125-navigation-webkit-qa.mjs http://127.0.0.1:9982 | tee ../evidence/candidate-webkit.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mine125-navigation-independent-evidence
+          path: evidence/
+          if-no-files-found: ignore
+          retention-days: 7
