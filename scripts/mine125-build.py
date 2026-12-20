@@ -24,6 +24,11 @@ def build(candidate):
         if name=='mis-reservas.html':
             s=once(s,'</head>','<link rel="stylesheet" href="./via125-cards.css"></head>')
             s=once(s,'<script src="./via123-app.js"></script>','<script src="./via125-cards.js"></script><script src="./via125-mine-app.js"></script>')
+        if name=='index.html':
+            s=once(s,'</head>','<style id="via125-home-fit">body.premium-page:not(.in-booking) .reference-home{zoom:var(--home-fit,1)!important}</style></head>')
+            s=once(s,'</body>','''<script id="via125-home-fit-script">
+(()=>{'use strict';let frame=0;function fit(){frame=0;const main=document.querySelector('.premium-main'),home=document.querySelector('.reference-home'),nav=document.querySelector('.reference-tabs');if(!main||!home||!nav||!document.body.matches('.premium-page:not(.in-booking)'))return;const zoom=parseFloat(getComputedStyle(home).zoom)||1,natural=home.getBoundingClientRect().height/zoom,navHeight=nav.getBoundingClientRect().height;const overflow=natural+navHeight>main.clientHeight+1;document.body.style.setProperty('--home-fit',String(overflow?Math.max(.5,Math.min(1,(main.clientHeight-navHeight-4)/natural)):1))}function schedule(){if(!frame)frame=requestAnimationFrame(fit)}schedule();addEventListener('pageshow',schedule);addEventListener('popstate',schedule);addEventListener('resize',schedule,{passive:true});window.visualViewport?.addEventListener('resize',schedule,{passive:true});new MutationObserver(schedule).observe(document.body,{attributes:true,attributeFilter:['class']});document.fonts?.ready.then(schedule)})();
+</script></body>''')
         write(name,s.replace('1.2.4','1.2.5'))
     sw=once((candidate/'sw.js').read_text(),'via-traslados-v1.2.4-language-selector','via-traslados-v1.2.5-reservas')
     write('sw.js',once(sw,'const ASSETS=[',"const ASSETS=['./via125-cards.css','./via125-cards.js','./via125-mine-app.js',"))
