@@ -1,0 +1,77 @@
+
+/* V1.2.0 – approved QA2 home, presentation only. Existing wizard and overlays remain untouched. */
+body.premium-page:not(.in-booking) .premium-shell {
+ background-image:linear-gradient(180deg,rgba(9,43,67,.76) 0%,rgba(20,51,76,.38) 30%,rgba(18,55,73,.04) 57%,#e7f3f2 76%),url('./via-home-pocitos-v120.jpg')!important;
+ background-size:100% 100%,cover!important;background-position:center,52% 42%!important;
+}
+body.premium-page:not(.in-booking) .premium-header.design-header { background:linear-gradient(125deg,#fff,#eff9f6)!important;color:#075a50!important;gap:6px;padding-inline:10px; }
+body.premium-page:not(.in-booking) .premium-brand {min-width:0;white-space:nowrap;color:#075a50!important;}
+body.premium-page:not(.in-booking) .premium-header .icon-control {color:#08786a!important;flex-shrink:0}
+.via120-languages{display:inline-flex;flex-shrink:0;border:1px solid #80b6aa;border-radius:14px;overflow:hidden;background:#fff;margin-left:2px}
+.via120-languages button{font:700 10px system-ui,sans-serif;padding:7px 6px;background:#fff;color:#175e54;border:0;min-width:24px;cursor:pointer}
+.via120-languages button[aria-pressed=true]{background:#08776a;color:#fff}
+body.in-booking .via120-languages{display:none}
+body.premium-page:not(.in-booking) .home-intro {color:#fff!important;text-shadow:0 1px 5px #102a40b8;padding-top:5px!important}
+.via120-identity{display:flex;align-items:center;justify-content:center;gap:8px}
+.via120-country{display:inline-flex;align-items:center;gap:5px;background:#07584eda;color:#fff;border:1px solid #95e1d3;border-radius:20px;padding:3px 9px;font:700 12px system-ui,sans-serif;line-height:1.2}
+.via120-country svg{width:20px;height:14px;border-radius:2px}
+.via120-identity #via-visible-web-version{position:static!important;display:inline-flex!important;align-items:center;margin:0!important;transform:none!important;inset:auto!important;background:#1d425bbd!important;border:1px solid #b9e4df77!important;color:#f5fffe!important;border-radius:15px;font-size:10px!important;padding:3px 7px!important;line-height:1.2!important}
+body.premium-page:not(.in-booking) .home-intro h1{font-style:italic;font-weight:830!important;color:#fff!important;font-size:clamp(22px,6.7vw,32px)!important;line-height:1.16!important;margin:7px 0 5px!important;letter-spacing:-1.25px!important}
+.via120-title-motion{position:relative;color:#90f2da;display:inline-block;font-style:inherit}
+.via120-title-motion:after{content:"";position:absolute;bottom:-4px;left:2%;width:98%;height:5px;background:#86e9d2;clip-path:polygon(0 75%,18% 30%,39% 5%,65% 35%,86% 68%,100% 40%,83% 100%,55% 72%,35% 45%,15% 60%);opacity:.95}
+body.premium-page:not(.in-booking) .home-intro p{color:#fff!important;font-size:clamp(12px,3.4vw,16px)!important;font-weight:550!important;margin:8px 0 2px!important}
+body.premium-page:not(.in-booking) .intro-line{height:2px!important;width:66px!important;margin:5px auto!important;background:linear-gradient(90deg,#a1e9d100,#85edda,#a1e9d100)!important;transform:none!important}
+.via120-coverage{color:#fff;text-align:center;font:600 clamp(10px,2.95vw,13px)/1.45 system-ui,sans-serif;text-shadow:0 1px 5px #061d2c,0 1px 10px #061d2c}
+.via120-categories{font-weight:500;letter-spacing:.2px;margin-top:1px}
+.via120-photo-credit{margin:0 auto 4px;display:block;text-align:center;font-size:9px;line-height:1.25;color:#fff;text-shadow:0 1px 3px #071e2b;background:#122e3b9c;border-radius:5px;padding:2px 5px;width:max-content;max-width:100%;font-weight:500}
+.via120-photo-credit a{color:inherit;text-decoration:underline}
+body.premium-page:not(.in-booking) .home-highlights{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:0!important;margin-bottom:5px!important;padding:4px 2px!important;background:#f6fffcda!important;border:1px solid #fff9;border-radius:16px;box-shadow:0 5px 14px #16443c19}
+body.premium-page:not(.in-booking) .highlight{min-height:36px!important;height:auto!important;padding:3px 2px!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;color:#19483e!important;font-size:clamp(9px,2.55vw,11px)!important;font-weight:650!important;gap:3px!important}
+body.premium-page:not(.in-booking) .highlight+.highlight{border-left:1px solid #98bdb35c!important}
+body.premium-page:not(.in-booking) .highlight svg{width:18px!important;height:18px!important;color:#087d70!important}
+body.premium-page:not(.in-booking) .reference-booking{background:linear-gradient(145deg,#fffffff4,#e9f8f4de)!important;border:1px solid #fff8!important;border-radius:21px!important;box-shadow:0 9px 23px #173a3222!important;padding:9px!important}
+body.premium-page:not(.in-booking) .reference-route-fields{background:linear-gradient(135deg,#fdfefeea,#f0f8f6b0)!important;border:1px solid #c6ded8!important;color:#123e37!important}
+body.premium-page:not(.in-booking) .field-copy strong{color:#123e37!important}
+body.premium-page:not(.in-booking) .field-copy input{color:#123e37!important}
+body.premium-page:not(.in-booking) .field-copy input::placeholder{color:#59716a!important}
+body.premium-page:not(.in-booking) .reference-option{background:#fcfffdde!important;border:1px solid #c5ded6!important;box-shadow:0 2px 4px #20463b0d!important;color:#143e36!important}
+body.premium-page:not(.in-booking) .reference-option strong,body.premium-page:not(.in-booking) .via-home-value-readout,body.premium-page:not(.in-booking) #home-passengers{color:#143e36!important}
+body.premium-page:not(.in-booking) .reference-action{background:linear-gradient(108deg,#0bb29b,#087e70 48%,#005a50 82%)!important;border:1px solid #079785!important;color:white!important;box-shadow:0 4px 10px #087c6930!important}
+body.premium-page:not(.in-booking) .reference-reservations{background:#f8fffc85!important;color:#175b50!important;border:1px solid #a5c8bc!important}
+body.premium-page:not(.in-booking) .reference-tabs{background:#f8fffd!important;border-radius:16px 16px 0 0!important}
+body.premium-page:not(.in-booking) .reference-tabs a{color:#56736c!important}
+body.premium-page:not(.in-booking) .reference-tabs a.selected{background:#d0f1e6!important;color:#087b6a!important}
+@media(max-width:360px){body.premium-page:not(.in-booking) .premium-header.design-header{gap:3px;padding-inline:6px} .via120-languages button{padding:6px 4px} body.premium-page:not(.in-booking) .home-intro h1{font-size:23px!important} .via120-coverage{font-size:10px}}
+@media(max-height:700px){.via120-country{padding:2px 7px}.via120-photo-credit{font-size:8px;padding:1px 4px} body.premium-page:not(.in-booking) .home-intro h1{margin:4px 0 3px!important} body.premium-page:not(.in-booking) .home-intro p{margin-top:5px!important}}
+@media(prefers-reduced-motion:no-preference){.via120-title-motion:after{animation:via120-swoosh .65s ease-out both;transform-origin:left center}@keyframes via120-swoosh{from{transform:scaleX(.15);opacity:0}to{transform:scaleX(1);opacity:.95}}}
+
+/* Use explicit grid tracks to avoid inherited absolute centering of brand. */
+body.premium-page:not(.in-booking) .premium-header.design-header{display:grid!important;grid-template-columns:32px minmax(0,1fr) auto 32px!important;align-items:center!important;justify-items:center!important;gap:5px!important;padding-inline:8px!important;}
+body.premium-page:not(.in-booking) .premium-header.design-header>.premium-brand{position:static!important;inset:auto!important;transform:none!important;margin:0!important;max-width:100%!important;min-width:0!important;width:auto!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:3px!important;white-space:nowrap!important;justify-self:center!important;grid-column:2!important;}
+body.premium-page:not(.in-booking) .premium-header.design-header>.icon-control{position:relative!important;inset:auto!important;transform:none!important;margin:0!important;width:32px!important;min-width:0!important;justify-self:center!important;}
+body.premium-page:not(.in-booking) .premium-header.design-header>#menu-toggle{grid-column:1!important}
+body.premium-page:not(.in-booking) .premium-header.design-header>.via120-languages{position:static!important;grid-column:3!important;margin:0!important;transform:none!important;min-width:0!important}
+body.premium-page:not(.in-booking) .premium-header.design-header>.alert-link{grid-column:4!important}
+body.premium-page:not(.in-booking) .premium-header.design-header .new-brand-emblem{font-size:clamp(26px,8vw,38px)!important;line-height:1!important;flex-shrink:0!important;position:static!important;transform:none!important}
+body.premium-page:not(.in-booking) .premium-header.design-header .wordmark{font-size:clamp(15px,4.7vw,22px)!important;letter-spacing:-.5px!important;line-height:1!important;min-width:0!important;position:static!important;transform:none!important}
+body.premium-page:not(.in-booking) .premium-header.design-header .wordmark small{font-size:clamp(6px,1.8vw,9px)!important;letter-spacing:clamp(.6px,.3vw,1.4px)!important;line-height:1.2!important}
+@media(max-width:350px){body.premium-page:not(.in-booking) .premium-header.design-header{grid-template-columns:30px minmax(0,1fr) auto 30px!important;gap:3px!important;padding-inline:5px!important}.via120-languages button{min-width:22px;padding-inline:4px}}
+
+body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .home-intro {width:100%!important;max-width:none!important;background:transparent!important}
+body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .home-intro h1 {width:100%!important;max-width:none!important;display:block!important;white-space:nowrap!important;text-align:center!important;font-size:clamp(21px,6.5vw,30px)!important;line-height:1.18!important;letter-spacing:-1px!important;color:#fff!important}
+body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .home-intro h1 .via120-title-lead {display:inline!important;color:rgb(255,255,255)!important;font:inherit!important;white-space:nowrap!important}
+body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .home-intro h1 .via120-title-motion {display:inline-block!important;color:rgb(144,242,218)!important;font:inherit!important;white-space:nowrap!important}
+body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .home-intro p {color:#fff!important;width:100%!important;max-width:none!important;text-shadow:0 1px 4px #102a40!important}
+body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .highlight {border-radius:0!important}
+
+/* Keep the compass position synchronous with the existing frame-based location hint. 
+   Do not animate geometric transforms of this anchor; color and shadow feedback remain. */
+body[data-page="passenger"].premium-page .reference-home #location-shortcut{
+ transition-property:background-color,border-color,color,box-shadow,opacity!important;
+}
+/* QA2 visual review: explicit text paint, photo framing, and readable passenger controls. */
+body[data-page="passenger"].premium-page:not(.in-booking) .premium-shell{background-size:100% 100%,auto clamp(390px,64dvh,570px)!important;background-position:center,center top!important;background-repeat:no-repeat!important;background-color:#e7f3f2!important}
+body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .home-intro h1,body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .home-intro h1 .via120-title-lead,body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .home-intro p{-webkit-text-fill-color:#fff!important;color:#fff!important;background:none!important;filter:none!important;opacity:1!important;text-shadow:0 1px 4px #102a40!important}
+body[data-page="passenger"].premium-page:not(.in-booking) .reference-home .home-intro h1 .via120-title-motion{-webkit-text-fill-color:#90f2da!important;color:#90f2da!important;background:none!important;filter:none!important;opacity:1!important}
+body[data-page="passenger"].premium-page:not(.in-booking) .reference-home #home-passengers{color:#143e36!important;-webkit-text-fill-color:#143e36!important;background:#f8fffc!important;color-scheme:light!important}
+@media(prefers-color-scheme:dark){body[data-page="passenger"].premium-page:not(.in-booking) .reference-home #home-passengers{color:#fff!important;-webkit-text-fill-color:#fff!important;background:#103e35!important;color-scheme:dark!important}}

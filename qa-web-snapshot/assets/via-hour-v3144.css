@@ -1,0 +1,97 @@
+/* via-hour-premium-v3144 */
+.via-hour-dialog{box-sizing:border-box;width:min(340px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:18px;border:1px solid #6bb5a3;border-radius:19px;background:radial-gradient(ellipse at 10% 0%,#267866,#154b40 45%,#102e2a);color:#f3fff9;box-shadow:0 18px 64px #002e2b66;font:inherit;z-index:100000}
+.via-hour-dialog::backdrop{background:#032f2b80}
+.via-hour-dialog .via-hour-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.via-hour-dialog h2{font-size:17px;font-weight:600;margin:0 0 3px;color:#f5fff9}
+.via-hour-dialog p{font-size:12px;margin:0;color:#c5e2d9}
+.via-hour-dialog button{font:inherit;cursor:pointer;color:#ecfff7;border:1px solid #669f8e;background:transparent;border-radius:10px;min-height:44px}
+.via-hour-dialog .via-hour-head button{font-size:20px;min-width:44px;border:0}
+.via-hour-dialog .via-hour-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0}
+.via-hour-dialog .via-hour-column{display:grid;gap:6px;text-align:center;font-size:12px;color:#c5e2d9}
+.via-hour-dialog select{width:100%;min-height:54px;color:#f5fff9;background:linear-gradient(145deg,#2a8070,#14574c);border:1px solid #72b6a4;border-radius:12px;text-align:center;font:500 26px/1.2 system-ui;color-scheme:dark}
+.via-hour-dialog .via-hour-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.via-hour-dialog [data-action=confirm]{background:linear-gradient(135deg,#159d80,#08715f);border-color:#75c3ac;font-size:14px}
+.via-hour-dialog button:focus-visible,.via-hour-dialog select:focus-visible{outline:2px solid #baffea;outline-offset:2px}
+
+.via-hour-wheel{display:grid;gap:3px;justify-items:stretch;touch-action:pan-x}.via-hour-wheel output{display:block;background:linear-gradient(145deg,#2a8070,#14574c);border:1px solid #72b6a4;border-radius:10px;font:500 26px/1.4 system-ui;color:#f5fff9;padding:5px}.via-hour-wheel button{min-height:44px;border:none;font-size:20px;color:#a5ddcd}.via-hour-wheel:focus-visible{outline:2px solid #baffea;outline-offset:2px}
+
+/* Restore visible skyline without changing route connector from stable V31.4.1. */
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-booking{background:rgba(219,241,233,.66)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;padding:8px!important}
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .home-highlights .highlight{min-height:44px!important;padding:4px 2px!important;background:rgba(245,255,250,.78)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-route-fields,html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-option,html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-reservations{background:rgba(248,255,251,.90)!important}
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-field .field-copy>strong{font-size:12px!important;font-weight:500!important}
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-field .via-selected-street,html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-field input{font-size:13px!important;font-weight:400!important}
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-field .via-selected-place,html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-field .via-selected-locality{font-size:11.5px!important;font-weight:400!important}
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio #via-geography-credit{display:block!important;position:static!important;margin:5px 0 0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;color:#254f44!important;text-align:center!important;font-size:9px!important;line-height:1.3!important}
+@media(prefers-color-scheme:dark){
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-booking{background:rgba(10,49,42,.66)!important}
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .home-highlights .highlight{background:rgba(10,53,45,.78)!important}
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-route-fields,html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-option,html body[data-page="passenger"].premium-page:not(.in-booking) #inicio .reference-reservations{background:rgba(9,43,37,.86)!important}
+html body[data-page="passenger"].premium-page:not(.in-booking) #inicio #via-geography-credit{color:#e5fff3!important}
+}
+
+/* Circular precision selector V31.4.6 */
+.via-clock-input-wrap{position:relative;display:block;min-width:0;width:100%;flex:1}
+.via-clock-input-wrap>input.via-circular-time{box-sizing:border-box;width:100%;min-width:0;padding-inline-end:42px!important;cursor:pointer}
+.via-circular-time::-webkit-calendar-picker-indicator{opacity:0;pointer-events:none}
+.via-clock-input-wrap .via-clock-trigger{position:absolute;right:0;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent;color:inherit;box-shadow:none;z-index:3;cursor:pointer;touch-action:manipulation}
+.via-clock-trigger svg{width:22px;height:22px;pointer-events:none}
+.via-hour-dialog .via-clock-grid{display:flex;flex-direction:column;align-items:center;gap:7px;margin:9px 0 12px}
+.via-hour-dialog .via-clock-tabs{display:flex;align-items:center;gap:6px;color:#a6ddd0;font-size:28px}
+.via-hour-dialog .via-clock-tabs button{width:73px;min-height:48px;font-size:30px;line-height:1;font-weight:500;font-variant-numeric:tabular-nums;border:1px solid #609f90;background:#0c4037}
+.via-hour-dialog .via-clock-tabs button[aria-pressed=true]{background:linear-gradient(145deg,#308c76,#146554);color:#fff;border-color:#a7dfcd}
+.via-hour-dialog .via-clock-caption{font-size:12px}
+.via-hour-dialog .via-clock-face{position:relative;width:min(100%,262px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 36% 25%,#28695c,#123f37 68%,#0c302a);border:1px solid #77ab9b;box-shadow:inset 0 2px 10px #062e2999;touch-action:manipulation;isolation:isolate}
+.via-hour-dialog .via-clock-face .via-clock-number{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;min-height:0;width:14%;height:14%;padding:0;border:0;border-radius:50%;background:transparent;font-size:15px;line-height:1;font-variant-numeric:tabular-nums;color:#eafff8;z-index:2;box-shadow:none}
+.via-hour-dialog .via-clock-face .via-clock-number.inner{width:12%;height:12%;font-size:12px;color:#c3e4d9}
+.via-hour-dialog .via-clock-face .via-clock-number[aria-pressed=true]{background:#a9efda;color:#103d33;font-weight:700}
+.via-clock-hand{position:absolute;bottom:50%;left:calc(50% - 1px);width:2px;background:#91dec8;transform-origin:50% 100%;border-radius:2px;pointer-events:none}
+.via-clock-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:8px;height:8px;border-radius:50%;background:#b6f2e0;pointer-events:none}
+.via-hour-dialog .via-clock-fine{display:flex;align-items:center;gap:12px;color:#b8dbd0;font-size:11px}
+.via-hour-dialog .via-clock-fine button{width:44px;height:40px;min-height:40px;font-size:23px;line-height:1;border-color:#62998b}
+.via-hour-dialog .via-hour-actions button{min-height:44px}
+@media(max-height:570px){.via-hour-dialog .via-clock-face{width:min(100%,205px)}.via-hour-dialog{padding:12px}.via-hour-dialog .via-clock-grid{gap:4px;margin:5px 0}}
+
+/* V31.4.13: full date and HH:mm, single left-side clock; original circular selector remains active. */
+html body[data-page="passenger"].premium-page #inicio .reference-option.via-home-value-card{position:relative!important;display:block!important;box-sizing:border-box!important;padding:8px 7px!important;min-width:0!important;}
+html body[data-page="passenger"].premium-page #inicio .reference-option.via-home-value-card>span{display:block!important;width:100%!important;min-width:0!important;}
+html body[data-page="passenger"].premium-page #inicio .reference-option.via-home-value-card>span>strong{display:block!important;min-height:17px!important;line-height:17px!important;box-sizing:border-box!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-date-card>svg{position:absolute!important;top:9px!important;left:7px!important;width:15px!important;height:15px!important;pointer-events:none!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-date-card>span>strong{padding-left:20px!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card>svg{position:absolute!important;display:block!important;top:9px!important;left:7px!important;width:15px!important;height:15px!important;pointer-events:none!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card>span>strong{padding-left:20px!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap{position:relative!important;display:block!important;width:100%!important;min-width:0!important;height:27px!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap>.via-home-value-readout{position:absolute!important;inset:0!important;display:flex!important;align-items:center!important;white-space:nowrap!important;font:600 13px/1.2 system-ui,sans-serif!important;font-variant-numeric:tabular-nums!important;color:inherit!important;pointer-events:none!important;letter-spacing:0!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap>input{position:absolute!important;inset:0!important;z-index:2!important;opacity:0!important;display:block!important;width:100%!important;height:100%!important;min-width:0!important;padding:0!important;cursor:pointer!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-date-card .via-home-value-readout{justify-content:center!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card .via-home-value-readout{justify-content:center!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-time-card .via-clock-trigger{display:none!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-card::before,html body[data-page="passenger"].premium-page #inicio .via-home-value-card::after,html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap::before,html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap::after{content:none!important;display:none!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap:focus-within>.via-home-value-readout{outline:1px solid currentColor;outline-offset:1px;border-radius:3px;}
+@media(max-width:360px){
+ html body[data-page="passenger"].premium-page #inicio .reference-option.via-home-value-card{padding-inline:5px!important;}
+ html body[data-page="passenger"].premium-page #inicio .via-home-value-card>svg{left:5px!important;}
+ html body[data-page="passenger"].premium-page #inicio .via-home-value-wrap>.via-home-value-readout{font-size:12px!important;}
+}
+
+/* V31.4.14: calendar inherits the same premium dialog as circular clock. */
+.via-date-dialog{width:min(356px,calc(100vw - 32px));padding:18px}
+.via-date-dialog .via-date-selection{margin:13px 0 9px;padding:11px 10px;border:1px solid #75b7a5;border-radius:11px;background:#164f43;color:#f5fff9;text-transform:capitalize;font-size:15px;font-weight:600;text-align:center}
+.via-date-dialog .via-date-nav{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:4px;margin:8px 0}
+.via-date-dialog .via-date-nav button{min-height:40px;font-size:25px;line-height:1}
+.via-date-dialog .via-date-nav strong{text-align:center;text-transform:capitalize;font-size:14px;color:#f2fff9}
+.via-date-dialog .via-date-week,.via-date-dialog .via-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.via-date-dialog .via-date-week{color:#b8ddd2;font-size:11px;margin:9px 0 5px}
+.via-date-dialog .via-date-grid{margin-bottom:14px}
+.via-date-dialog .via-date-grid>*{width:100%;aspect-ratio:1;min-width:0}
+.via-date-dialog .via-date-grid button{min-height:0;padding:0;border-radius:50%;font-size:13px;border:1px solid transparent;background:transparent;font-variant-numeric:tabular-nums}
+.via-date-dialog .via-date-grid button.via-date-today{border-color:#74c6b1}
+.via-date-dialog .via-date-grid button[aria-pressed=true]{background:#a9efda;color:#103d33;font-weight:750}
+.via-date-dialog button:disabled{opacity:.35;cursor:default}
+.via-date-dialog [data-date-action=confirm]{background:linear-gradient(135deg,#159d80,#08715f);border-color:#75c3ac;font-size:14px}
+.via-date-dialog .via-date-error{margin:7px 0;color:#ffd4c8}
+.via-premium-date::-webkit-calendar-picker-indicator{opacity:0;pointer-events:none}
+html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card>svg{position:absolute!important;top:9px!important;left:7px!important;width:15px!important;height:15px!important;pointer-events:none!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card>span>strong{padding-left:20px!important;}
+html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card select{display:block!important;box-sizing:border-box!important;width:100%!important;height:27px!important;min-width:0!important;padding:0 12px!important;border:0!important;background-color:transparent!important;box-shadow:none!important;text-align:center!important;font:600 13px/1.2 system-ui,sans-serif!important;color:inherit!important;}
+@media(max-width:360px){html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card>svg{left:5px!important;}html body[data-page="passenger"].premium-page #inicio .via-home-passenger-card select{font-size:12px!important;}}

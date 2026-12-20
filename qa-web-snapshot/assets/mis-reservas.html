@@ -1,0 +1,89 @@
+<!doctype html><html lang="es-UY"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f8f9f7"><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="./styles.css"><link rel="icon" href="./icon.svg" type="image/svg+xml"><title>Vía Traslados · Mis reservas</title><link rel="stylesheet" href="./customer-access.css?v=16"><link rel="stylesheet" href="./via-ux-v25.css?v=25"><link rel="stylesheet" href="./mine-identity-v291.css?v=2"><link rel="stylesheet" href="./mine-premium-v2917.css?v=1"><link rel="stylesheet" href="./mine-guest-v2918.css?v=1"><link rel="stylesheet" href="./mine-brand-v2919.css?v=1"><link rel="stylesheet" href="./mine-v29110-theme.css?v=1"><link rel="stylesheet" href="./mine-v29111-fidelity.css?v=1"><link rel="stylesheet" href="./mine-v29112-cohesion.css?v=1"><link rel="stylesheet" href="./mine-v29113-inicio.css?v=1"><link rel="stylesheet" href="./via-passenger-notifications-v31423.css?v=31423"><link rel="stylesheet" href="./via-mine-v31418.css"><link rel="stylesheet" href="./via-language-v124.css"><script src="./via-language-v124.js"></script></head><body data-page="mine"><div class="app-shell"><header class="vt-mine-header premium-header design-header">
+  <button class="icon-control" type="button" id="menu-toggle" aria-label="Abrir menú" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+  <a class="premium-brand" href="./index.html" aria-label="Vía Traslados, inicio"><span class="new-brand-emblem" aria-hidden="true"><svg viewBox="0 0 64 54" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="viaV313" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a1fff0"/><stop offset=".38" stop-color="#12cbb0"/><stop offset=".7" stop-color="#087c68"/><stop offset="1" stop-color="#004e43"/></linearGradient><linearGradient id="viaEdge313" x2="1" y2="1"><stop stop-color="#007c67"/><stop offset="1" stop-color="#60f4d4"/></linearGradient></defs><path d="M2 7h15L29 35 46 7 62 2 36 47Q30 56 23 47Z" fill="url(#viaV313)"/><path d="M17 7 29 35 46 7 62 2 32 43Z" fill="url(#viaEdge313)" opacity=".85"/></svg></span><span class="wordmark">Vía Traslados<small>TRASLADOS PRIVADOS</small></span></a>
+  <a class="icon-control alert-link" href="./mis-reservas.html?v=100" aria-label="Ver reservas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg><span class="alert-dot"></span></a>
+</header><nav id="header-menu" class="header-menu hidden" aria-label="Menú"><a href="./index.html">Inicio</a><a href="./mis-reservas.html?v=100">Mis reservas</a></nav><main class="booking-status-main"><section class="status-card via-mine-main"><div class="vt-mine-intro"><span class="vt-mine-version">V1.2.4</span><h1>Mis reservas</h1><p>Seguí tus viajes de forma rápida y sencilla.</p></div>
+<p id="mine-session-status" class="hidden" role="status" aria-live="polite"></p>
+<div id="mine-welcome" class="known-customer via-mine-account hidden" aria-live="polite"><div class="via-mine-account__avatar" aria-hidden="true">✓</div><div class="via-mine-account__copy"><strong id="mine-greeting">Cuenta verificada</strong><span class="known-customer-badge">Sesión segura</span></div><button type="button" class="text-button" id="mine-logout">Salir</button></div>
+<div id="mine-entry-hero" class="via-mine-entry-hero">
+<p>Ingresá para consultar tus reservas.</p>
+</div>
+<nav id="mine-identity-choice" class="via-mine-identity-choice hidden" aria-label="Elegí cómo continuar">
+<button id="mine-existing" type="button" class="via-mine-choice" aria-pressed="false" aria-controls="mine-login-card"><strong>Ingresar</strong></button>
+<button id="mine-new" type="button" class="via-mine-choice" aria-pressed="false" aria-controls="mine-signup-card"><strong>Crear cuenta</strong></button>
+</nav>
+<section id="mine-login-card" class="mine-login-card hidden" aria-label="Entrar sin contraseña">
+ <h2>Bienvenido de nuevo</h2><p>Ingresá con tu celular para continuar.</p>
+ <label class="control"><span class="field-label">CELULAR</span><input id="mine-login-phone" type="tel" autocomplete="off" inputmode="tel" placeholder="099 123 456" maxlength="30"></label>
+ <div id="mine-turnstile" class="turnstile-container hidden"></div>
+ <div class="mine-login-actions"><button type="button" id="mine-login-passkey" class="return-secondary">Entrar con huella</button><button type="button" id="mine-login-send" class="return-primary">Código al correo</button></div>
+ <div id="mine-login-verify" class="hidden"><label class="control"><span class="field-label">CÓDIGO DEL CORREO</span><input id="mine-login-code" type="text" autocomplete="one-time-code" inputmode="numeric" placeholder="6 cifras" maxlength="6"></label><button type="button" id="mine-login-confirm" class="return-primary">Ver mis reservas</button></div>
+ <p id="mine-login-feedback" aria-live="polite" role="status"></p>
+ 
+</section><section id="mine-signup-card" class="mine-login-card hidden" aria-label="Crear cuenta nueva">
+<h2>Crear tu cuenta</h2>
+<p>Completá tus datos y verificá tu correo.</p>
+<label class="control"><span class="field-label">NOMBRE Y APELLIDO</span><input id="mine-signup-name" type="text" autocomplete="name" maxlength="100" placeholder="Nombre y apellido"></label>
+<label class="control"><span class="field-label">CELULAR</span><input id="mine-signup-phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="099 123 456"></label>
+<label class="control"><span class="field-label">CORREO ELECTRÓNICO</span><input id="mine-signup-email" type="email" autocomplete="email" maxlength="160" placeholder="tu-correo@ejemplo.com"></label>
+<div id="mine-signup-turnstile" class="turnstile-container"></div>
+<button id="mine-signup-send" type="button" class="return-primary">Enviar código al correo</button>
+<div id="mine-signup-verify" class="hidden"><label class="control"><span class="field-label">CÓDIGO DEL CORREO</span><input id="mine-signup-code" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="6 cifras"></label><button id="mine-signup-confirm" type="button" class="return-primary">Crear mi cuenta</button></div>
+<p id="mine-signup-feedback" role="status" aria-live="polite"></p>
+</section><div id="mine-tabs" class="via-mine-tabs hidden" role="group" aria-label="Filtrar reservas"><button type="button" id="mine-tab-active" class="via-mine-tab is-active" aria-pressed="true">Activas <span id="mine-count-active">0</span></button><button type="button" id="mine-tab-history" class="via-mine-tab" aria-pressed="false">Historial <span id="mine-count-history">0</span></button></div><div id="mine-list" class="via-mine-list" aria-live="polite"><p>Cargando...</p></div><button type="button" id="mine-more" class="via-mine-more hidden">Ver más reservas <span aria-hidden="true">↓</span></button></section></main><nav class="reference-tabs" aria-label="Navegación principal"><a href="./index.html"><span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></span>Inicio</a><a class="selected" aria-current="page" href="./mis-reservas.html?v=100"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span>Reservas</a><a href="./index.html#solicitar" id="services-nav"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 11 2-5h10l2 5M4 11h16v7H4zM7 18v2m10-2v2M7 14h.01M17 14h.01"/></svg></span>Servicios</a><a href="./mis-reservas.html?v=100"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/></svg></span>Mi cuenta</a></nav><footer class="footer"><span>vía<span class="brand-sub">traslados</span></span><span>Vía Traslados</span></footer></div><script src="./config.js"></script><script src="./via123-store.js"></script><script src="./passkeys.js?v=21"></script><script src="./via123-app.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script src="./mine-premium-v2917.js?v=1"></script><script src="./mine-guest-v2918.js?v=1"></script>
+<script src="./mine-v29110-theme.js?v=1"></script>
+
+<script src="./mine-v29112-cohesion.js?v=1" defer></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script src="./via123-via-passenger-notifications-v31423.js"></script>
+
+
+<script src="./via123-via-mine-v31418.js"></script>
+
+
+
+
+
+
+
+
+<div style="text-align:center;padding:8px 12px;font:12px system-ui"><a style="color:inherit" href="/privacidad-seguridad.html">Privacidad y seguridad</a></div><script defer src="/via-traffic-view.js?v=1"></script>
+
+</body></html>

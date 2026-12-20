@@ -1,0 +1,16 @@
+.via-trip-facts .via-schedule-editable{position:relative;padding-right:42px!important}
+.via-schedule-edit{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:36px;height:36px;min-width:0!important;min-height:0!important;display:grid;place-items:center;padding:0!important;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:10px;background:transparent;color:#16846d;cursor:pointer;line-height:1}
+.via-schedule-edit:focus-visible,.via-schedule-dialog button:focus-visible{outline:2px solid #16846d;outline-offset:3px}
+.via-schedule-dialog{box-sizing:border-box;width:min(420px,calc(100% - 28px));max-height:calc(100% - 28px);padding:22px;border:1px solid #dbe7e1;border-radius:20px;background:#fff;color:#18382f;box-shadow:0 12px 50px #0004;overflow:auto}
+.via-schedule-dialog::backdrop{background:#0d201c88;backdrop-filter:blur(2px)}
+.via-schedule-dialog h2{font-size:21px;margin:0 0 7px;letter-spacing:-.025em}
+.via-schedule-note{font-size:13px;line-height:1.45;color:#607b71;margin:0 0 18px}
+.via-schedule-form{display:grid;gap:13px;margin:0}
+.via-schedule-form label{display:grid;gap:6px;font-size:13px;font-weight:650}
+.via-schedule-form input{box-sizing:border-box;width:100%;min-width:0;min-height:48px;border:1px solid #cbded5;border-radius:12px;padding:10px;background:#f5f9f7;color:inherit;font:inherit;font-size:16px}
+.via-schedule-feedback{font-size:13px;margin:0;min-height:1.2em;color:inherit;line-height:1.4}
+.via-schedule-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+.via-schedule-actions button{min-height:46px;border:1px solid #cbded5;border-radius:12px;font-size:13px;font-weight:700;padding:9px 7px;cursor:pointer}
+.via-schedule-cancel{background:transparent;color:inherit}.via-schedule-save{background:#087c64;color:white;border-color:#087c64!important}
+.via-schedule-actions button:disabled{opacity:.6;cursor:default}
+@media(prefers-color-scheme:dark){.via-schedule-edit{color:#8bd4bd}.via-schedule-dialog{background:#192821;color:#d8eee5;border-color:#3c554b;color-scheme:dark}.via-schedule-note{color:#a6bdb4}.via-schedule-form input{background:#20362c;border-color:#476356}.via-schedule-actions button{border-color:#476356}}

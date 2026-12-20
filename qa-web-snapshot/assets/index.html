@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="es-UY"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="light"><meta name="theme-color" content="#f4f7f5"><meta name="description" content="Vía Traslados: reservá un traslado privado programado."><meta name="robots" content="noindex,nofollow"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./premium.css"><link rel="stylesheet" href="./reference.css?v=13"><link rel="stylesheet" href="./address-autocomplete.css?v=11"><link rel="stylesheet" href="./wizard-ux.css?v=12"><link rel="stylesheet" href="./customer-access.css?v=16"><link rel="stylesheet" href="./via-v3.css?v=2"><link rel="stylesheet" href="./via-ux-v25.css?v=25"><link rel="stylesheet" href="./map-point-picker.css?v=26"><link rel="stylesheet" href="./address-selected-preview.css?v=26"><link rel="stylesheet" href="./geo-v2-stable-layout.css?v=26"><link rel="stylesheet" href="./address-typography-v28.css?v=28"><link rel="stylesheet" href="./review-compact-v29.css?v=29"><link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.18.0/dist/maplibre-gl.css"><title>Vía Traslados · Reservá tu viaje</title><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoTz7t0B5U8s=" crossorigin=""><meta name="via-release-version" content="1.2.4"><link rel="stylesheet" href="./via-v291-home-account.css?v=1"><style id="via-identity-v2914-visibility">body.premium-page.in-booking #known-customer.hidden,body.premium-page.in-booking #phone-first.hidden,body.premium-page.in-booking #return-form.hidden,body.premium-page.in-booking #new-account.hidden,body.premium-page.in-booking #turnstile-box.hidden{display:none!important}</style><link rel="stylesheet" href="./via-v29115-map-ui.css?v=1"><link rel="stylesheet" href="./via-v29116-visual.css?v=1"><script src="/via-visual-profile.js?v=30.4.10.26"></script><link rel="stylesheet" href="/via-brand-v3141.css?v=31.4.1"><link rel="stylesheet" href="/via-hour-v3144.css?v=31.4.14"><link rel="stylesheet" href="./via-passenger-notifications-v31423.css?v=31423"><link rel="stylesheet" href="./via-home-v121.css?v=121"><link rel="apple-touch-icon" href="./via-pwa-192.png"><script defer src="./via123-via-install-v122.js"></script><link rel="stylesheet" href="./via-language-v124.css"><script src="./via-language-v124.js"></script></head>
+<body data-page="passenger" class="premium-page">
+<div class="app-shell premium-shell">
+  <header class="premium-header design-header">
+  <button class="icon-control" type="button" id="menu-toggle" aria-label="Abrir menú" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+  <a class="premium-brand" href="./index.html" aria-label="Vía Traslados, inicio"><span class="new-brand-emblem" aria-hidden="true"><svg viewBox="0 0 64 54" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="viaV313" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a1fff0"/><stop offset=".38" stop-color="#12cbb0"/><stop offset=".7" stop-color="#087c68"/><stop offset="1" stop-color="#004e43"/></linearGradient><linearGradient id="viaEdge313" x2="1" y2="1"><stop stop-color="#007c67"/><stop offset="1" stop-color="#60f4d4"/></linearGradient></defs><path d="M2 7h15L29 35 46 7 62 2 36 47Q30 56 23 47Z" fill="url(#viaV313)"/><path d="M17 7 29 35 46 7 62 2 32 43Z" fill="url(#viaEdge313)" opacity=".85"/></svg></span><span class="wordmark">Vía Traslados<small>TRASLADOS PRIVADOS</small></span></a>
+  <a class="icon-control alert-link" href="./mis-reservas.html?v=100" aria-label="Ver reservas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg><span class="alert-dot"></span></a>
+</header><nav id="header-menu" class="header-menu hidden" aria-label="Menú"><a href="./index.html">Inicio</a><a href="./mis-reservas.html?v=100">Mis reservas</a></nav>
+  <main class="premium-main"><div class="preview-message"><span class="preview-circle"></span><b>RESERVAS POR CONFIRMAR</b> · Toda solicitud está sujeta a una propuesta del conductor.</div>
+    <div class="map-stage" id="map-stage"><div id="trip-map" role="img" aria-label="Mapa interactivo de Uruguay; vista orientativa de la zona. No muestra todavía el trayecto calculado."><div class="map-placeholder">Mapa de Uruguay · Vista de referencia</div></div><div class="rambla-atmosphere" aria-hidden="true"></div><div class="map-shade"></div><div class="map-overlay-copy"><div class="map-caption"><span class="map-caption-dot"></span> MONTEVIDEO · URUGUAY</div><h1>Reservá tu traslado<br><em>con tranquilidad.</em></h1><p>Un viaje privado, cómodo y a tu medida.</p><div class="hero-perks"><span>✧ Servicio privado</span><span>◷ Reserva anticipada</span><span>♢ Atención personalizada</span></div></div><div class="map-watermark">MAPA DE REFERENCIA · SIN RUTA CALCULADA</div></div>
+    <div class="sheet-stack"><section class="mobile-sheet arrival-hero reference-home" id="inicio">
+ <div class="home-intro"><span id="via-visible-release" aria-label="Versión 1.2.4" style="display:block;font-size:10px;font-weight:600;line-height:1.1;opacity:.75;text-align:center;margin-top:4px"><span id="via-visible-web-version">V1.2.4</span></span><div id="via-home-user-greeting" hidden aria-live="polite">Hola, <strong id="via-home-user-name"></strong></div><h1>Reservá tu traslado</h1><p>Rápido, seguro y programado</p><div class="intro-line"></div></div>
+ <div class="home-highlights">
+  <div class="highlight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 11 2-5h10l2 5M4 11h16v7H4zM7 18v2m10-2v2M7 14h.01M17 14h.01"/></svg><span>Servicio<br>privado</span></div>
+  <div class="highlight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><span>Reservá con<br>anticipación</span></div>
+  <div class="highlight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 8 4v6c0 5-3.2 8.2-8 10-4.8-1.8-8-5-8-10V6z"/><path d="m8 12 3 3 5-6"/></svg><span>Traslados<br>confiables</span></div>
+  <div class="highlight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg><span>Equipaje<br>incluido</span></div>
+ </div>
+ <div class="reference-booking">
+  <div class="reference-route-fields">
+    <label class="reference-field"><span class="pin-graphic" aria-hidden="true">●</span><span class="field-copy"><strong>Origen</strong><input id="home-origin" autocomplete="off" placeholder="¿Dónde te recogemos?" aria-label="Origen de tu traslado"></span><button type="button" id="location-shortcut" class="locate-btn" aria-label="Utilizar mi ubicación">◎</button></label>
+    <div class="route-dash"></div>
+    <label class="reference-field"><span class="pin-graphic destination">●</span><span class="field-copy"><strong>Destino</strong><input id="home-destination" placeholder="¿A dónde vas?" aria-label="Destino de tu traslado"></span></label>
+  </div>
+  <div class="reference-options">
+   <label class="reference-option"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><span><strong>Fecha</strong><input type="date" id="home-date" aria-label="Fecha del traslado"></span></label>
+   <label class="reference-option"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><strong>Hora</strong><input type="time" id="home-time" aria-label="Hora del traslado"></span></label>
+   <label class="reference-option"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="7" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/></svg><span><strong>Pasajeros</strong><select id="home-passengers" aria-label="Número de pasajeros"><option>1</option><option>2</option><option>3</option><option>4</option></select></span></label>
+  </div>
+  <button type="button" class="primary-btn sheet-action reference-action" id="start-booking"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg> Solicitar traslado <span>›</span></button>
+  <a class="reference-reservations" href="./mis-reservas.html?v=100"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Mis reservas</a><small id="via-geography-credit" style="display:inline-block;font-size:10px;font-weight:500;line-height:1.35;margin-left:7px;color:#315c53"><a style="color:inherit" href="https://www.geoapify.com/" target="_blank" rel="noopener">Powered by Geoapify</a> · <a style="color:inherit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · <a style="color:inherit" href="https://openaddresses.io/" target="_blank" rel="noopener">OpenAddresses</a> · <a style="color:inherit" href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a></small><aside id="via-home-account-invite" hidden aria-label="Crear cuenta Vía"><span class="via-home-account-invite__copy"><strong>¿Primera vez en Vía?</strong><span>Tu cuenta, tus reservas.</span></span><a class="via-home-account-invite__link" href="./mis-reservas.html?accion=registro">Creá tu cuenta <span aria-hidden="true">→</span></a></aside>
+ </div>
+
+</section>
+    <section class="booking-panel wizard-panel hidden" id="solicitar" aria-labelledby="booking-heading">
+      <div class="wizard-top"><button type="button" id="wizard-back" class="back-link" aria-label="Volver al paso anterior">← Volver</button><div class="wizard-progress"><span id="wizard-progress-label">PASO 1 DE 3</span><div class="progress-track"><div id="progress-bar" class="progress-fill" style="width:33.33%"></div></div></div></div>
+      <div id="form-result" class="notice hidden" role="alert"></div>
+      <form id="booking-form" novalidate>
+        <section data-step="1" class="wizard-step">
+          <h2 id="booking-heading">Revisá tu traslado</h2><p class="wizard-description">Confirmá el recorrido y los datos de recogida.</p>
+          <div class="route-stack wizard-route" aria-label="Recorrido del traslado">
+            <div class="route-field">
+              <span class="route-marker origin-marker" aria-hidden="true"></span>
+              <div class="field-wrap"><label class="field-label" for="origin">ORIGEN</label>
+                <button type="button" id="origin-readout" class="route-readout hidden" aria-label="Editar dirección de origen"><span class="route-readout-text"></span><span class="route-readout-edit" aria-hidden="true">Editar</span></button>
+                <input id="origin" name="origin" placeholder="Lugar de recogida" required minlength="4" maxlength="200">
+              </div>
+            </div>
+            <div class="route-connector" aria-hidden="true"></div>
+            <div class="route-field">
+              <span class="route-marker destination-marker" aria-hidden="true"></span>
+              <div class="field-wrap"><label class="field-label" for="destination">DESTINO</label>
+                <button type="button" id="destination-readout" class="route-readout hidden" aria-label="Editar dirección de destino"><span class="route-readout-text"></span><span class="route-readout-edit" aria-hidden="true">Editar</span></button>
+                <input id="destination" name="destination" placeholder="¿A dónde viajás?" required minlength="4" maxlength="200">
+              </div>
+            </div>
+          </div>
+          <div id="via-route-overview" class="via-route-overview" role="status" aria-live="polite">
+             <div class="via-route-emblem">↗</div><div class="via-route-text"><span>RUTA POR CARRETERA</span><strong id="via-route-distance">Calculando distancia…</strong><small id="via-route-eta">Tiempo orientativo, sin tránsito en vivo.</small></div>
+             <button type="button" id="via-route-retry" class="text-button hidden">Reintentar</button>
+           </div>
+           <div class="form-grid"><label class="control"><span class="field-label">FECHA</span><input type="date" id="date" name="date" required></label><label class="control"><span class="field-label">HORA</span><input type="time" id="time" name="time" required value="10:00"></label><label class="control"><span class="field-label">PASAJEROS</span><select name="passengers" id="passengers"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label><label class="control"><span class="field-label">VALIJAS</span><select id="bags" name="bags"><option value="0">Ninguna</option><option value="1" selected>1 valija</option><option value="2">2 valijas</option><option value="3">3 valijas</option><option value="4">4 valijas</option><option value="5">5 o más</option></select></label></div>
+          <details class="wizard-notes" id="trip-notes">
+            <summary><span>¿Querés agregar una indicación?</span><span class="wizard-notes-optional">Opcional <span aria-hidden="true">⌄</span></span></summary>
+            <label class="control notes-field"><span class="field-label">INDICACIONES PARA EL CONDUCTOR</span><textarea id="notes" name="notes" rows="2" maxlength="500" placeholder="Ej.: número de vuelo, equipaje especial..."></textarea></label>
+          </details>
+          <button type="button" class="primary-btn wizard-next" id="to-contact">Continuar <span>→</span></button>
+        </section>
+
+        <section data-step="2" class="wizard-step hidden">
+          <div class="section-eyebrow">PASO DOS · IDENTIDAD</div><h2 id="identity-heading">Tu celular, tu cuenta</h2>
+          <p class="wizard-description" id="identity-description">Primero verificamos tu número. Si ya tenés una cuenta, no volvés a registrarte.</p>
+          <div id="known-customer" class="known-customer via-account-card hidden" aria-live="polite"><div class="via-account-identity"><span class="via-account-verified-icon" aria-hidden="true">✓</span><div><strong id="known-customer-title">Cuenta reconocida</strong><span class="known-customer-badge">Cuenta verificada en este dispositivo</span></div></div><button type="button" id="forget-customer" class="text-button via-account-change">Usar otra cuenta</button></div>
+          <div id="phone-first" class="via-phone-first">
+            <label class="control"><span class="field-label">TU NÚMERO DE CELULAR</span><input type="tel" autocomplete="tel" inputmode="tel" id="account-phone" placeholder="094 123 456" maxlength="30"></label>
+            <small>Tu celular nos permite localizar la cuenta, pero no inicia sesión sin verificarte.</small>
+            <button type="button" id="phone-lookup" class="primary-btn wizard-next">Continuar con mi celular <span>→</span></button>
+          </div>
+          <div id="return-form" class="via-login-options hidden">
+            <div class="via-recognized"><strong>¡Ya tenés cuenta!</strong><small id="recognized-email">Elegí cómo querés ingresar.</small></div>
+            <div id="pin-login" class="hidden">
+              <label class="control"><span class="field-label">TU PIN DE SEIS CIFRAS</span><input id="return-pin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" autocomplete="off"></label>
+              <button type="button" id="return-pin-submit" class="primary-btn wizard-next">Entrar con PIN <span>→</span></button>
+            </div>
+            <div class="via-login-methods" role="group" aria-label="Elegí cómo querés ingresar">
+              <button type="button" id="return-passkey" class="return-secondary">Huella o PIN del teléfono</button>
+              <button type="button" id="return-pin-option" class="return-secondary">Ingresar con PIN personal</button>
+              <button type="button" id="return-send-code" class="return-secondary via-email-choice">Código por correo electrónico</button>
+              <p id="passkey-availability" class="via-method-note" aria-live="polite"></p>
+              <button type="button" id="forgot-pin" class="text-button">Olvidé mi PIN</button>
+              <button type="button" id="change-phone" class="text-button">Cambiar número</button>
+            </div>
+            <div id="return-otp" class="hidden via-otp-login">
+              <p id="return-otp-info" role="status"></p>
+              <label class="control"><span class="field-label">CÓDIGO DEL CORREO</span><input id="return-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 cifras"></label>
+              <button type="button" id="return-verify" class="return-primary">Verificar e ingresar</button>
+            </div>
+            <div id="return-feedback" role="status" aria-live="polite" class="return-feedback hidden"></div>
+          </div>
+          <div id="new-account" class="via-new-account hidden">
+            <div class="via-recognized"><strong>Bienvenido a Vía</strong><small>Completá tu registro por única vez.</small></div>
+            <label class="control"><span class="field-label">NOMBRE Y APELLIDO</span><input id="name" name="name" maxlength="100" autocomplete="name" placeholder="Tu nombre completo"></label>
+            <input type="hidden" id="phone" name="phone">
+            <label class="control"><span class="field-label">CORREO ELECTRÓNICO</span><input id="email" name="email" type="email" maxlength="200" autocomplete="email" placeholder="nombre@ejemplo.com"></label>
+            <label class="privacy-check"><input type="checkbox" id="privacy-consent"><span>Acepto el uso de mis datos para gestionar el traslado.</span></label>
+            <button type="button" id="send-code" class="primary-btn wizard-next">Verificar correo y continuar <span>→</span></button>
+            <button type="button" id="registration-change-phone" class="text-button">Cambiar celular</button>
+          </div>
+          <div class="turnstile-container hidden" id="turnstile-box"></div>
+          <p class="via-help-identity">Tu PIN se puede recuperar por correo verificado. La huella utiliza la seguridad de tu teléfono.</p>
+        </section>
+        <section data-step="3" class="wizard-step hidden">
+          <div class="section-eyebrow">ÚLTIMO PASO · CONFIRMACIÓN</div>
+          <h2 id="verification-heading">Verificá tu correo</h2><p class="wizard-description" id="verification-description">Ingresá el código que recibiste.</p>
+          <div id="verification-group">
+            <label class="control otp-control"><span class="field-label">CÓDIGO DE VERIFICACIÓN</span><input id="otp-code" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="••••••"></label>
+            <p id="otp-guidance" class="otp-guidance"></p>
+          </div>
+          <div id="pin-create-group" class="via-pin-create hidden">
+            <div class="via-recognized"><strong>Tu PIN para próximos viajes</strong><small>Seis cifras. Podés recuperarlo con tu correo.</small></div>
+            <label class="control"><span class="field-label">ELEGÍ UN PIN</span><input id="new-pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="••••••" autocomplete="new-password"></label>
+          </div>
+          <div id="booking-confirm" class="via-confirm-summary hidden" role="status">Cuenta verificada. Confirmá los detalles del traslado.</div>
+          <button type="submit" id="verify-and-book" class="primary-btn wizard-next">Verificar y enviar solicitud <span>→</span></button>
+          <button type="button" id="resend-code" class="text-button">Volver y solicitar otro código</button>
+        </section>
+      </form>
+    </section>
+
+
+    </div>
+    <div class="bottom-quick legacy-quick"><a href="./mis-reservas.html?v=100">◷ <span>Mis reservas</span></a><a href="./conductor.html">⚙ <span>Panel conductor</span></a></div>
+  <nav class="reference-tabs" aria-label="Navegación principal"><a class="selected" href="./index.html"><span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></span>Inicio</a><a href="./mis-reservas.html?v=100"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></span>Reservas</a><a href="./index.html#solicitar" id="services-nav"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 11 2-5h10l2 5M4 11h16v7H4zM7 18v2m10-2v2M7 14h.01M17 14h.01"/></svg></span>Servicios</a><a href="./mis-reservas.html?v=100"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/></svg></span>Mi cuenta</a></nav></main><footer class="premium-footer">Vía Traslados · Traslados privados <span>Uruguay</span><span id="via-driver-v34-download" style="display:inline-flex;align-items:center;gap:.45em;flex-wrap:wrap;"><a href="/descargas/via-traslados-conductor-v34-qa.apk" download="via-traslados-conductor-v34-qa.apk" style="color:inherit;text-decoration:underline;text-underline-offset:3px;">Descargar APK conductor · V34 QA</a><small style="opacity:.78;">Versión de pruebas; sin reservas de producción</small></span><span id="via-driver-v35-download" style="display:inline-flex;align-items:center;gap:.45em;flex-wrap:wrap;"><a href="/descargas/via-traslados-conductor-v35.apk" download="via-traslados-conductor-v35.apk" style="color:inherit;text-decoration:underline;text-underline-offset:3px;">Descargar APK conductor · V35 Producción</a><small style="opacity:.78;">Solo conductores autorizados · viajes reales</small></span><span id="via-conductores-link" style="display:inline-flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin-left:.7em;"><a href="/conductores.html" style="color:inherit;text-decoration:underline;text-underline-offset:3px;">Soy conductor · Registrarme</a><a href="/avance-v30.html" style="color:inherit;text-decoration:underline;text-underline-offset:3px;">Conocer avances de diseño</a></span><small id="via-release-indicator" aria-label="Versión de la aplicación" style="display:inline-block;margin-left:9px;font:500 10px/1.4 system-ui,sans-serif;letter-spacing:.025em;opacity:.55;white-space:nowrap">v30.4.9</small></footer>
+</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script><script src="./map.js"></script><script src="./config.js"></script><script src="./via123-store.js"></script><script src="./passkeys.js?v=21"></script><script src="./via123-app.js"></script><script src="./reference.js?v=31.4.10"></script><script src="./via123-address-autocomplete.js"></script><script src="./wizard-ux.js?v=29"></script><script src="./address-selected-preview.js?v=29"></script><script type="module">
+  window.ViaGeoV2=await import('./geo-v2/core.mjs?v=3');
+  try{window.maplibregl=await import('https://unpkg.com/maplibre-gl@6.18.0/dist/maplibre-gl.mjs')}
+  catch(error){window.VIA_MAP_MODULE_FAILED=true}
+  await import('./map-point-picker.js?v=28');
+</script>
+
+
+
+<script src="./via-v291-home-account.js?v=1"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script src="./via-v29116-date-ui.js?v=1" defer></script>
+
+
+<style id="via-location-hint-style">
+#location-shortcut.locate-btn{box-sizing:border-box!important;inline-size:44px!important;block-size:44px!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;max-width:44px!important;max-height:44px!important;flex:0 0 44px!important;aspect-ratio:1!important;border-radius:50%!important;padding:0!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;align-self:center}
+#via-location-hint{position:fixed;z-index:1100;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:11px 14px;border:1px solid #b6d7cd;border-radius:13px;background:#eaf6f1;color:#24554e;box-shadow:0 5px 18px rgba(32,72,64,.13);font:600 13px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .18s ease,transform .18s ease}
+#via-location-hint[hidden]{display:none!important}
+#via-location-hint.show{opacity:1;transform:translateY(0)}
+#via-location-hint small{display:block;margin-top:3px;font-size:11px;font-weight:400;color:#456d64}
+#via-location-hint:after{content:"";position:absolute;left:var(--via-arrow,50%);bottom:-6px;width:10px;height:10px;transform:translateX(-50%) rotate(45deg);background:#eaf6f1;border-right:1px solid #b6d7cd;border-bottom:1px solid #b6d7cd}
+/* Editing mode only: make room for the native keyboard; restore the landing on blur. */
+@media(max-width:650px){
+ body.via-address-editing:not(.in-booking) .premium-main{overflow-y:auto!important;min-height:0!important}
+ body.via-address-editing:not(.in-booking) .reference-home{justify-content:flex-start!important}
+ body.via-address-editing:not(.in-booking) .home-highlights{display:none!important}
+ body.via-address-editing:not(.in-booking) .home-intro{display:none!important}
+ body.via-address-editing:not(.in-booking) .reference-booking{margin-top:12px!important}
+ body.via-address-editing:not(.in-booking) .sheet-stack{flex:0 0 auto!important}
+ body.via-address-editing:not(.in-booking) .premium-main{padding-bottom:var(--via-keyboard-space,0px)!important}
+}
+#via-location-hint{z-index:100001}
+#via-location-hint.below:after{top:-6px;bottom:auto;border-right:0;border-bottom:0;border-left:1px solid #b6d7cd;border-top:1px solid #b6d7cd}
+@media(prefers-reduced-motion:reduce){#via-location-hint{transition:none}}
+</style>
+<script id="via-location-hint-script">
+(()=>{
+ const input=document.getElementById('home-origin'),button=document.getElementById('location-shortcut');
+ if(!input||!button)return;
+ const ids=new Set(['home-origin','home-destination','origin','destination']);
+ const tip=document.createElement('div');tip.id='via-location-hint';tip.hidden=true;tip.setAttribute('role','tooltip');
+ tip.innerHTML='<strong>Usá tu ubicación actual</strong><small>Podés ajustarla luego en el mapa.</small>';
+ document.body.appendChild(tip);
+ const key='via-location-hint-seen-v2';let seen=false,shown=false,timer=0,frame=0,settle=0,blurTimer=0,started=0,editing=false,open=false,closeTimer=0,armed=false,restHeight=0,restWidth=0;
+ try{seen=sessionStorage.getItem(key)==='1'}catch{}
+ const view=()=>{const v=window.visualViewport;return {left:v?.offsetLeft||0,top:v?.offsetTop||0,width:v?.width||innerWidth,height:v?.height||innerHeight}};
+ const active=()=>ids.has(document.activeElement?.id)?document.activeElement:null;
+ const mobile=()=>matchMedia('(max-width:650px)').matches;
+ restHeight=view().height;restWidth=view().width;
+ function markSeen(){if(!shown)return;seen=true;try{sessionStorage.setItem(key,'1')}catch{}}
+ function hide(done=false){if(done)markSeen();clearTimeout(timer);timer=0;shown=false;tip.hidden=true;tip.classList.remove('show')}
+ function place(){
+  const b=button.getBoundingClientRect(),row=input.closest('.reference-field')?.getBoundingClientRect()||input.getBoundingClientRect(),v=view(),bottom=v.top+v.height;
+  tip.hidden=false;const w=tip.offsetWidth,h=tip.offsetHeight,center=b.left+b.width/2;
+  const x=Math.max(v.left+12,Math.min(center-w/2,v.left+v.width-w-12));
+  let y=row.top-h-12,below=false;
+  if(y<v.top+8){y=row.bottom+12;below=true}
+  if(!w||!h||b.top<v.top+4||b.bottom>bottom-12||y<v.top+8||y+h>bottom-8){tip.hidden=true;return false}
+  tip.classList.toggle('below',below);tip.style.left=x+'px';tip.style.top=y+'px';tip.style.setProperty('--via-arrow',Math.max(12,Math.min(w-12,center-x))+'px');tip.classList.add('show');return true;
+ }
+ function keepVisible(el){
+  const v=view(),row=el.closest('.reference-field')||el.closest('.wizard-field')||el;
+  const main=el.closest('.premium-main'),r=row.getBoundingClientRect();
+  const bottom=v.top+v.height-20,top=v.top+12;
+  if(r.bottom<=bottom&&r.top>=top)return;
+  const delta=r.bottom>bottom?r.bottom-bottom:r.top-top;
+  if(main&&main.scrollHeight>main.clientHeight)main.scrollTop+=delta;
+  else el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+ }
+ function restore(){
+  if(editing){
+   document.body.classList.remove('via-address-editing');
+   document.body.style.removeProperty('--via-keyboard-space');
+   const main=document.querySelector('.premium-main');if(main)main.scrollTop=0;
+   editing=false;
+  }
+ }
+ function stop(el){
+  clearTimeout(closeTimer);closeTimer=0;clearInterval(settle);
+  armed=false;open=false;hide(shown);restore();
+  if(el&&document.activeElement===el){
+   el.dispatchEvent(new CustomEvent('via:keyboard-dismiss',{bubbles:true}));
+   el.blur();
+  }
+ }
+ function update(){
+  frame=0;const el=active(),v=view();
+  if(!el){
+   if(v.height>restHeight||Math.abs(v.width-restWidth)>60){restHeight=v.height;restWidth=v.width}
+   return;
+  }
+  if(!armed)return;
+  if(mobile()){
+   if(Math.abs(v.width-restWidth)>60){stop(el);restHeight=v.height;restWidth=v.width;return}
+   const reduction=restHeight-v.height;
+   if(reduction>=100){open=true;clearTimeout(closeTimer);closeTimer=0}
+   if(open&&reduction<=60){
+    if(!closeTimer)closeTimer=setTimeout(()=>{
+     closeTimer=0;
+     if(active()===el&&restHeight-view().height<=60)stop(el);
+    },140);
+    return;
+   }
+   if(el.id.startsWith('home-')&&(open||Date.now()-started<550)){
+    document.body.classList.add('via-address-editing');editing=true;
+    document.body.style.setProperty('--via-keyboard-space',Math.max(0,innerHeight-v.height-v.top+24)+'px');
+   }else if(editing){restore()}
+   if(open||editing)keepVisible(el);
+  }
+  if(el!==input||input.value.trim()||seen){if(shown)hide(true);return}
+  if(Date.now()-started<220)return;
+  if(place()){
+   if(!shown){shown=true;timer=setTimeout(()=>hide(true),4000)}
+  }else if(shown){hide(false)}
+ }
+ function schedule(){if(!frame)frame=requestAnimationFrame(update)}
+ function begin(){
+  clearTimeout(blurTimer);clearTimeout(closeTimer);closeTimer=0;
+  if(!armed){const v=view();restHeight=Math.max(restHeight,v.height);restWidth=v.width;open=restHeight-v.height>=100;armed=true;started=Date.now()}
+  schedule();clearInterval(settle);let ticks=0;
+  settle=setInterval(()=>{schedule();if(++ticks>=16)clearInterval(settle)},100);
+ }
+ function finish(){
+  clearTimeout(closeTimer);closeTimer=0;clearInterval(settle);hide(shown);clearTimeout(blurTimer);
+  blurTimer=setTimeout(()=>{if(!active())stop(null)},120);
+ }
+ document.addEventListener('focusin',e=>{if(ids.has(e.target.id))begin()});
+ document.addEventListener('focusout',e=>{if(ids.has(e.target.id))finish()});
+ document.addEventListener('pointerdown',e=>{if(ids.has(e.target.id)&&e.target===document.activeElement&&!armed)begin()});
+ window.addEventListener('pageshow',()=>{if(!active())stop(null)});
+ input.addEventListener('input',()=>{hide(shown);if(input.value.trim())seen=true});
+ button.addEventListener('click',()=>hide(shown));
+ window.addEventListener('resize',schedule);window.addEventListener('scroll',schedule,{passive:true});
+ window.visualViewport?.addEventListener('resize',schedule);window.visualViewport?.addEventListener('scroll',schedule);
+})();
+</script><style id="via-number-info-style">
+body.premium-page:not(.in-booking) .reference-field .via-selected-accuracy:not([hidden]){
+ display:block!important;flex:0 0 auto;color:#315d80!important;background:#e8f1fa!important;
+ border-radius:5px;padding:1px 4px;font-weight:700;white-space:nowrap;
+}
+@media(prefers-color-scheme:dark){
+ body.premium-page:not(.in-booking) .reference-field .via-selected-accuracy:not([hidden]){
+  color:#315d80!important;background:#e8f1fa!important;
+ }
+}
+</style><style id="via-search-distance-style">
+#address-suggestions .address-choice{display:flex!important;flex-direction:row!important;align-items:center;gap:9px;text-align:left}
+#address-suggestions .via-suggestion-pin{width:18px;height:18px;flex:0 0 18px;color:#087e79}
+#address-suggestions .via-suggestion-copy{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 auto;overflow-wrap:anywhere}
+#address-suggestions .via-suggestion-copy strong,#address-suggestions .via-suggestion-copy small{white-space:normal}
+#address-suggestions .via-suggestion-distance{font:600 11px/1.3 system-ui,sans-serif;color:#315d80;background:#edf4fa;padding:4px 6px;border-radius:7px;white-space:nowrap;flex:0 0 auto;align-self:center}
+</style><style id="via-v3049-empty-approx">.via-v3049-empty-origin .via-selected-accuracy{display:none!important}</style><script id="via-v3049-empty-approx-script" src="/via-v3049-state.js?v=30.4.9"></script><link rel="stylesheet" href="/via-visual-compat.css?v=30.4.10.26"><link rel="stylesheet" href="/via-gps-premium.css?v=31421"><script src="./via123-via-gps-premium.js" defer></script>
+
+
+
+
+
+
+
+<script src="./via123-via-hour-v3144.js"></script>
+
+
+
+
+
+
+
+
+
+<script src="./via123-via-passenger-notifications-v31423.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+<div style="text-align:center;padding:8px 12px;font:12px system-ui"><a style="color:inherit" href="/privacidad-seguridad.html">Privacidad y seguridad</a></div><script defer src="/via-traffic-view.js?v=1"></script>
+
+<script src="./via123-via-home-v121.js"></script></body></html>

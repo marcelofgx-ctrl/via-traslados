@@ -1,0 +1,13 @@
+.via123-bar{display:flex;justify-content:flex-end;margin:6px auto;max-width:740px;padding:0 12px;box-sizing:border-box}
+.via123-languages{background:#fff;border:1px solid #83b8ae;display:inline-flex;overflow:hidden;border-radius:20px;flex:none}
+.via123-languages button[data-via-lang]{cursor:pointer;background:#fff;color:#115d50;width:auto;min-width:30px;min-height:32px;font:700 11px system-ui;padding:5px 6px;border:0;border-radius:0}
+.via123-languages button[data-via-lang][aria-pressed=true]{background:#006b5b;color:#fff}
+.via123-languages button:focus-visible{outline:2px solid #2f89da;outline-offset:-3px}
+@media(max-width:420px){.premium-header .via123-languages button[data-via-lang]{min-width:25px;padding:5px 4px;font-size:10px}}
+@media(max-width:360px){body.premium-page:not(.in-booking) .premium-header.design-header .wordmark{font-size:14px!important}
+.premium-header .via123-languages button[data-via-lang]{min-width:22px;padding:5px 3px}}
+html[lang="pt-BR"] .reference-option strong{font-size:11px!important}
+@media(max-width:650px){
+html[lang="en-GB"] body.premium-page.in-booking #solicitar .wizard-step[data-step="1"] .wizard-route .route-field.has-approximate-door .field-label::after{content:" · approx. number"}
+html[lang="pt-BR"] body.premium-page.in-booking #solicitar .wizard-step[data-step="1"] .wizard-route .route-field.has-approximate-door .field-label::after{content:" · nº aprox."}
+}
