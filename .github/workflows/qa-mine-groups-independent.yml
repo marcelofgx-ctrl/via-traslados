@@ -1,0 +1,51 @@
+name: Independent QA - Copilot Mis reservas grouping
+on:
+  push:
+    branches: [qa/web-source-v124-20261220]
+    paths: ['.github/workflows/qa-mine-groups-independent.yml']
+permissions:
+  contents: read
+jobs:
+  browser-qa:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c04931a78c2c80979108524d5e56b1973659d75b
+          path: fixture
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 6c65668de3a0b8b6e759acbff4e6d1953eecd79b
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Review and verify exact inputs
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 6c65668de3a0b8b6e759acbff4e6d1953eecd79b
+          test "$(git -C ../fixture rev-parse HEAD)" = c04931a78c2c80979108524d5e56b1973659d75b
+          npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.57.0
+          npx playwright install --with-deps chromium webkit
+          node --check web/mine-groups/groups.js
+          node --check tests/mine-groups-browser.mjs
+          python3 scripts/via-mine-groups-build.py "$GITHUB_WORKSPACE/fixture/qa-web-snapshot" "$RUNNER_TEMP/mine-groups-candidate"
+          VIA_WEB_SNAPSHOT="$GITHUB_WORKSPACE/fixture/qa-web-snapshot" node --test tests/mine-groups-build.test.mjs
+          node --test tests/*.test.mjs
+      - name: Execute synthetic browser tests and produce screenshots
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          export LOCAL_CHROME="$(node -p "require('playwright').chromium.executablePath()")"
+          node tests/mine-groups-browser.mjs "$RUNNER_TEMP/mine-groups-candidate" "$RUNNER_TEMP/mine-groups-screenshots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mine-groups-independent-screenshots
+          path: ${{ runner.temp }}/mine-groups-screenshots/
+          retention-days: 7
+          if-no-files-found: ignore
