@@ -1047,7 +1047,17 @@
         "id": 17319097233,
         "archiveSha256": "1e57d5e8e76779c00c9a99f888641157ddef66c204890871783c0f60f5a5fbed",
         "apkSha256": "f5fc4b31efb2665ba5424ab183e20c861e353e1866aa99310595f59f8ea26f47"
-      }
+      },
+      "signingRun": 50513094308,
+      "signingCommit": "ddb882d0eff28b24475623d30dc85ce4dfdea655",
+      "signingWorkflow": "apk-sign.yml",
+      "artifactId": 17319389236,
+      "artifactName": "via-v1434-and-recovery-encrypted",
+      "artifactDigest": "dc24b2308c455c3d48fed91526ac333754d51d805c995002034ce73d9e67b53b",
+      "sha256": "7b70cf5d52d880f9df23f7d47668882b1eb492632b48336c5e601b8b767043e0",
+      "recoverySha256": "b5a83f8ca3542ede8a9da8f03f139f5ecea03da3e6c36eab98c5d6d1a7bc75d5",
+      "testedPreviousCode": 4234,
+      "testedPreviousSha256": "63cb634778ab06062127e7e8d8a7aee65f544966ad09a14bd7c7912dc8bf26b5"
     },
     {
       "code": 4238,
