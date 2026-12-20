@@ -1,0 +1,271 @@
+{
+  "snapshotVersion": "1.2.4",
+  "workerVersion": "6925f32e-d5c3-43fd-8189-d382508be822",
+  "checkedReferences": 12,
+  "responses": [
+    {
+      "environment": "production",
+      "reference": "mine-brand-v2919.css?v=1",
+      "file": "mine-brand-v2919.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-brand-v2919.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-guest-v2918.css?v=1",
+      "file": "mine-guest-v2918.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-guest-v2918.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-guest-v2918.js?v=1",
+      "file": "mine-guest-v2918.js",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-guest-v2918.js",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-identity-v291.css?v=2",
+      "file": "mine-identity-v291.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-identity-v291.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-premium-v2917.css?v=1",
+      "file": "mine-premium-v2917.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-premium-v2917.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-premium-v2917.js?v=1",
+      "file": "mine-premium-v2917.js",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-premium-v2917.js",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-v29110-theme.css?v=1",
+      "file": "mine-v29110-theme.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29110-theme.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-v29110-theme.js?v=1",
+      "file": "mine-v29110-theme.js",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29110-theme.js",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-v29111-fidelity.css?v=1",
+      "file": "mine-v29111-fidelity.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29111-fidelity.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-v29112-cohesion.css?v=1",
+      "file": "mine-v29112-cohesion.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29112-cohesion.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-v29112-cohesion.js?v=1",
+      "file": "mine-v29112-cohesion.js",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29112-cohesion.js",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "production",
+      "reference": "mine-v29113-inicio.css?v=1",
+      "file": "mine-v29113-inicio.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29113-inicio.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-brand-v2919.css?v=1",
+      "file": "mine-brand-v2919.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-brand-v2919.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-guest-v2918.css?v=1",
+      "file": "mine-guest-v2918.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-guest-v2918.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-guest-v2918.js?v=1",
+      "file": "mine-guest-v2918.js",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-guest-v2918.js",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-identity-v291.css?v=2",
+      "file": "mine-identity-v291.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-identity-v291.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-premium-v2917.css?v=1",
+      "file": "mine-premium-v2917.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-premium-v2917.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-premium-v2917.js?v=1",
+      "file": "mine-premium-v2917.js",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-premium-v2917.js",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-v29110-theme.css?v=1",
+      "file": "mine-v29110-theme.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29110-theme.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-v29110-theme.js?v=1",
+      "file": "mine-v29110-theme.js",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29110-theme.js",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-v29111-fidelity.css?v=1",
+      "file": "mine-v29111-fidelity.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29111-fidelity.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-v29112-cohesion.css?v=1",
+      "file": "mine-v29112-cohesion.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29112-cohesion.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-v29112-cohesion.js?v=1",
+      "file": "mine-v29112-cohesion.js",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29112-cohesion.js",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    },
+    {
+      "environment": "preview",
+      "reference": "mine-v29113-inicio.css?v=1",
+      "file": "mine-v29113-inicio.css",
+      "status": 404,
+      "contentType": "",
+      "finalPath": "/mine-v29113-inicio.css",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0,
+      "usableAsset": false
+    }
+  ]
+}
