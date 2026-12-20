@@ -1,0 +1,123 @@
+name: QA read-only web 1.2.4 snapshot for Copilot
+on:
+  push:
+    branches: [qa/web-source-v124-20261220]
+    paths: ['.github/workflows/qa-web-source-v124.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          name: passenger-selector-production-proof
+          run-id: 50560198143
+          github-token: ${{ github.token }}
+          path: proof
+      - name: Retrieve and verify only public reviewed static assets
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures, hashlib, json, pathlib, re, urllib.parse, urllib.request
+          from html.parser import HTMLParser
+          proof=json.loads(pathlib.Path('proof/deployment.json').read_text())
+          assert proof['activated'] and proof['previewVerified'] and proof['trafficPercent']==100 and proof['visibleVersion']=='V1.2.4'
+          assert proof['assetCount']==len(proof['assetHashes'])==99
+          version=proof['candidateWeb']
+          assert re.fullmatch(r'[0-9a-f-]{36}',version)
+          preview='https://'+version[:8]+'-via-traslados-web-prod.marcelof-gx.workers.dev'
+          public='https://viatraslados.com'
+          out=pathlib.Path('qa-web-snapshot');out.mkdir()
+          assets=out/'assets';assets.mkdir()
+          def sha(data):return hashlib.sha256(data).hexdigest()
+          def clean(data):return re.sub(rb'<script\b[^>]*static\.cloudflareinsights\.com[^>]*>.*?</script>',b'',data,flags=re.I|re.S)
+          class Document(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True);self.tokens=[];self.raw=[]
+              def handle_starttag(self,tag,attrs):
+                  self.tokens.append(('start',tag,sorted(attrs,key=lambda x:x[0])))
+                  if tag in ('script','style','pre','textarea'):self.raw.append(tag)
+              def handle_startendtag(self,tag,attrs):self.handle_starttag(tag,attrs);self.handle_endtag(tag)
+              def handle_endtag(self,tag):
+                  self.tokens.append(('end',tag))
+                  if self.raw and self.raw[-1]==tag:self.raw.pop()
+              def handle_data(self,data):
+                  if self.raw:self.tokens.append(('raw',data.replace('\r\n','\n').strip()))
+                  elif data.strip():self.tokens.append(('text',re.sub(r'\s+',' ',data).strip()))
+              def handle_decl(self,decl):self.tokens.append(('decl',decl.lower()))
+          def tokens(data):
+              d=Document();d.feed(data.decode('utf-8'));d.close();return d.tokens
+          def get(host,name):
+              url=host+'/'+urllib.parse.quote(name,safe='/')
+              req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'Via-Web-Release/2','Accept-Encoding':'identity'})
+              with urllib.request.urlopen(req,timeout=35) as res:
+                  assert res.status==200 and res.geturl()==url and 'attachment' not in res.headers.get('Content-Disposition','').lower(),name
+                  data=res.read()
+              return clean(data) if name.endswith('.html') else data
+          def recover(item):
+              name,expected=item
+              p=pathlib.PurePosixPath(name)
+              assert not p.is_absolute() and '..' not in p.parts and not any(s.startswith('.') for s in p.parts) and '\\' not in name and not name.startswith('api/'),name
+              assert re.fullmatch(r'[0-9a-f]{64}',expected),name
+              data=get(public,name)
+              if sha(data)!=expected and name.endswith('.html'):
+                  ref=get(preview,name)
+                  assert sha(ref)==expected and tokens(data)==tokens(ref),name
+                  data=ref
+              assert sha(data)==expected,name
+              target=assets/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(recover,proof['assetHashes'].items()))
+          (out/'manifest.json').write_text(json.dumps({'version':'1.2.4','workerVersion':version,'proofRun':50560198143,'assetHashes':proof['assetHashes']},indent=2,sort_keys=True)+'\n')
+          assert len([x for x in assets.rglob('*') if x.is_file()])==99
+          print('Verified 99 public static assets against approved publication. No writes to production.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-web-source-v124
+          path: qa-web-snapshot/
+          retention-days: 7
+          if-no-files-found: error
+  save-qa-snapshot:
+    needs: capture
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.ref == 'refs/heads/qa/web-source-v124-20261220' && github.actor == github.repository_owner
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: qa/web-source-v124-20261220
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-web-source-v124
+          path: qa-web-snapshot
+      - name: Verify hashes again and store public snapshot in QA branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = qa/web-source-v124-20261220
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          import pathlib,json,hashlib
+          root=pathlib.Path('qa-web-snapshot')
+          proof=json.loads((root/'manifest.json').read_text())
+          expected=proof['assetHashes']
+          assert len(expected)==99
+          actual={str(p.relative_to(root/'assets')):hashlib.sha256(p.read_bytes()).hexdigest() for p in (root/'assets').rglob('*') if p.is_file()}
+          assert actual==expected
+          PY
+          git add -f qa-web-snapshot/
+          git diff --cached --name-only | grep -q '^qa-web-snapshot/manifest.json$'
+          test -z "$(git diff --cached --name-only | grep -v '^qa-web-snapshot/' || true)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'QA only: recover exact reviewed web 1.2.4 public assets'
+          git push origin HEAD:refs/heads/qa/web-source-v124-20261220
