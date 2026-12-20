@@ -1,0 +1,110 @@
+name: QA inspect missing Mis reservas references (read-only public)
+on:
+  push:
+    branches: [qa/web-source-v124-20261220]
+    paths: ['.github/workflows/qa-web-reference-audit.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Audit exact missing CSS and JS references on current public site and reviewed preview
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures,hashlib,json,pathlib,urllib.parse,urllib.request,urllib.error
+          from html.parser import HTMLParser
+          root=pathlib.Path('qa-web-snapshot')
+          manifest=json.loads((root/'manifest.json').read_text())
+          assert len(manifest['assetHashes'])==99 and manifest['version']=='1.2.4'
+          html=(root/'assets/mis-reservas.html').read_bytes()
+          assert hashlib.sha256(html).hexdigest()==manifest['assetHashes']['mis-reservas.html']
+          class Refs(HTMLParser):
+              def __init__(self):super().__init__();self.refs=[]
+              def handle_starttag(self,tag,attrs):
+                  attrs=dict(attrs)
+                  if tag in ('script','link'):
+                      value=attrs.get('src' if tag=='script' else 'href')
+                      if value:self.refs.append(value)
+          parser=Refs();parser.feed(html.decode())
+          out=pathlib.Path('qa-web-reference-audit');out.mkdir()
+          hosts={'production':'https://viatraslados.com','preview':'https://'+manifest['workerVersion'][:8]+'-via-traslados-web-prod.marcelof-gx.workers.dev'}
+          missing={}
+          for value in parser.refs:
+              p=urllib.parse.urlsplit(value)
+              if p.scheme or p.netloc:continue
+              name=p.path.removeprefix('./').lstrip('/')
+              if name in manifest['assetHashes']:continue
+              assert pathlib.PurePosixPath(name).name==name and name.endswith(('.js','.css')) and not p.fragment,name
+              missing[name]=value.removeprefix('./').lstrip('/')
+          assert len(missing)==12,missing
+          def get(item):
+              env,name,relative=item;host=hosts[env];url=host+'/'+relative
+              req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'Via-Web-Release/2','Accept-Encoding':'identity'})
+              try:
+                  response=urllib.request.urlopen(req,timeout=30)
+              except urllib.error.HTTPError as exc:
+                  response=exc
+              with response as res:
+                  final=urllib.parse.urlsplit(res.geturl());origin=urllib.parse.urlsplit(host)
+                  assert final.scheme==origin.scheme and final.netloc==origin.netloc,(env,name)
+                  status=res.getcode();mime=res.headers.get('Content-Type','').split(';')[0].strip().lower()
+                  body=res.read(5*1024*1024+1);assert len(body)<=5*1024*1024
+              expected={'text/css'} if name.endswith('.css') else {'application/javascript','text/javascript','application/ecmascript','text/ecmascript'}
+              row={'environment':env,'reference':relative,'file':name,'status':status,'contentType':mime,'finalPath':final.path,'sha256':hashlib.sha256(body).hexdigest(),'size':len(body),'usableAsset':status==200 and mime in expected}
+              if status==200:
+                  target=out/env/name;target.parent.mkdir(exist_ok=True)
+                  target.write_bytes(body)
+              print(env,relative,status,mime,row['sha256'],flush=True)
+              return row
+          jobs=[(env,name,ref) for env in hosts for name,ref in sorted(missing.items())]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:rows=list(pool.map(get,jobs))
+          report={'snapshotVersion':manifest['version'],'workerVersion':manifest['workerVersion'],'checkedReferences':len(missing),'responses':rows}
+          (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+          assert len(rows)==24
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-missing-web-reference-evidence
+          path: qa-web-reference-audit/
+          retention-days: 7
+          if-no-files-found: error
+  save-evidence:
+    needs: inspect
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.ref == 'refs/heads/qa/web-source-v124-20261220' && github.actor == github.repository_owner
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: qa/web-source-v124-20261220, fetch-depth: 1}
+      - uses: actions/download-artifact@v4
+        with: {name: qa-missing-web-reference-evidence, path: qa-web-reference-audit}
+      - name: Verify evidence and store it only in QA branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = qa/web-source-v124-20261220
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          import pathlib,json,hashlib
+          root=pathlib.Path('qa-web-reference-audit')
+          report=json.loads((root/'report.json').read_text())
+          assert report['checkedReferences']==12 and len(report['responses'])==24
+          for row in report['responses']:
+              if row['status']==200:
+                  p=root/row['environment']/row['file']
+                  assert hashlib.sha256(p.read_bytes()).hexdigest()==row['sha256']
+          PY
+          git add -f qa-web-reference-audit/
+          test -z "$(git diff --cached --name-only | grep -v '^qa-web-reference-audit/' || true)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'QA only: evidence of public missing CSS/JS references'
+          git push origin HEAD:refs/heads/qa/web-source-v124-20261220
