@@ -1,0 +1,14 @@
+.via-mine-grouping { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:12px 0; color:#245d51; font-size:13px; font-weight:700; }
+#mine-tabs.hidden + .via-mine-grouping { display:none; }
+.via-mine-grouping > div { display:flex; flex-wrap:wrap; gap:4px; padding:4px; background:#e8f5f0; border-radius:12px; }
+.via-mine-grouping button { min-height:36px; border:0; border-radius:9px; padding:0 10px; background:transparent; color:#245d51; font:inherit; cursor:pointer; }
+.via-mine-grouping button[aria-pressed=true] { background:#087a61; color:white; }
+.via-mine-grouping button:focus-visible, .via-mine-group summary:focus-visible { outline:3px solid #23aa8b; outline-offset:2px; }
+.via-mine-group { margin:0 0 12px; border:1px solid #cbe8db; border-radius:14px; background:#f7fcf9; }
+.via-mine-group summary { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:12px; color:#155f4d; font-weight:700; cursor:pointer; list-style:none; }
+.via-mine-group summary::-webkit-details-marker { display:none; }
+.via-mine-group summary::before { content:'▸'; transition:transform .2s ease; }
+.via-mine-group[open] summary::before { transform:rotate(90deg); }
+.via-mine-group summary small { margin-left:auto; color:#42695e; }
+.via-mine-group > div { display:grid; gap:10px; padding:0 8px 8px; }
+@media (prefers-reduced-motion:reduce) { .via-mine-group summary::before { transition:none; } }
