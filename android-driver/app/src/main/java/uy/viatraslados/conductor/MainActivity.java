@@ -3730,7 +3730,7 @@ public final class MainActivity extends Activity {
         }
         if(contacts.getChildCount()>0)people.addView(contacts);
         if(BuildConfig.VIA_PRODUCTION&&!guestPassenger&&commercialAvailable()&&QuoteShareCard.supports(item.optString("status"))&&!PassengerNotice.phone(phone).isEmpty()){
-            TextView notifyPassenger=actionText("Avisar por WhatsApp",accent,v->preparePassengerNotice(item.optString("id"),item.optString("status")));
+            TextView notifyPassenger=actionText("Tarjeta WhatsApp",accent,v->preparePassengerNotice(item.optString("id"),item.optString("status")));
             notifyPassenger.setGravity(Gravity.CENTER);notifyPassenger.setTextSize(13);
             people.addView(notifyPassenger,new LinearLayout.LayoutParams(-1,dp(38)));
         }
@@ -4630,24 +4630,15 @@ public final class MainActivity extends Activity {
         final long session=sessionGeneration;
         final String account=staffUserId;
         final boolean quote="quoted".equals(state);
-        AlertDialog prompt=new AlertDialog.Builder(this)
-            .setTitle(quote?"Propuesta enviada":"Estado actualizado")
-            .setMessage(quote?"¿Querés compartir la cotización con el pasajero por WhatsApp?":"¿Querés avisarle al pasajero por WhatsApp?")
-            .setNegativeButton("Ahora no",null)
-            .setPositiveButton("Preparar mensaje",(dialog,which)->{
-                if(session==sessionGeneration&&account.equals(staffUserId))preparePassengerNotice(id,state);
-            }).create();
-        prompt.show();
-        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xff006b58);
-        prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xff496964);
-        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setAllCaps(false);
-        prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setAllCaps(false);
+        PassengerNoticeUi.offer(this,quote,()->{
+            if(session==sessionGeneration&&account.equals(staffUserId)&&visible&&commercialAvailable())preparePassengerNotice(id,state);
+        });
     }
 
     private void preparePassengerNotice(String id,String state){
         if(!BuildConfig.VIA_PRODUCTION||!visible||!commercialAvailable()||guestCardWait!=null||!id.matches("VIA-[A-Z0-9-]{3,80}"))return;
         final CommercialShareFlow flow=commercialFlow();
-        final OperationWait wait=new OperationWait(this,"Preparando mensaje…");
+        final OperationWait wait=new OperationWait(this,"Preparando tarjeta de WhatsApp…");
         guestCardWait=wait;
         apiOn(executor,"GET","/api/operator/requests?noticeFor="+Uri.encode(id),null,(status,body,error)->{
             wait.close();
@@ -4665,8 +4656,10 @@ public final class MainActivity extends Activity {
                 if(phone.isEmpty()||current.isNull("email")||current.optString("email","").trim().isEmpty()){
                     message("No hay un contacto disponible para WhatsApp.");return;
                 }
-                String text=PassengerNotice.message(current,null);
-                startActivity(new Intent(Intent.ACTION_VIEW,CommercialShareFlow.chatUri(phone,text)));
+                if(!QuoteShareCard.shareable(current,"")){
+                    message("No pudimos preparar la tarjeta. Revisá el contacto y el estado de la reserva.");return;
+                }
+                QuoteShareCard.show(this,current,"",flow);
             }catch(Exception ex){message("No pudimos abrir WhatsApp. Volvé a intentarlo desde el detalle.");}
         },()->{wait.close();if(guestCardWait==wait)guestCardWait=null;});
     }

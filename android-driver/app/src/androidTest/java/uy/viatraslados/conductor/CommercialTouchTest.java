@@ -423,9 +423,81 @@ final class CommercialTouchTest {
             b.put("status","requested").put("price",org.json.JSONObject.NULL);
             check(!QuoteShareCard.hasPrice(b)&&!QuoteShareCard.caption(b,"").contains("https://"),"request receipt does not invent quote or acceptance link");
             b.put("status","quoted").put("price",850);check(!QuoteShareCard.shareable(b,""),"quoted requires secure link");
-            b.put("guest",false);check(!QuoteShareCard.eligible(b),"registered passenger flow unchanged");
+            b.put("guest",false).put("email","registered@example.invalid");
+            check(!QuoteShareCard.eligible(b)&&QuoteShareCard.registeredEligible(b),"registered card, not a guest token path");
+            check(!QuoteShareCard.shareable(b,link),"registered passenger cannot reuse guest bearer token");
+            for(String language:new String[]{"es","en","pt"}){
+                b.put("language",language);
+                for(String state:new String[]{"quoted","confirmed","en_route","arrived","in_progress","completed","cancelled"}){
+                    b.put("status",state);
+                    check(QuoteShareCard.shareable(b,"")&&QuoteShareCard.linkAvailable(b,""),"registered "+language+" "+state);
+                    String caption=QuoteShareCard.caption(b,"");
+                    check(caption.contains("https://viatraslados.com/mis-reservas?lang="+language)&&!caption.contains("#gq="),"authenticated language link");
+                }
+                b.put("status","quoted");
+                Bitmap sample=QuoteShareCard.render(b,true);check(sample.getWidth()==1080&&sample.getHeight()==1440,"registered image "+language);sample.recycle();
+            }
+            b.put("status","quoted").put("price",0);check(!QuoteShareCard.shareable(b,""),"missing registered quotation price");
+            b.put("price",850).put("phone","bad");check(!QuoteShareCard.shareable(b,""),"missing registered contact");
             return null;
         });
+    }
+    private void tapNotice(Dialog dialog,String label)throws Exception{
+        long end=SystemClock.uptimeMillis()+6500;
+        do{
+            int[] at=ui(()->{
+                if(dialog==null||!dialog.isShowing())return null;
+                View root=dialog.getWindow().getDecorView(),v=find(root,label);
+                if(!root.hasWindowFocus()||v==null||!v.isShown())return null;
+                Rect visible=new Rect();if(!v.getLocalVisibleRect(visible))return null;
+                int[] xy=new int[2];v.getLocationOnScreen(xy);xy[0]+=visible.centerX();xy[1]+=visible.centerY();return xy;
+            });
+            if(at!=null){touch(at[0],at[1]);return;}
+            SystemClock.sleep(60);
+        }while(SystemClock.uptimeMillis()<end);
+        throw new AssertionError("Passenger notice button not visible: "+label);
+    }
+    private void passengerNoticeTouch()throws Exception{
+        java.util.concurrent.atomic.AtomicInteger prepared=new java.util.concurrent.atomic.AtomicInteger();
+        Dialog dismissed=ui(()->PassengerNoticeUi.offer(a,true,prepared::incrementAndGet));
+        tapNotice(dismissed,"Ahora no");
+        check(prepared.get()==0&&!ui(dismissed::isShowing),"optional dismissal never prepares or sends");
+        for(boolean guest:new boolean[]{false,true}){
+            org.json.JSONObject b=new org.json.JSONObject().put("id","VIA-NOTICE-QA").put("guest",guest)
+                .put("status","quoted").put("language",guest?"pt":"en").put("name","Sofía Ensayo")
+                .put("phone","+59899000000").put("email","registered@example.invalid")
+                .put("origin","Shangrilá, Canelones").put("destination","Aeropuerto de Carrasco")
+                .put("date","2027-01-20").put("time","18:00").put("passengers",1).put("bags",1).put("price",1320);
+            String link=guest?"https://viatraslados.com/reserva.html?id=VIA-NOTICE-QA#gq=gq1.1893456000."+new String(new char[64]).replace((char)0,'a'):"";
+            final Dialog[] preview={null};
+            Dialog prompt=ui(()->PassengerNoticeUi.offer(a,true,()->{
+                prepared.incrementAndGet();
+                preview[0]=QuoteShareCard.show(a,b,link,new CommercialShareFlow(a,"QA Staff","+59899000000",()->true));
+            }));
+            int before=receipts;
+            tapNotice(prompt,"Ver tarjeta");
+            check(preview[0]!=null&&ui(preview[0]::isShowing)&&receipts==before,"preview before external handoff");
+            intercepted=null;
+            tapNotice(preview[0],"Compartir tarjeta + enlace");
+            Intent launch=intercepted;
+            check(launch!=null&&Intent.ACTION_CHOOSER.equals(launch.getAction()),"real premium share button launches selector");
+            Intent payload=launch.getParcelableExtra(Intent.EXTRA_INTENT);
+            check(payload!=null&&Intent.ACTION_SEND.equals(payload.getAction())&&"image/jpeg".equals(payload.getType()),"image not text-only");
+            check(QuoteShareCard.caption(b,link).equals(payload.getStringExtra(Intent.EXTRA_TEXT)),"localized exact caption");
+            Uri uri=payload.getParcelableExtra(Intent.EXTRA_STREAM);
+            check(uri!=null&&"content".equals(uri.getScheme())&&payload.getClipData()!=null&&uri.equals(payload.getClipData().getItemAt(0).getUri()),"attached scoped image");
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            try(InputStream in=a.getContentResolver().openInputStream(uri)){
+                byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)bytes.write(buf,0,n);
+            }
+            byte[] data=bytes.toByteArray();
+            Bitmap image=BitmapFactory.decodeByteArray(data,0,data.length);
+            check(image!=null&&image.getWidth()==1080&&image.getHeight()==1440,"full-resolution card");image.recycle();
+            String sha=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(data),android.util.Base64.NO_WRAP);
+            backFromReceiver("READ "+sha);
+        }
+        check(prepared.get()==2,"one preview per explicit choice");
+        checkpoint("passenger-notice-card-and-link");
     }
     // Artificially hold one real background executor task. Foreground confirmation must
     // remain runnable and show/advance/close the real animated wait on the UI thread.
@@ -455,6 +527,7 @@ final class CommercialTouchTest {
         try{
             setup();
             quoteCardSynthetic();
+            passengerNoticeTouch();
             reservationWaitRegression();
             open("Tarjetas",PERSONAL);
             edit("Número comercial","099 000 000");tap("Confirmar teléfono");

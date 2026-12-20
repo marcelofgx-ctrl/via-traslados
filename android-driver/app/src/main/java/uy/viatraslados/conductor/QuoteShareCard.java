@@ -1,6 +1,5 @@
 package uy.viatraslados.conductor;
 
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.*;
 import android.net.Uri;
@@ -24,8 +23,21 @@ final class QuoteShareCard {
     QuoteShareCard(Canvas c){this.c=c;}
     static boolean supports(String state){switch(state){case "requested":case "quoted":case "accepted":case "confirmed":case "en_route":case "arrived":case "in_progress":case "completed":case "cancelled":return true;default:return false;}}
     static boolean eligible(JSONObject b){return b!=null&&b.optBoolean("guest",false)&&supports(b.optString("status"));}
-    static boolean linkAvailable(JSONObject b,String link){return eligible(b)&&validLink(b,link);}
-    static boolean shareable(JSONObject b,String link){return eligible(b)&&(linkAvailable(b,link)||((link==null||link.isEmpty())&&!"quoted".equals(b.optString("status"))));}
+    // Registered passengers use their authenticated Mis reservas link, never a guest bearer token.
+    static boolean registeredEligible(JSONObject b){
+        return b!=null&&!b.optBoolean("guest",false)&&supports(b.optString("status"))
+            &&b.optString("id").matches("VIA-[A-Z0-9-]{3,80}")
+            &&!PassengerNotice.phone(b.optString("phone")).isEmpty()
+            &&!b.isNull("email")&&!b.optString("email").trim().isEmpty();
+    }
+    private static boolean noGuestLink(String link){return link==null||link.isEmpty();}
+    static boolean linkAvailable(JSONObject b,String link){
+        return eligible(b)?validLink(b,link):registeredEligible(b)&&noGuestLink(link);
+    }
+    static boolean shareable(JSONObject b,String link){
+        if(registeredEligible(b))return noGuestLink(link)&&(!"quoted".equals(b.optString("status"))||hasPrice(b));
+        return eligible(b)&&(linkAvailable(b,link)||(noGuestLink(link)&&!"quoted".equals(b.optString("status"))));
+    }
     static boolean hasPrice(JSONObject b){return !"requested".equals(b.optString("status"))&&b.optInt("price",0)>0;}
     static String name(JSONObject b){String v=CommercialShareFlow.firstName(b.optString("name","")).replaceAll("[\\p{Cntrl}]","").trim();return v.isEmpty()?"":v;}
     static String title(JSONObject b){switch(b.optString("status")){
@@ -77,7 +89,7 @@ final class QuoteShareCard {
     }
     static Bitmap render(JSONObject b){return render(b,true);}
     static Bitmap render(JSONObject b,boolean linked){
-        if(!eligible(b)||("quoted".equals(b.optString("status"))&&!hasPrice(b)))throw new IllegalArgumentException("Reserva inválida");
+        if((!eligible(b)&&!registeredEligible(b))||("quoted".equals(b.optString("status"))&&!hasPrice(b)))throw new IllegalArgumentException("Reserva inválida");
         Bitmap image=Bitmap.createBitmap(W,H,Bitmap.Config.ARGB_8888);
         QuoteShareCard g=new QuoteShareCard(new Canvas(image));g.draw(b,linked);return image;
     }
@@ -114,17 +126,42 @@ final class QuoteShareCard {
         center(linked?("quoted".equals(status)?PassengerNotice.pick(b,"Aceptá tu cotización desde el enlace del mensaje.","Accept your quote using the link in the message.","Aceite seu orçamento pelo link da mensagem."):PassengerNotice.pick(b,"Consultá tu reserva desde el enlace del mensaje.","View your booking using the link in the message.","Consulte sua reserva pelo link da mensagem.")):("requested".equals(status)?PassengerNotice.pick(b,"Te avisaremos cuando esté lista tu cotización.","We’ll let you know when your quote is ready.","Avisaremos quando o orçamento estiver disponível."):PassengerNotice.pick(b,"Referencia: ","Reference: ","Referência: ")+b.optString("id")),1376,33,WHITE,true);
         center(PassengerNotice.pick(b,"Distancia y duración aproximadas · Imagen ilustrativa","Estimated distance and time · Illustrative image","Distância e duração aproximadas · Imagem ilustrativa"),1417,23,0xffd1eee6,false);
     }
-    static void show(MainActivity a,JSONObject b,String link,CommercialShareFlow flow){
-        if(!flow.checkSession()||!shareable(b,link)||CommercialShareFlow.recipient(b.optString("phone")).isEmpty())return;
-        Bitmap card=render(b,linkAvailable(b,link));String caption=caption(b,link),phone=b.optString("phone");
-        LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(18,12,18,10);
-        ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);preview.setContentDescription(PassengerNotice.copy(b,0));content.addView(preview,new LinearLayout.LayoutParams(-1,-2));
-        TextView who=new TextView(a);who.setText("Destinatario: "+phone+"\nElegí ese contacto al compartir la tarjeta.");who.setTextColor(INK);who.setPadding(6,8,6,8);content.addView(who);
-        ScrollView scroll=new ScrollView(a);scroll.addView(content);
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Tarjeta del pasajero").setView(scroll).setNegativeButton("Cerrar",null).setNeutralButton(linkAvailable(b,link)?"Solo enlace":"Solo mensaje",null).setPositiveButton("WhatsApp",null).create();
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{if(!flow.checkSession())return;try{File file=flow.write("Cotizacion_"+java.util.UUID.randomUUID()+".jpg",CommercialShareFlow.image(card,Bitmap.CompressFormat.JPEG));if(flow.launchWhatsApp(flow.attachment(file,"image/jpeg",caption)))dialog.dismiss();}catch(Exception ex){Toast.makeText(a,"No se pudo preparar la tarjeta.",Toast.LENGTH_LONG).show();}});
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{if(!flow.checkSession())return;try{a.startActivity(new Intent(Intent.ACTION_VIEW,CommercialShareFlow.chatUri(phone,caption)));dialog.dismiss();}catch(Exception ex){Toast.makeText(a,"No se pudo abrir el chat.",Toast.LENGTH_LONG).show();}});
-        dialog.setOnDismissListener(d->{preview.setImageDrawable(null);card.recycle();});
+    static android.app.Dialog show(MainActivity a,JSONObject b,String link,CommercialShareFlow flow){
+        if(!flow.checkSession()||!shareable(b,link)||a.isFinishing()||a.isDestroyed())return null;
+        String phone=PassengerNotice.phone(b.optString("phone"));
+        if(phone.isEmpty())return null;
+        Bitmap card=render(b,linkAvailable(b,link));String caption=caption(b,link);
+        boolean linked=linkAvailable(b,link);
+        PremiumUpdateDialog ui=new PremiumUpdateDialog(a,"quoted".equals(b.optString("status"))?"Tarjeta de cotización":"Tarjeta del traslado",
+            linked?"Imagen personalizada y enlace de la reserva.":"Imagen personalizada y mensaje de estado.","document");
+        ui.card.setTag("passenger-card-preview");
+        ImageView preview=new ImageView(a);preview.setImageBitmap(card);preview.setAdjustViewBounds(true);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setContentDescription(PassengerNotice.copy(b,0));
+        preview.setBackground(ui.gradient(0xffeffaf6,0xffd1eee5,15,0xffb8e1d5));preview.setClipToOutline(true);
+        ui.body.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        ui.gap(ui.body,10);
+        TextView who=ui.label("Destinatario · "+phone,14,PremiumUpdateDialog.INK,true);who.setGravity(android.view.Gravity.CENTER);ui.body.addView(who);
+        ui.gap(ui.body,5);
+        TextView instruction=ui.label("Elegí este contacto en WhatsApp. Revisá el envío antes de confirmarlo.",12,PremiumUpdateDialog.MUTED,false);
+        instruction.setGravity(android.view.Gravity.CENTER);ui.body.addView(instruction);
+        ui.gap(ui.card,12);
+        TextView send=ui.button(linked?"Compartir tarjeta + enlace":"Compartir tarjeta",true);send.setTag("passenger-share-card");
+        ui.card.addView(send,new LinearLayout.LayoutParams(-1,ui.dp(48)));
+        send.setOnClickListener(v->{if(!flow.checkSession())return;try{
+            File file=flow.write("Via_Traslados_"+java.util.UUID.randomUUID()+".jpg",CommercialShareFlow.image(card,Bitmap.CompressFormat.JPEG));
+            if(flow.launchWhatsApp(flow.attachment(file,"image/jpeg",caption)))ui.dialog.dismiss();
+        }catch(Exception ex){Toast.makeText(a,"No se pudo preparar la tarjeta. Podés reintentar.",Toast.LENGTH_LONG).show();}});
+        ui.gap(ui.card,8);
+        LinearLayout actions=new LinearLayout(a);actions.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView close=ui.button("Cerrar",false);close.setOnClickListener(v->ui.dialog.dismiss());
+        actions.addView(close,new LinearLayout.LayoutParams(0,ui.dp(44),1));
+        TextView plain=ui.button(linked?"Solo enlace":"Solo mensaje",false);
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0,ui.dp(44),1);pp.leftMargin=ui.dp(8);actions.addView(plain,pp);ui.card.addView(actions);
+        plain.setOnClickListener(v->{if(!flow.checkSession())return;try{
+            a.startActivity(new Intent(Intent.ACTION_VIEW,CommercialShareFlow.chatUri(phone,caption)));ui.dialog.dismiss();
+        }catch(Exception ex){Toast.makeText(a,"No se pudo abrir el chat.",Toast.LENGTH_LONG).show();}});
+        ui.dialog.setOnDismissListener(v->{preview.setImageDrawable(null);card.recycle();});
+        ui.show();
+        return ui.dialog;
     }
 }
