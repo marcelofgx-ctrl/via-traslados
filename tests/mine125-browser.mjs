@@ -4,16 +4,16 @@ const host=process.argv[2],browser=await chromium.launch();
 const profile={name:'Test',email:'demo@example.invalid',phone:'099000000'};
 const rows=['2028-01-02','2028-01-02','2028-01-03','2028-02-03','2028-02-07','2028-02-15','2027-12-31','2028-01-04'].map((date,i)=>({id:'VIA-SYN-'+i,status:i===6?'cancelled':i===7?'completed':'confirmed',date,time:'12:00',origin:'Aeropuerto de Carrasco',destination:'A & B <sin etiquetas>',...(i===0?{}:{passengers:2,bags:1,price:850,route:{distanceKm:7,durationMinutes:15}})}));
 try{
-for(const width of [360,412]){
+for(const width of [360,390,412]){
  const p=await browser.newPage({viewport:{width,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block',locale:'es-UY'});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(7000);
  await p.route('**/*',route=>{
  const req=route.request(),u=new URL(req.url());
- if(u.pathname.startsWith('/api/'))return route.fulfill({headers:{'Access-Control-Allow-Origin':host,'Access-Control-Allow-Headers':'Authorization,Content-Type,Accept-Language','Access-Control-Allow-Methods':'GET,POST,OPTIONS'},status:200,json:u.pathname==='/api/customer/me'?{profile}:u.pathname==='/api/customer/bookings'?rows:{}});
+ if(u.pathname.startsWith('/api/'))return route.fulfill({headers:{'Access-Control-Allow-Origin':host,'Access-Control-Allow-Headers':'Authorization,Content-Type,Accept-Language','Access-Control-Allow-Methods':'GET,POST,OPTIONS'},status:u.pathname==='/api/customer/me'&&!req.headers().authorization?401:200,json:u.pathname==='/api/customer/me'?{profile}:u.pathname==='/api/customer/bookings'?rows:{}});
  if(u.origin!==host||req.method()!=='GET')return route.abort();
  return route.continue();
  });
- await p.addInitScript(profile=>localStorage.setItem('via-customer-session-v1',JSON.stringify({sessionToken:'a'.repeat(64),expiresAt:Math.floor(Date.now()/1000)+3600,profile})),profile);
+ await p.addInitScript(profile=>{if(sessionStorage.getItem('__mine125Seeded')!=='1'){localStorage.setItem('via-customer-session-v1',JSON.stringify({sessionToken:'a'.repeat(64),expiresAt:Math.floor(Date.now()/1000)+3600,profile}));sessionStorage.setItem('__mine125Seeded','1')}window.__mine125PageShows=JSON.parse(sessionStorage.getItem('__mine125PageShows')||'[]');addEventListener('pageshow',event=>{window.__mine125PageShows.push({persisted:event.persisted,url:location.pathname});sessionStorage.setItem('__mine125PageShows',JSON.stringify(window.__mine125PageShows))})},profile);
  await p.goto(host+'/mis-reservas.html',{waitUntil:'domcontentloaded'});
  const q=s=>p.locator(s),count=async n=>assert.equal(await q('.trip:visible').count(),n);
  await q('.trip').first().waitFor();await count(6);
@@ -33,6 +33,24 @@ for(const width of [360,412]){
  for(const [lang,name] of [['English','Day'],['Português do Brasil','Dia'],['Español','Día']]){
  await p.getByRole('button',{name:lang,exact:true}).click();await p.getByRole('button',{name,exact:true}).waitFor();await count(2);
  }
+ const homeNav=async()=>{
+  await q('.reference-tabs').waitFor();
+  await p.waitForFunction(()=>{const links=[...document.querySelectorAll('.reference-tabs a')];return links.length===4&&links.every(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight+1&&s.display!=='none'&&s.visibility!=='hidden'&&a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})});
+  assert.equal(await p.evaluate(()=>scrollY),0);
+  const shows=await p.evaluate(()=>JSON.parse(sessionStorage.getItem('__mine125PageShows')||'[]'));
+  assert.equal(shows.at(-1)?.url,'/index.html');
+ };
+ await q('.premium-brand').click();await p.waitForURL(/index\.html/);await homeNav();
+ await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(/mis-reservas\.html/);
+ await q('#mine-tab-history').waitFor();await q('#mine-tab-history').click();
+ await p.setViewportSize({width,height:600});await p.goBack();await p.waitForURL(/index\.html/);await homeNav();
+ await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(/mis-reservas\.html/);
+ await q('#mine-tab-history').waitFor();await q('#mine-tab-history').click();
+ await q('.reference-tabs a[href="./index.html"]').click();await p.waitForURL(/index\.html/);await homeNav();
+ await p.evaluate(()=>localStorage.removeItem('via-customer-session-v1'));
+ await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(/mis-reservas\.html/);
+ assert.equal(await p.evaluate(()=>localStorage.getItem('via-customer-session-v1')),null);
+ await p.goBack();await p.waitForURL(/index\.html/);await homeNav();
  assert.deepEqual(errors,[]);console.log('MINE125 PASS',width);await p.close();
 }
 }finally{await browser.close()}
