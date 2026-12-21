@@ -19,6 +19,8 @@ jobs:
           test -f backend/worker.js
           test -f backend/auth.js
           test -d tests
+      - name: Instalar herramientas de pruebas
+        run: npm install --no-save --no-audit --no-fund --ignore-scripts --package-lock=false esbuild@0.25.12 acorn@8.15.0
       - name: Pruebas reales del backend
         run: npm test
       - name: Verificar sintaxis

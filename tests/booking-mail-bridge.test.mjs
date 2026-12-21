@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {receipt} from '../backend/passenger-notification.mjs';
 import {wrap as withReceipts,drain} from '../backend/booking-mail-bridge.mjs';
 import {seal} from '../backend/commercial-gmail.js';
+import {buildCommercialMime} from '../backend/commercial-transport.js';
 const id='VIA-TEST-001';
 const kinds=['requested','quoted','accepted','confirmed'];
 const row={id,email:'client@example.invalid',customer_name:'<User>',origin:'Café A&B',destination:'Destino',trip_date:'2027-03-21',trip_time:'18:00',price_uyu:1240};
@@ -173,5 +174,60 @@ test('a burst is drained in batches without duplicate submissions',async t=>{
  assert.equal(db.prepare("SELECT count(*) n FROM trip_status_mail WHERE state='pending'").get().n,1);
  await drain(env);await drain(env);assert.equal(submissions,7);
  assert.equal(db.prepare("SELECT count(*) n FROM trip_status_mail WHERE state='accepted'").get().n,7);
+ db.close();
+});
+
+test('fixture confirmation trigger persists once and rolled-back updates enqueue nothing',async t=>{
+ const {env,db}=fixture();
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ db.exec("UPDATE bookings SET status='quoted',price_uyu=1240; UPDATE bookings SET status='accepted'");
+ let submissions=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('oauth2.'))return Response.json({access_token:'mock'});
+  if(url.includes('openidconnect'))return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
+  assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  submissions++;return Response.json({id:'mock-'+submissions});
+ });
+ await drain(env);assert.equal(submissions,3);
+ db.exec("BEGIN; UPDATE bookings SET status='confirmed'; ROLLBACK");
+ assert.equal(db.prepare('SELECT status FROM bookings WHERE id=?').get(id).status,'accepted');
+ assert.equal(db.prepare("SELECT count(*) n FROM trip_status_mail WHERE kind='confirmed'").get().n,0);
+ await drain(env);assert.equal(submissions,3);
+ db.exec("UPDATE bookings SET status='confirmed'; UPDATE bookings SET status='confirmed'");
+ assert.equal(db.prepare('SELECT status FROM bookings WHERE id=?').get(id).status,'confirmed');
+ assert.equal(db.prepare("SELECT count(*) n FROM trip_status_mail WHERE kind='confirmed' AND audience='passenger'").get().n,1);
+ await drain(env);await drain(env);assert.equal(submissions,4);
+ assert.equal(db.prepare("SELECT state FROM trip_status_mail WHERE kind='confirmed' AND audience='passenger'").get().state,'accepted');
+ db.close();
+});
+
+for(const mode of ['assigned','reassigned','blocked','unverified'])test('driver mail recipient is checked at delivery: '+mode,async t=>{
+ const {env,db}=fixture();
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ const insert=db.prepare("INSERT INTO staff_users(id,email,display_name,password_salt,password_hash,iterations,role,status) VALUES(?,?,?,'s','h',1,'driver',?)");
+ insert.run('driver-a','driver-a@example.invalid','Driver A',mode==='blocked'?'blocked':'approved');
+ insert.run('driver-b','driver-b@example.invalid','Driver B','approved');
+ db.prepare('INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES(?,?,?)').run('driver-a','000',mode==='unverified'?null:1);
+ db.prepare('INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES(?,?,1)').run('driver-b','001');
+ db.prepare("INSERT INTO driver_assignments(booking_id,driver_id,assigned_by) VALUES(?,'driver-a','qa')").run(id);
+ db.exec("DELETE FROM trip_status_mail; INSERT INTO trip_status_mail(booking_id,kind,audience,driver_id) VALUES('VIA-TEST-001','confirmed','driver','driver-a')");
+ if(mode==='reassigned'){
+  db.prepare("UPDATE driver_assignments SET driver_id='driver-b' WHERE booking_id=?").run(id);
+  db.prepare("DELETE FROM trip_status_mail WHERE driver_id='driver-b'").run();
+ }
+ let submissions=0;
+ const recipients=[];
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+  if(url.includes('oauth2.'))return Response.json({access_token:'mock'});
+  if(url.includes('openidconnect'))return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
+  assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  recipients.push(Buffer.from(JSON.parse(options.body).raw,'base64url').toString().match(/^To: (.+)\r$/m)?.[1]);
+  submissions++;return Response.json({id:'mock'});
+ });
+ await drain(env,row=>buildCommercialMime({email:row.email,subject:'Synthetic',text:'Synthetic',html:'<p>Synthetic</p>'}));
+ const event=db.prepare("SELECT state FROM trip_status_mail WHERE audience='driver' AND driver_id='driver-a'").get();
+ assert.equal(event.state,mode==='assigned'?'accepted':'skipped');
+ assert.equal(submissions,mode==='assigned'?1:0);
+ assert.deepEqual(recipients,mode==='assigned'?['driver-a@example.invalid']:[]);
  db.close();
 });
