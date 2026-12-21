@@ -1,12 +1,18 @@
 // Exact Worker QA: SQLite fixture only, synthetic identities, no real API/booking
 // requests. The only permitted external fetch is replaced with synthetic Turnstile.
+// Private review: block network at the OS level, then run:
+// env -i HOME=/tmp PATH="$PATH" strace -f -qq -e trace=socket -e inject=socket:error=EACCES node tests/guest-lifecycle-api-exact.mjs /absolute/worker.mjs /absolute/worker.mjs /absolute/booking-locations.json gmail --driver-confirmation
+// The JSON file must contain {"name":"booking_locations","sql":"CREATE TABLE ..."}.
+// Both inputs are read only. The optional driver cases run after the founder regression.
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
-const [source,candidate,locationDDL,mode]=process.argv.slice(2);
+const [source,candidate,locationDDL,mode,extra]=process.argv.slice(2);
 assert(source&&candidate);
+assert(!extra||(mode==='gmail'&&extra==='--driver-confirmation'),'Unknown exact-worker test option');
+globalThis.fetch=async()=>{throw Error('External fetch blocked before synthetic providers are installed')};
 const baseline=(await import(pathToFileURL(source))).default,worker=(await import(pathToFileURL(candidate))).default;
 const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../backend/schema.sql',import.meta.url),'utf8'));
 // Apply the existing production migrations to the disposable fixture only.
@@ -130,7 +136,7 @@ try{
  db.prepare("UPDATE bookings SET status='accepted' WHERE id=?").run(id);
  console.log('GUEST_ALL_STATES_REAL_SQL_AND_TOKEN_OK');
  const registeredOptions={method:'POST',actor:customer,body:{name:'QA Passenger',phone:'+59899444444',email:customer.email,origin:trip.origin,destination:trip.destination,date:mode==='gmail'?new Date(Date.now()+10*864e5).toISOString().slice(0,10):trip.date,time:'16:00',passengers:1,bags:0}};
- const receipts=[];
+ const receipts=[],driverReceipts=[],submitted=[];
  const oldRegistered=await call('/api/requests',{...registeredOptions,body:{...registeredOptions.body,time:'16:30'}},baseline);
  console.log('BASELINE_REGISTERED_STATUS',oldRegistered.status);
  assert.equal(receipts.length,0,'existing receipt sender detected');
@@ -146,8 +152,10 @@ try{
    if(url==='https://openidconnect.googleapis.com/v1/userinfo')return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
    assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
    const mime=Buffer.from(JSON.parse(opts.body).raw,'base64url').toString();
+   submitted.push(mime);
    if(mime.includes('To: hotel@example.invalid\r\n'))hotelSends++;
    else if(mime.includes('To: '+customer.email+'\r\n'))receipts.push(mime);
+   else if(extra==='--driver-confirmation'&&mime.includes('To: '+driver.email+'\r\n'))driverReceipts.push(mime);
    else assert(mime.includes('To: '+founder.email+'\r\n'));
    return Response.json({id:'mock'});
   };
@@ -198,6 +206,61 @@ try{
   for(const [i,title] of ['We received your request','Your quote is ready','You accepted the quote','Your ride is confirmed'].entries())assert(subjects[i].includes(title));
   assert.deepEqual(db.prepare("SELECT kind FROM trip_status_mail WHERE audience='passenger' AND state='accepted' ORDER BY id").all().map(r=>r.kind),['requested','quoted','accepted','confirmed']);
   assert.equal(contact.email,customer.email);
+  if(extra==='--driver-confirmation'){
+   const other={id:crypto.randomUUID(),token:hash('other-driver-token'),email:'other-driver@example.invalid',phone:'+59899555555'};
+   db.prepare("INSERT INTO staff_users(id,email,display_name,password_salt,password_hash,iterations,role,status) VALUES (?,?,?,?,?,?,?,?)").run(other.id,other.email,'QA Other Driver','fake-salt','fake-hash',100000,'driver','approved');
+   db.prepare('INSERT INTO staff_contacts(staff_id,phone,email_verified_at) VALUES (?,?,unixepoch())').run(other.id,other.phone);
+   db.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES (?,?,unixepoch()+3600)').run(hash(other.token),other.id);
+   db.prepare('INSERT INTO driver_operational_overrides(staff_id,enabled,note,actor_id) VALUES (?,?,?,?)').run(driver.id,1,'Isolated QA only',founder.id);
+   db.prepare('INSERT INTO driver_commercial_profiles(staff_id,can_quote_all) VALUES (?,1)').run(driver.id);
+   const expired={...driver,token:hash('expired-driver-session')},revoked={...driver,token:hash('revoked-driver-session')};
+   db.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at) VALUES (?,?,unixepoch()-1)').run(hash(expired.token),driver.id);
+   db.prepare('INSERT INTO staff_sessions(token_hash,staff_id,expires_at,revoked_at) VALUES (?,?,unixepoch()+3600,unixepoch())').run(hash(revoked.token),driver.id);
+   const fresh=await data('/api/requests',{...registeredOptions,body:{...registeredOptions.body,time:'20:00'},headers:{'Accept-Language':'en-GB'}});
+   assert.equal(fresh.status,201,JSON.stringify(fresh.json));
+   const bid=fresh.json.id,path='/api/operator/requests/'+bid;
+   const driverPatch=(actor,body)=>data(path,{actor,origin:false,method:'PATCH',body});
+   const quoted=await driverPatch(driver,{status:'quoted',price:1400,scheduleRevision:0});
+   assert.equal(quoted.status,200,JSON.stringify(quoted.json));
+   assert.equal(db.prepare('SELECT driver_id FROM driver_assignments WHERE booking_id=?').get(bid)?.driver_id,driver.id);
+   const snapshot=()=>({
+    status:db.prepare('SELECT status FROM bookings WHERE id=?').get(bid)?.status,
+    events:db.prepare("SELECT count(*) n FROM booking_events WHERE booking_id=? AND new_status='confirmed'").get(bid).n,
+    mail:db.prepare("SELECT count(*) n FROM trip_status_mail WHERE booking_id=? AND kind='confirmed'").get(bid).n,
+    passengerReceipts:receipts.length,driverReceipts:driverReceipts.length,submissions:submitted.length
+   });
+   let before=snapshot();
+   assert.equal(before.status,'quoted');assert.equal(before.events,0);assert.equal(before.mail,0);
+   assert.equal((await driverPatch(driver,{status:'confirmed'})).status,409);
+   assert.deepEqual(snapshot(),before);
+   assert.equal((await data('/api/requests/'+bid+'/accept',{method:'POST',actor:customer,body:{}})).status,200);
+   before=snapshot();assert.equal(before.status,'accepted');
+   for(const [actor,status] of [[other,403],[expired,401],[revoked,401],[{...driver,token:hash('invalid-driver-session')},401]]){
+    assert.equal((await driverPatch(actor,{status:'confirmed'})).status,status);
+    assert.deepEqual(snapshot(),before);
+   }
+   db.exec("CREATE TEMP TRIGGER qa_reject_confirmation BEFORE UPDATE OF status ON bookings WHEN NEW.status='confirmed' BEGIN SELECT RAISE(ABORT,'QA_CONFIRMATION_FAILURE'); END");
+   try{
+    const failed=await driverPatch(driver,{status:'confirmed'});
+    assert(failed.status>=400,'failed write must not report confirmation');
+    assert.deepEqual(snapshot(),before);
+   }finally{db.exec('DROP TRIGGER qa_reject_confirmation')}
+   const confirmed=await driverPatch(driver,{status:'confirmed'});
+   assert.equal(confirmed.status,200,JSON.stringify(confirmed.json));
+   const after=snapshot();
+   assert.equal(after.status,'confirmed');assert.equal(after.events,1);
+   const event=db.prepare("SELECT old_status,new_status,actor FROM booking_events WHERE booking_id=? AND new_status='confirmed'").get(bid);
+   assert.equal(event.old_status,'accepted');assert.equal(event.actor,'operator');
+   assert.equal(db.prepare("SELECT count(*) n FROM trip_status_mail WHERE booking_id=? AND kind='confirmed' AND audience='passenger'").get(bid).n,1);
+   assert.equal(db.prepare("SELECT count(*) n FROM trip_status_mail WHERE booking_id=? AND kind='confirmed' AND audience='passenger' AND state='accepted'").get(bid).n,1);
+   assert.equal(after.passengerReceipts,before.passengerReceipts+1);
+   assert.match(receipts.at(-1),new RegExp('To: '+customer.email.replaceAll('.','\\.')+'\\r\\n'));
+   const confirmationSubject=[...receipts.at(-1).split('Subject: ')[1].split(/\r\n(?! )/)[0].matchAll(/=\?UTF-8\?B\?([^?]+)\?=/gi)].map(m=>Buffer.from(m[1],'base64').toString()).join('');
+   assert(confirmationSubject.includes('Your ride is confirmed'));
+   assert.equal((await driverPatch(driver,{status:'confirmed'})).status,409);
+   assert.deepEqual(snapshot(),after);
+   console.log('ASSIGNED_DRIVER_CONFIRMATION_EXACT_WORKER_SIMULATED_OK');
+  }
   db.prepare("UPDATE service_settings SET setting_value='0' WHERE setting_key='trip_status_gmail'").run();
   console.log('FOUR_PASSENGER_RECEIPTS_EXACT_WORKER_SIMULATED_OK');
  }
@@ -208,7 +271,7 @@ try{
  if(mode==='language'||mode==='gmail'){
   const pref=key=>db.prepare('SELECT setting_value FROM service_settings WHERE setting_key=?').get('passenger_language:'+key)?.setting_value;
   assert.equal(pref(id),'pt');assert.equal(pref(registered.json.id),'en');
-  assert.equal(db.prepare("SELECT count(*) n FROM service_settings WHERE setting_key GLOB 'passenger_language:*'").get().n,2);
+  assert.equal(db.prepare("SELECT count(*) n FROM service_settings WHERE setting_key GLOB 'passenger_language:*'").get().n,extra==='--driver-confirmation'?3:2);
   env.RESEND_API_KEY='synthetic';env.RESEND_FROM='sender@example.invalid';
   const sent=[];
   globalThis.fetch=async(url,opts)=>{
