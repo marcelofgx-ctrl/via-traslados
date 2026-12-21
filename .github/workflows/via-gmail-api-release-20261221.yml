@@ -1,0 +1,112 @@
+name: Vía · Gmail comercial · publicación exclusiva API
+on:
+  push:
+    branches: [via-gmail-api-release-20261221]
+    paths: ['.github/workflows/via-gmail-api-release-20261221.yml']
+permissions:
+  contents: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Verify QA source identity; install pinned offline transformer parser
+        run: |
+          set -euo pipefail
+          git diff --exit-code a1716b1bb3577d6bc3ec9532f086a34421dbb68d HEAD -- backend scripts tests package.json package-lock.json web android-driver releases
+          test "$(git diff --name-only a1716b1bb3577d6bc3ec9532f086a34421dbb68d HEAD)" = '.github/workflows/via-gmail-api-release-20261221.yml'
+          node --check scripts/patch-integrated-gmail-qa.cjs
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund acorn@8.15.0
+      - name: Stage QA correction, verify inherited configuration, activate API only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,runpy,subprocess,tempfile,time,urllib.request
+          root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
+          p=runpy.run_path(str(root/'scripts/apk-publish.py'))
+          API,WEB,ORIGIN=p['API'],p['WEB'],p['ORIGIN']
+          old='d554f284-dfea-4d1b-b032-90606473fffa'
+          active,latest,version,binding_map=p['active'],p['latest'],p['version'],p['binding_map']
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          require(active(API)==old and latest(API)==old,'API baseline changed; no publication')
+          other={w:active(w) for w in (WEB,ORIGIN)}
+          old_meta=version(API,old)
+          bound=binding_map(old_meta)
+          rt=old_meta['resources']['script_runtime']
+          require(all(k in bound for k in ('DB','GMAIL_CLIENT_ID','GMAIL_CLIENT_SECRET','GMAIL_SENDER_EMAIL','GMAIL_TOKEN_KEY')),'Expected production bindings absent')
+          def guard(api,staged):
+              require(active(API)==api and latest(API)==staged,'API changed concurrently')
+              require(all(active(w)==v for w,v in other.items()),'WEB or APK origin changed concurrently')
+              observed=version(API,api)
+              require(binding_map(observed)==bound and observed['resources']['script_runtime']==rt,'API configuration differs')
+          def smoke(vid=None):
+              base=p['live_url'](API,vid).rstrip('/')
+              for path in ('/api/health','/api/public/passenger-access'):
+                  req=urllib.request.Request(base+path,headers={'Origin':'https://viatraslados.com','Cache-Control':'no-cache','User-Agent':'Via-Gmail-API-Release/1'})
+                  with urllib.request.urlopen(req,timeout=20) as res:
+                      require(res.status==200,'HTTP smoke failed')
+                      body=json.load(res)
+                      if path.endswith('/health'): require(body.get('ok') is True,'Health contract differs')
+                      else: require(isinstance(body.get('guestAllowed'),bool),'Passenger access contract differs')
+          def retry_smoke(vid=None):
+              for i in range(4):
+                  try:
+                      smoke(vid)
+                      return
+                  except Exception:
+                      if i==3: raise RuntimeError('HTTP smoke failed') from None
+                      time.sleep(5)
+          guard(old,old)
+          smoke()
+          with tempfile.TemporaryDirectory(prefix='via-gmail-') as tmp:
+              folder=pathlib.Path(tmp)
+              src=runpy.run_path(str(root/'scripts/v371-api-source.py'))['active_source']().encode('utf-8')
+              guard(old,old)
+              require(len(src)==7943953,'Exact recovered module length differs')
+              baseline=folder/'baseline.mjs'
+              candidate=folder/'candidate.mjs'
+              baseline.write_bytes(src)
+              # The Cloudflare immutable baseline version is fixed above. The transformer checks UTF-8,
+              # SHA-256, AST scope, all route anchors and syntax. No source or hashes in public logs.
+              env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LANG','TZ','LC_ALL')}
+              result=subprocess.run(['node',str(root/'scripts/patch-integrated-gmail-qa.cjs'),str(baseline),hashlib.sha256(src).hexdigest(),str(candidate)],cwd=root,env=env,capture_output=True)
+              require(result.returncode==0,'Reviewed transformer refused source')
+              blob=candidate.read_bytes()
+              require(len(blob)==7944607,'Candidate differs from reviewed byte length')
+              require(subprocess.run(['node','--check',str(candidate)],env=env,capture_output=True).returncode==0,'Syntax check failed')
+              guard(old,old)
+              metadata={'main_module':'index.mjs','compatibility_date':rt['compatibility_date'],'compatibility_flags':rt.get('compatibility_flags') or [],'bindings':[{'name':k,'type':'inherit'} for k in bound],'annotations':{'workers/message':'Commercial Gmail confirmation QA PR #152; API only'}}
+              for key in ('usage_model','limits','placement','observability'):
+                  if rt.get(key) is not None: metadata[key]=rt[key]
+              new=p['staged_version'](API,metadata,{'index.mjs':('application/javascript+module',blob)})
+              staged=version(API,new)
+              require(binding_map(staged)==bound and staged['resources']['script_runtime']==rt,'Staged configuration drift; no activation')
+              print('API_STAGED_WITHOUT_TRAFFIC',new,flush=True)
+              retry_smoke(new)
+              guard(old,new)
+              print('API_PREVIEW_OK_PREVIOUS_RETAINED',old,flush=True)
+              try:
+                  p['promote'](API,old,new)
+                  retry_smoke()
+                  guard(new,new)
+                  print('API_PRODUCTION_VERIFIED',json.dumps({'active':new,'previous':old,'trafficPercent':100,'bindingsAndRuntimeUnchanged':True,'webAndApkOriginUnchanged':True,'d1Writes':False}),flush=True)
+              except BaseException:
+                  if active(API)==new:
+                      p['promote'](API,new,old)
+                      retry_smoke()
+                      print('API_ROLLBACK_VERIFIED',old,flush=True)
+                  raise
+          PY
