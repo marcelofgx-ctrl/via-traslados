@@ -77,7 +77,7 @@ async function commercialTransport(env,refreshToken,raw,fetcher,asDraft){
  const token=await commercialIdentity(env,refreshToken,fetcher);
  const sent=await fetcher(asDraft?DRAFT:SEND,{method:'POST',headers:{Authorization:'Bearer '+token.access_token,'Content-Type':'application/json'},body:JSON.stringify(asDraft?{message:{raw}}:{raw}),redirect:'manual'});
  if(!sent.ok)throw Error(asDraft?'Gmail did not confirm draft creation; do not retry automatically':'Gmail did not confirm submission; do not retry automatically');
- const result=await sent.json();if(typeof result.id!=='string'||!result.id)throw Error('Gmail result unconfirmed');
+ const result=await sent.json();if(typeof result?.id!=='string'||!result.id.trim())throw Error('Gmail result unconfirmed');
  return {id:result.id};
 }
 

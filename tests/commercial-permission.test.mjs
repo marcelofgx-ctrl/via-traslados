@@ -4,6 +4,25 @@ import {checkCommercialPermission,sendCommercialViaGmail,CommercialAuthorization
 import {commercialRoutes,seal} from '../backend/commercial-gmail.js';
 const email='via.traslados.uy@gmail.com',scope='https://www.googleapis.com/auth/gmail.send';
 const env={GMAIL_SENDER_EMAIL:email,GMAIL_OAUTH_ENABLED:'true',GMAIL_COMMERCIAL_SEND_ENABLED:'true',GMAIL_REDIRECT_URI:'https://viatraslados.com/oauth/gmail/callback',GMAIL_CLIENT_ID:'fake.apps.googleusercontent.com',GMAIL_CLIENT_SECRET:'x'.repeat(24),GMAIL_TOKEN_KEY:'b'.repeat(64)};
+test('submission accepts only a nonblank opaque provider id and rejects ambiguous responses',async()=>{
+ for(const [status,body,accepted] of [
+  [200,'{"id":"opaque-id"}','opaque-id'],[200,'{"id":" id "}',' id '],[200,'{"id":"  "}',false],
+  [200,'{}',false],[200,'{"id":42}',false],[200,'not json',false],
+  [401,'{"id":"ignored"}',false],[403,'{"id":"ignored"}',false],
+  [429,'{"id":"ignored"}',false],[503,'{"id":"ignored"}',false]
+ ]){
+  let submissions=0;
+  const fetcher=async url=>{
+   if(url.includes('oauth2'))return Response.json({access_token:'mock',scope});
+   if(url.includes('openidconnect'))return Response.json({email,email_verified:true});
+   assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+   submissions++;return new Response(body,{status});
+  };
+  if(accepted)assert.deepEqual(await sendCommercialViaGmail(env,'fake','YWJj',fetcher),{id:accepted});
+  else await assert.rejects(sendCommercialViaGmail(env,'fake','YWJj',fetcher));
+  assert.equal(submissions,1);
+ }
+});
 const response=(data,status=200)=>Response.json(data,{status});
 test('expired consent and missing scope stop before Gmail submission',async()=>{
  for(const tok of [()=>response({error:'invalid_grant'},400),()=>response({access_token:'hidden',scope:'email openid'})]){

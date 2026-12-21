@@ -82,6 +82,22 @@ for(const status of [401,403,429,500,503])test('Gmail submit response '+status+'
  db.close();
 });
 
+for(const body of ['{"id":"   "}','{}','{"id":42}','invalid json'])test('ambiguous booking submission is never retried: '+body,async t=>{
+ const {env,db}=fixture();
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ let submissions=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('oauth2.'))return Response.json({access_token:'mock'});
+  if(url.includes('openidconnect'))return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
+  assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  submissions++;return new Response(body);
+ });
+ await drain(env);
+ assert.equal(db.prepare('SELECT state FROM trip_status_mail').get().state,'uncertain');
+ db.exec('UPDATE trip_status_mail SET due_at=0');
+ await drain(env);assert.equal(submissions,1);db.close();
+});
+
 for(const mode of ['wrong-identity','wrong-scope','wrong-key'])test('Gmail '+mode+' cannot submit a queued message',async t=>{
  const {env,db}=fixture();
  db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));

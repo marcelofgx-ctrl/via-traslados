@@ -148,14 +148,15 @@ export async function commercialRoutes(req,env,path,send,err,actor,founder,qa=fa
    if(!claim){
      const current=await env.DB.prepare('SELECT state,gmail_id,expires_at<=unixepoch() AS expired FROM commercial_gmail_outbox WHERE id=? AND actor_id=? AND session_hash=? AND content_hash=?').bind(payload.previewId,actor.id,sessionHash,contentHash).first();
      if(current?.state==='sent'&&String(current.gmail_id||'').startsWith('draft:'))return asDraft?send({drafted:true,alreadyCreated:true,openUrl:'https://mail.google.com/mail/u/via.traslados.uy@gmail.com/#drafts'}):err('Esta vista previa ya se utilizó para un borrador. Revisá con el fundador antes de generar otra.',409);
-     if(current?.state==='sent'&&current.gmail_id)return asDraft?err('Esta propuesta ya fue enviada.',409):send({sent:true,id:current.gmail_id,alreadySent:true});
+     if(current?.state==='sent'&&typeof current.gmail_id==='string'&&current.gmail_id.trim())return asDraft?err('Esta propuesta ya fue enviada.',409):send({sent:true,id:current.gmail_id,alreadySent:true});
      if(current?.state==='sending'||current?.state==='uncertain')return err('Envío pendiente o sin confirmar. Consultá al fundador antes de generar otra propuesta.',409);
      if(!current||current.expired)return err('Vista previa vencida o saludo horario actualizado. Volvé a generar la propuesta.',409);
      return err('Esta vista previa ya fue utilizada. Revisá el estado del envío.',409);
    }
    try{
      const result=asDraft?await createCommercialDraft(env,refresh,rawMime):await sendCommercialViaGmail(env,refresh,rawMime);
-     await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sent',gmail_id=? WHERE id=? AND state='sending'").bind(asDraft?'draft:'+result.id:result.id,claim.id).run();
+     const saved=await env.DB.prepare("UPDATE commercial_gmail_outbox SET state='sent',gmail_id=? WHERE id=? AND state='sending'").bind(asDraft?'draft:'+result.id:result.id,claim.id).run();
+     if(!saved?.success||saved.meta?.changes!==1)throw Error('Gmail outbox confirmation unpersisted');
      // Legacy outbox 'sent' is a completed submission; draft: prefix distinguishes it from a real send.
      return asDraft?send({drafted:true,id:result.id,openUrl:'https://mail.google.com/mail/u/via.traslados.uy@gmail.com/#drafts'}):send({sent:true,id:result.id});
    }catch(e){
