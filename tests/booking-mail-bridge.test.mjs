@@ -60,3 +60,93 @@ for(const mode of ['race','denied','uncertain','guest','hidden','disabled','late
  assert.equal(submissions,['race','uncertain'].includes(mode)?1:0);
  db.close();
 });
+
+for(const status of [401,403,429,500,503])test('Gmail submit response '+status+' has a safe queue state',async t=>{
+ const {env,db}=fixture();
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ let submissions=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('oauth2.'))return Response.json({access_token:'mock'});
+  if(url.includes('openidconnect'))return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
+  assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  submissions++;
+  return Response.json({error:'mock'},{status});
+ });
+ await drain(env);
+ const event=db.prepare('SELECT state,attempts,provider_id FROM trip_status_mail').get();
+ assert.equal(event.state,status>=500?'uncertain':'pending');
+ assert.equal(event.attempts,1);assert.equal(event.provider_id,null);
+ await drain(env);assert.equal(submissions,1);
+ db.close();
+});
+
+for(const mode of ['wrong-identity','wrong-scope','wrong-key'])test('Gmail '+mode+' cannot submit a queued message',async t=>{
+ const {env,db}=fixture();
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ if(mode==='wrong-key')env.GMAIL_TOKEN_KEY='c'.repeat(64);
+ let submissions=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('oauth2.'))return Response.json({access_token:'mock',scope:mode==='wrong-scope'?'openid email':'https://www.googleapis.com/auth/gmail.send'});
+  if(url.includes('openidconnect'))return Response.json({email:mode==='wrong-identity'?'other@example.invalid':env.GMAIL_SENDER_EMAIL,email_verified:true});
+  submissions++;throw Error('Unexpected submission');
+ });
+ await drain(env);assert.equal(submissions,0);
+ const event=db.prepare('SELECT state,attempts FROM trip_status_mail').get();
+ assert.equal(event.state,'pending');assert.equal(event.attempts,1);
+ db.close();
+});
+
+test('invalid_grant stops after ten attempts without exposing provider details',async t=>{
+ const {env,db}=fixture();
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ let requests=0;const warnings=[];
+ t.mock.method(console,'warn',message=>warnings.push(message));
+ t.mock.method(globalThis,'fetch',async url=>{
+  assert.equal(url,'https://oauth2.googleapis.com/token');requests++;
+  return Response.json({error:'invalid_grant',error_description:'synthetic-private-detail'},{status:400});
+ });
+ for(let i=0;i<10;i++){
+  db.exec('UPDATE trip_status_mail SET due_at=0');
+  await drain(env);
+ }
+ await drain(env);
+ const event=db.prepare('SELECT state,attempts FROM trip_status_mail').get();
+ assert.equal(event.state,'failed');assert.equal(event.attempts,10);assert.equal(requests,10);
+ assert.deepEqual(warnings,Array(10).fill('VIA_GMAIL_RECONNECT_REQUIRED'));
+ db.close();
+});
+
+test('a retried obsolete passenger event is skipped while a new event is delivered',async t=>{
+ const {env,db}=fixture();
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ db.exec("UPDATE trip_status_mail SET attempts=1,due_at=0; UPDATE bookings SET status='quoted',price_uyu=1240 WHERE id='VIA-TEST-001'");
+ let submissions=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('oauth2.'))return Response.json({access_token:'mock'});
+  if(url.includes('openidconnect'))return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
+  assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  submissions++;return Response.json({id:'mock'});
+ });
+ await drain(env);
+ const events=db.prepare("SELECT kind,state,attempts FROM trip_status_mail WHERE audience='passenger' ORDER BY id").all();
+ assert.deepEqual(events.map(e=>[e.kind,e.state,e.attempts]),[['requested','skipped',2],['quoted','accepted',1]]);
+ assert.equal(submissions,1);db.close();
+});
+
+test('a burst is drained in batches without duplicate submissions',async t=>{
+ const {env,db}=fixture();
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ for(let i=0;i<6;i++)db.prepare("INSERT INTO trip_status_mail(booking_id,kind,audience) VALUES(?,'requested','passenger')").run(id);
+ let submissions=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('oauth2.'))return Response.json({access_token:'mock'});
+  if(url.includes('openidconnect'))return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
+  assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  submissions++;return Response.json({id:'mock-'+submissions});
+ });
+ await drain(env);assert.equal(submissions,6);
+ assert.equal(db.prepare("SELECT count(*) n FROM trip_status_mail WHERE state='pending'").get().n,1);
+ await drain(env);await drain(env);assert.equal(submissions,7);
+ assert.equal(db.prepare("SELECT count(*) n FROM trip_status_mail WHERE state='accepted'").get().n,7);
+ db.close();
+});
