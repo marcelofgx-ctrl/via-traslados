@@ -1,5 +1,6 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 const host=process.argv[2],browser=await chromium.launch();
 // Cloudflare normalizes static HTML routes; local HTTP serves the explicit filenames.
 const isHomePath=path=>['/','/index','/index.html'].includes(path);
@@ -7,7 +8,7 @@ const isMinePath=path=>['/mis-reservas','/mis-reservas.html','/mis-reservas/'].i
 const homeURL=url=>url.origin===new URL(host).origin&&isHomePath(url.pathname);
 const mineURL=url=>url.origin===new URL(host).origin&&isMinePath(url.pathname);
 const profile={name:'Test',email:'demo@example.invalid',phone:'099000000'};
-const rows=['2028-01-02','2028-01-02','2028-01-03','2028-02-03','2028-02-07','2028-02-15','2027-12-31','2028-01-04'].map((date,i)=>({id:'VIA-SYN-'+i,status:i===6?'cancelled':i===7?'completed':'confirmed',date,time:'12:00',origin:'Aeropuerto de Carrasco',destination:'A & B <sin etiquetas>',...(i===0?{}:{passengers:2,bags:1,price:850,route:{distanceKm:7,durationMinutes:15}})}));
+const rows=['2028-01-02','2028-01-02','2028-01-03','2028-02-03','2028-02-07','2028-02-15','2027-12-31','2028-01-04'].map((date,i)=>({id:'VIA-SYN-'+i,status:i===6?'cancelled':i===7?'completed':'confirmed',date,time:'12:00',origin:'Cerca de una avenida principal, Shangrilá, Canelones',destination:'Aeropuerto Internacional de Carrasco, Ciudad de la Costa, Canelones',...(i===0?{}:{passengers:2,bags:1,price:850,route:{distanceKm:7,durationMinutes:15}})}));
 try{
 for(const width of [360,390,412]){
  const p=await browser.newPage({viewport:{width,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block',locale:'es-UY'});
@@ -22,6 +23,25 @@ for(const width of [360,390,412]){
  await p.goto(host+'/mis-reservas.html',{waitUntil:'domcontentloaded'});
  const q=s=>p.locator(s),count=async n=>assert.equal(await q('.trip:visible').count(),n);
  await q('.trip').first().waitFor();await count(6);
+ const dimensions=await p.evaluate(()=>{
+  const rect=s=>document.querySelector(s).getBoundingClientRect();
+  const px=s=>parseFloat(getComputedStyle(document.querySelector(s)).fontSize);
+  const first=rect('.trip'),bottom=rect('.reference-tabs').top;
+  return {intro:rect('.vt-mine-intro').height,header:rect('.vt-mine-header').height,
+  welcome:rect('#mine-welcome').height,routeA:px('.journey p'),routeB:px('.journey p+p'),
+  width:innerWidth,scrollWidth:document.documentElement.scrollWidth,firstTop:first.top,firstBottom:first.bottom,
+  card:first.height,bottom};
+ });
+ console.log('MINE127_GEOMETRY',JSON.stringify(dimensions));
+ assert(dimensions.intro<=68&&dimensions.header<=76&&dimensions.welcome<=64);
+ assert(dimensions.routeA===dimensions.routeB&&dimensions.routeA<=13&&dimensions.routeA>=11);
+ assert(dimensions.scrollWidth<=dimensions.width+1&&dimensions.firstBottom<dimensions.bottom+1,'First trip should fit above navigation on 850px viewport');
+ if(process.env.VIA_VISUAL_DIR){
+  await q('#mine-tab-history').click();await q('[data-mode=week]').click();await count(2);
+  await p.evaluate(()=>scrollTo(0,0));
+  await p.screenshot({path:path.join(process.env.VIA_VISUAL_DIR,process.env.VIA_VISUAL_TAG+'-'+process.env.VIA_BROWSER_ENGINE+'-'+width+'.png')});
+  await q('#mine-tab-active').click();await q('[data-mode=month]').click();await count(6);
+ }
  assert.equal(await q('.period').count(),2);
  assert.equal(await q('.trip-link').first().getAttribute('href'),'./reserva.html?id=VIA-SYN-0');
  assert.equal(await q('.trip').first().innerText().then(x=>x.includes('850')),false);

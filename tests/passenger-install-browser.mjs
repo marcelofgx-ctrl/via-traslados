@@ -37,8 +37,8 @@ async function open(platform, width=384, height=823) {
   }, platform);
   await p.clock.install();
   await p.goto(host+'/',{waitUntil:'domcontentloaded',timeout:45000});
-  assert.equal(await p.locator('#via-visible-web-version').innerText(),'V1.2.6');
-  assert.equal(await p.locator('meta[name=via-release-version]').getAttribute('content'),'1.2.6');
+  assert.equal(await p.locator('#via-visible-web-version').innerText(),'V1.2.7');
+  assert.equal(await p.locator('meta[name=via-release-version]').getAttribute('content'),'1.2.7');
   return p;
 }
 async function visible(p,yes) {
