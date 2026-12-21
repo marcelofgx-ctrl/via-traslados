@@ -42,7 +42,7 @@ jobs:
           sed -e "s/import {chromium}/import {webkit}/" -e "s/await chromium.launch()/await webkit.launch()/" tests/mine125-browser.mjs > tests/mine126-navigation-webkit.mjs
           node --test tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs tests/guest-quote-canonical.test.cjs
           git worktree add --detach "$RUNNER_TEMP/via-web-tools" 00611bbde4333203e1b2809863099293c572ce83
-      - name: Verify staged candidate and canonical navigation routes before and after WEB-only promotion
+      - name: Verify staged candidate canonical URLs and pageshow before and after WEB-only promotion
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

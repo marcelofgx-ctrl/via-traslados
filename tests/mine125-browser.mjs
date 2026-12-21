@@ -42,8 +42,8 @@ for(const width of [360,390,412]){
   await q('.reference-tabs').waitFor();
   await p.waitForFunction(()=>{const links=[...document.querySelectorAll('.reference-tabs a')];return links.length===4&&links.every(a=>{const r=a.getBoundingClientRect(),s=getComputedStyle(a);return r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight+1&&s.display!=='none'&&s.visibility!=='hidden'&&a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})});
   assert.equal(await p.evaluate(()=>scrollY),0);
-  const shows=await p.evaluate(()=>JSON.parse(sessionStorage.getItem('__mine125PageShows')||'[]'));
-  assert.equal(shows.at(-1)?.url,'/index.html');
+  await p.waitForFunction(()=>{const shows=JSON.parse(sessionStorage.getItem('__mine125PageShows')||'[]');return shows.at(-1)?.url===location.pathname});
+  assert(isHomePath(new URL(p.url()).pathname),'Expected canonical home path: '+p.url());
  };
  await q('.premium-brand').click();await p.waitForURL(homeURL);await homeNav();
  await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(mineURL);
