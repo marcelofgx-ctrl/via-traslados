@@ -1,0 +1,31 @@
+/* WEB 1.2.8: card-only refinements from the founder's APK reference. */
+body[data-page="mine"] .trip,body[data-page="mine"] .tripdialog{
+  padding:9px 10px;border-radius:14px;
+  background:radial-gradient(112% 150% at 117% 130%,#a5e8df 61%,transparent 61.6%),
+    radial-gradient(112% 152% at 126% 136%,#d2f2ec 71%,transparent 71.6%),
+    linear-gradient(125deg,#f9fefd 2%,#effbf8 50%,#c9f2e9);
+  border:1px solid #c2dcd6;box-shadow:0 2px 5px #164e411d,0 1px 1px #164e410d
+}
+body[data-page="mine"] .trip.cancel{background:radial-gradient(112% 150% at 117% 130%,#a5e8df 61%,transparent 61.6%),radial-gradient(112% 152% at 126% 136%,#d2f2ec 71%,transparent 71.6%),linear-gradient(125deg,#f9fefd 2%,#effbf8 50%,#c9f2e9)}
+body[data-page="mine"] .journey{margin:8px 0 7px;gap:7px}
+body[data-page="mine"] .journey p{font:700 11px/1.25 system-ui,-apple-system,"Segoe UI",sans-serif;gap:6px;align-items:flex-start}
+body[data-page="mine"] .journey p+p{margin-top:5px}
+body[data-page="mine"] .journey i{width:21px;height:21px;font:650 10px system-ui,-apple-system,sans-serif}
+body[data-page="mine"] .journey img,body[data-page="mine"] .journey .airport{width:25%;max-width:105px;aspect-ratio:1.88;border-radius:6px}
+body[data-page="mine"] .distance{font-size:11px;font-weight:600;color:#075d51;gap:4px}
+body[data-page="mine"] .facts{
+  margin:7px 0 8px;gap:6px;border:0;border-radius:0;background:transparent;overflow:visible
+}
+body[data-page="mine"] .facts>div{position:relative;text-align:left;padding:6px 6px;background:linear-gradient(130deg,#f5fcfae6,#dcefebd9);border-radius:9px;border:1px solid #ffffffb0}
+body[data-page="mine"] .facts>div+div:before{display:none}
+body[data-page="mine"] .facts small{font-size:10px;font-weight:400;line-height:1.25;justify-content:flex-start;gap:4px}
+body[data-page="mine"] .facts small svg{display:block;width:13px;height:13px;flex:none;color:#086b5b}
+body[data-page="mine"] .facts b{font-size:12px;font-weight:650;line-height:1.2;margin-top:3px}
+body[data-page="mine"] .trip footer{gap:7px}
+body[data-page="mine"] .trip footer a.trip-link,body[data-page="mine"] .trip footer button{
+  position:relative;min-height:39px;gap:5px;font-size:12px;font-weight:650;border-radius:17px;padding:4px 6px;
+}
+body[data-page="mine"] .trip footer a.trip-link{background:linear-gradient(130deg,#fff,#e8f8f5);border:1px solid #b9d8d1;color:#162c37;box-shadow:0 2px 4px #14584918}
+body[data-page="mine"] .trip footer button:last-child{background:linear-gradient(115deg,#00ad94,#006756);border:1px solid #0ba78e;box-shadow:0 2px 4px #00695720}
+body[data-page="mine"] .trip footer svg{display:block;width:15px;height:15px;flex:none;color:inherit}
+@media(max-width:360px){body[data-page="mine"] .facts>div{padding:5px 4px}body[data-page="mine"] .facts small{gap:3px}body[data-page="mine"] .trip footer button,body[data-page="mine"] .trip footer a.trip-link{font-size:11px}}

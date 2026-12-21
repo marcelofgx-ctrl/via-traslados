@@ -29,12 +29,19 @@ for(const width of [360,390,412]){
   const first=rect('.trip'),bottom=rect('.reference-tabs').top;
   return {intro:rect('.vt-mine-intro').height,header:rect('.vt-mine-header').height,
   welcome:rect('#mine-welcome').height,routeA:px('.journey p'),routeB:px('.journey p+p'),
+  weightA:getComputedStyle(document.querySelector('.journey p')).fontWeight,
+  weightB:getComputedStyle(document.querySelector('.journey p+p')).fontWeight,
+  artWidth:rect('.journey .airport').width,journeyWidth:rect('.journey').width,
+  factsGap:parseFloat(getComputedStyle(document.querySelector('.facts')).gap),
+  factIcon:getComputedStyle(document.querySelector('.facts svg')).display,
+  footerIcon:getComputedStyle(document.querySelector('.trip footer svg')).display,
   width:innerWidth,scrollWidth:document.documentElement.scrollWidth,firstTop:first.top,firstBottom:first.bottom,
   card:first.height,bottom};
  });
- console.log('MINE127_GEOMETRY',JSON.stringify(dimensions));
+ console.log('MINE128_GEOMETRY',JSON.stringify(dimensions));
  assert(dimensions.intro<=68&&dimensions.header<=76&&dimensions.welcome<=64);
- assert(dimensions.routeA===dimensions.routeB&&dimensions.routeA<=13&&dimensions.routeA>=11);
+ assert(dimensions.routeA===11&&dimensions.routeB===11&&dimensions.weightA===dimensions.weightB&&Number(dimensions.weightA)>=650);
+ assert(dimensions.artWidth<=dimensions.journeyWidth*.26&&dimensions.factsGap>=5&&dimensions.factIcon!=='none'&&dimensions.footerIcon!=='none');
  assert(dimensions.scrollWidth<=dimensions.width+1&&dimensions.firstBottom<dimensions.bottom+1,'First trip should fit above navigation on 850px viewport');
  if(process.env.VIA_VISUAL_DIR){
   await q('#mine-tab-history').click();await q('[data-mode=week]').click();await count(2);

@@ -1,0 +1,61 @@
+name: Passenger PWA 1.2.8 APK reference card verified WEB-only release
+on:
+  push:
+    branches: [via-web-card-128-20261221]
+    paths: ['.github/workflows/via-mine128.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: via-v30-poi-prod-api-web-atomic
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'marcelofgx-ctrl/via-traslados' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: mine127-production-proof
+          run-id: 50792490984
+          github-token: ${{ github.token }}
+          path: reviewed-web
+      - name: Verify exact reviewed inputs and install isolated test tools
+        run: |
+          set -euo pipefail
+          git diff --exit-code 6dc9a66a43b9d6be248afd0771d4fea3f8bf721b HEAD -- backend android-driver web/mine125 web/mine127
+          test "$(git diff --name-only 6dc9a66a43b9d6be248afd0771d4fea3f8bf721b HEAD | sort | paste -sd,)" = ".github/workflows/via-mine128.yml,scripts/mine128-build.py,scripts/mine128-release.py,tests/mine125-browser.mjs,tests/passenger-install-browser.mjs,web/mine128/card-reference.css"
+          python3 -m py_compile scripts/mine128-release.py scripts/mine128-build.py
+          node --check web/mine125/cards.js
+          node --check tests/mine125-browser.mjs
+          node --check web/passenger-install/via-install-v122.js
+          node --check tests/passenger-install-browser.mjs
+          node --check web/languages/passenger.js
+          node --check tests/passenger-language-browser.mjs
+          npm install --no-save --no-audit --no-fund esbuild@0.25.12 acorn@8.15.0 playwright@1.57.0
+          npx playwright install --with-deps chromium webkit
+          sed -e "s/import {chromium}/import {webkit}/" -e "s/await chromium.launch()/await webkit.launch()/" tests/mine125-browser.mjs > tests/mine128-navigation-webkit.mjs
+          node --test tests/passenger-guest.test.mjs tests/passenger-access.test.mjs tests/guest-phone.test.mjs tests/guest-quote-canonical.test.cjs
+          git worktree add --detach "$RUNNER_TEMP/via-web-tools" 00611bbde4333203e1b2809863099293c572ce83
+      - name: Verify visual proportions, navigation and protections before and after WEB-only promotion
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/mine128-release.py "$RUNNER_TEMP/via-web-tools" "$RUNNER_TEMP/via-mine128" "$GITHUB_WORKSPACE/reviewed-web/deployment.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mine128-production-proof
+          path: |
+            ${{ runner.temp }}/via-mine128/deployment.json
+            ${{ runner.temp }}/via-mine128/visual/*.png
+          if-no-files-found: warn
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/via-mine128"
