@@ -76,6 +76,7 @@ for(const status of [401,403,429,500,503])test('Gmail submit response '+status+'
  const event=db.prepare('SELECT state,attempts,provider_id FROM trip_status_mail').get();
  assert.equal(event.state,status>=500?'uncertain':'pending');
  assert.equal(event.attempts,1);assert.equal(event.provider_id,null);
+ if(status>=500)db.exec('UPDATE trip_status_mail SET due_at=0');
  await drain(env);assert.equal(submissions,1);
  db.close();
 });
@@ -131,6 +132,30 @@ test('a retried obsolete passenger event is skipped while a new event is deliver
  const events=db.prepare("SELECT kind,state,attempts FROM trip_status_mail WHERE audience='passenger' ORDER BY id").all();
  assert.deepEqual(events.map(e=>[e.kind,e.state,e.attempts]),[['requested','skipped',2],['quoted','accepted',1]]);
  assert.equal(submissions,1);db.close();
+});
+
+test('never-attempted events remain deliverable after rapid state changes',async t=>{
+ const {env,db}=fixture();
+ db.prepare("INSERT INTO commercial_gmail_token VALUES(1,?,?,?,unixepoch())").run(env.GMAIL_SENDER_EMAIL,'qa',await seal(env,'fake'));
+ db.exec("UPDATE bookings SET status='quoted',price_uyu=1240; UPDATE bookings SET status='accepted'; UPDATE bookings SET status='confirmed'");
+ const messages=[];
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+  if(url.includes('oauth2.'))return Response.json({access_token:'mock'});
+  if(url.includes('openidconnect'))return Response.json({email:env.GMAIL_SENDER_EMAIL,email_verified:true});
+  assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+  messages.push(Buffer.from(JSON.parse(options.body).raw,'base64url').toString());
+  return Response.json({id:'mock-'+messages.length});
+ });
+ await drain(env);
+ const events=db.prepare("SELECT kind,state,attempts FROM trip_status_mail WHERE audience='passenger' ORDER BY id").all();
+ assert.deepEqual(events.map(e=>[e.kind,e.state,e.attempts]),kinds.map(kind=>[kind,'accepted',1]));
+ assert.equal(messages.length,4);
+ for(const message of messages){
+  assert.match(message,/To: client@example\.invalid\r\n/);
+  assert.match(message,/Content-Type: text\/plain; charset=UTF-8/);
+  assert.match(message,/Content-Type: text\/html; charset=UTF-8/);
+ }
+ db.close();
 });
 
 test('a burst is drained in batches without duplicate submissions',async t=>{
