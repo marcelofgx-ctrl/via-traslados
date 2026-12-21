@@ -19,7 +19,7 @@ function build(src){
    const path=route.params[2].name;
    assert(path&&route.params.slice(0,7).every(p=>p.type==='Identifier'));
    const at=route.body.start+1;
-   edits.push([at,at,'if('+path+'==="/api/admin/commercial-mail/status"||'+path+'==="/api/admin/commercial-mail/send")return __viaGmail1433.commercialRoutes(...arguments);\n']);
+   edits.push([at,at,'if('+path+'==="/api/admin/commercial-mail/status"||'+path+'==="/api/admin/commercial-mail/send"||'+path+'==="/api/admin/commercial-mail/draft")return __viaGmail1433.commercialRoutes(...arguments);\n']);
  }
  const exports=ast.body.filter(n=>n.type==='ExportDefaultDeclaration');
  assert.equal(exports.length,1);
