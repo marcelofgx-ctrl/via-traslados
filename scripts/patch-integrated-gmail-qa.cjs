@@ -14,22 +14,35 @@ function patch(src,expected){
  src=bytes.toString('utf8');
  if(!Buffer.from(src,'utf8').equals(bytes))throw Error('Input must be UTF-8');
  const ast=parse(src);
- const libs=ast.body.filter(n=>n.type==='VariableDeclaration'&&n.declarations.some(d=>d.id.type==='Identifier'&&d.id.name==='__viaGmail1433'));
+ const libs=ast.body.flatMap(n=>n.type==='VariableDeclaration'?n.declarations.filter(d=>d.id.type==='Identifier'&&d.id.name==='__viaGmail1433'):[]);
  if(libs.length!==1)throw Error('Expected one integrated Gmail bundle');
- const lib=libs[0],edits=[];
+ const lib=libs[0].init,edits=[];
+ if(lib?.type!=='CallExpression'||lib.arguments.length!==0||!['ArrowFunctionExpression','FunctionExpression'].includes(lib.callee.type)||lib.callee.body.type!=='BlockStatement')throw Error('Expected integrated Gmail IIFE');
  function add(oldValue,newValue,within){
-  const at=src.indexOf(oldValue);
-  if(at<0||src.indexOf(oldValue,at+1)!==-1||at<within.start||at+oldValue.length>within.end)throw Error('Missing or ambiguous patch anchor');
-  edits.push([at,at+oldValue.length,newValue]);
+  const scope=src.slice(within.start,within.end),at=scope.indexOf(oldValue);
+  if(at<0||scope.indexOf(oldValue,at+1)!==-1)throw Error('Missing or ambiguous patch anchor');
+  edits.push([within.start+at,within.start+at+oldValue.length,newValue]);
  }
  for(const [oldValue,newValue] of changes)add(oldValue,newValue,lib);
  const routes=ast.body.filter(n=>n.type==='FunctionDeclaration'&&/^commercialRoutes\d*$/.test(n.id.name)&&src.slice(n.start,n.end).includes('commercial_gmail_outbox')&&src.slice(n.start,n.end).includes('consent')&&src.slice(n.start,n.end).includes('ENVIAR'));
- if(routes.length!==1||routes[0].params[2]?.type!=='Identifier')throw Error('Expected one commercial route');
- const path=routes[0].params[2].name;
- const guard='if('+path+'==="/api/admin/commercial-mail/status"||'+path+'==="/api/admin/commercial-mail/send")return __viaGmail1433.commercialRoutes(...arguments);';
- const updated='if('+path+'==="/api/admin/commercial-mail/status"||'+path+'==="/api/admin/commercial-mail/send"||'+path+'==="/api/admin/commercial-mail/draft")return __viaGmail1433.commercialRoutes(...arguments);';
- if(src.indexOf(guard)!==routes[0].body.start+1)throw Error('Unexpected commercial route guard');
- add(guard,updated,routes[0]);
+ if(!routes.length)throw Error('Expected commercial routes');
+ const guards=new Set();
+ for(const route of routes){
+  if(!route.async||route.params.length<7||route.params.length>8||!route.params.slice(0,7).every(p=>p.type==='Identifier')||(route.params.length===8&&route.params[7].type!=='Identifier'&&!(route.params[7].type==='AssignmentPattern'&&route.params[7].left.type==='Identifier'&&route.params[7].right.type==='Literal'&&typeof route.params[7].right.value==='boolean')))throw Error('Unrecognized commercial route parameters');
+  const path=route.params[2].name;
+  const guard='if('+path+'==="/api/admin/commercial-mail/status"||'+path+'==="/api/admin/commercial-mail/send")return __viaGmail1433.commercialRoutes(...arguments);';
+  const updated='if('+path+'==="/api/admin/commercial-mail/status"||'+path+'==="/api/admin/commercial-mail/send"||'+path+'==="/api/admin/commercial-mail/draft")return __viaGmail1433.commercialRoutes(...arguments);';
+  const first=route.body.body[0];
+  if(!first||first.start!==route.body.start+1||src.slice(first.start,first.end)!==guard)throw Error('Unexpected commercial route guard');
+  add(guard,updated,route);
+  guards.add(first.start+guard.indexOf('__viaGmail1433.commercialRoutes'));
+ }
+ function check(node){
+  if(!node||typeof node!=='object'||node===lib)return;
+  if(node.type==='MemberExpression'&&node.object.type==='Identifier'&&node.object.name==='__viaGmail1433'&&((!node.computed&&node.property.name==='commercialRoutes')||(node.computed&&(node.property.type!=='Literal'||node.property.value==='commercialRoutes')))&&!guards.has(node.start))throw Error('Unassociated commercial route guard');
+  for(const value of Object.values(node))if(Array.isArray(value))value.forEach(check);else if(value&&typeof value==='object')check(value);
+ }
+ check(ast);
  let out=src;
  for(const [start,end,value] of edits.sort((a,b)=>b[0]-a[0]))out=out.slice(0,start)+value+out.slice(end);
  parse(out);
