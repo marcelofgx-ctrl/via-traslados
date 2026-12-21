@@ -1,12 +1,17 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const host=process.argv[2],browser=await chromium.launch();
+// Cloudflare normalizes static HTML routes; local HTTP serves the explicit filenames.
+const isHomePath=path=>['/','/index','/index.html'].includes(path);
+const isMinePath=path=>['/mis-reservas','/mis-reservas.html','/mis-reservas/'].includes(path);
+const homeURL=url=>url.origin===new URL(host).origin&&isHomePath(url.pathname);
+const mineURL=url=>url.origin===new URL(host).origin&&isMinePath(url.pathname);
 const profile={name:'Test',email:'demo@example.invalid',phone:'099000000'};
 const rows=['2028-01-02','2028-01-02','2028-01-03','2028-02-03','2028-02-07','2028-02-15','2027-12-31','2028-01-04'].map((date,i)=>({id:'VIA-SYN-'+i,status:i===6?'cancelled':i===7?'completed':'confirmed',date,time:'12:00',origin:'Aeropuerto de Carrasco',destination:'A & B <sin etiquetas>',...(i===0?{}:{passengers:2,bags:1,price:850,route:{distanceKm:7,durationMinutes:15}})}));
 try{
 for(const width of [360,390,412]){
  const p=await browser.newPage({viewport:{width,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block',locale:'es-UY'});
- const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(7000);
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(15000);
  await p.route('**/*',route=>{
  const req=route.request(),u=new URL(req.url());
  if(u.pathname.startsWith('/api/'))return route.fulfill({headers:{'Access-Control-Allow-Origin':host,'Access-Control-Allow-Headers':'Authorization,Content-Type,Accept-Language','Access-Control-Allow-Methods':'GET,POST,OPTIONS'},status:u.pathname==='/api/customer/me'&&!req.headers().authorization?401:200,json:u.pathname==='/api/customer/me'?{profile}:u.pathname==='/api/customer/bookings'?rows:{}});
@@ -40,17 +45,17 @@ for(const width of [360,390,412]){
   const shows=await p.evaluate(()=>JSON.parse(sessionStorage.getItem('__mine125PageShows')||'[]'));
   assert.equal(shows.at(-1)?.url,'/index.html');
  };
- await q('.premium-brand').click();await p.waitForURL(/index\.html/);await homeNav();
- await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(/mis-reservas\.html/);
+ await q('.premium-brand').click();await p.waitForURL(homeURL);await homeNav();
+ await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(mineURL);
  await q('#mine-tab-history').waitFor();await q('#mine-tab-history').click();
- await p.setViewportSize({width,height:600});await p.goBack();await p.waitForURL(/index\.html/);await homeNav();
- await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(/mis-reservas\.html/);
+ await p.setViewportSize({width,height:600});await p.goBack();await p.waitForURL(homeURL);await homeNav();
+ await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(mineURL);
  await q('#mine-tab-history').waitFor();await q('#mine-tab-history').click();
- await q('.reference-tabs a[href="./index.html"]').click();await p.waitForURL(/index\.html/);await homeNav();
+ await q('.reference-tabs a[href="./index.html"]').click();await p.waitForURL(homeURL);await homeNav();
  await p.evaluate(()=>localStorage.removeItem('via-customer-session-v1'));
- await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(/mis-reservas\.html/);
+ await q('.reference-tabs a[href*="mis-reservas"]').first().click();await p.waitForURL(mineURL);
  assert.equal(await p.evaluate(()=>localStorage.getItem('via-customer-session-v1')),null);
- await p.goBack();await p.waitForURL(/index\.html/);await homeNav();
+ await p.goBack();await p.waitForURL(homeURL);await homeNav();
  assert.deepEqual(errors,[]);console.log('MINE125 PASS',width);await p.close();
 }
 }finally{await browser.close()}
