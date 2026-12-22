@@ -64,6 +64,8 @@ test('real handler hourly lifecycle, ownership, persisted quote, replay and canc
  assert.equal(db.prepare('SELECT count(*) n FROM bookings').get().n,1);
  assert.equal(db.prepare("SELECT count(*) n FROM booking_events WHERE booking_id=? AND new_status='accepted'").get(id).n,1);
  assert.equal(db.prepare('SELECT count(*) n FROM booking_routes').get().n,0);
+ assert.equal((await call(op,'c','PATCH',{status:'confirmed'})).status,200);
+ assert.equal((await call(path,'a')).body.status,'confirmed');
  assert.equal((await call(path+'/cancel','a','POST',{})).status,200);
  assert.equal((await call(path+'/cancel','a','POST',{})).status,200);
 });
