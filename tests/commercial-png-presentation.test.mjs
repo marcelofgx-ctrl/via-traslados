@@ -17,6 +17,8 @@ test('one inline PNG and the original PDF retain an accessible summary and quota
  assert.match(message.html,/<img src="cid:via-presentacion" alt="[^"]+"/);
  assert.match(message.html,/<a href="https:\/\/viatraslados\.com">Solicitar cotización: https:\/\/viatraslados\.com<\/a>/);
  assert.ok(message.html.includes('Hotel Ñandú 安心'));
+ assert.ok(message.html.includes('Buenas tardes'));
+ assert.ok(!message.html.includes('Les presentamos Vía Traslados, una propuesta pensada'));
  assert.ok(!message.html.includes('cid:via-qr'));
  assert.ok(!message.html.includes('<table'));
  assert.equal((message.html.match(/<img\b/g)||[]).length,1);
@@ -31,6 +33,26 @@ test('one inline PNG and the original PDF retain an accessible summary and quota
  assert.match(mime,/Content-ID: <via-presentacion>/);
  const encodedPdf=mime.match(/Content-Disposition: attachment; filename="contacto\.pdf"\r\n\r\n([\s\S]*?)\r\n--/)[1];
  assert.deepEqual(Buffer.from(encodedPdf.replace(/\s/g,''),'base64'),cardBytes);
+});
+test('one fixed artwork is reusable while synthetic recipient and greeting remain visible',async()=>{
+ const fixedArtwork=Uint8Array.from(png);
+ const first=await commercialPngPresentation(preview(),fixedArtwork,cardFetch);
+ const secondPreview=commercialPreview({hotel:'Hotel Costa Sintético',email:'qa2@example.invalid'},new Date('2026-12-22T09:00:00Z'));
+ const second=await commercialPngPresentation(secondPreview,fixedArtwork,cardFetch);
+ assert.equal(first.assets[0].data,second.assets[0].data);
+ assert.match(first.html,/Hotel Ñandú 安心/);
+ assert.match(first.html,/Buenas tardes/);
+ assert.match(second.html,/Hotel Costa Sintético/);
+ assert.match(second.html,/Buenos días/);
+ assert.equal((second.html.match(/<img\b/g)||[]).length,1);
+ assert.ok(!second.html.includes('A la atención de la Gerencia de Hotel Ñandú'));
+ for(const message of [first,second]){
+  assert.deepEqual(Buffer.from(message.assets.find(a=>a.mime==='application/pdf').data,'base64'),cardBytes);
+  const mime=Buffer.from(buildCommercialMime(message),'base64url').toString('utf8');
+  assert.equal((mime.match(/Content-ID: </g)||[]).length,1);
+  assert.equal((mime.match(/Content-Type: image\/png/g)||[]).length,1);
+  assert.equal((mime.match(/Content-Type: application\/pdf/g)||[]).length,1);
+ }
 });
 test('real PDF and PNG byte limits fit MIME budget exactly',async()=>{
  const large=Buffer.alloc(2250000);png.copy(large);

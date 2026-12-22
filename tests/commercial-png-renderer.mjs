@@ -39,14 +39,14 @@ export async function openCommercialRenderer(executable='chromium'){
   await call('Emulation.setDeviceMetricsOverride',{width:680,height:800,deviceScaleFactor:1,mobile:false},sessionId);
   const {frameTree}=await call('Page.getFrameTree',{},sessionId);
   return {
-   async render(html){
+   async render(html,expectedImages=4){
     const renderHtml=html.replace('</head>','<style>h1{overflow-wrap:anywhere}</style></head>');
     if(renderHtml===html)throw Error('Missing presentation head');
     await call('Page.setDocumentContent',{frameId:frameTree.frame.id,html:renderHtml},sessionId);
     const ready=await call('Runtime.evaluate',{expression:"Promise.all([document.fonts.ready,...Array.from(document.images, i => i.decode())]).then(() => ({width:innerWidth,contentWidth:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,images:document.images.length}))",awaitPromise:true,returnByValue:true},sessionId);
     if(ready.exceptionDetails)throw Error('Presentation images could not be decoded');
     const {width,contentWidth,height,images}=ready.result.value;
-    if(width!==680||contentWidth>width||height<1||height>4096||images!==4)throw Error(`Unexpected presentation: ${contentWidth}/${width}x${height}, ${images} images`);
+    if(width!==680||contentWidth>width||height<1||height>4096||images!==expectedImages)throw Error(`Unexpected presentation: ${contentWidth}/${width}x${height}, ${images} images`);
     const result=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height,scale:1}},sessionId);
     return {png:Buffer.from(result.data,'base64'),width,height};
    },
