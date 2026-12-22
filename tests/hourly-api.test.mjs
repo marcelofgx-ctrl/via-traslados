@@ -4,6 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import worker from '../backend/worker.js';
+import {validateHourlyRequest} from '../backend/hourly-api.js';
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const token=n=>n.repeat(64);
 function fixture(){
@@ -80,4 +81,48 @@ test('hourly assignment rejects conflict and cancellation releases it',async()=>
 test('feature flag disabled rejects new hourly creation without changing existing contract',async()=>{
  const {env,body,call}=fixture();delete env.VIA_HOURLY_ENABLED;
  assert.equal((await call('/api/requests','a','POST',body)).status,403);
+});
+test('24 real hours in Montevideo, including the exact millisecond boundary',()=>{
+ const {body}=fixture();
+ const request={...body,date:'2027-01-02',time:'10:00'};
+ const start=Date.parse('2027-01-02T13:00:00Z');
+ assert.doesNotThrow(()=>validateHourlyRequest(request,start-86400000));
+ assert.throws(()=>validateHourlyRequest(request,start-86400000+1),/24 horas/);
+ assert.doesNotThrow(()=>validateHourlyRequest(request,start-86400000-1));
+});
+test('all UI durations remain unassigned for review, including a midnight window',async()=>{
+ const {db,body,call}=fixture();
+ db.prepare("UPDATE staff_users SET status='blocked'").run();
+ for(const minutes of [120,240,480,60,90,1440]){
+  const result=await call('/api/requests','a','POST',{...body,requestId:randomUUID(),time:'23:30',requestedDurationMinutes:minutes});
+  assert.equal(result.status,201,JSON.stringify(result));
+  assert.equal(result.body.status,'requested');
+ }
+ assert.equal(db.prepare('SELECT count(*) n FROM driver_assignments').get().n,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM booking_quotes').get().n,0);
+ assert.equal((await call('/api/requests','a','POST',{...body,requestId:randomUUID(),bags:5})).status,400);
+});
+test('idempotent replay remains available after the 24-hour cutoff',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2027-01-01T13:00:00Z')});
+ const {db,body,call}=fixture();
+ const request={...body,date:'2027-01-02',time:'10:00'};
+ const first=await call('/api/requests','a','POST',request);
+ assert.equal(first.status,201,JSON.stringify(first));
+ t.mock.timers.tick(1);
+ const replay=await call('/api/requests','a','POST',request);
+ assert.equal(replay.status,200,JSON.stringify(replay));
+ assert.equal(replay.body.id,first.body.id);
+ assert.equal((await call('/api/requests','a','POST',{...request,notes:'cambiado'})).status,409);
+ assert.equal((await call('/api/requests','a','POST',{...request,requestId:randomUUID()})).status,400);
+ assert.equal(db.prepare('SELECT count(*) n FROM bookings').get().n,1);
+});
+test('an ordinary assignment blocks an overlapping hourly quote across midnight',async()=>{
+ const {db,body,call}=fixture();
+ db.prepare("INSERT INTO bookings(id,customer_name,phone,email,origin,destination,trip_date,trip_time,passengers,bags,access_token_hash,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,'confirmed')").run('VIA-ORDINARY','QA','099000000','passenger@example.invalid','Origen QA','Destino QA',body.date,'23:30',1,0,'synthetic');
+ db.prepare("INSERT INTO driver_assignments(booking_id,driver_id,assigned_by) VALUES('VIA-ORDINARY','d1','operator')").run();
+ const nextDay=new Date(Date.parse(body.date+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+ const created=await call('/api/requests','a','POST',{...body,date:nextDay,time:'00:00'});
+ assert.equal(created.status,201,JSON.stringify(created));
+ assert.equal((await call('/api/operator/requests/'+created.body.id,'c','PATCH',quote)).status,409);
+ assert.equal(db.prepare('SELECT count(*) n FROM booking_quotes').get().n,0);
 });
