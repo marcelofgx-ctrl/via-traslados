@@ -16,38 +16,69 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
-      - name: Inspect only the exact inactive version and runtime configuration
+      - name: Activate the exact prepared API version after scoped configuration and preview checks
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json,runpy
+          import json,runpy,time,urllib.request
           p=runpy.run_path('scripts/apk-publish.py')
-          api=p['API']
+          api,web,origin=p['API'],p['WEB'],p['ORIGIN']
           old='c672c7f7-cc98-4ee7-ac90-203b700fb526'
           new=p['latest'](api)
-          assert p['active'](api)==old and new.startswith('7f93fad6-'),'Observed versions changed'
+          def require(ok,msg):
+              if not ok: raise RuntimeError(msg)
+          require(p['active'](api)==old and new.startswith('7f93fad6-'),'Observed version changed')
+          other={w:p['active'](w) for w in (web,origin)}
           a,b=[p['version'](api,v) for v in (old,new)]
-          assert b.get('annotations',{}).get('workers/message')=='Commercial presentation verified PNG + original PDF; API only'
-          x,y=map(p['binding_map'],(a,b))
-          only_asset=y.pop('VIA_COMMERCIAL_ASSETS',{})
-          assert only_asset.get('type')=='assets'
-          u,v=a['resources']['script_runtime'],b['resources']['script_runtime']
-          print('BINDINGS_IDENTICAL_EXCEPT_NEW_ASSET',x==y)
-          print('BINDING_CHANGES_COUNT',sum(x.get(k)!=y.get(k) for k in x.keys()|y.keys()))
-          print('RUNTIME_CHANGED_KEYS',json.dumps(sorted(k for k in u.keys()|v.keys() if u.get(k)!=v.get(k))))
-          safe_keys={'usage_model','compatibility_date','compatibility_flags','limits','placement','exports','observability','assets'}
-          for k in sorted(safe_keys):
-              if u.get(k)!=v.get(k):
-                  # Do not print runtime values, hidden binding values, secrets, or account data.
-                  print('RUNTIME_CHANGE',k,'old_type',type(u.get(k)).__name__,'new_type',type(v.get(k)).__name__)
-                  if k=='exports':
-                      print('EXPORT_NAMES_UNCHANGED',set(u.get(k) or {})==set(v.get(k) or {}))
-                  if k=='usage_model':
-                      print('USAGE_MODEL_UNCHANGED',u.get(k)==v.get(k))
-                  if k=='assets':
-                      print('STATIC_ASSET_ONLY_FIELD_ADDED',k not in u and k in v)
-          print('ACTIVE_API_UNCHANGED',p['active'](api)==old)
+          require(b.get('annotations',{}).get('workers/message')=='Commercial presentation verified PNG + original PDF; API only','Unexpected candidate')
+          base_bind=p['binding_map'](a)
+          base_rt=a['resources']['script_runtime']
+          def config_matches(meta):
+              bindings=p['binding_map'](meta)
+              asset=bindings.pop('VIA_COMMERCIAL_ASSETS',{})
+              require(asset.get('type')=='assets' and bindings==base_bind,'Unapproved binding difference')
+              rt=dict(meta['resources']['script_runtime'])
+              assets=rt.pop('assets',None)
+              require('assets' not in base_rt and isinstance(assets,dict) and rt==base_rt,'Unapproved runtime difference')
+              # Only the previously observed new asset metadata is allowed; all existing runtime and bindings remain identical.
+              require(assets==b['resources']['script_runtime']['assets'],'Unexpected asset metadata')
+          def guard(current):
+              require(p['active'](api)==current and p['latest'](api)==new,'Concurrent API change')
+              require(all(p['active'](w)==v for w,v in other.items()),'Concurrent WEB or APK origin change')
+              config_matches(p['version'](api,new))
+          def smoke(vid=None):
+              base=p['live_url'](api,vid).rstrip('/')
+              for path in ('/api/health','/api/public/passenger-access'):
+                  req=urllib.request.Request(base+path,headers={'Origin':'https://viatraslados.com','Cache-Control':'no-cache','User-Agent':'Via-Gmail-API-Release/1'})
+                  with urllib.request.urlopen(req,timeout=20) as resp:
+                      require(resp.status==200,'Health HTTP failure')
+                      body=json.load(resp)
+                      require(body.get('ok') is True if path.endswith('/health') else isinstance(body.get('guestAllowed'),bool),'Health contract differs')
+          def retry_smoke(vid=None):
+              for i in range(4):
+                  try:
+                      smoke(vid)
+                      return
+                  except Exception:
+                      if i==3: raise RuntimeError('HTTP smoke failed') from None
+                      time.sleep(5)
+          guard(old)
+          smoke()
+          retry_smoke(new)
+          guard(old)
+          print('API_PREVIEW_OK_PREVIOUS_RETAINED',old,flush=True)
+          try:
+              p['promote'](api,old,new)
+              retry_smoke()
+              guard(new)
+              print('API_PRODUCTION_VERIFIED',json.dumps({'active':new,'previous':old,'trafficPercent':100,'existingBindingsAndRuntimeUnchanged':True,'onlyNewBinding':'VIA_COMMERCIAL_ASSETS','webAndApkOriginUnchanged':True,'d1Writes':False}),flush=True)
+          except BaseException:
+              if p['active'](api)==new:
+                  p['promote'](api,new,old)
+                  retry_smoke()
+                  print('API_ROLLBACK_VERIFIED',old,flush=True)
+              raise
           PY
