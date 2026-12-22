@@ -1,30 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {commercialPreview} from '../backend/commercial-gmail.js';
-import {commercialMessage} from '../backend/commercial-cards.js';
 import {commercialPngPresentation} from '../backend/commercial-png-presentation.js';
 import {buildCommercialMime,createCommercialDraft,sendCommercialViaGmail} from '../backend/commercial-transport.js';
 import {cardBytes,cardFetch} from './commercial-card-fixture.mjs';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=','base64');
 const preview=()=>commercialPreview({hotel:'Hotel Ñandú 安心',email:'qa@example.invalid'},new Date('2026-12-22T15:00:00Z'));
-test('experimental presentation retains original HTML, quotation, QR, PDF and standard MIME',async()=>{
+test('one inline PNG and the original PDF retain an accessible summary and quotation link',async()=>{
  const p=preview(),message=await commercialPngPresentation(p,png,cardFetch);
  assert.equal(message.text,p.text);
- assert.equal(message.assets.length,6);
- assert.deepEqual(message.assets.map(a=>a.cid).filter(Boolean),['via-rambla','via-geely','via-byd','via-qr','via-presentacion']);
+ assert.equal(message.assets.length,2);
+ assert.deepEqual(message.assets.map(a=>a.cid).filter(Boolean),['via-presentacion']);
  assert.deepEqual(Buffer.from(message.assets.find(a=>a.mime==='application/pdf').data,'base64'),cardBytes);
  assert.deepEqual(Buffer.from(message.assets.find(a=>a.cid==='via-presentacion').data,'base64'),png);
- assert.match(message.html,/<a href="https:\/\/viatraslados\.com"><img src="cid:via-presentacion" alt="[^"]+"/);
- assert.match(message.html,/cid:via-qr/);
+ assert.match(message.html,/<img src="cid:via-presentacion" alt="[^"]+"/);
+ assert.match(message.html,/<a href="https:\/\/viatraslados\.com">Solicitar cotización: https:\/\/viatraslados\.com<\/a>/);
  assert.ok(message.html.includes('Hotel Ñandú 安心'));
- const withoutImage=message.html.replace(/<p style="text-align:center"><a href="https:\/\/viatraslados\.com"><img src="cid:via-presentacion"[^>]+><\/a><\/p>/,'');
- assert.equal(withoutImage,(await commercialMessage(p,cardFetch)).html);
+ assert.ok(!message.html.includes('cid:via-qr'));
+ assert.ok(!message.html.includes('<table'));
+ assert.equal((message.html.match(/<img\b/g)||[]).length,1);
+ assert.ok(p.html.includes('data:image/'));
  const raw=buildCommercialMime(message),mime=Buffer.from(raw,'base64url').toString('utf8');
  assert.match(mime,/multipart\/mixed/);assert.match(mime,/multipart\/related/);assert.match(mime,/multipart\/alternative/);
- assert.equal((mime.match(/Content-ID: </g)||[]).length,5);
+ assert.equal((mime.match(/Content-ID: </g)||[]).length,1);
+ assert.equal((mime.match(/Content-Type: image\/png/g)||[]).length,1);
+ assert.equal((mime.match(/Content-Type: application\/pdf/g)||[]).length,1);
+ assert.equal((mime.match(/Content-Disposition: (?:inline|attachment)/g)||[]).length,2);
  assert.match(mime,/Content-Disposition: attachment; filename="contacto.pdf"/);
  assert.match(mime,/Content-ID: <via-presentacion>/);
+ const encodedPdf=mime.match(/Content-Disposition: attachment; filename="contacto\.pdf"\r\n\r\n([\s\S]*?)\r\n--/)[1];
+ assert.deepEqual(Buffer.from(encodedPdf.replace(/\s/g,''),'base64'),cardBytes);
+});
+test('real PDF and PNG byte limits fit MIME budget exactly',async()=>{
+ const large=Buffer.alloc(2250000);png.copy(large);
+ const message=await commercialPngPresentation(preview(),large,cardFetch);
+ assert.equal(message.assets[0].data.length,3000000);
+ assert.ok(message.assets.reduce((n,a)=>n+a.data.length,0)<=8000000);
+ assert.doesNotThrow(()=>buildCommercialMime(message));
+ const tooLarge=Buffer.alloc(2250001);png.copy(tooLarge);
+ await assert.rejects(commercialPngPresentation(preview(),tooLarge,cardFetch),/Invalid presentation PNG/);
+});
+test('escapes the accessible summary without altering the preview',async()=>{
+ const p=commercialPreview({hotel:'Hotel <img src=x>',email:'qa@example.invalid'});
+ const original=p.html,message=await commercialPngPresentation(p,png,cardFetch);
+ assert.ok(message.html.includes('&lt;img src=x&gt;'));
+ assert.ok(!message.html.includes('<img src=x>'));
+ assert.equal(p.html,original);
 });
 test('rejects invalid PNG, missing quotation or absent PDF source',async()=>{
  await assert.rejects(commercialPngPresentation(preview(),new Uint8Array(33),cardFetch),/Invalid presentation PNG/);

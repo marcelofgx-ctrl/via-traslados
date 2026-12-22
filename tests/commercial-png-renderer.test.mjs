@@ -21,7 +21,7 @@ test('local browser renders synthetic preview dynamically', {skip:process.env.VI
   assert.ok(expanded.height>first.height);
   assert.notEqual(createHash('sha256').update(first.png).digest('hex'),createHash('sha256').update(expanded.png).digest('hex'));
   const message=await commercialPngPresentation(p,first.png,cardFetch),mime=buildCommercialMime(message);
-  assert.ok(message.html.includes('cid:via-presentacion'));assert.ok(message.html.includes('cid:via-qr'));
+  assert.ok(message.html.includes('cid:via-presentacion'));assert.ok(!message.html.includes('cid:via-qr'));
   if(process.env.VIA_PNG_QA_DIR){
    await writeFile(process.env.VIA_PNG_QA_DIR+'/commercial-normal.png',first.png);
    await writeFile(process.env.VIA_PNG_QA_DIR+'/commercial-unicode.png',expanded.png);
