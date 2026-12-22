@@ -1,0 +1,35 @@
+name: Possibilities isolated visual QA (155)
+on:
+  push:
+    branches: [qa/web-possibilities-20261222]
+    paths:
+      - 'web/possibilities-qa/**'
+      - '.github/workflows/via-possibilities-qa-20261222.yml'
+permissions:
+  contents: read
+jobs:
+  visual-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.57.0
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - run: python web/possibilities-qa/test.py
+        env:
+          VIA_BROWSER_ENGINE: ${{ matrix.engine }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: via-possibilities-${{ matrix.engine }}
+          path: |
+            web/possibilities-qa/index.html
+            web/possibilities-qa/*-390.png
+          retention-days: 7
