@@ -16,129 +16,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
-      - uses: actions/setup-node@v4
-        with: {node-version: '22'}
-      - name: Verify QA source identity; install pinned offline transformer parser
-        run: |
-          set -euo pipefail
-          test "$(git diff --name-only a1716b1bb3577d6bc3ec9532f086a34421dbb68d HEAD)" = "$(printf '%s\n' '.github/workflows/via-gmail-media-release-20261222.yml' 'assets/commercial/presentation-v1.b64' 'scripts/patch-commercial-static-media.cjs')"
-          node --check scripts/patch-commercial-static-media.cjs
-          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund acorn@8.15.0
-      - name: Stage QA correction, verify inherited configuration, activate API only
+      - name: Inspect only the exact inactive version and runtime configuration
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
-          umask 077
           python3 - <<'PY'
-          import base64,hashlib,json,os,pathlib,runpy,subprocess,tempfile,time,urllib.request
-          root=pathlib.Path(os.environ['GITHUB_WORKSPACE'])
-          p=runpy.run_path(str(root/'scripts/apk-publish.py'))
-          API,WEB,ORIGIN=p['API'],p['WEB'],p['ORIGIN']
+          import json,runpy
+          p=runpy.run_path('scripts/apk-publish.py')
+          api=p['API']
           old='c672c7f7-cc98-4ee7-ac90-203b700fb526'
-          active,latest,version,binding_map=p['active'],p['latest'],p['version'],p['binding_map']
-          def require(ok,msg):
-              if not ok: raise RuntimeError(msg)
-          require(active(API)==old and latest(API)==old,'API baseline changed; no publication')
-          other={w:active(w) for w in (WEB,ORIGIN)}
-          old_meta=version(API,old)
-          bound=binding_map(old_meta)
-          rt=old_meta['resources']['script_runtime']
-          require(all(k in bound for k in ('DB','GMAIL_CLIENT_ID','GMAIL_CLIENT_SECRET','GMAIL_SENDER_EMAIL','GMAIL_TOKEN_KEY')),'Expected production bindings absent')
-          asset_binding='VIA_COMMERCIAL_ASSETS'
-          require(asset_binding not in bound and all(b.get('type')!='assets' for b in bound.values()),'Existing static assets; no overwrite')
-          def config_matches(meta,with_assets):
-              bindings=binding_map(meta)
-              if with_assets:
-                  asset=bindings.pop(asset_binding,{})
-                  require(asset.get('type')=='assets','Missing static presentation binding')
-              require(bindings==bound and meta['resources']['script_runtime']==rt,'API configuration differs')
-          def guard(api,staged):
-              require(active(API)==api and latest(API)==staged,'API changed concurrently')
-              require(all(active(w)==v for w,v in other.items()),'WEB or APK origin changed concurrently')
-              observed=version(API,api)
-              config_matches(observed,api!=old)
-          def smoke(vid=None):
-              base=p['live_url'](API,vid).rstrip('/')
-              for path in ('/api/health','/api/public/passenger-access'):
-                  req=urllib.request.Request(base+path,headers={'Origin':'https://viatraslados.com','Cache-Control':'no-cache','User-Agent':'Via-Gmail-API-Release/1'})
-                  with urllib.request.urlopen(req,timeout=20) as res:
-                      require(res.status==200,'HTTP smoke failed')
-                      body=json.load(res)
-                      if path.endswith('/health'): require(body.get('ok') is True,'Health contract differs')
-                      else: require(isinstance(body.get('guestAllowed'),bool),'Passenger access contract differs')
-          def retry_smoke(vid=None):
-              for i in range(4):
-                  try:
-                      smoke(vid)
-                      return
-                  except Exception:
-                      if i==3: raise RuntimeError('HTTP smoke failed') from None
-                      time.sleep(5)
-          guard(old,old)
-          smoke()
-          with tempfile.TemporaryDirectory(prefix='via-gmail-') as tmp:
-              folder=pathlib.Path(tmp)
-              src=runpy.run_path(str(root/'scripts/v371-api-source.py'))['active_source']().encode('utf-8')
-              guard(old,old)
-              require(len(src)==7944607 and hashlib.sha256(src).hexdigest()=='67d9c17925aa30e383058d64d3518c78851cb7acfde0fdd3f80566d0353528b8','Exact recovered module differs')
-              baseline=folder/'baseline.mjs'
-              candidate=folder/'candidate.mjs'
-              baseline.write_bytes(src)
-              # The Cloudflare immutable baseline version is fixed above. The transformer checks UTF-8,
-              # SHA-256, AST scope, all route anchors and syntax. No source or hashes in public logs.
-              env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LANG','TZ','LC_ALL')}
-              result=subprocess.run(['node',str(root/'scripts/patch-commercial-static-media.cjs'),str(baseline),str(candidate)],cwd=root,env=env,capture_output=True)
-              require(result.returncode==0,'Reviewed transformer refused source')
-              blob=candidate.read_bytes()
-              require(len(blob)==7951102 and hashlib.sha256(blob).hexdigest()=='655114ec8ce16efff1f24c802a7ae25420f17e08eef209172c66f9e613676439','Candidate differs from reviewed bytes')
-              require(subprocess.run(['node','--check',str(candidate)],env=env,capture_output=True).returncode==0,'Syntax check failed')
-              guard(old,old)
-              def folded(binary):
-                  encoded=base64.b64encode(binary)
-                  return b'\r\n'.join(encoded[i:i+76] for i in range(0,len(encoded),76))
-              png=base64.b64decode((root/'assets/commercial/presentation-v1.b64').read_bytes().strip(),validate=True)
-              card_parts=sorted((root/'assets/commercial/card-parts').glob('*.b64'))
-              require(len(card_parts)==13,'Original PDF inventory changed')
-              pdf=base64.b64decode(b''.join(f.read_bytes().strip() for f in card_parts),validate=True)
-              require(len(png)==447368 and len(pdf)==3714001 and hashlib.sha256(pdf).hexdigest()=='5454ef6053d51ba21a171ddfaac0cf9fab00d1c97b4dfaa98d5df07251e8f77a','Original asset differs')
-              assets={'/__via_commercial/png.folded':folded(png),'/__via_commercial/pdf.folded':folded(pdf)}
-              require(hashlib.sha256(assets['/__via_commercial/png.folded']).hexdigest()=='4642e3efd51e853b0c1ce2a079f033abe3d0ffcebffc529c9fcb6d6b219ceaaa' and hashlib.sha256(assets['/__via_commercial/pdf.folded']).hexdigest()=='f79fcd32da6c7d9680f89d66bf6555a2116cf12d8b9a5897783677c596bec98a','Prepared asset differs')
-              manifest={k:{'hash':hashlib.sha256(b).hexdigest()[:32],'size':len(b)} for k,b in assets.items()}
-              guard(old,old)
-              session=p['provider'](p['worker_path'](API)+'/assets-upload-session',{'manifest':manifest})
-              token=session['jwt']
-              by_hash={v['hash']:assets[k] for k,v in manifest.items()}
-              pending=session.get('buckets',[])
-              completed=token if not pending else None
-              for bucket in pending:
-                  require(all(k in by_hash for k in bucket),'Unexpected requested asset')
-                  parts=[(k,k,'application/octet-stream',base64.b64encode(by_hash[k])) for k in bucket]
-                  mime,body=p['multipart'](parts)
-                  reply=p['provider']('/workers/assets/upload?base64=true',body,content_type=mime,token=token)
-                  if reply and reply.get('jwt'): completed=reply['jwt']
-              require(completed,'Incomplete static asset upload')
-              guard(old,old)
-              metadata={'main_module':'index.mjs','compatibility_date':rt['compatibility_date'],'compatibility_flags':rt.get('compatibility_flags') or [],'bindings':[{'name':k,'type':'inherit'} for k in bound]+[{'name':asset_binding,'type':'assets'}],'assets':{'jwt':completed,'config':{'run_worker_first':True}},'annotations':{'workers/message':'Commercial presentation verified PNG + original PDF; API only'}}
-              for key in ('usage_model','limits','placement','observability'):
-                  if rt.get(key) is not None: metadata[key]=rt[key]
-              new=p['staged_version'](API,metadata,{'index.mjs':('application/javascript+module',blob)})
-              staged=version(API,new)
-              config_matches(staged,True)
-              print('API_STAGED_WITHOUT_TRAFFIC',new,flush=True)
-              retry_smoke(new)
-              guard(old,new)
-              print('API_PREVIEW_OK_PREVIOUS_RETAINED',old,flush=True)
-              try:
-                  p['promote'](API,old,new)
-                  retry_smoke()
-                  guard(new,new)
-                  print('API_PRODUCTION_VERIFIED',json.dumps({'active':new,'previous':old,'trafficPercent':100,'existingBindingsAndRuntimeUnchanged':True,'onlyNewBinding':asset_binding,'webAndApkOriginUnchanged':True,'d1Writes':False}),flush=True)
-              except BaseException:
-                  if active(API)==new:
-                      p['promote'](API,new,old)
-                      retry_smoke()
-                      print('API_ROLLBACK_VERIFIED',old,flush=True)
-                  raise
+          new=p['latest'](api)
+          assert p['active'](api)==old and new.startswith('7f93fad6-'),'Observed versions changed'
+          a,b=[p['version'](api,v) for v in (old,new)]
+          assert b.get('annotations',{}).get('workers/message')=='Commercial presentation verified PNG + original PDF; API only'
+          x,y=map(p['binding_map'],(a,b))
+          only_asset=y.pop('VIA_COMMERCIAL_ASSETS',{})
+          assert only_asset.get('type')=='assets'
+          u,v=a['resources']['script_runtime'],b['resources']['script_runtime']
+          print('BINDINGS_IDENTICAL_EXCEPT_NEW_ASSET',x==y)
+          print('BINDING_CHANGES_COUNT',sum(x.get(k)!=y.get(k) for k in x.keys()|y.keys()))
+          print('RUNTIME_CHANGED_KEYS',json.dumps(sorted(k for k in u.keys()|v.keys() if u.get(k)!=v.get(k))))
+          safe_keys={'usage_model','compatibility_date','compatibility_flags','limits','placement','exports','observability','assets'}
+          for k in sorted(safe_keys):
+              if u.get(k)!=v.get(k):
+                  # Do not print runtime values, hidden binding values, secrets, or account data.
+                  print('RUNTIME_CHANGE',k,'old_type',type(u.get(k)).__name__,'new_type',type(v.get(k)).__name__)
+                  if k=='exports':
+                      print('EXPORT_NAMES_UNCHANGED',set(u.get(k) or {})==set(v.get(k) or {}))
+                  if k=='usage_model':
+                      print('USAGE_MODEL_UNCHANGED',u.get(k)==v.get(k))
+                  if k=='assets':
+                      print('STATIC_ASSET_ONLY_FIELD_ADDED',k not in u and k in v)
+          print('ACTIVE_API_UNCHANGED',p['active'](api)==old)
           PY
