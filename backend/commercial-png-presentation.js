@@ -6,7 +6,7 @@ const quoteLink='https://viatraslados.com';
 // Experimental composition only: callers must separately enforce preview and send authorization.
 export async function commercialPngPresentation(preview,png,source){
  if(!(png instanceof Uint8Array)||png.length<33||png.length>2250000||signature.some((b,i)=>png[i]!==b)||String.fromCharCode(...png.subarray(12,16))!=='IHDR')throw Error('Invalid presentation PNG');
- if(typeof preview?.html!=='string'||typeof preview.text!=='string'||!preview.html.includes('href="'+quoteLink+'"')||!preview.text.includes(quoteLink))throw Error('Missing quotation link');
+ if(typeof preview?.html!=='string'||typeof preview.text!=='string'||!Array.from(preview.html.matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi),m=>m[1]).includes(quoteLink)||!preview.text.split(/\s+/).includes(quoteLink))throw Error('Missing quotation link');
  if(!source)throw Error('Explicit PDF source required');
  const message=await commercialMessage(preview,source);
  let binary='';for(let i=0;i<png.length;i+=16384)binary+=String.fromCharCode(...png.subarray(i,i+16384));

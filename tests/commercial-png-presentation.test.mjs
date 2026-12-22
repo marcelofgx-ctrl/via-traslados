@@ -29,7 +29,9 @@ test('experimental presentation retains original HTML, quotation, QR, PDF and st
 test('rejects invalid PNG, missing quotation or absent PDF source',async()=>{
  await assert.rejects(commercialPngPresentation(preview(),new Uint8Array(33),cardFetch),/Invalid presentation PNG/);
  await assert.rejects(commercialPngPresentation({...preview(),text:'sin enlace'},png,cardFetch),/Missing quotation link/);
+ await assert.rejects(commercialPngPresentation({...preview(),text:'https://viatraslados.com.example.invalid'},png,cardFetch),/Missing quotation link/);
  await assert.rejects(commercialPngPresentation({...preview(),html:preview().html.replaceAll('href="https://viatraslados.com"','href="https://example.invalid"')},png,cardFetch),/Missing quotation link/);
+ await assert.rejects(commercialPngPresentation({...preview(),html:preview().html.replaceAll('href="https://viatraslados.com"','href="https://viatraslados.com.example.invalid"')},png,cardFetch),/Missing quotation link/);
  await assert.rejects(commercialPngPresentation(preview(),png),/Explicit PDF source/);
 });
 test('prototype MIME is passed unchanged to simulated separate draft and send transports',async()=>{
