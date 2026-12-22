@@ -15,7 +15,9 @@ with sync_playwright() as pw:
   page=c.new_page();errors=[];requests=[]
   page.on('pageerror',lambda err:errors.append(str(err)))
   page.on('request',lambda req:requests.append(req.url) if req.url.startswith(('http://','https://')) else None)
-  page.goto((p/'index.html').as_uri())
+  # Load the exact self-contained artifact without WebKit's offline file:// navigation issue.
+  # All browser assertions and the offline/no-real-request guard remain unchanged.
+  page.set_content((p/'index.html').read_text(encoding='utf-8'),wait_until='load')
   page.locator('#home').wait_for()
   for language in ('es','en','pt'):
    page.locator('[data-lang='+language+']').click()
