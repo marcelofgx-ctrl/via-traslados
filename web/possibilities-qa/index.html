@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#091d20">
+<meta name="theme-color" content="#edf6f3">
 <meta name="via-release-version" content="1.2.9-qa-possibilities">
 <title>Vía Traslados · Posibilidades (QA)</title>
 <style>
@@ -37,6 +37,33 @@ dialog{border:1px solid #658d7d;color:var(--ink);background:linear-gradient(145d
 @media(min-width:600px){main{padding-inline:34px}.circle{width:174px}.menu{gap:24px 20px}.exp-title{font-size:16px}.exp-status{font-size:12px}.hero h1{font-size:44px}}
 @media(max-width:360px){main{padding-inline:14px}.brand{font-size:20px}.brand small{font-size:8px;letter-spacing:.6px}.lang button{padding:6px}.hero{padding:16px 0 18px}.circle{width:min(100%,132px)}.menu{gap:18px 10px}.exp-title{font-size:13px}.panel{padding:14px 10px}.segments button{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Refinamiento visual Vía · candidato QA, sin cambios funcionales */
+:root{color-scheme:light;--deep:#f6faf8;--dark:#edf6f3;--teal:#087d69;--gold:#b99b65;--ink:#173a38;--muted:#526e69;--stroke:#c9dfd8}
+body{background:radial-gradient(ellipse at 92% 4%,#c7e9df99 0,transparent 37%),radial-gradient(ellipse at 0% 94%,#e5d9bd40 0,transparent 42%),repeating-linear-gradient(115deg,#137d6506 0,#137d6506 1px,transparent 1px,transparent 6px),linear-gradient(145deg,#fbfcfa,#edf7f3 55%,#e6f2ee);background-attachment:fixed}
+body::before{background:radial-gradient(ellipse at 22% 12%,#fff9,transparent 60%)}
+main{max-width:550px;padding:0 18px max(24px,env(safe-area-inset-bottom))}
+header{padding:14px 0 11px;border-bottom:1px solid #a2c8ba70}
+.brand{font-size:21px;letter-spacing:-.75px}.brand b{color:#087764}.brand small{font-size:8px;letter-spacing:1px;color:#5a776e}
+.lang{background:#ffffff9c;border:1px solid #b9d5cb;padding:3px;gap:2px}.lang button{padding:6px 7px;font-size:10px;color:#476c62}.lang button[aria-pressed=true]{color:white;background:linear-gradient(145deg,#159c81,#076657);box-shadow:0 2px 6px #0c6e5826}
+.version-strip{padding-top:7px;color:#597b72;font-size:9px}.version-strip span{border-color:#bad5cb;background:#ffffff9c}
+.hero{padding:18px 2px 23px}.eyebrow{font-size:10px;letter-spacing:2.3px;color:#167c69}.hero h1{font-size:clamp(25px,6.5vw,35px);letter-spacing:-.9px;font-weight:700;margin:7px 0 8px;color:#154f46;line-height:1.08}.hero p{font-size:12px;line-height:1.5;max-width:260px;color:#58736c}
+.menu{max-width:370px;gap:19px 12px}.experience{gap:5px;padding:4px 0 0;border-radius:20px;min-height:44px;animation:reveal .48s cubic-bezier(.19,1,.22,1) both}
+.circle{width:min(100%,118px);padding:2px;background:conic-gradient(from 35deg,#88b5a8,#f6eed6 12%,#3b8d7b 28%,#ecf9f3 48%,#398c7c 66%,#d9c7a0 91%,#88b5a8);box-shadow:0 5px 13px #134a3f20,0 1px 3px #1b63552c;transition:transform .28s ease,box-shadow .28s ease}
+.circle:before{inset:-4px;border:1px solid #7db7a540}.photo{border:1px solid #ffffffb0;box-shadow:inset 0 -9px 23px #092d2522}.photo:after{background:linear-gradient(155deg,#ffffff15,transparent 44%,#0a2d251a)}
+.mobility .circle{background:conic-gradient(from 35deg,#449c86,#e7fff0 14%,#278d76 35%,#f4fef9 52%,#4ca992 73%,#b1ddc7 91%,#449c86);box-shadow:0 5px 15px #0f8f642b,0 0 14px #70c7a61c}.mobility .circle:before{border-color:#5ebd9e60}
+.experience:hover .circle,.experience:focus-visible .circle{transform:translateY(-2px) scale(1.025);box-shadow:0 6px 15px #177f5b30,0 0 10px #7ccbb338}.experience:active .circle{transform:scale(.97)}
+.exp-title{color:#234b42;font-size:12.5px;line-height:1.18;letter-spacing:-.12px;font-weight:700;margin-top:3px;max-width:100%;overflow-wrap:normal}.exp-status{font-size:10px;color:#657970;font-weight:500}.mobility .exp-status{color:#08735f;font-weight:650}.exp-status::before{width:4px;height:4px;margin-right:4px;background:#8da198}.mobility .exp-status::before{background:#169875;box-shadow:0 0 5px #16987555}
+footer{display:none}
+.back{color:#147d69}.formhead h1{color:#154f46;font-size:26px;font-weight:700}.formhead p{font-size:12px}.progress i{background:#c8e0d6}.progress i.active{background:linear-gradient(90deg,#087b66,#7bd2b6)}
+.panel{background:linear-gradient(145deg,#fffffff2,#e9f6f0ef);border:1px solid #bddbd0;border-radius:17px;box-shadow:0 6px 20px #2a665615;padding:14px 13px}.panel h2{font-size:16px;color:#254b42}.field label,.field-label{color:#315b50}.segments button,.pills button{background:#f6fbf8;color:#315b50;border-color:#bcd6cb;font-size:12px;min-height:44px}.segments button[aria-pressed=true],.pills button[aria-pressed=true]{background:linear-gradient(135deg,#1a9b80,#096b5b);border-color:#117b65;color:white;box-shadow:0 3px 9px #08745b22}
+input,select,textarea{background:#fffdfb;color:#173a38;border-color:#b8d2c7;border-radius:10px}.dayrail{scrollbar-color:#a5c3b8 transparent}.dayrail button{background:#f4faf7;border-color:#bdd8ce;color:#254f43}.dayrail button[aria-pressed=true]{background:#d7eee4;border-color:#6bad97}.dayrail .dow{color:#567a6d}
+.resultband{background:#e2f2e9;border-color:#c2dfd1}.resultband strong{color:#08735f}.cta{background:linear-gradient(140deg,#12a185,#086b59);border-color:#0d9178;color:white;font-size:14px;padding:12px;min-height:44px;box-shadow:0 5px 12px #206c5127}.notice{background:#edf6ef;color:#385e50;border-color:#c5ded0}.notice strong{color:#08735f}.alert{color:#8a5b22}.review-list div{border-color:#b3d1c3}
+dialog{color:#173a38;background:linear-gradient(150deg,#fff,#edf7f1);border-color:#b9d8ca;box-shadow:0 16px 45px #194f4340}dialog::backdrop{background:#0a372a5e}
+@media(min-width:600px){.circle{width:140px}.menu{gap:24px 24px;max-width:400px}.exp-title{font-size:14px}.hero h1{font-size:35px}}
+@media(max-width:360px){main{padding-inline:14px}.brand{font-size:19px}.lang button{padding:6px}.hero{padding:15px 0 20px}.circle{width:min(100%,106px)}.menu{gap:16px 10px}.exp-title{font-size:12px}.exp-status{font-size:9.5px}}
+@media(max-height:650px) and (max-width:599px){.hero{padding-top:11px;padding-bottom:14px}.menu{row-gap:13px}.circle{width:min(100%,104px)}}
+
 </style>
 </head>
 <body>
