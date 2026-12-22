@@ -64,6 +64,59 @@ dialog{color:#173a38;background:linear-gradient(150deg,#fff,#edf7f1);border-colo
 @media(max-width:360px){main{padding-inline:14px}.brand{font-size:19px}.lang button{padding:6px}.hero{padding:15px 0 20px}.circle{width:min(100%,106px)}.menu{gap:16px 10px}.exp-title{font-size:12px}.exp-status{font-size:9.5px}}
 @media(max-height:650px) and (max-width:599px){.hero{padding-top:11px;padding-bottom:14px}.menu{row-gap:13px}.circle{width:min(100%,104px)}}
 
+
+/* QA visual: satin ambient light, layered curves and individual service glow. */
+body{
+  isolation:isolate;
+  background-color:#e8f5ef;
+  background-image:
+    radial-gradient(ellipse at 12% 4%,#ffffff 0, #f9fdf9a8 22%,transparent 49%),
+    radial-gradient(ellipse at 100% 31%,#91d7c674 0,transparent 45%),
+    radial-gradient(ellipse at 2% 82%,#c6ead9a0 0,transparent 50%),
+    radial-gradient(ellipse at 90% 96%,#72c9b47d 0,transparent 46%),
+    linear-gradient(147deg,#f7fbf7 5%,#e2f3ec 56%,#d5eee5 100%);
+  background-attachment:fixed;
+}
+body::before{
+  position:fixed;inset:-13%;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(ellipse 105% 56% at 97% 104%,transparent 0 53%,#47b8a028 53.3% 59%,#ffffff8a 59.4% 60.2%,#7dcbbb36 60.6% 67%,transparent 67.4%),
+    radial-gradient(ellipse 108% 53% at -12% -5%,transparent 0 53%,#fcfffbbd 53.5% 58%,#9ddaca45 58.5% 61%,#fff8 61.4% 62.2%,transparent 62.8%),
+    radial-gradient(ellipse 63% 57% at 93% 43%,#59c5b13a 0,transparent 72%),
+    radial-gradient(ellipse 60% 40% at 15% 76%,#fff7d350 0,transparent 70%);
+  transform:rotate(-9deg) translate3d(0,0,0);
+  animation:via-ambient-drift 18s ease-in-out infinite alternate;
+}
+body::after{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background-image:
+    repeating-linear-gradient(117deg,#ffffff24 0,#ffffff24 1px,transparent 1px,transparent 4px),
+    repeating-linear-gradient(27deg,#0b786c05 0,#0b786c05 1px,transparent 1px,transparent 5px),
+    radial-gradient(ellipse at 49% 25%,#fff7 0,transparent 65%);
+  opacity:.62;
+}
+main{position:relative;z-index:1}
+header{border-bottom-color:#82bcb153}
+.hero h1{text-shadow:0 1px 0 #fff8}
+.experience{isolation:isolate;--service-glow:#58be9a3d}
+.airport{--service-glow:#58b7dc49}
+.events{--service-glow:#e0b76d45}
+.delivery{--service-glow:#6da6bc43}
+.mobility{--service-glow:#3bc69b55}
+.experience::before{
+  content:"";position:absolute;z-index:-1;pointer-events:none;left:50%;top:0;
+  width:min(100%,158px);aspect-ratio:1.03;transform:translateX(-50%);
+  border-radius:50%;background:radial-gradient(ellipse at 50% 49%,var(--service-glow),transparent 71%)
+}
+.circle{box-shadow:0 6px 16px #175b4d2e,0 1px 3px #276f5420,0 0 18px var(--service-glow)}
+.circle:before{border-color:#92bdad60;box-shadow:0 0 0 1px #ffffff7d}
+.mobility .circle{box-shadow:0 6px 16px #188b6034,0 0 20px var(--service-glow)}
+@keyframes via-ambient-drift{
+  from{transform:rotate(-9deg) translate3d(-1.7%,-1%,0) scale(1)}
+  to{transform:rotate(-6deg) translate3d(1.8%,1.4%,0) scale(1.035)}
+}
+@media(prefers-reduced-motion:reduce){body::before{animation:none!important;transform:rotate(-9deg)}}
+
 </style>
 </head>
 <body>
