@@ -39,6 +39,62 @@ Medición reproducible en Linux x86_64, Node 24.22.1 y Chromium 158.0.8127.0, co
 
 El RSS/heap corresponden al proceso Node padre; Chromium es un proceso separado. No son consumo de isolate y no incluyen la medición de CPU facturable Cloudflare. La cifra de CPU local **no se puede convertir** a CPU Workers, pero demuestra que quitar el renderer no basta para afirmar cumplimiento del límite estricto Free de **10 ms por invocación completa**: el PDF de 3,7 MB todavía se valida, codifica y vuelve a serializar en MIME/base64. El benchmark no instrumenta el Worker exacto, la ruta autenticada, el transporte Gmail ni la memoria por isolate. Por tanto, la opción estática evita rasterización por envío y es técnicamente evaluable, pero **no se aprueba para producción/Free** ni se integra hasta medir margen suficiente dentro del Worker autorizado con su presupuesto real. No se usaron plan de pago, créditos, infraestructura nueva o servicios adicionales.
 
+## Perfil de serialización y evaluación de media upload
+
+Medición adicional **sin render y sin Gmail** en `workerd 1.20261217.1`, V8 16.0.141.12, con `compatibilityDate = "2026-11-04"`: fecha que figura en `scripts/create-wrangler.mjs`, no una verificación del Worker exacto. Se usó el PDF institucional de 3.714.001 bytes del checkout y un **fixture sintético de 374.329 bytes que solo imita la cabecera PNG**; no es una imagen decodificable ni arte autorizado. `workerd test` se ejecutó en procesos separados con sockets IPv4/IPv6 bloqueados; no hay servicio de salida, credenciales ni envíos. El test completo usa `commercialCards`, `commercialPngPresentation` y `buildCommercialMime` reales, verifica SHA-256, base64 del PDF, un CID y un PDF en MIME; el archivo `tests/fixtures/commercial-mime-workerd-profile.mjs` replica las operaciones de cada etapa para aislarlas.
+
+Cada etapa hace cinco iteraciones y el proceso incluye arranque, bindings, preparación y comprobaciones; **no** son tiempos individuales facturables, ni se puede sumar/restar exactamente entre filas. La CPU es la suma user+system de `/usr/bin/time`, y el RSS máximo es del proceso completo, no del isolate. Un solo ensayo, sin intervalo estadístico ni garantía de margen:
+
+| Etapa | CPU proceso (s) | Pared (s) | RSS máximo (KiB) |
+| --- | ---: | ---: | ---: |
+| Base sin trabajo | 0,05 | 0,05 | 82.460 |
+| Lectura PDF desde `Response` local | 0,09 | 0,10 | 110.624 |
+| SHA-256 PDF | 0,06 | 0,07 | 83.540 |
+| Base64 PDF con encoder actual | 0,42 | 0,43 | 180.964 |
+| Base64 PNG fixture | 0,09 | 0,10 | 92.660 |
+| Plegado MIME (incluye preparación base64 PDF una vez) | 0,20 | 0,20 | 129.640 |
+| Base64url exterior (incluye preparación MIME simplificada) | 0,71 | 0,72 | 244.400 |
+| JSON (incluye preparación MIME y base64url una vez) | 0,34 | 0,35 | 204.580 |
+| Base64 nativo PDF (incluye referencia actual una vez) | 0,14 | 0,15 | 127.684 |
+| Base64url nativo (incluye preparación y referencia actual una vez) | 0,30 | 0,31 | 197.428 |
+| Composición real completa: verificación previa + cinco composiciones | 1,76 | 1,76 | 536.092 |
+
+La entidad MIME real del fixture midió **5.597.267 bytes**, el raw base64url **7.463.023** y el JSON **7.463.033**. Las diferencias respecto de la muestra visual anterior obedecen al preview y PNG sintéticos distintos. `Uint8Array.prototype.toBase64()` y `toBase64({alphabet:'base64url',omitPadding:true})` estuvieron disponibles y coincidieron byte a byte con el encoder actual en esta emulación; **no se cambió** el transporte ni se presume disponibilidad en la versión/fecha real. No se midió una implementación completa optimizada: el plegado, las validaciones, el hash, la autenticación, D1, confirmación y envío siguen siendo costes adicionales. Ni el RSS ni la CPU de proceso demuestran CPU o memoria por isolate. No hay evidencia defendible de margen bajo 10 ms de CPU para la ruta completa; no integrar ni publicar.
+
+La [guía oficial de subida](https://developers.google.com/workspace/gmail/api/guides/uploads) documenta `POST /upload/gmail/v1/users/me/messages/send?uploadType=media` con `Content-Type: message/rfc822`, evitando el `raw` base64url exterior y JSON; la cifra de 5 MB es un **ejemplo** de uso simple, no un límite demostrado. La misma guía exige comprobar el límite específico del método. En este entorno las [referencias de `messages.send`](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send) y [`drafts.create`](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.drafts/create) no pudieron abrirse directamente; no se verificó el límite oficial vigente ni la compatibilidad de `drafts.create` con media. La [guía de borradores](https://developers.google.com/workspace/gmail/api/guides/drafts) describe `messages.raw` base64url, no confirma que sea intercambiable con subida media. Una fuente no oficial menciona 35 MB, lo cual **no valida** límite ni método para el MIME de 5.597.267 bytes. Tampoco se verificaron respuestas Gmail reales. Así, la alternativa de subida es una propuesta para revisión independiente, **no se implementó ni se asume aplicable** a send o draft; debe preservarse identidad OAuth, permisos, destinatario, integridad, confirmación del ID y prohibición de reintentos ambiguos.
+
+### Reproducción del perfil workerd
+
+Con `workerd 1.20261217.1` ya disponible y desde la raíz del checkout, preparar solo archivos temporales. El siguiente comando no hace conexiones de red ni modifica el repositorio; para imponer bloqueo IPv4/IPv6, ejecutar el `workerd test` bajo el filtro seccomp de la sección «Reproducción sin red» (sustituyendo el `os.execvp` por el comando elegido).
+
+```sh
+mkdir -p /tmp/via-mail-profile/run
+cat assets/commercial/card-parts/*.b64 | base64 -d > /tmp/via-mail-profile/run/pdf.bin
+node --input-type=module -e "import{writeFileSync}from'node:fs';const p=Buffer.alloc(374329);Buffer.from('89504e470d0a1a0a0000000d49484452','hex').copy(p);writeFileSync('/tmp/via-mail-profile/run/png.bin',p)"
+cp tests/fixtures/commercial-mime-workerd-profile.mjs backend/commercial-cards.js backend/commercial-png-presentation.js backend/commercial-transport.js /tmp/via-mail-profile/run/
+cat > /tmp/via-mail-profile/run/profile.capnp <<'EOF'
+using Workerd = import "/workerd/workerd.capnp";
+const config :Workerd.Config = (
+ services = [(name = "profile", worker = (
+  compatibilityDate = "2026-11-04",
+  modules = [
+   (name = "tests/fixtures/commercial-mime-workerd-profile.mjs", esModule = embed "commercial-mime-workerd-profile.mjs"),
+   (name = "backend/commercial-cards.js", esModule = embed "commercial-cards.js"),
+   (name = "backend/commercial-png-presentation.js", esModule = embed "commercial-png-presentation.js"),
+   (name = "backend/commercial-transport.js", esModule = embed "commercial-transport.js")
+  ],
+  bindings = [(name = "PDF", data = embed "pdf.bin"), (name = "PNG", data = embed "png.bin")]
+ ))]
+);
+EOF
+for stage in baseline read digest pdfBase64 pngBase64 folding outer json native nativeOuter complete; do
+  echo "STAGE=$stage"
+  /usr/bin/time -f 'user=%U system=%S elapsed=%e maxrss_kib=%M' workerd test /tmp/via-mail-profile/run/profile.capnp "profile:$stage"
+done
+```
+
+El filtro de la sección siguiente bloquea sockets en el proceso y sus hijos; no mide CPU facturable ni emula las garantías de Cloudflare. La fuente exacta y sus bindings autorizados siguen pendientes de validación independiente.
+
 ## Mediciones locales
 
 La medición histórica de Chromium corresponde a Linux x86_64, Node 24.22.1, Chromium 158.0.8127.0; destinatario `.invalid`, conexiones IPv4/IPv6 bloqueadas mediante seccomp y recursos embebidos. No representa workerd. La muestra workerd anterior es independiente, con su propia emulación local:
@@ -117,6 +173,7 @@ Para ejecutar en emulador, en otra terminal reemplazar `deploy --dry-run ...` po
 ## Pruebas y recuperación
 
 - Renderer Chromium aislado/comparación estática: **1/1**, red IPv4/IPv6 bloqueada; se producen PNG sintéticos bajo `/tmp` cuando se define `VIA_PNG_QA_DIR`. Renderer `resvg` candidato: bundle Wrangler más ejecución workerd local y examen visual sintético desde el fixture versionado; prueba manual emulada, no ejecutada en suite CI.
+- Perfil workerd sin red: **11/11 etapas**, incluida la composición real aislada; **49/49** regresiones focalizadas de composición, transporte comercial, borradores y notificaciones de reservas pasaron con sockets IPv4/IPv6 bloqueados. Son fixtures y transporte simulado, no una prueba de Gmail ni del Worker exacto.
 - En esta revisión: **41/41** pruebas combinadas pasaron (`commercial-png-presentation`, `booking-mail-bridge`, `trip-notices`); `npm run check` aprobado. El PDF y el transporte Gmail son simulados desde fixtures, nunca se contactó a Gmail.
 - En revisión anterior: suite de regresión mayor, **69 aprobadas, 0 fallos, 1 omitida**. `npm test` completo reportó **212 aprobadas, 2 fallidas, 1 omitida**; dos archivos fallaron al cargar por ausencia local de `acorn` y `esbuild`, provistas por el workflow QA existente. No se modificaron workflows ni dependencias.
 - Los checks actuales de GitHub están en `action_required`, con cero jobs; no hay ejecución/resultado CI verde o fallido que atribuir a este commit.
