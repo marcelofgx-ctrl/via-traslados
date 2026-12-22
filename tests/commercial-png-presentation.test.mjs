@@ -33,6 +33,10 @@ test('one inline PNG and the original PDF retain an accessible summary and quota
  assert.match(mime,/Content-ID: <via-presentacion>/);
  const encodedPdf=mime.match(/Content-Disposition: attachment; filename="contacto\.pdf"\r\n\r\n([\s\S]*?)\r\n--/)[1];
  assert.deepEqual(Buffer.from(encodedPdf.replace(/\s/g,''),'base64'),cardBytes);
+ const encodedText=mime.match(/Content-Type: text\/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/)[1];
+ assert.equal(Buffer.from(encodedText.replace(/\s/g,''),'base64').toString(),p.text);
+ assert.match(p.text,/Si prefieren no recibir nuevas propuestas/);
+ assert.equal(p.html,preview().html);
 });
 test('one fixed artwork is reusable while synthetic recipient and greeting remain visible',async()=>{
  const fixedArtwork=Uint8Array.from(png);
@@ -68,6 +72,8 @@ test('escapes the accessible summary without altering the preview',async()=>{
  const original=p.html,message=await commercialPngPresentation(p,png,cardFetch);
  assert.ok(message.html.includes('&lt;img src=x&gt;'));
  assert.ok(!message.html.includes('<img src=x>'));
+ assert.ok(message.html.includes('Hotel &lt;img src=x&gt;'));
+ assert.match(message.html,/<a href="https:\/\/viatraslados\.com"[^>]*>Solicitar cotización: https:\/\/viatraslados\.com<\/a>/);
  assert.equal(p.html,original);
 });
 test('rejects invalid PNG, missing quotation or absent PDF source',async()=>{
