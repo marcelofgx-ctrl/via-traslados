@@ -7,7 +7,13 @@ export const hourlyEnabled=env=>env.VIA_HOURLY_ENABLED==='1';
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,'0')).join('');
 const textField=(x,max)=>{if(x==null)return '';if(typeof x!=='string'||x.trim().length>max)throw Error('Texto inválido');return x.trim()};
 const uyClock=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Montevideo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-const localNow=()=>{const p=Object.fromEntries(uyClock.formatToParts(new Date()).map(x=>[x.type,x.value]));return Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second)};
+const localEpoch=t=>{const p=Object.fromEntries(uyClock.formatToParts(new Date(t)).map(x=>[x.type,x.value]));return Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second)};
+function validateLeadTime(q,now=Date.now()){
+ const wall=bookingSeconds(q.date,q.time)*1000;
+ let start=wall;
+ for(let i=0;i<3;i++)start+=wall-localEpoch(start);
+ if(localEpoch(start)!==wall||start<now+864e5||start>now+366*864e5)throw Error('Fecha u hora fuera de rango: solicitá con al menos 24 horas de antelación');
+}
 export const hourlySelect=alias=>", "+alias+".service_type,"+alias+".requested_duration_minutes,"+alias+".itinerary_notes,"+
  ["included_duration_minutes","included_km","extra_time_terms","extra_km_terms","quote_notes"].map(k=>"(SELECT "+k+" FROM booking_quotes WHERE booking_id="+alias+".id) AS "+k).join(",");
 export function hourlyFields(row){
@@ -15,19 +21,20 @@ export function hourlyFields(row){
  return {serviceType:'hourly',requestedDurationMinutes:row.requested_duration_minutes,itineraryNotes:row.itinerary_notes||'',
  hourlyQuote:row.included_duration_minutes==null?null:{priceUyu:row.price_uyu??row.price,includedDurationMinutes:row.included_duration_minutes,includedKm:row.included_km??null,extraTimeTerms:row.extra_time_terms||'',extraKmTerms:row.extra_km_terms||'',quoteNotes:row.quote_notes||''}};
 }
-export function validateHourlyRequest(p){
+function normalizeHourlyRequest(p){
  const q=normalizeHourly(p);
  if(q.origin.length<4||p.destination!=null&&p.destination!==''||p.destinationLocation!=null)throw Error('Ingresá solamente el punto de recogida');
- const start=bookingSeconds(q.date,q.time)*1000, now=localNow();
- if(start<now||start>now+366*864e5)throw Error('Fecha u hora fuera de rango');
  if(typeof p.requestId!=='string'||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(p.requestId)))throw Error('Identificador de solicitud inválido');
  const point=locationPoint(p.originLocation);
  if(p.originLocation!=null&&!point)throw Error('Ubicación de recogida inválida');
  return {...q,originLocation:point,notes:textField(p.notes,500),requestId:p.requestId.toLowerCase()};
 }
+export function validateHourlyRequest(p,now=Date.now()){
+ const q=normalizeHourlyRequest(p);validateLeadTime(q,now);return q;
+}
 export async function createHourly(env,account,p){
  if(!account)return {status:401,error:'Ingresá a tu cuenta verificada para solicitar un conductor por hora'};
- let q;try{q=validateHourlyRequest(p)}catch(e){return {status:400,error:e.message}}
+ let q;try{q=normalizeHourlyRequest(p)}catch(e){return {status:400,error:e.message}}
  if(p.email&&String(p.email).trim().toLowerCase()!==account.email)return {status:403,error:'El correo no coincide con tu cuenta'};
  // Key scoped to verified account. No booking token is issued: account bearer is required.
  const fingerprint=await hash(JSON.stringify(q));
@@ -35,6 +42,7 @@ export async function createHourly(env,account,p){
  const read=()=>env.DB.prepare('SELECT id,status,hourly_request_hash FROM bookings WHERE email=? AND hourly_request_id=?').bind(account.email,key).first();
  const replay=row=>row.hourly_request_hash===fingerprint?{status:200,data:{id:row.id,status:row.status,serviceType:'hourly',replayed:true}}:{status:409,error:'El identificador ya corresponde a otra solicitud'};
  const prior=await read();if(prior)return replay(prior);
+ try{validateLeadTime(q)}catch(e){return {status:400,error:e.message}}
  const id='VIA-'+crypto.randomUUID().toUpperCase(), inaccessibleHash=await hash(crypto.randomUUID()+crypto.randomUUID()), op=q.originLocation;
  try{
   await env.DB.batch([
