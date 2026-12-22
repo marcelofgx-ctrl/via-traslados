@@ -5,10 +5,10 @@ import {createHash} from 'node:crypto';
 import {commercialPreview} from '../backend/commercial-gmail.js';
 import {commercialPngPresentation} from '../backend/commercial-png-presentation.js';
 import {buildCommercialMime} from '../backend/commercial-transport.js';
-import {cardFetch} from './commercial-card-fixture.mjs';
+import {cardBytes,cardFetch} from './commercial-card-fixture.mjs';
 import {openCommercialRenderer} from './commercial-png-renderer.mjs';
 
-test('local browser renders synthetic preview dynamically', {skip:process.env.VIA_RENDER_QA!=='1',timeout:60000},async()=>{
+test('local browser compares static artwork and measures the complete synthetic MIME flow', {skip:process.env.VIA_RENDER_QA!=='1',timeout:60000},async()=>{
  const start=performance.now(),renderer=await openCommercialRenderer();
  try{
   const normal=()=>commercialPreview({hotel:'Hotel Sintético Ñandú',email:'qa@example.invalid'},new Date('2026-12-22T15:00:00Z'));
@@ -54,7 +54,7 @@ test('local browser renders synthetic preview dynamically', {skip:process.env.VI
   const sorted=[...fullFlow].sort((a,b)=>a-b);
   const pdf=staticMessage.assets.find(a=>a.mime==='application/pdf');
   const mimeEntity=Buffer.from(fullMime,'base64url');
-  console.log(JSON.stringify({coldRenderMs:Math.round(cold),warmRenderMs:Math.round(warm),staticArtRenderMs:Math.round(staticArtRenderMs),staticPngBytes:staticArt.png.length,staticEmailPngBytes:staticEmail.png.length,staticEmailHeight:staticEmail.height,personalizedHtmlBytes:Buffer.byteLength(staticMessage.html),pdfBytes:cardBytes.length,pdfBase64Bytes:pdf.data.length,assetsBase64Bytes:staticMessage.assets.reduce((n,a)=>n+a.data.length,0),mimeEntityBytes:mimeEntity.length,mimeGmailBase64urlBytes:fullMime.length,mimeFlowMs:{min:+sorted[0].toFixed(2),median:+sorted[2].toFixed(2),max:+sorted[4].toFixed(2)},mimeFlowCpuMs:+((cpu.user+cpu.system)/1000).toFixed(2),nodeRssDeltaBytes:rssEnd-rssStart,nodeHeapDeltaBytes:heapEnd-heapStart,nodeRssBytes:rssEnd,maxRssKiB:process.resourceUsage().maxRSS,originalPreviewPngBytes:first.png.length,unicodePngBytes:expanded.png.length,height:first.height,unicodeHeight:expanded.height}));
+  console.log(JSON.stringify({coldRenderMs:Math.round(cold),warmRenderMs:Math.round(warm),staticArtRenderMs:Math.round(staticArtRenderMs),staticPngBytes:staticArt.png.length,staticArtHeight:staticArt.height,staticEmailPngBytes:staticEmail.png.length,staticEmailHeight:staticEmail.height,personalizedHtmlBytes:Buffer.byteLength(staticMessage.html),pdfBytes:cardBytes.length,pdfBase64Bytes:pdf.data.length,assetsBase64Bytes:staticMessage.assets.reduce((n,a)=>n+a.data.length,0),mimeEntityBytes:mimeEntity.length,mimeGmailBase64urlBytes:fullMime.length,mimeFlowMs:{min:+sorted[0].toFixed(2),median:+sorted[2].toFixed(2),max:+sorted[4].toFixed(2)},mimeFlowCpuMs:+((cpu.user+cpu.system)/1000).toFixed(2),nodeRssDeltaBytes:rssEnd-rssStart,nodeHeapDeltaBytes:heapEnd-heapStart,nodeRssBytes:rssEnd,maxRssKiB:process.resourceUsage().maxRSS,originalPreviewPngBytes:first.png.length,unicodePngBytes:expanded.png.length,height:first.height,unicodeHeight:expanded.height}));
   assert.deepEqual(Buffer.from(pdf.data,'base64'),cardBytes);
   assert.equal((mimeEntity.toString('utf8').match(/Content-ID: </g)||[]).length,1);
   assert.equal((mimeEntity.toString('utf8').match(/Content-Type: application\/pdf/g)||[]).length,1);

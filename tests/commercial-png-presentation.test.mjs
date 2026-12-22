@@ -15,7 +15,7 @@ test('one inline PNG and the original PDF retain an accessible summary and quota
  assert.deepEqual(Buffer.from(message.assets.find(a=>a.mime==='application/pdf').data,'base64'),cardBytes);
  assert.deepEqual(Buffer.from(message.assets.find(a=>a.cid==='via-presentacion').data,'base64'),png);
  assert.match(message.html,/<img src="cid:via-presentacion" alt="[^"]+"/);
- assert.match(message.html,/<a href="https:\/\/viatraslados\.com">Solicitar cotización: https:\/\/viatraslados\.com<\/a>/);
+ assert.match(message.html,/<a href="https:\/\/viatraslados\.com"[^>]*>Solicitar cotización: https:\/\/viatraslados\.com<\/a>/);
  assert.ok(message.html.includes('Hotel Ñandú 安心'));
  assert.ok(message.html.includes('Buenas tardes'));
  assert.ok(!message.html.includes('Les presentamos Vía Traslados, una propuesta pensada'));

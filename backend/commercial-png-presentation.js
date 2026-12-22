@@ -13,8 +13,9 @@ export async function commercialPngPresentation(preview,png,source){
  let binary='';for(let i=0;i<png.length;i+=16384)binary+=String.fromCharCode(...png.subarray(i,i+16384));
  const summary=escape(preview.text.split(/\n\n/).slice(0,2).join('\n\n')).replace(/\n/g,'<br>');
  const html='<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body>'+
-  '<p><img src="cid:via-presentacion" alt="Presentación comercial de Vía Traslados con información de servicios y código QR. Los datos personalizados y el enlace para cotizar aparecen en texto." style="max-width:100%;height:auto"></p>'+
-  '<p>'+summary+'</p><p>La imagen contiene la presentación comercial; se adjunta el PDF institucional original.</p>'+
-  '<p><a href="'+quoteLink+'">Solicitar cotización: '+quoteLink+'</a></p></body></html>';
+  '<main style="max-width:680px;margin:0 auto;padding:16px;background:#fff;font-family:Arial,Helvetica,sans-serif;color:#203a37">'+
+  '<p style="margin:0 0 16px"><img src="cid:via-presentacion" alt="Presentación comercial de Vía Traslados con información de servicios y código QR. Los datos personalizados y el enlace para cotizar aparecen en texto." style="display:block;max-width:100%;height:auto"></p>'+
+  '<p style="margin:0 0 16px;color:#07594d;font-weight:700">'+summary+'</p><p style="margin:0 0 16px">La imagen contiene la presentación comercial; se adjunta el PDF institucional original.</p>'+
+  '<p style="margin:0"><a href="'+quoteLink+'" style="color:#087565;font-weight:700">Solicitar cotización: '+quoteLink+'</a></p></main></body></html>';
  return {...preview,html,assets:[{cid:'via-presentacion',filename:'presentacion.png',mime:'image/png',data:btoa(binary)},...pdf]};
 }

@@ -6,6 +6,7 @@ import {join} from 'node:path';
 
 export async function openCommercialRenderer(executable='chromium'){
  const profile=await mkdtemp(join(tmpdir(),'via-commercial-render-'));
+ const cleanup=()=>rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});
  const child=spawn(executable,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND','--remote-debugging-pipe','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
  let sequence=0,buffer='',closed=false;
  const pending=new Map();
@@ -50,7 +51,7 @@ export async function openCommercialRenderer(executable='chromium'){
     const result=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height,scale:1}},sessionId);
     return {png:Buffer.from(result.data,'base64'),width,height};
    },
-   async close(){if(!closed){const exited=new Promise(resolve=>child.once('exit',resolve));child.kill();await exited}await rm(profile,{recursive:true,force:true})}
+   async close(){if(!closed){const exited=new Promise(resolve=>child.once('exit',resolve));child.kill();await exited}await cleanup()}
   };
- }catch(error){child.kill();await rm(profile,{recursive:true,force:true});throw error}
+ }catch(error){child.kill();await cleanup();throw error}
 }
