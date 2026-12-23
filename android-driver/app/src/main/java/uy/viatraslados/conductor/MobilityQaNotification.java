@@ -26,7 +26,8 @@ final class MobilityQaNotification implements MobilityEventsQa.Sink {
     }
     @Override public boolean post(String stableTag, String recipient, String requestId, MobilityEventsQa.Kind kind) {
         MobilityQa.Actor actor = session.current();
-        if (!enabled.getAsBoolean() || !MobilityQaUi.available(production, actor)
+        if (!enabled.getAsBoolean() || channel==null || !channel.startsWith("via_mobility_qa_")
+                || !MobilityQaUi.available(production, actor)
                 || !recipient.equals(actor.id) || stableTag == null || stableTag.isEmpty()
                 || requestId == null || requestId.isEmpty() || kind == null) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);

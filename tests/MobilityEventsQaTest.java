@@ -35,13 +35,15 @@ public final class MobilityEventsQaTest {
     public static void main(String[] args) {
         MobilityQa.Actor admin = new MobilityQa.Actor("admin", true, true, 1);
         MobilityQa.Actor driver = new MobilityQa.Actor("driver", true, false, 1);
-        MobilityQa.Request request = MobilityQaTest.request(MobilityQa.State.REQUESTED, "", "");
+        MobilityRepositoryQa.Row request = new MobilityRepositoryQa.Row("request-1", "requested", false, null, true, false, false);
         MobilityEventsQa.Event event = new MobilityEventsQa.Event("event-1", "admin", MobilityEventsQa.Kind.REQUESTED, request);
         Store store = new Store();
         List<String> notifications = new ArrayList<>();
         MobilityEventsQa.Source source = (recipient, cursor) -> new MobilityEventsQa.Page(List.of(event, event), "page-2");
         MobilityEventsQa.Sink sink = (tag, recipient, id, kind) -> { notifications.add(id + ":" + kind); return true; };
         String account = MobilityEventsQa.stableTag("synthetic", "admin", "");
+        String firstKey = MobilityEventsQa.stableTag("request-kind", "request-1", "REQUESTED");
+        String nextKey = MobilityEventsQa.stableTag("request-kind", "request-1", "QUOTED");
         check(MobilityEventsQa.disabled().poll() == MobilityEventsQa.Outcome.DISABLED);
         MobilityEventsQa first = MobilityEventsQa.simulated("synthetic", () -> admin, source, store, sink);
         check(first.poll() == MobilityEventsQa.Outcome.PROCESSED);
@@ -50,16 +52,20 @@ public final class MobilityEventsQaTest {
         MobilityEventsQa restarted = MobilityEventsQa.simulated("synthetic", () -> admin, source, store, sink);
         check(restarted.poll() == MobilityEventsQa.Outcome.PROCESSED);
         check(notifications.size() == 1);
-        check(!store.seen("driver", "event-1"));
+        MobilityEventsQa.Event replay = new MobilityEventsQa.Event("different-event", "admin", MobilityEventsQa.Kind.REQUESTED, request);
+        MobilityEventsQa duplicateKind = MobilityEventsQa.simulated("synthetic", () -> admin,
+            (recipient, cursor) -> new MobilityEventsQa.Page(List.of(replay), "page-3"), store, sink);
+        check(duplicateKind.poll() == MobilityEventsQa.Outcome.PROCESSED && notifications.size() == 1);
+        check(!store.seen("driver", firstKey));
 
         Store failure = new Store();
         MobilityEventsQa noDelivery = MobilityEventsQa.simulated("synthetic", () -> admin, source, failure, (tag, recipient, id, kind) -> false);
         check(noDelivery.poll() == MobilityEventsQa.Outcome.RETRY);
-        check(!failure.seen(account, "event-1") && failure.cursor(account).isEmpty());
+        check(!failure.seen(account, firstKey) && failure.cursor(account).isEmpty());
         failure.failAdvance = true;
         MobilityEventsQa noCursor = MobilityEventsQa.simulated("synthetic", () -> admin, source, failure, sink);
         check(noCursor.poll() == MobilityEventsQa.Outcome.RETRY);
-        check(failure.seen(account, "event-1") && failure.cursor(account).isEmpty());
+        check(failure.seen(account, firstKey) && failure.cursor(account).isEmpty());
         int count = notifications.size();
         failure.failAdvance = false;
         check(noCursor.poll() == MobilityEventsQa.Outcome.PROCESSED && notifications.size() == count);
@@ -67,7 +73,7 @@ public final class MobilityEventsQaTest {
         markFailure.failMark = true;
         MobilityEventsQa cannotPersist = MobilityEventsQa.simulated("synthetic", () -> admin, source, markFailure, sink);
         check(cannotPersist.poll() == MobilityEventsQa.Outcome.RETRY);
-        check(!markFailure.seen(account, "event-1") && markFailure.cursor(account).isEmpty());
+        check(!markFailure.seen(account, firstKey) && markFailure.cursor(account).isEmpty());
         Store pagedStore = new Store();
         MobilityEventsQa.Event next = new MobilityEventsQa.Event("event-3", "admin", MobilityEventsQa.Kind.QUOTED, request);
         MobilityEventsQa paged = MobilityEventsQa.simulated("synthetic", () -> admin, (recipient, cursor) ->
@@ -75,7 +81,7 @@ public final class MobilityEventsQaTest {
                 : new MobilityEventsQa.Page(List.of(next), "end"), pagedStore, sink);
         check(paged.poll() == MobilityEventsQa.Outcome.PROCESSED && pagedStore.cursor(account).equals("second"));
         check(paged.poll() == MobilityEventsQa.Outcome.PROCESSED && pagedStore.cursor(account).equals("end"));
-        check(pagedStore.seen(account, "event-1") && pagedStore.seen(account, "event-3"));
+        check(pagedStore.seen(account, firstKey) && pagedStore.seen(account, nextKey));
         MobilityEventsQa network = MobilityEventsQa.simulated("synthetic", () -> admin,
             (recipient, cursor) -> { throw new Exception(); }, new Store(), sink);
         check(network.poll() == MobilityEventsQa.Outcome.RETRY);
@@ -130,7 +136,7 @@ public final class MobilityEventsQaTest {
         MobilityEventsQa postSwitch = MobilityEventsQa.simulated("synthetic", () -> current[0], source, postSwitchStore,
             (tag, recipient, id, kind) -> { current[0] = driver; return true; });
         check(postSwitch.poll() == MobilityEventsQa.Outcome.RETRY);
-        check(!postSwitchStore.seen(account, "event-1") && postSwitchStore.cursor(account).isEmpty());
+        check(!postSwitchStore.seen(account, firstKey) && postSwitchStore.cursor(account).isEmpty());
         System.out.println("MobilityEventsQaTest: " + checks + " checks passed");
     }
 }

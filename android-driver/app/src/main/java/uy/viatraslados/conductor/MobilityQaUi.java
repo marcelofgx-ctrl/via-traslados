@@ -18,10 +18,7 @@ final class MobilityQaUi {
     private static final boolean QA_ENABLED = false;
     static final String ACTION = "uy.viatraslados.conductor.MOBILITY_QA_DETAIL";
     static final String RECIPIENT = "mobility_qa_recipient", REQUEST = "mobility_qa_request";
-    interface Provider {
-        List<MobilityQa.Request> list() throws Exception;
-        MobilityQa.Transport transport();
-    }
+    interface Provider { MobilityRepositoryQa repository(); }
     private static Provider provider;
     private static WeakReference<AlertDialog> active = new WeakReference<>(null);
     static void close(Activity activity) {
@@ -33,19 +30,27 @@ final class MobilityQaUi {
     }
     static boolean available(boolean production, MobilityQa.Actor actor) {
         return QA_ENABLED && !production && provider != null && actor != null
-            && actor.valid() && actor.verifiedAdmin;
+            && actor.valid();
     }
     static void open(Activity activity, boolean production, MobilityQa.Session session, String requestId) {
         MobilityQa.Actor actor = session.current();
         if (!available(production, actor)) return;
         Provider current = provider;
         try {
-            List<MobilityQa.Request> rows = current.list();
-            if (!actor.sameSession(session.current()) || rows == null) return;
+            MobilityRepositoryQa.Result<List<MobilityRepositoryQa.Row>> result = current.repository().list();
+            if (!actor.sameSession(session.current()) || result.outcome != MobilityRepositoryQa.Outcome.OK) return;
+            List<MobilityRepositoryQa.Row> rows = result.value;
             if (requestId != null) {
-                for (MobilityQa.Request row : rows) {
-                    if (row != null && requestId.equals(row.id) && MobilityQa.visible(actor, row)) {
-                        detail(activity, production, session, actor, current, row);
+                for (MobilityRepositoryQa.Row row : rows) {
+                    if (requestId.equals(row.id)) {
+                        if (!actor.verifiedAdmin) {
+                            new AlertDialog.Builder(activity).setTitle("Movilidad personalizada · QA")
+                                .setMessage("Estado: " + row.status).setPositiveButton("Cerrar",null).show();
+                            return;
+                        }
+                        MobilityRepositoryQa.Result<MobilityRepositoryQa.Detail> detail = current.repository().detail(row.id);
+                        if (detail.outcome == MobilityRepositoryQa.Outcome.OK && same(production,session,actor,current))
+                            detail(activity, production, session, actor, current, row, detail.value);
                         return;
                     }
                 }
@@ -53,9 +58,8 @@ final class MobilityQaUi {
             }
             LinearLayout body = column(activity);
             AlertDialog[] list = new AlertDialog[1];
-            for (MobilityQa.Request row : rows) {
-                if (!MobilityQa.visible(actor, row)) continue;
-                Button item = button(activity, "Movilidad personalizada · " + row.modality + " · " + row.state);
+            for (MobilityRepositoryQa.Row row : rows) {
+                Button item = button(activity, "Movilidad personalizada · " + row.status);
                 item.setOnClickListener(v -> {
                     if (same(production, session, actor, current)) {
                         list[0].dismiss();
@@ -92,49 +96,63 @@ final class MobilityQaUi {
         return available(production, current) && provider == expected && original.sameSession(current);
     }
     private static void detail(Activity activity, boolean production, MobilityQa.Session session,
-                               MobilityQa.Actor actor, Provider current, MobilityQa.Request row) {
+                               MobilityQa.Actor actor, Provider current, MobilityRepositoryQa.Row row,
+                               MobilityRepositoryQa.Detail detail) {
         if (!same(production, session, actor, current)) return;
         LinearLayout body = column(activity);
         AlertDialog[] window = new AlertDialog[1];
-        body.addView(label(activity, MobilityQa.detail(actor, row)));
-        EditText first = new EditText(activity), second = new EditText(activity);
-        if (MobilityQa.allowed(actor, row, MobilityQa.Action.QUOTE)) {
-            first.setHint("Cotización humana"); second.setHint("Condiciones"); body.addView(first); body.addView(second);
-            action(activity, body, "Cotizar", () -> MobilityQa.Command.quote(first.getText().toString(), second.getText().toString()),
-                production, session, actor, current, row, window);
+        MobilityRepositoryQa.Quote existing=detail.quote;
+        body.addView(label(activity, "Movilidad personalizada · " + detail.mode
+            + "\nInicio: " + detail.start + "\nFin: " + detail.end + "\nRecogida: " + detail.origin
+            + "\nPasajeros: " + detail.passengers + " · Valijas: " + detail.bags
+            + "\nItinerario: " + (detail.itinerary==null?"Pendiente":detail.itinerary)
+            + "\nCotización: " + (existing==null?"Pendiente":existing.price+" UYU · "+existing.duration+" min"
+                + "\nKm incluidos: " + (existing.km==null?"No informado":existing.km)
+                + "\nTiempo extra: " + existing.extraTime + "\nKm extra: " + existing.extraKm
+                + "\nNotas: " + existing.notes)                 + "\nEstado: " + detail.status));
+        EditText first = new EditText(activity);
+        if (MobilityRepositoryQa.permitted(row, MobilityRepositoryQa.Action.QUOTE)) {
+            EditText duration=new EditText(activity), km=new EditText(activity), time=new EditText(activity),
+                distance=new EditText(activity), notes=new EditText(activity);
+            first.setHint("Precio UYU"); duration.setHint("Minutos incluidos"); km.setHint("Km incluidos (opcional)");
+            time.setHint("Condiciones tiempo extra"); distance.setHint("Condiciones km extra"); notes.setHint("Notas (opcional)");
+            body.addView(first); body.addView(duration); body.addView(km); body.addView(time); body.addView(distance); body.addView(notes);
+            action(activity, body, "Cotizar", () -> {
+                try { return new MobilityRepositoryQa.Quote(Integer.parseInt(first.getText().toString().trim()),
+                    Integer.parseInt(duration.getText().toString().trim()),km.getText().toString().trim().isEmpty()?null:
+                    Integer.valueOf(km.getText().toString().trim()),time.getText().toString(),distance.getText().toString(),notes.getText().toString()); }
+                catch (NumberFormatException e) { return null; }
+            }, ()->null, MobilityRepositoryQa.Action.QUOTE, production, session, actor, current, row, detail, window);
         }
-        if (MobilityQa.allowed(actor, row, MobilityQa.Action.ASSIGN)) {
+        if (MobilityRepositoryQa.permitted(row, MobilityRepositoryQa.Action.ASSIGN)) {
             first.setHint("Identificador del conductor QA"); body.addView(first);
-            action(activity, body, "Asignar", () -> MobilityQa.Command.assign(first.getText().toString()),
-                production, session, actor, current, row, window);
+            action(activity, body, "Asignar", ()->null, ()->first.getText().toString().trim(),
+                MobilityRepositoryQa.Action.ASSIGN, production, session, actor, current, row, detail, window);
         }
-        if (MobilityQa.allowed(actor, row, MobilityQa.Action.CONFIRM))
-            action(activity, body, "Confirmar", MobilityQa.Command::confirm, production, session, actor, current, row, window);
+        if (MobilityRepositoryQa.permitted(row, MobilityRepositoryQa.Action.CONFIRM))
+            action(activity, body, "Confirmar", ()->null, ()->null, MobilityRepositoryQa.Action.CONFIRM,
+                production, session, actor, current, row, detail, window);
+        if (MobilityRepositoryQa.permitted(row, MobilityRepositoryQa.Action.CANCEL))
+            action(activity, body, "Cancelar", ()->null, ()->null, MobilityRepositoryQa.Action.CANCEL,
+                production, session, actor, current, row, detail, window);
         window[0] = dialog(activity, "Detalle QA", body);
     }
-    interface CommandFactory { MobilityQa.Command create(); }
-    private static void action(Activity activity, LinearLayout body, String label, CommandFactory factory,
+    interface QuoteFactory { MobilityRepositoryQa.Quote create(); }
+    interface DriverFactory { String create(); }
+    private static void action(Activity activity, LinearLayout body, String label, QuoteFactory quote, DriverFactory driver,
+                               MobilityRepositoryQa.Action operation,
                                boolean production, MobilityQa.Session session, MobilityQa.Actor actor,
-                               Provider current, MobilityQa.Request row, AlertDialog[] window) {
+                               Provider current, MobilityRepositoryQa.Row row, MobilityRepositoryQa.Detail detail, AlertDialog[] window) {
         Button action = button(activity, label);
         body.addView(action);
         action.setOnClickListener(v -> {
             if (!same(production, session, actor, current)) return;
             action.setEnabled(false);
-            MobilityQa.Result result;
-            try {
-                MobilityQa.Request latest = null;
-                for (MobilityQa.Request candidate : current.list()) {
-                    if (candidate != null && row.id.equals(candidate.id)) { latest = candidate; break; }
-                }
-                result = !row.sameSnapshot(latest) ? new MobilityQa.Result(MobilityQa.Outcome.CONFLICT, null)
-                    : MobilityQa.simulated(session, current.transport()).perform(factory.create(), latest);
-            } catch (Exception e) {
-                result = new MobilityQa.Result(MobilityQa.Outcome.NETWORK_ERROR, null);
-            }
+            MobilityRepositoryQa.Result<MobilityRepositoryQa.Detail> result =
+                current.repository().perform(row,detail,operation,quote.create(),driver.create());
             action.setEnabled(true);
             if (!same(production, session, actor, current)) return;
-            if (result.outcome == MobilityQa.Outcome.UPDATED) {
+            if (result.outcome == MobilityRepositoryQa.Outcome.OK) {
                 window[0].dismiss();
                 open(activity, production, session, null);
                 return;

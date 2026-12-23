@@ -14,18 +14,22 @@ Aplicación Android Java **independiente** del proyecto Quick Trip, conectada ex
 
 ## Movilidad personalizada: candidato desconectado
 
-El núcleo `MobilityQa` y el procesador `MobilityEventsQa` solo admiten fuentes,
-sesión, transporte y notificaciones inyectados. La interfaz Android y el adaptador
-de notificaciones están preparados, pero la guardia QA está desactivada y no
-hay proveedor configurado, URL, credencial, ruta HTTP ni evento remoto para esta
-función. El modelo y sus datos de prueba son provisionales y no constituyen el
-contrato de la API. Cotizar no asigna conductor; el modelo recibe la aceptación
-como estado externo y reserva asignación y confirmación para administración
-verificada. La comprobación de rol local no reemplaza la autorización del servidor.
+`MobilityRepositoryQa` y `MobilityJsonQa` implementan el contrato de listado,
+detalle administrativo y acciones comunicado para QA, mediante transporte y
+candidatos de conductor inyectables. La interfaz Android y el adaptador de
+notificaciones siguen desactivados por defecto: no hay proveedor, URL,
+credencial ni conexión configurada. El conductor solo recibe filas asignadas y
+no consulta el detalle administrativo; las acciones exigen administración y
+capacidades del listado, además de autorización en servidor. Las respuestas
+parciales se validan y requieren una nueva lectura de detalle. Tras 409 o
+timeout también se intenta leer el detalle y, si falla, se bloquean reintentos
+hasta refrescarlo. Cotizar y aceptar no asignan conductor.
 
 La cola conserva evento y cursor por entorno y destinatario mediante
-`MobilityEventStoreQa`. Un bloqueo compartido serializa los consumidores dentro
-del proceso de la app; el tag estable de entorno, destinatario y evento y
+`MobilityEventStoreQa`. Solo se aceptan fuentes sintéticas: el outbox no dispone
+actualmente de ningún endpoint ni mecanismo de entrega. Un bloqueo compartido
+serializa los consumidores dentro del proceso de la app; el tag estable por
+entorno, destinatario, reserva y tipo de evento y
 `onlyAlertOnce` reemplazan una notificación todavía visible al reintentar. Si
 falla el registro tras publicar, el reintento puede volver a alertar después de
 que el usuario haya descartado la notificación. No se afirma entrega exactamente
@@ -33,17 +37,18 @@ una vez ni confirmación al servidor. El adaptador Android aún no está conecta
 al servicio ni probado en dispositivo.
 
 Pendiente antes de cualquier QA conectada: validar el contrato privado y
-autorización en servidor, definir identidad y sesión QA aisladas, conectar un
-proveedor autorizado y el servicio de notificaciones existente con control de
-permisos y destino seguro, e instrumentar almacenamiento, reinicio, estética y
-navegación. Las operaciones de la interfaz son exclusivamente simuladas y no
-deben usarse con transporte de red en el hilo principal.
+autorización en servidor, definir identidad y sesión QA aisladas, integrar un
+proveedor autorizado y validar el codec en Android, e instrumentar almacenamiento,
+reinicio, estética y navegación. Las operaciones de la interfaz son
+exclusivamente simuladas y no deben usarse con transporte de red en el hilo
+principal. La entrega de eventos queda bloqueada hasta un nuevo contrato;
+no se utiliza Gmail ni un canal de notificaciones productivo.
 No se deben utilizar datos reales ni el endpoint productivo para estas pruebas.
 
 Las pruebas Java sintéticas existentes para este candidato se pueden ejecutar sin
 generar APK con `javac`, compilando `MobilityQa.java`, `MobilityEventsQa.java`,
-`tests/MobilityQaTest.java` y `tests/MobilityEventsQaTest.java` a un directorio
-temporal y ejecutando ambas clases de prueba. No prueban el almacenamiento
+`MobilityRepositoryQa.java` y las tres clases `tests/Mobility*QaTest.java` a un
+directorio temporal. No prueban el codec JSON de Android, el almacenamiento
 Android, el servicio de notificaciones ni la API.
 
 **Descarga QA v0.2.0:** https://github.com/marcelofgx-ctrl/via-traslados/releases/tag/via-conductor-qa-v0.2.0

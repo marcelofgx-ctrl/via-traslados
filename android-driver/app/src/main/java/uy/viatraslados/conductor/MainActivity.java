@@ -2633,10 +2633,13 @@ public final class MainActivity extends Activity {
         routeCards.clear();
         routeCardBookings.clear();
         container.removeAllViews();
+        if("solicitudes".equals(mode)&&MobilityQaUi.available(BuildConfig.VIA_PRODUCTION,mobilityQaActor()))
+            container.addView(button("Movilidad personalizada · QA",false,v->MobilityQaUi.open(this,BuildConfig.VIA_PRODUCTION,this::mobilityQaActor,null)));
         java.util.List<JSONObject> rows=new java.util.ArrayList<>();
         for(int i=0;i<bookings.length();i++){
             JSONObject item=bookings.optJSONObject(i);
             if(item==null)continue;
+            if(MobilityQaUi.available(BuildConfig.VIA_PRODUCTION,mobilityQaActor())&&"hourly".equals(item.optString("serviceType")))continue;
             String state=item.optString("status","");
             boolean include;
             if("solicitudes".equals(mode)){

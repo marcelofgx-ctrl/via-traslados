@@ -12,8 +12,8 @@ final class MobilityEventsQa {
     static final class Event {
         final String id, recipient;
         final Kind kind;
-        final MobilityQa.Request request;
-        Event(String id, String recipient, Kind kind, MobilityQa.Request request) {
+        final MobilityRepositoryQa.Row request;
+        Event(String id, String recipient, Kind kind, MobilityRepositoryQa.Row request) {
             this.id = id;
             this.recipient = recipient;
             this.kind = kind;
@@ -81,11 +81,13 @@ final class MobilityEventsQa {
                 if (!actor.sameSession(current)
                         || event == null || event.id == null || event.id.trim().isEmpty()
                         || !recipient.equals(event.recipient) || event.kind == null
-                        || !MobilityQa.visible(current, event.request)) return Outcome.RETRY;
-                if (store.seen(accountKey, event.id)) continue;
-                if (!sink.post(stableTag(environment, recipient, event.id), recipient, event.request.id, event.kind))
+                        || event.request==null || !(current.verifiedAdmin || event.request.assigned
+                            && current.id.equals(event.request.assignedDriverId))) return Outcome.RETRY;
+                String dedupe = stableTag("request-kind", event.request.id, event.kind.name());
+                if (store.seen(accountKey, dedupe)) continue;
+                if (!sink.post(stableTag(environment, recipient, dedupe), recipient, event.request.id, event.kind))
                     return Outcome.RETRY;
-                if (!actor.sameSession(session.current()) || !store.mark(accountKey, event.id)) return Outcome.RETRY;
+                if (!actor.sameSession(session.current()) || !store.mark(accountKey, dedupe)) return Outcome.RETRY;
             }
             MobilityQa.Actor current = session.current();
             if (!actor.sameSession(current)) return Outcome.RETRY;
