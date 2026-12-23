@@ -25,6 +25,8 @@ La revisión del candidato QA desplegado, su autenticación privada y el contrat
 
 Pruebas locales existentes: `pip install playwright==1.57.0`, `python -m playwright install chromium webkit` y, desde la raíz, `VIA_BROWSER_ENGINE=chromium python web/possibilities-qa/test.py` y `VIA_BROWSER_ENGINE=chromium python web/possibilities-qa/test_submission.py`; repetir con `webkit`. Los tests trabajan sin red externa, con respuestas sintéticas y un servidor HTTP local; no acreditan un servicio QA real ni producción. Las capturas locales se escriben en `/tmp`.
 
+Revisión de `e14911b` (23/12/2026): Chromium local aprobó 258 comprobaciones visuales y 158 funcionales, con red externa bloqueada. WebKit no pudo iniciarse por bibliotecas del sistema ausentes; queda pendiente repetir ambas pruebas en ese motor para este candidato. No se ha comprobado el adaptador privado ni un servicio conectado.
+
 ## Decisiones aprobadas por Marcelo
 - Solapa Posibilidades: Aeropuerto, Eventos, Tu Envío, Movilidad personalizada. Los tres primeros muestran Próximamente.
 - Solicitud formal por API y alerta en APK, no WhatsApp.
