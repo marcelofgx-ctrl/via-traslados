@@ -39,6 +39,8 @@ function syntheticRepository({
 } = {}) {
   const acknowledgements = new Map();
   const index = new Map(outbox.map(event => [`${event.booking_id}\u0000${event.kind}`, event]));
+  const pendingByActor = new Map();
+  const actorKey = actor => `${actor.staffId}\u0000${actor.role}`;
   const visibleTo = (event, actor) =>
     permissions.get(actor.staffId) !== false &&
     !revokedSessions.has(actor.sessionId) &&
@@ -52,19 +54,39 @@ function syntheticRepository({
   return {
     outbox,
     acknowledgements,
+    registerActor(staff) {
+      if (!staff?.id || !staff.role) return;
+      const id = actorKey({ staffId: staff.id, role: staff.role });
+      if (!pendingByActor.has(id)) {
+        pendingByActor.set(id, [...outbox].sort((a, b) => compare(key(a), key(b))));
+      }
+    },
     insert(event) {
       outbox.push(event);
       index.set(`${event.booking_id}\u0000${event.kind}`, event);
+      for (const pending of pendingByActor.values()) {
+        pending.push(event);
+        pending.sort((a, b) => compare(key(a), key(b)));
+      }
     },
-    async listPending({ after, limit, actor, recipientKey }) {
-      return outbox
-        .filter(event => visibleTo(event, actor))
-        .filter(event => !acknowledgements.has(ackKey({
-          recipientKey, bookingId: event.booking_id, kind: event.kind
-        })))
-        .filter(event => !after || compare(key(event), after) > 0)
-        .sort((left, right) => compare(key(left), key(right)))
-        .slice(0, limit);
+    async listPending({ after, limit, actor, maxWork }) {
+      const pending = pendingByActor.get(actorKey(actor));
+      if (!pending) throw new Error('Unregistered synthetic actor');
+      let low = 0;
+      let high = pending.length;
+      let work = 0;
+      while (low < high) {
+        if (++work > maxWork) throw new Error('Synthetic query budget exhausted');
+        const mid = Math.floor((low + high) / 2);
+        if (after && compare(key(pending[mid]), after) <= 0) low = mid + 1;
+        else high = mid;
+      }
+      const result = [];
+      for (let i = low; i < pending.length && result.length < limit; i++) {
+        if (++work > maxWork) throw new Error('Synthetic query budget exhausted');
+        if (visibleTo(pending[i], actor)) result.push(pending[i]);
+      }
+      return result;
     },
     async findVisibleEvent({ bookingId, kind, actor }) {
       const event = index.get(`${bookingId}\u0000${kind}`);
@@ -74,7 +96,14 @@ function syntheticRepository({
       const event = index.get(`${keyPart.bookingId}\u0000${keyPart.kind}`);
       if (!event || !visibleTo(event, keyPart.actor)) return false;
       const keyValue = ackKey(keyPart);
-      if (!acknowledgements.has(keyValue)) acknowledgements.set(keyValue, { ...keyPart });
+      if (!acknowledgements.has(keyValue)) {
+        acknowledgements.set(keyValue, { ...keyPart });
+        const pending = pendingByActor.get(actorKey(keyPart.actor));
+        if (pending) {
+          const position = pending.indexOf(event);
+          if (position !== -1) pending.splice(position, 1);
+        }
+      }
       return true;
     },
     async findOwnMobilityIntent({ requestId, customerId }) {
@@ -96,6 +125,7 @@ function setup({ staff = { id: 'admin-1', role: 'admin', approved: true, verifie
     sessions: {
       async getAuthorizedStaffSession() {
         calls.staff++;
+        repository.registerActor?.(currentStaff);
         return currentStaff && { sessionId: 'staff-session', expiresAt: 1_900_000_000, ...currentStaff };
       },
       async getAuthorizedCustomerSession() {
@@ -398,6 +428,18 @@ test('multiple batches use bounded pending queries and indexed cursor lookups', 
   assert.equal(lookups, 2);
 });
 
+test('synthetic pending query fails closed when its work budget is exceeded', async () => {
+  const outbox = Array.from({ length: 300 }, (_, index) => ({
+    booking_id: `B-${String(index).padStart(3, '0')}`,
+    kind: 'assigned',
+    created_at: 1_800_000_000
+  }));
+  const repository = syntheticRepository({ outbox });
+  const driver = { id: 'driver-1', role: 'driver', approved: true, verified: true };
+  const ctx = setup({ staff: driver, repository });
+  assert.equal((await ctx.handler(get('/api/operator/mobility-events'))).status, 500);
+});
+
 test('shared instances revalidate visibility atomically during concurrent ACK', async () => {
   const assignments = new Map([['B-01', 'driver-1']]);
   const permissions = new Map();
@@ -468,6 +510,7 @@ test('default clock records ACK and event timestamps in epoch seconds', async ()
     environment: { mobilityDeliveryEnabled: true, opaqueIdKey },
     sessions: {
       async getAuthorizedStaffSession() {
+        repository.registerActor({ id: 'admin-1', role: 'admin' });
         return {
           id: 'admin-1', role: 'admin', approved: true, verified: true,
           sessionId: 'staff-session', expiresAt: Math.floor(Date.now() / 1000) + 60
