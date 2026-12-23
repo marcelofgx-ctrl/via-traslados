@@ -64,22 +64,39 @@ function base64Url(bytes) {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
-async function digest(value) {
-  const bytes = new TextEncoder().encode(value);
-  return base64Url(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes)));
+async function hmac(value, secret) {
+  const keyBytes = new TextEncoder().encode(secret);
+  const key = await globalThis.crypto.subtle.importKey(
+    'raw',
+    keyBytes,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const signature = await globalThis.crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(value)
+  );
+  return base64Url(new Uint8Array(signature));
 }
 
-async function stableRecipientKey(staffId) {
+function validOpaqueIdKey(secret) {
+  return typeof secret === 'string' && new TextEncoder().encode(secret).byteLength >= 32;
+}
+
+async function stableRecipientKey(staffId, secret) {
   if (typeof staffId !== 'string' || !staffId || staffId.length > 256) {
     throw new TypeError('Invalid authenticated staff identity');
   }
-  return `r1_${await digest(`via-mobility-recipient:v1\u0000${staffId}`)}`;
+  return `r1_${await hmac(`via-mobility-recipient:v1\u0000${staffId}`, secret)}`;
 }
 
-async function stableEventId(recipientKey, event) {
+async function stableEventId(recipientKey, event, secret) {
   const key = eventKey(event);
-  return `mob1_${await digest(
-    `via-mobility-event:v1\u0000${recipientKey}\u0000${key.bookingId}\u0000${key.kind}`
+  return `mob1_${await hmac(
+    `via-mobility-event:v1\u0000${recipientKey}\u0000${key.bookingId}\u0000${key.kind}`,
+    secret
   )}`;
 }
 
@@ -148,7 +165,9 @@ export function createMobilityDeliveryHandler({
   now = () => Date.now()
 }) {
   return async function handle(request) {
-    if (environment?.mobilityDeliveryEnabled !== true) return hiddenNotFound();
+    if (environment?.mobilityDeliveryEnabled !== true ||
+        !validOpaqueIdKey(environment?.opaqueIdKey)) return hiddenNotFound();
+    const opaqueIdKey = environment.opaqueIdKey;
 
     const url = new URL(request.url);
     const isFeed = url.pathname === '/api/operator/mobility-events' && request.method === 'GET';
@@ -196,7 +215,7 @@ export function createMobilityDeliveryHandler({
       if (!staff) return json(401, { error: 'unauthorized' });
       if (!validStaff(staff)) return json(403, { error: 'forbidden' });
 
-      const recipientKey = await stableRecipientKey(staff.id);
+      const recipientKey = await stableRecipientKey(staff.id, opaqueIdKey);
       if (isAck) {
         if (typeof repository.findOutboxByOpaqueId !== 'function' ||
             typeof repository.acknowledgeOnce !== 'function') {
@@ -220,7 +239,7 @@ export function createMobilityDeliveryHandler({
           visibility: { role: staff.role, staffId: staff.id }
         });
         if (!event || !eligibleForStaff(event, staff) ||
-            await stableEventId(recipientKey, event) !== body.eventId ||
+            await stableEventId(recipientKey, event, opaqueIdKey) !== body.eventId ||
             !(await currentAssignment(repository, staff, event))) {
           return hiddenNotFound();
         }
@@ -258,7 +277,7 @@ export function createMobilityDeliveryHandler({
           visibility: { role: staff.role, staffId: staff.id }
         });
         if (!cursorEvent || !eligibleForStaff(cursorEvent, staff) ||
-            await stableEventId(recipientKey, cursorEvent) !== rawCursor ||
+            await stableEventId(recipientKey, cursorEvent, opaqueIdKey) !== rawCursor ||
             !(await currentAssignment(repository, staff, cursorEvent))) {
           return json(400, { error: 'invalid_cursor' });
         }
@@ -296,7 +315,7 @@ export function createMobilityDeliveryHandler({
             kind: key.kind
           })) continue;
           visible.push({
-            id: await stableEventId(recipientKey, event),
+            id: await stableEventId(recipientKey, event, opaqueIdKey),
             kind: event.kind,
             createdAt: event.created_at
           });
@@ -324,6 +343,7 @@ export const mobilityDeliveryContract = Object.freeze({
   maxAckBodyBytes: MAX_ACK_BODY_BYTES
 });
 
-export async function mobilityEventId(staffId, event) {
-  return stableEventId(await stableRecipientKey(staffId), event);
+export async function mobilityEventId(staffId, event, opaqueIdKey) {
+  if (!validOpaqueIdKey(opaqueIdKey)) throw new TypeError('Invalid opaque ID key');
+  return stableEventId(await stableRecipientKey(staffId, opaqueIdKey), event, opaqueIdKey);
 }

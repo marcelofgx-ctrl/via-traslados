@@ -57,7 +57,7 @@ function syntheticRepository({
     async findOutboxByOpaqueId({ recipientKey: _recipientKey, eventId, visibility }) {
       for (const event of outbox) {
         if (visibleTo(event, visibility) &&
-            await mobilityEventId(visibility.staffId, event) === eventId) return event;
+            await mobilityEventId(visibility.staffId, event, opaqueIdKey) === eventId) return event;
       }
       return null;
     },
@@ -82,7 +82,7 @@ function syntheticRepository({
 
 function setup({ staff = { id: 'admin-1', role: 'admin', verified: true },
   customer = { customerId: 'customer-1' }, repository = syntheticRepository(),
-  environment = { mobilityDeliveryEnabled: true },
+  environment = { mobilityDeliveryEnabled: true, opaqueIdKey },
   now = () => 1_800_000_100 } = {}) {
   let currentStaff = staff;
   let currentCustomer = customer;
@@ -128,12 +128,16 @@ async function readJson(response) {
 }
 
 const intentId = '4d9b8f13-2d40-4da9-88c5-31ab16f77810';
+const opaqueIdKey = 'synthetic-only-mobility-opaque-id-key-32-bytes-minimum';
 
 test('disabled by default hides routes without checking sessions', async () => {
   const setupResult = setup({ environment: {} });
   const response = await setupResult.handler(get('/api/operator/mobility-events'));
   assert.equal(response.status, 404);
   assert.equal(setupResult.calls.staff, 0);
+  const noKey = setup({ environment: { mobilityDeliveryEnabled: true } });
+  assert.equal((await noKey.handler(get('/api/operator/mobility-events'))).status, 404);
+  assert.equal(noKey.calls.staff, 0);
 });
 
 test('expired staff or customer sessions are rejected before repository access', async () => {
@@ -215,14 +219,16 @@ test('driver is restricted to approved, verified assigned lifecycle events', asy
 test('event identifiers are deterministic and scoped to recipient, booking, and kind', async () => {
   const event = outboxFixture[0];
   const sameKeyNewTimestamp = { ...event, created_at: event.created_at + 10 };
-  assert.equal(await mobilityEventId('staff-a', event),
-    await mobilityEventId('staff-a', sameKeyNewTimestamp));
-  assert.notEqual(await mobilityEventId('staff-a', event),
-    await mobilityEventId('staff-b', event));
-  assert.notEqual(await mobilityEventId('staff-a', event),
-    await mobilityEventId('staff-a', { ...event, booking_id: 'B-other' }));
-  assert.notEqual(await mobilityEventId('staff-a', event),
-    await mobilityEventId('staff-a', { ...event, kind: 'quoted' }));
+  assert.equal(await mobilityEventId('staff-a', event, opaqueIdKey),
+    await mobilityEventId('staff-a', sameKeyNewTimestamp, opaqueIdKey));
+  assert.notEqual(await mobilityEventId('staff-a', event, opaqueIdKey),
+    await mobilityEventId('staff-b', event, opaqueIdKey));
+  assert.notEqual(await mobilityEventId('staff-a', event, opaqueIdKey),
+    await mobilityEventId('staff-a', { ...event, booking_id: 'B-other' }, opaqueIdKey));
+  assert.notEqual(await mobilityEventId('staff-a', event, opaqueIdKey),
+    await mobilityEventId('staff-a', { ...event, kind: 'quoted' }, opaqueIdKey));
+  assert.notEqual(await mobilityEventId('staff-a', event, opaqueIdKey),
+    await mobilityEventId('staff-a', event, `${opaqueIdKey}-rotated`));
 });
 
 test('ACKs are atomic/idempotent, do not mutate outbox, and disappear from pending feed', async () => {
@@ -253,7 +259,7 @@ test('foreign, unknown, and permission-revoked ACKs are indistinguishable', asyn
   const ctx = setup({ staff: driver, repository });
   const ownEvent = (await readJson(await ctx.handler(get('/api/operator/mobility-events'))))
     .events[0];
-  const foreignEventId = await mobilityEventId('other-driver', outboxFixture[1]);
+  const foreignEventId = await mobilityEventId('other-driver', outboxFixture[1], opaqueIdKey);
   const foreign = await ctx.handler(post('/api/operator/mobility-events/ack', {
     eventId: foreignEventId
   }));
