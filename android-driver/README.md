@@ -25,11 +25,15 @@ parciales se validan y requieren una nueva lectura de detalle. Tras 409,
 timeout o error del servidor también se intenta leer el detalle y, si falla,
 se bloquean reintentos hasta refrescarlo. Cotizar y aceptar no asignan conductor.
 
-La cola conserva evento y cursor por entorno y destinatario mediante
-`MobilityEventStoreQa`. Solo se aceptan fuentes sintéticas: el outbox no dispone
-actualmente de ningún endpoint ni mecanismo de entrega. Un bloqueo compartido
-serializa los consumidores dentro del proceso de la app; el tag estable por
-entorno, destinatario, reserva y tipo de evento y
+El contrato de eventos y ACK de PR #165 es **propuesto y no está desplegado**.
+El consumidor usa un transporte inyectable sin configuración de red por defecto
+y solo se ha probado con respuestas sintéticas. `MobilityEventStoreQa` conserva
+deduplicación por entorno, destinatario e identificador de evento, no el cursor.
+Cada ciclo empieza desde la raíz y vuelve a ella tras confirmar una página;
+el trabajo está limitado a cuatro páginas por ciclo. La publicación y el registro
+local preceden al ACK; si falla el ACK se reintenta sin volver a notificar.
+Un bloqueo compartido serializa los consumidores dentro del proceso de la app;
+el tag estable por entorno, destinatario y evento y
 `onlyAlertOnce` reemplazan una notificación todavía visible al reintentar. Si
 falla el registro tras publicar, el reintento puede volver a alertar después de
 que el usuario haya descartado la notificación. No se afirma entrega exactamente
@@ -42,7 +46,9 @@ proveedor autorizado y validar el codec en Android, e instrumentar almacenamient
 reinicio, estética y navegación. Las operaciones de la interfaz son
 exclusivamente simuladas y no deben usarse con transporte de red en el hilo
 principal. La entrega de eventos queda bloqueada hasta un nuevo contrato;
-no se utiliza Gmail ni un canal de notificaciones productivo.
+no se utiliza Gmail ni un canal de notificaciones productivo. La visibilidad al
+abrir se vuelve a verificar contra el listado autorizado y, para administración,
+el detalle; no se envía la identidad del destinatario en el protocolo de eventos.
 No se deben utilizar datos reales ni el endpoint productivo para estas pruebas.
 
 Las pruebas Java sintéticas existentes para este candidato se pueden ejecutar sin
