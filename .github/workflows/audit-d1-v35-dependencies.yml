@@ -1,0 +1,176 @@
+name: QA D1 v35 - auditoria de dependencias solo lectura
+on:
+  push:
+    branches:
+      - 'backup/d1-v35-qa-20261223'
+    paths:
+      - '.github/workflows/audit-d1-v35-dependencies.yml'
+permissions:
+  contents: read
+jobs:
+  inspect-bindings:
+    if: github.ref == 'refs/heads/backup/d1-v35-qa-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Read only Worker and Pages bindings - no deploy, no SQL, no secrets in logs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          ACCOUNT_HASH = '08f3ee2a9b25a8956b9c7cf5b9a57535cf943e9cd6829493377f9cdec072120e'
+          import os,json,hashlib,re,urllib.request,urllib.parse,urllib.error,time,concurrent.futures,collections,sys
+          DB='c65aa70d-44c6-41cd-8b15-cae5a9eeee0c'
+          DB_NAME='via-traslados-v35-qa-db'
+          EXPECTED='via-traslados-api-v35-qa'
+          ACCOUNT=os.environ.get('CLOUDFLARE_ACCOUNT_ID','')
+          TOKEN=os.environ.get('CLOUDFLARE_API_TOKEN','')
+          class AuditError(Exception): pass
+          if not re.fullmatch('[0-9a-f]{32}',ACCOUNT) or hashlib.sha256(ACCOUNT.encode()).hexdigest()!=ACCOUNT_HASH or not TOKEN:
+              print('Credential/account guard failed');sys.exit(1)
+          BASE='https://api.cloudflare.com/client/v4/accounts/'+ACCOUNT
+          def get(path):
+              # All requests are GET; never log response body, binding values, credential or URL.
+              for attempt in range(3):
+                  try:
+                      req=urllib.request.Request(BASE+path,headers={'Authorization':'Bearer '+TOKEN,'Accept':'application/json'},method='GET')
+                      with urllib.request.urlopen(req,timeout=25) as response: body=json.load(response)
+                      if body.get('success') is not True: raise AuditError('api_error')
+                      return body
+                  except urllib.error.HTTPError as e:
+                      if e.code in (429,500,502,503,504) and attempt<2:time.sleep(2**attempt);continue
+                      raise AuditError('http_'+str(e.code)) from None
+                  except AuditError: raise
+                  except Exception:
+                      if attempt<2:time.sleep(2**attempt);continue
+                      raise AuditError('transport_or_format') from None
+          def segment(x):return urllib.parse.quote(str(x),safe='')
+          def list_pages(path,n):
+              out=[];seen=set()
+              for p in range(1,101):
+                  body=get(path+('?page='+str(p)+'&per_page='+str(n)))
+                  data=body.get('result')
+                  if not isinstance(data,list):raise AuditError('list_format')
+                  ids=tuple(str(x.get('name') or x.get('id')) for x in data)
+                  if ids and ids in seen:raise AuditError('pagination_repeat')
+                  seen.add(ids);out+=data
+                  m=body.get('result_info') or {};total=m.get('total_count');pages=m.get('total_pages')
+                  if isinstance(pages,int) and p>=pages:break
+                  if isinstance(total,int) and len(out)>=total:break
+                  if not data or (not m and len(data)<n):break
+                  if len(data)<n and not isinstance(total,int) and not isinstance(pages,int):break
+              else:raise AuditError('pagination_limit')
+              return out
+          def matches(x):
+              return isinstance(x,str) and (x.lower().replace('-','')==DB.replace('-','') or x==DB_NAME)
+          def audit_bindings(bindings):
+              if not isinstance(bindings,list):raise AuditError('bindings_not_array')
+              direct=[];services=set();ref=False
+              for b in bindings:
+                  if not isinstance(b,dict): raise AuditError('binding_format')
+                  if b.get('type')=='d1' and any(matches(b.get(k)) for k in ('id','database_id','database_name')):
+                      direct.append(str(b.get('name','unknown')))
+                  if b.get('type')=='service' and isinstance(b.get('service'),str):services.add(b['service'])
+                  if b.get('type')=='plain_text':
+                      value=b.get('text',b.get('value',''))
+                      if isinstance(value,str) and (EXPECTED in value or DB in value or DB_NAME in value):ref=True
+              return direct,services,ref
+          def clean_versions(x):
+              if not isinstance(x,dict):raise AuditError('version_format')
+              r=x.get('resources')
+              if not isinstance(r,dict):raise AuditError('version_resources_missing')
+              return audit_bindings(r.get('bindings',[]))
+          def audit_worker(name):
+              result={'name':name,'settings_ok':False,'active_ok':False,'active_versions':0,'settings_direct':[], 'version_direct':[], 'services':set(),'ref':False,'errors':[]}
+              path='/workers/scripts/'+segment(name)
+              try:
+                  config=get(path+'/settings').get('result')
+                  if not isinstance(config,dict) or 'bindings' not in config:raise AuditError('settings_bindings_missing')
+                  direct,svc,ref=audit_bindings(config['bindings'])
+                  result['settings_direct']=direct;result['services'].update(svc);result['ref']|=ref;result['settings_ok']=True
+              except AuditError as e:result['errors'].append('settings:'+str(e))
+              try:
+                  d=get(path+'/deployments').get('result')
+                  if not isinstance(d,dict) or not isinstance(d.get('deployments'),list):raise AuditError('deployments_format')
+                  deps=d['deployments']
+                  if deps:
+                      versions=deps[0].get('versions')
+                      if not isinstance(versions,list) or not versions:raise AuditError('active_versions_missing')
+                      for v in versions:
+                          version_id=v.get('version_id')
+                          if not isinstance(version_id,str) or not version_id:raise AuditError('active_version_id_missing')
+                          info=get(path+'/versions/'+segment(version_id)).get('result')
+                          direct,svc,ref=clean_versions(info)
+                          result['version_direct']+=direct;result['services'].update(svc);result['ref']|=ref;result['active_versions']+=1
+                  result['active_ok']=True
+              except AuditError as e:result['errors'].append('deployments_or_version:'+str(e))
+              return result
+          def main():
+              print('Read-only D1 binding audit started.',flush=True)
+              workers=set();legacy_ok=modern_ok=False;errors=[]
+              try:
+                  b=get('/workers/scripts')
+                  a=b.get('result')
+                  if not isinstance(a,list):raise AuditError('legacy_format')
+                  if any(not isinstance(x.get('id'),str) for x in a):raise AuditError('legacy_missing_name')
+                  legacy={x['id'] for x in a}
+                  info=b.get('result_info') or {}
+                  if isinstance(info.get('total_count'),int) and info['total_count']>len(legacy):raise AuditError('legacy_partial')
+                  workers.update(legacy);legacy_ok=True
+              except AuditError as e:errors.append('legacy_inventory:'+str(e))
+              try:
+                  a=list_pages('/workers/workers',50)
+                  if any(not isinstance(x.get('name'),str) for x in a):raise AuditError('modern_missing_name')
+                  modern={x['name'] for x in a}
+                  workers.update(modern);modern_ok=True
+              except AuditError as e:errors.append('modern_inventory:'+str(e))
+              if not workers:raise AuditError('no_worker_inventory')
+              # Fail closed on inventory below the previously observed dashboard population unless explained by Pages.
+              print('Worker inventory retrieved: '+str(len(workers)),flush=True)
+              with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
+                  rows=list(pool.map(audit_worker, sorted(workers)))
+              directs={r['name'] for r in rows if r['settings_direct'] or r['version_direct']}
+              active={r['name'] for r in rows if r['version_direct']}
+              indirect=set();frontier=set(directs)
+              while frontier:
+                  step={r['name'] for r in rows if r['services']&frontier}-(directs|indirect)
+                  indirect|=step;frontier=step
+              pages_count=0;pages_ok=False;pages_direct=pages_service=pages_ref=0;pages_envs=0
+              try:
+                  projects=list_pages('/pages/projects',10);pages_count=len(projects)
+                  for p in projects:
+                      configs=p.get('deployment_configs')
+                      if not isinstance(configs,dict):
+                          p=get('/pages/projects/'+segment(p['name'])).get('result');configs=p.get('deployment_configs')
+                      if not isinstance(configs,dict):raise AuditError('page_configs_missing')
+                      for env in ('production','preview'):
+                          cfg=configs.get(env)
+                          if not isinstance(cfg,dict):raise AuditError('page_environment_missing')
+                          pages_envs+=1
+                          dbs=cfg.get('d1_databases') or {}
+                          if not isinstance(dbs,dict):raise AuditError('pages_d1_format')
+                          if any(isinstance(b,dict) and any(matches(b.get(k)) for k in ('id','database_id','database_name')) for b in dbs.values()):pages_direct+=1
+                          svc=cfg.get('services') or {}
+                          if isinstance(svc,dict) and any(isinstance(b,dict) and b.get('service') in (directs|indirect) for b in svc.values()):pages_service+=1
+                          for b in (cfg.get('env_vars') or {}).values():
+                              if isinstance(b,dict) and b.get('type')=='plain_text' and isinstance(b.get('value'),str) and (EXPECTED in b['value'] or DB in b['value'] or DB_NAME in b['value']):
+                                  pages_ref+=1;break
+                  pages_ok=True
+              except AuditError as e:errors.append('pages:'+str(e))
+              errorcounts=collections.Counter(e for r in rows for e in r['errors'])
+              target=next((r for r in rows if r['name']==EXPECTED),None)
+              # Public job log contains aggregate counts and confirmation for the already known historical Worker.
+              summary={'workers_listed':len(workers),'legacy_inventory_ok':legacy_ok,'modern_inventory_ok':modern_ok,'inventory_agree':legacy==modern if legacy_ok and modern_ok else None,'worker_settings_checked':sum(r['settings_ok'] for r in rows),'worker_active_deployments_checked':sum(r['active_ok'] for r in rows),'active_versions_checked':sum(r['active_versions'] for r in rows),'direct_worker_matches':len(directs),'active_direct_worker_matches':len(active),'known_v35_worker_settings_match':bool(target and target['settings_direct']),'known_v35_worker_active_version_match':bool(target and target['version_direct']),'known_v35_binding_DB':bool(target and 'DB' in target['settings_direct']+target['version_direct']),'other_direct_workers':len(directs-{EXPECTED}),'indirect_service_binding_workers':len(indirect),'plain_text_worker_reference_count_excluding_direct':sum(r['ref'] and r['name'] not in directs for r in rows),'pages_projects_listed':pages_count,'pages_inventory_and_configs_ok':pages_ok,'pages_environments_checked':pages_envs,'pages_direct_match_environments':pages_direct,'pages_service_match_environments':pages_service,'pages_plain_text_reference_environments':pages_ref,'inventory_errors':errors,'worker_error_counts':dict(errorcounts)}
+              print('AUDIT_SUMMARY='+json.dumps(summary,sort_keys=True),flush=True)
+              if not (legacy_ok or modern_ok) or (legacy_ok and modern_ok and legacy!=modern) or not pages_ok or not all(r['settings_ok'] and r['active_ok'] for r in rows) or not target or not (target['settings_direct'] or target['version_direct']):
+                  print('AUDIT_INCOMPLETE: retain database until gaps reviewed',flush=True);sys.exit(2)
+              print('AUDIT_COMPLETE: current bindings and active Worker versions checked; no mutation performed.',flush=True)
+              if len(directs-{EXPECTED}) or indirect or pages_direct or pages_service or pages_ref or summary['plain_text_worker_reference_count_excluding_direct']:
+                  print('Additional dependencies or references require individual review before retirement.')
+          try:main()
+          except AuditError as e:print('AUDIT_STOPPED: '+str(e),flush=True);sys.exit(2)
+          except Exception:print('AUDIT_STOPPED: unexpected error details suppressed',flush=True);sys.exit(2)
+          PY
