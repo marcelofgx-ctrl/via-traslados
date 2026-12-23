@@ -28,10 +28,12 @@ with sync_playwright() as pw:
   for index, duration in enumerate(('2 h', '4 h', '8 h')):
    page.locator('#pills button').nth(index).click()
    check(page.locator('#durationResult').inner_text() == duration, 'hourly duration')
+   check(page.evaluate("payload().mobilityMode") == 'hours' and page.evaluate("payload().requestedDurationMinutes") == (120,240,480)[index], 'hourly payload')
   page.locator('[data-mode=day]').click()
   for index, duration in enumerate(('4 h', '8 h')):
    page.locator('#pills button').nth(index).click()
    check(page.locator('#durationResult').inner_text() == duration, 'day duration')
+   check(page.evaluate("payload().mobilityMode") == 'day' and page.evaluate("payload().requestedDurationMinutes") == (240,480)[index], 'day payload')
   page.locator('[data-mode=custom]').click()
   page.evaluate("""() => {
     const date=document.querySelector('#date').value;
@@ -85,6 +87,7 @@ with sync_playwright() as pw:
         if(window.behavior==='hold') await new Promise(resolve=>window.release=resolve);
         if(window.behavior==='invalid') return new Response('{}',{status:201});
         if(window.behavior==='badReplay') return new Response(JSON.stringify({id:'QA-123',status:'requested',serviceType:'hourly'}),{status:200});
+        if(window.behavior==='badStatus') return new Response(JSON.stringify({id:'QA-123',status:'unrecognized',serviceType:'hourly',replayed:true}),{status:200});
         const status=window.behavior==='hold'?window.replyStatus:(Number(window.behavior)||201);
         const data={id:'QA-123',status:status===200?'quoted':'requested',serviceType:'hourly'};
         if(status===200)data.replayed=true;
@@ -94,7 +97,7 @@ with sync_playwright() as pw:
   }""")
   page.locator('#simulate').click()
   check('sesión' in page.locator('#result').inner_text() and page.evaluate('calls.length') == 0, 'missing session')
-  for behavior, expected in (('400', 'Revisá'), ('401', 'sesión'), ('403', 'permiso'), ('409', 'conflicto'), ('500', 'confirmar'), ('invalid', 'verificable'), ('badReplay', 'verificable'), ('network', 'confirmar')):
+  for behavior, expected in (('400', 'Revisá'), ('401', 'sesión'), ('403', 'permiso'), ('409', 'conflicto'), ('500', 'confirmar'), ('invalid', 'verificable'), ('badReplay', 'verificable'), ('badStatus', 'verificable'), ('network', 'confirmar')):
    page.evaluate('(value)=>window.behavior=value', behavior)
    page.locator('#simulate').click()
    page.wait_for_function("(text)=>document.querySelector('#result').textContent.includes(text)", arg=expected)
@@ -105,6 +108,8 @@ with sync_playwright() as pw:
   body = calls[0]['body']
   check(calls[0]['path'] == '/api/requests' and calls[0]['method'] == 'POST', 'documented endpoint')
   check(body['requestedDurationMinutes'] == 90 and body['serviceType'] == 'hourly', 'overnight payload')
+  check(body['mobilityMode'] == 'custom', 'custom mode included in payload')
+  check(page.locator('#origin').get_attribute('maxlength') == '200', 'pickup length limited')
   check(body['passengers'] == 1 and body['bags'] == 4 and body['itineraryNotes'] == 'Itinerario sintético', 'payload details')
   check('destination' not in body and 'email' not in body, 'no fabricated destination or identity')
   page.evaluate("""() => {
@@ -176,32 +181,20 @@ with sync_playwright() as pw:
  page.locator('#origin').fill('Nuevo origen sintético'); page.locator('#next2').click()
  page.locator('#simulate').click()
  check(page.evaluate('calls.length') == 0, 'reload cannot silently create a new UUID')
- page.locator('#reconcile').click()
- page.wait_for_function("document.querySelector('#result').textContent.includes('pendiente')")
- check(page.evaluate('localStorage.length') == 1, 'unresolved reconciliation keeps protection')
- page.evaluate("""() => {
-  window.savedReconcile=window.viaMobilityQA.reconcileAttempt;
-  window.savedTimeout=window.setTimeout;
-  window.setTimeout=(fn,ms,...args)=>window.savedTimeout(fn,ms===15000?10:ms,...args);
-  window.viaMobilityQA.reconcileAttempt=({signal})=>new Promise((_,reject)=>signal.addEventListener('abort',()=>{window.reconcileAborted=true;reject(Error('timeout'))}));
- }""")
- page.locator('#reconcile').click()
- page.wait_for_function('window.reconcileAborted===true')
- page.wait_for_function("!document.querySelector('#reconcile').disabled")
- check(page.evaluate('localStorage.length') == 1, 'reconciliation timeout retains marker and releases UI')
- page.evaluate("window.viaMobilityQA.reconcileAttempt=window.savedReconcile;window.setTimeout=window.savedTimeout")
+ check(page.evaluate('localStorage.length') == 1, 'reload retains unresolved protection')
+ check(page.locator('#reconcile').count() == 0, 'no invented reconciliation endpoint')
  page.evaluate("(other)=>{window.session=other;window.notifySession()}", other)
  page.locator('#openMobility').click(); page.locator('#next1').click()
  page.locator('#origin').fill('Origen de otra sesión'); page.locator('#next2').click()
- check(page.locator('#reconcile').is_hidden(), 'other session cannot reconcile original attempt')
  page.locator('#simulate').click()
  check(page.evaluate('calls.length') == 0, 'other session cannot resend uncertain attempt')
  page.evaluate("(owner)=>{window.session=owner;window.notifySession();window.resolved=true}", owner)
  page.locator('#openMobility').click(); page.locator('#next1').click()
  page.locator('#origin').fill('Origen reconciliado'); page.locator('#next2').click()
- page.locator('#reconcile').click()
- page.wait_for_function("document.querySelector('#result').textContent.includes('revisado')")
- check(page.evaluate('localStorage.length') == 0, 'only explicit confirmed reconciliation clears marker')
+ page.locator('#simulate').click()
+ check(page.evaluate('calls.length') == 0 and page.evaluate('localStorage.length') == 1, 'returning session and invented adapter cannot clear marker')
+ # Reset synthetic storage solely to exercise a separate in-flight session test.
+ page.evaluate('localStorage.clear()')
  page.evaluate("window.behavior='hold'")
  page.locator('#simulate').click()
  check(page.evaluate('calls[0].requestId') != request_id, 'new UUID only after reconciliation')
@@ -210,22 +203,6 @@ with sync_playwright() as pw:
  page.evaluate('window.release()')
  page.wait_for_timeout(50)
  check(page.locator('#receipt').inner_text() == '' and page.evaluate('localStorage.length') == 1, 'late response cannot leak or clear pending attempt')
- component = (p / 'owner-component.js').read_text(encoding='utf-8')
- result = page.evaluate("""async source => {
-  const module=await import(URL.createObjectURL(new Blob([source],{type:'text/javascript'})));
-  const host=document.createElement('section'); document.body.append(host);
-  let allowed=false, count=0, notify;
-  const adapter={getSessionKey:()=>window.session,subscribeSessionChanges:callback=>{notify=callback},load:async()=>({}),present:()=>'<img src=x>',canAccept:()=>allowed,accept:async()=>{count++}};
-  const view=module.createOwnerComponent(host,adapter,{accept:'Accept',pending:'Wait',checkStatus:'Review',error:'Error'});
-  await view.load(); const blocked=host.querySelector('button').disabled;
-  const safe=host.querySelector('p').textContent==='<img src=x>'&&!host.querySelector('img');
-  allowed=true; await view.load(); host.querySelector('button').click();
-  await new Promise(resolve=>setTimeout(resolve,0));
-  const accepted=count===1&&host.querySelector('button').disabled;
-  notify(); const cleared=host.querySelector('p').textContent===''&&host.querySelector('button').disabled;
-  view.destroy(); return blocked&&safe&&accepted&&cleared&&host.childElementCount===0;
- }""", component)
- check(result, 'disconnected owner component is opt-in and renders text safely')
  context.close()
  context = browser.new_context()
  page = context.new_page()
@@ -259,10 +236,53 @@ with sync_playwright() as pw:
  page.wait_for_function("document.querySelector('#result').textContent.includes('dispositivo')")
  check(page.evaluate('calls') == 0, 'unavailable persistence fails closed before dispatch')
  context.close()
+ for state in ('requested','quoted','accepted','confirmed','cancelled'):
+  context = browser.new_context()
+  page = context.new_page()
+  page.route('**/*', lambda route: route.fulfill(status=200, content_type='text/html', body=(p / 'index.html').read_text(encoding='utf-8')) if route.request.url == 'http://localhost/qa' else route.abort())
+  page.goto('http://localhost/qa')
+  page.evaluate("""state => {
+   const key=crypto.randomUUID(); window.requests=[]; window.state=state;
+   window.viaMobilityQA={getSessionKey:()=>key,subscribeSessionChanges:()=>{},withAttemptLock:async callback=>callback(),isAuthenticated:async()=>true,
+    request:async(path,options)=>{requests.push(JSON.parse(options.body));if(requests.length===1)throw Error('uncertain');return new Response(JSON.stringify({id:'QA-replay',status:window.state,serviceType:'hourly',replayed:true}),{status:200})}};
+  }""",state)
+  page.locator('#openMobility').click(); page.locator('#next1').click()
+  page.locator('#origin').fill('Origen sintético'); page.locator('#next2').click()
+  page.locator('#simulate').click()
+  page.wait_for_function("document.querySelector('#result').textContent.includes('confirmar')")
+  page.locator('#simulate').click()
+  page.wait_for_function("document.querySelector('#result').textContent.includes('ya existe')")
+  check(page.evaluate('requests.length===2 && requests[0].requestId===requests[1].requestId') and 'QA-replay' in page.locator('#receipt').inner_text(), 'documented replay state '+state)
+  context.close()
+ context = browser.new_context()
+ page = context.new_page()
+ page.route('**/*', lambda route: route.fulfill(status=200, content_type='text/html', body=(p / 'index.html').read_text(encoding='utf-8')) if route.request.url == 'http://localhost/qa' else route.abort())
+ page.goto('http://localhost/qa')
+ page.evaluate("""() => {
+  const key=crypto.randomUUID(); window.requests=[];
+  window.viaMobilityQA={getSessionKey:()=>key,subscribeSessionChanges:()=>{},withAttemptLock:async callback=>callback(),isAuthenticated:async()=>true,
+   request:async(path,options)=>{requests.push(JSON.parse(options.body));throw Error('uncertain')}};
+ }""")
+ page.locator('#openMobility').click(); page.locator('#pills button').nth(1).click()
+ page.locator('#next1').click();page.locator('#origin').fill('Origen sintético');page.locator('#next2').click()
+ page.locator('#simulate').click();page.wait_for_function("document.querySelector('#result').textContent.includes('confirmar')")
+ page.locator('#back').click();page.locator('#back').click();page.locator('[data-mode=day]').click()
+ page.locator('#next1').click();page.locator('#next2').click();page.locator('#simulate').click()
+ check(page.evaluate('requests.length===1 && requests[0].requestedDurationMinutes===240 && requests[0].mobilityMode==="hours"'), 'changing mode with same duration cannot resend uncertain request')
+ page.locator('#back').click();page.locator('#back').click();page.locator('[data-mode=hours]').click()
+ page.locator('#pills button').nth(1).click();page.locator('#next1').click();page.locator('#next2').click();page.locator('#simulate').click()
+ page.wait_for_function("requests.length===2")
+ check(page.evaluate('requests[0].requestId===requests[1].requestId && requests[1].mobilityMode==="hours"'), 'identical intent replay keeps UUID and mode')
+ context.close()
  class Handler(BaseHTTPRequestHandler):
   def do_GET(self):
-   data = (p / 'index.html').read_bytes()
-   self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.end_headers(); self.wfile.write(data)
+   if self.path == '/owner-component.js':
+    data=(p / 'owner-component.js').read_bytes(); content_type='text/javascript'
+   elif self.path.startswith('/api/requests/'):
+    data=json.dumps({'id':'<img src=x>','status':'quoted','serviceType':'hourly','origin':'Origen sintético','destination':None,'date':'2027-01-02','time':'10:00','passengers':1,'bags':0,'mobilityMode':'hours','requestedDurationMinutes':120,'itineraryNotes':'','price':500,'assigned':None,'quote':{'price_uyu':500,'included_duration_minutes':120,'included_km':None,'extra_time_terms':'','extra_km_terms':'','quote_notes':'QA'}}).encode(); content_type='application/json'
+   else:
+    data=(p / 'index.html').read_bytes(); content_type='text/html; charset=utf-8'
+   self.send_response(200); self.send_header('Content-Type', content_type); self.end_headers(); self.wfile.write(data)
   def do_POST(self):
    self.server.received.append((self.path, json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
    data = json.dumps({'id': '<img src=x>', 'status': 'requested', 'serviceType': 'hourly'}).encode()
@@ -291,6 +311,9 @@ with sync_playwright() as pw:
   check(len(server.received) == 1 and server.received[0][0] == '/api/requests', 'real HTTP to local synthetic server')
   check(server.received[0][1]['origin'] == 'Origen sintético', 'local HTTP payload')
   check(page.locator('#receipt').inner_text().endswith('<img src=x>') and page.locator('#receipt img').count() == 0, 'response identifier rendered as text')
+  page.locator('#ownerOpen').click()
+  page.wait_for_function("document.querySelector('#ownerView').textContent.includes('Cotizada')")
+  check('QA' in page.locator('#ownerView').inner_text(), 'owner component integrated after successful creation')
   context.close()
  finally:
   server.shutdown(); server.server_close(); thread.join()
