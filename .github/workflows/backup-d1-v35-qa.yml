@@ -1,0 +1,151 @@
+name: QA D1 v35 - respaldo cifrado exclusivo
+on:
+  push:
+    branches:
+      - 'backup/d1-v35-qa-20261223'
+    paths:
+      - '.github/workflows/backup-d1-v35-qa.yml'
+permissions:
+  contents: read
+jobs:
+  export-encrypt-verify:
+    if: github.ref == 'refs/heads/backup/d1-v35-qa-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Native QA-only export, verify SQLite, encrypt before upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          CERTIFICATE = "-----BEGIN CERTIFICATE-----\nMIIELTCCApWgAwIBAgIUIFWS7dw5xaealYlIqgQ71PMt/jkwDQYJKoZIhvcNAQEL\nBQAwJjEkMCIGA1UEAwwbVmlhIFRyYXNsYWRvcyBEMSB2MzUgYmFja3VwMB4XDTI2\nMTIyMzExMDgyMloXDTM2MTIyMDExMDgyMlowJjEkMCIGA1UEAwwbVmlhIFRyYXNs\nYWRvcyBEMSB2MzUgYmFja3VwMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKC\nAYEAsrEPbj4k3WgBtf9H5RncuYUccdDjuojizy1HQH7A9IUu5P9jrEe9OZgLABhi\nGhG5iw/FONxApFmg++w22ruUuuDKqKV3sO++t9OFJ4DD+ZJZvHhvDXwiXaXyVvsh\n1Fp4OLjrC4sgHKtCevKyfrKTJ2awSijq7hKRzS9qDvchO3fmpchUNRJuVbWNScMX\nUSQ+2DIxN7mftU36IRQuhUECpEnpANp69k4ZxW5QrLvvtJzP9HRtfGdymKaskdVY\nYdTEKk7R+krnCb1gUJFeVQ2Ebp6lHJtqjhOwUKw9nGuQ5tpYhfRTi4KVEx9/sOAD\nNLaPNK0cLSl3QTYk5u02L96WirpECRA8aQlxtkkqmY7PCLs3kGO1o9m1fFHT6pps\nE37cO7PgZKHYAZmS1p4ruMrGSnSTYnBrdX71eIq0IAtDXUSN/qOTxRgORIbIzt+m\n0+Bu6EVpO7zH8W6wbWqJDVLFiCaRAfr+IPxgNi1A6mVEP1+TQ2dPjnLUaZuV3UrC\nLE/RAgMBAAGjUzBRMB0GA1UdDgQWBBRNTBmdRPT+v824hOb74X8I1dHQtzAfBgNV\nHSMEGDAWgBRNTBmdRPT+v824hOb74X8I1dHQtzAPBgNVHRMBAf8EBTADAQH/MA0G\nCSqGSIb3DQEBCwUAA4IBgQBrqwGn5hIJkwPrMsAc+Qc07Y8lJVYuP/qPHnD5mFMP\ntVhBNRHay1A+pNfpG6yqgQlzH5Hbd+eOPBnWeiL5/4qdwb8UKYKjsn5IPPVfqBJT\nJtT+nQ7vtdan67AXElNxUjlbFsLS8iqevcQUUY3g0mUI95npjaE+xGrsoURNYm0N\nug8LTe0MQj+5u5wYW+mWaowVbnvIDoJ3/hApsjLg1iPiQaPigW+UDgBFM+sO+MUC\n114Ih+Sy6j0n4GU3iLmpcUGV4IOwtkA5XACynT6zhD30K634WbJwo2y+WMY7UzV8\n2q6mvkk9264WX1AYHxsL6/qBgW2BGs3jSFfx3UQLgcEKID+Ixwm3bINSvoFSbIWF\nlPESpyAXs+KynuvlxJPcXqmzkCpEMY8ArcQhcoW1OGvnP9/vEvKJO7zM+13nV7SH\nTe46yEFxpfn/CNdHeMq1zleRzf+ou+MUtqK4WudNh7lw/wUvcDaHDxufRdAvqwpb\nt/cPXg6UxOCwixBZeEgO1XM=\n-----END CERTIFICATE-----\n"
+          import hashlib, json, os, pathlib, re, sqlite3, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+          
+          DB_ID = 'c65aa70d-44c6-41cd-8b15-cae5a9eeee0c'
+          DB_NAME = 'via-traslados-v35-qa-db'
+          ACCOUNT = os.environ.get('CLOUDFLARE_ACCOUNT_ID','')
+          ACCOUNT_HASH = '08f3ee2a9b25a8956b9c7cf5b9a57535cf943e9cd6829493377f9cdec072120e'
+          class SafeFailure(Exception): pass
+          stage = 'credential guard'
+          work = pathlib.Path(os.environ['RUNNER_TEMP']) / 'via-v35-d1-private'
+          out = pathlib.Path(os.environ['RUNNER_TEMP']) / 'via-v35-d1-encrypted'
+          os.umask(0o077)
+          work.mkdir(mode=0o700)
+          out.mkdir(mode=0o700)
+          cert = work / 'recipient.pem'
+          cert.write_text(CERTIFICATE, encoding='ascii')
+          
+          def api(suffix='', payload=None):
+              url = 'https://api.cloudflare.com/client/v4/accounts/' + ACCOUNT + '/d1/database/' + DB_ID + suffix
+              headers = {'Authorization': 'Bearer ' + os.environ['CLOUDFLARE_API_TOKEN'], 'Content-Type': 'application/json'}
+              req = urllib.request.Request(url, data=None if payload is None else json.dumps(payload).encode(), headers=headers, method='GET' if payload is None else 'POST')
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as response:
+                      data = json.load(response)
+              except urllib.error.HTTPError as e:
+                  raise SafeFailure('Cloudflare HTTP ' + str(e.code)) from None
+              if data.get('success') is not True:
+                  codes = [str(x.get('code')) for x in data.get('errors', []) if isinstance(x.get('code'), int)]
+                  raise SafeFailure('Cloudflare rejected request (codes: ' + ','.join(codes) + ')')
+              return data['result']
+          
+          def query(sql):
+              result = api('/query', {'sql': sql})
+              if not isinstance(result, list) or len(result) != 1 or result[0].get('success') is not True:
+                  raise SafeFailure('Read-only query failed')
+              return result[0]['results']
+          
+          schema_sql = "SELECT type,name FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND type IN ('table','index','view','trigger') ORDER BY type,name"
+          def qi(name): return '"' + name.replace('"', '""') + '"'
+          def source_snapshot():
+              objects = [(x['type'], x['name']) for x in query(schema_sql)]
+              tables = [n for t,n in objects if t == 'table']
+              if not 20 <= len(tables) <= 40:
+                  raise SafeFailure('Unexpected historical schema table count')
+              counts = {n:int(query('SELECT COUNT(*) AS n FROM '+qi(n))[0]['n']) for n in tables}
+              return {'objects': [list(x) for x in objects], 'counts': counts}
+          
+          def local_snapshot(conn):
+              objects = [list(x) for x in conn.execute(schema_sql)]
+              counts = {n:conn.execute('SELECT COUNT(*) FROM '+qi(n)).fetchone()[0] for t,n in objects if t == 'table'}
+              return {'objects': objects, 'counts': counts}
+          
+          try:
+              if not re.fullmatch('[0-9a-f]{32}', ACCOUNT) or hashlib.sha256(ACCOUNT.encode()).hexdigest() != ACCOUNT_HASH or not os.environ.get('CLOUDFLARE_API_TOKEN'):
+                  raise SafeFailure('Expected existing credential or account not available')
+              stage = 'target verification'
+              meta = api()
+              if meta.get('name') != DB_NAME or meta.get('uuid', meta.get('id')) != DB_ID:
+                  raise SafeFailure('Database identity mismatch; nothing exported')
+              print('QA database identity verified.')
+              stage = 'source inventory (read-only)'
+              before = source_snapshot()
+              stage = 'native SQL export'
+              payload = {'output_format':'polling','dump_options':{'compatibility':'d1','no_schema':False,'no_data':False}}
+              deadline = time.monotonic() + 180
+              while True:
+                  result = api('/export', payload)
+                  status = result.get('status')
+                  if status == 'complete' and result.get('success', True):
+                      signed_url = result['result']['signed_url']
+                      if urllib.parse.urlsplit(signed_url).scheme != 'https':
+                          raise SafeFailure('Non-HTTPS export URL rejected')
+                      break
+                  if status != 'active' or not result.get('at_bookmark') or time.monotonic() > deadline:
+                      raise SafeFailure('Native export incomplete or unsuccessful')
+                  payload['current_bookmark'] = result['at_bookmark']
+                  time.sleep(1)
+              stage = 'private download'
+              sql = work / 'backup.sql'
+              with urllib.request.urlopen(signed_url, timeout=60) as response, sql.open('wb') as f:
+                  while chunk := response.read(65536):
+                      f.write(chunk)
+                      if f.tell() > 10 * 1024 * 1024:
+                          raise SafeFailure('Unexpected export size')
+              if sql.stat().st_size <= 0:
+                  raise SafeFailure('Empty export')
+              stage = 'post-export inventory'
+              after = source_snapshot()
+              if before != after:
+                  raise SafeFailure('Source changed during export; no verified backup')
+              stage = 'local SQLite restoration'
+              conn = sqlite3.connect(':memory:')
+              conn.executescript(sql.read_text(encoding='utf-8-sig'))
+              restored = local_snapshot(conn)
+              if restored != before:
+                  raise SafeFailure('Schema objects or row counts do not match source')
+              if conn.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+                  raise SafeFailure('SQLite integrity check failed')
+              fk_violations = len(conn.execute('PRAGMA foreign_key_check').fetchall())
+              conn.close()
+              manifest = work / 'verification.json'
+              manifest.write_text(json.dumps({'database_id':DB_ID,'database_name':DB_NAME,'utc':time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),'sha256_sql':hashlib.sha256(sql.read_bytes()).hexdigest(),'source_and_restored':before,'integrity_check':'ok','foreign_key_violations':fk_violations}, ensure_ascii=True, indent=2), encoding='utf-8')
+              stage = 'authenticated encryption'
+              for src, filename in [(sql,'D1_v35_QA_respaldo.cms'),(manifest,'D1_v35_QA_verificacion.cms')]:
+                  dest = out / filename
+                  r = subprocess.run(['openssl','cms','-encrypt','-binary','-in',str(src),'-outform','DER','-out',str(dest),'-aes-256-gcm','-recip',str(cert),'-keyopt','rsa_padding_mode:oaep','-keyopt','rsa_oaep_md:sha256'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                  if r.returncode or not dest.is_file() or not dest.stat().st_size:
+                      raise SafeFailure('Authenticated encryption unsuccessful')
+              print('Native export restored; schema and all table counts match, SQLite integrity_check OK. Only encrypted files will be uploaded.')
+          except SafeFailure as e:
+              print('Stopped at ' + stage + ': ' + str(e), file=sys.stderr)
+              sys.exit(1)
+          except Exception:
+              print('Stopped at ' + stage + ': unexpected error (details intentionally suppressed).', file=sys.stderr)
+              sys.exit(1)
+          finally:
+              import shutil
+              shutil.rmtree(work, ignore_errors=True)
+          PY
+      - name: Upload encrypted backup only (short retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: d1-v35-qa-encrypted
+          path: |
+            ${{ runner.temp }}/via-v35-d1-encrypted/D1_v35_QA_respaldo.cms
+            ${{ runner.temp }}/via-v35-d1-encrypted/D1_v35_QA_verificacion.cms
+          retention-days: 3
+          if-no-files-found: error
