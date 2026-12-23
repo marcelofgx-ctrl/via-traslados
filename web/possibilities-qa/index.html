@@ -135,6 +135,7 @@ header{border-bottom-color:#82bcb153}
 <section id="flow" hidden>
 <button class="back" id="back" type="button"><span aria-hidden="true">‹</span><span data-i="back">Volver</span></button>
 <div class="formhead"><div class="eyebrow" data-i="mobility">Movilidad personalizada</div><h1 id="stepTitle">Planificá tu tiempo</h1><p id="stepSub"></p></div>
+<button class="cta" id="recoverIntent" type="button" data-i="recoverIntent" hidden>Consultar intento pendiente QA</button><p class="alert" id="recoveryStatus" role="status" aria-live="polite"></p>
 <div class="progress" aria-hidden="true"><i></i><i></i><i></i></div>
 <form id="form" novalidate>
 <div class="panel" id="step1">
@@ -172,8 +173,11 @@ Object.assign(dictionaries.pt,{invalid:'Escolha uma faixa entre 24 horas e 366 d
 Object.assign(dictionaries.es,{ownerOpen:'Ver solicitud QA'});
 Object.assign(dictionaries.en,{ownerOpen:'View QA request'});
 Object.assign(dictionaries.pt,{ownerOpen:'Ver solicitação QA'});
+Object.assign(dictionaries.es,{recoverIntent:'Consultar intento pendiente QA',recoveryPending:'Consultando intento…',recoveryNotFound:'No se encontró la solicitud; podría seguir en proceso. El envío permanece bloqueado.',recoveryError:'No se pudo verificar el intento. El envío permanece bloqueado.'});
+Object.assign(dictionaries.en,{recoverIntent:'Check pending QA attempt',recoveryPending:'Checking attempt…',recoveryNotFound:'Request not found; it may still be processing. Sending remains blocked.',recoveryError:'The attempt could not be verified. Sending remains blocked.'});
+Object.assign(dictionaries.pt,{recoverIntent:'Consultar tentativa pendente QA',recoveryPending:'Consultando tentativa…',recoveryNotFound:'Solicitação não encontrada; ela ainda pode estar em processamento. O envio permanece bloqueado.',recoveryError:'Não foi possível verificar a tentativa. O envio permanece bloqueado.'});
 const $=id=>document.getElementById(id), zone='America/Montevideo', locales={es:'es-UY',en:'en-GB',pt:'pt-BR'};
-let lang='es',mode='hours',hours=2,step=0,submitted=false,sending=false,resultKey='',attempt=null,receipt='',sessionVersion=0,subscribedAdapter=null;
+let lang='es',mode='hours',hours=2,step=0,submitted=false,sending=false,resultKey='',attempt=null,receipt='',sessionVersion=0,subscribedAdapter=null,recovered=false,recoveryKey='';
 const t=k=>dictionaries[lang][k], MIN=60000;
 const isoDay=d=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).map(p=>[p.type,p.value]));return parts.year+'-'+parts.month+'-'+parts.day};
 const hm=d=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);
@@ -194,7 +198,7 @@ function renderPills(){const p=$('pills');p.replaceChildren();for(const h of (mo
 function windowData(){const start=localEpoch($('date').value,$('start').value);const end=mode==='custom'?localEpoch($('endDate').value,$('end').value):start+hours*60*MIN;const duration=(end-start)/MIN,now=Date.now();return {start,end,duration,valid:Number.isFinite(start)&&Number.isFinite(end)&&start>=now+86400000&&start<=now+366*86400000&&duration>=60&&duration<=1440&&duration%30===0}}
 function humanDuration(m){let h=Math.floor(m/60),r=m%60;return h+' h'+(r?' '+r+' min':'')}
 function calculate(){const x=windowData();$('durationResult').textContent=x.valid?humanDuration(x.duration):'—';$('finishResult').textContent=x.valid?formatTime(new Date(x.end))+(isoDay(new Date(x.end))!==$('date').value?' · '+dateDisplay(new Date(x.end)):''):'—';$('error1').textContent=x.valid?'':t('invalid');$('next1').disabled=!x.valid}
-function switchStep(n){if(sending)return;step=n;$('home').hidden=n!==0;$('flow').hidden=n===0;for(let i=1;i<=3;i++)$('step'+i).hidden=i!==n;document.querySelectorAll('.progress i').forEach((e,i)=>e.classList.toggle('active',i<n));if(n>0){$('stepTitle').textContent=t('s'+n);$('stepSub').textContent=t('sub'+n)}if(n===3)review();window.scrollTo({top:0,behavior:'instant'})}
+function switchStep(n){if(sending)return;step=n;$('home').hidden=n!==0;$('flow').hidden=n===0;for(let i=1;i<=3;i++)$('step'+i).hidden=i!==n;document.querySelectorAll('.progress i').forEach((e,i)=>e.classList.toggle('active',i<n));if(n>0){$('stepTitle').textContent=t('s'+n);$('stepSub').textContent=t('sub'+n)}if(n===3)review();renderRecovery();window.scrollTo({top:0,behavior:'instant'})}
 function payload(){const p={serviceType:'hourly',mobilityMode:mode,origin:$('origin').value.trim(),date:$('date').value,time:$('start').value,requestedDurationMinutes:windowData().duration,passengers:Number($('passengers').value),bags:Number($('bags').value)};const notes=$('notes').value.trim();if(notes)p.itineraryNotes=notes;return p}
 async function bounded(work,controller){let timer;try{return await Promise.race([work(),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('timeout'))},15000)})])}finally{clearTimeout(timer)}}
 const markerKey='via-mobility-qa-pending-v1', uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -203,11 +207,13 @@ function writeMarker(m){try{localStorage.setItem(markerKey,JSON.stringify(m));re
 function clearMarker(m){const current=readMarker();if(!current||current.owner!==m.owner||current.requestId!==m.requestId)return false;try{localStorage.removeItem(markerKey);return readMarker()===null}catch(_){return false}}
 function configured(a){return a&&['getSessionKey','subscribeSessionChanges','withAttemptLock','isAuthenticated','request'].every(k=>typeof a[k]==='function')}
 function sessionKey(a){try{const key=a.getSessionKey();return typeof key==='string'&&uuid.test(key)?key:null}catch(_){return null}}
+function recoveryEnabled(a){return configured(a)&&a.capabilities?.mobilityIntentLookup===true}
+function renderRecovery(){const a=window.viaMobilityQA,m=recoveryEnabled(a)?readMarker():null;$('recoverIntent').hidden=!(m&&m.owner===sessionKey(a));$('recoverIntent').disabled=sending;$('recoveryStatus').textContent=recoveryKey?t(recoveryKey):''}
 let ownerComponent=null;
-function sessionChanged(){sessionVersion++;attempt=null;receipt='';submitted=false;sending=false;resultKey='session';if(ownerComponent)ownerComponent.destroy();ownerComponent=null;$('ownerView').replaceChildren();$('ownerOpen').hidden=true;$('form').reset();mode='hours';hours=2;dateChanged();setMode('hours');$('result').textContent='';$('receipt').textContent='';$('summary').replaceChildren();switchStep(0)}
+function sessionChanged(){sessionVersion++;attempt=null;receipt='';recovered=false;recoveryKey='';submitted=false;sending=false;resultKey='session';if(ownerComponent)ownerComponent.destroy();ownerComponent=null;$('ownerView').replaceChildren();$('ownerOpen').hidden=true;$('form').reset();mode='hours';hours=2;dateChanged();setMode('hours');$('result').textContent='';$('receipt').textContent='';$('summary').replaceChildren();switchStep(0)}
 function subscribe(a){if(subscribedAdapter===a)return true;try{a.subscribeSessionChanges(sessionChanged);subscribedAdapter=a;return true}catch(_){return false}}
-function review(){const x=windowData(),list=$('summary');list.replaceChildren();const rows=[[t('modality'),t(mode)],[t('window'),dateDisplay(new Date(x.start))+' · '+hm(new Date(x.start))+' → '+dateDisplay(new Date(x.end))+' · '+hm(new Date(x.end))],[t('duration'),humanDuration(x.duration)],[t('pickup'),$('origin').value.trim()],[t('passengers')+' / '+t('bags'),$('passengers').value+' / '+$('bags').value],[t('itinerary'),$('notes').value.trim()||t('none')]];for(const [key,val] of rows){const d=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=val;d.append(dt,dd);list.append(d)}if(attempt&&attempt.signature!==JSON.stringify(payload())){submitted=false;receipt='';resultKey='';if(ownerComponent)ownerComponent.destroy();ownerComponent=null;$('ownerView').replaceChildren()}const adapter=window.viaMobilityQA,marker=configured(adapter)?readMarker():null,owner=configured(adapter)?sessionKey(adapter):null;if(marker===undefined)resultKey='storage';else if(marker&&(!attempt||marker.owner!==owner||attempt.signature!==JSON.stringify(payload())))resultKey='uncertain';$('result').textContent=t(resultKey||(!configured(adapter)?'unconfigured':''))||'';$('receipt').textContent=receipt?t('reference')+': '+receipt:'';$('ownerOpen').hidden=!receipt;$('simulate').disabled=submitted||sending;$('back').disabled=sending}
-function setLanguage(l){lang=l;document.documentElement.lang=l;document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===l)));document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));$('origin').placeholder=t('pickph');$('notes').placeholder=t('noteph');if(step){$('stepTitle').textContent=t('s'+step);$('stepSub').textContent=t('sub'+step)}if(step===3)review();if(ownerComponent)ownerComponent.setLanguage(l);dayRail();renderPills();calculate()}
+function review(){const x=windowData(),list=$('summary');list.replaceChildren();const rows=[[t('modality'),t(mode)],[t('window'),dateDisplay(new Date(x.start))+' · '+hm(new Date(x.start))+' → '+dateDisplay(new Date(x.end))+' · '+hm(new Date(x.end))],[t('duration'),humanDuration(x.duration)],[t('pickup'),$('origin').value.trim()],[t('passengers')+' / '+t('bags'),$('passengers').value+' / '+$('bags').value],[t('itinerary'),$('notes').value.trim()||t('none')]];for(const [key,val] of rows){const d=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=val;d.append(dt,dd);list.append(d)}if(recovered)list.replaceChildren();if(attempt&&attempt.signature!==JSON.stringify(payload())){submitted=false;receipt='';resultKey='';if(ownerComponent)ownerComponent.destroy();ownerComponent=null;$('ownerView').replaceChildren()}const adapter=window.viaMobilityQA,marker=configured(adapter)?readMarker():null,owner=configured(adapter)?sessionKey(adapter):null;if(marker===undefined)resultKey='storage';else if(marker&&(!attempt||marker.owner!==owner||attempt.signature!==JSON.stringify(payload())))resultKey='uncertain';$('result').textContent=t(resultKey||(!configured(adapter)?'unconfigured':''))||'';$('receipt').textContent=receipt?t('reference')+': '+receipt:'';$('ownerOpen').hidden=!receipt;$('simulate').disabled=submitted||sending;$('back').disabled=sending}
+function setLanguage(l){lang=l;document.documentElement.lang=l;document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===l)));document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));$('origin').placeholder=t('pickph');$('notes').placeholder=t('noteph');if(step){$('stepTitle').textContent=t('s'+step);$('stepSub').textContent=t('sub'+step)}if(step===3)review();if(recovered)$('summary').replaceChildren();renderRecovery();if(ownerComponent)ownerComponent.setLanguage(l);dayRail();renderPills();calculate()}
 document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>setLanguage(b.dataset.lang)));
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
 document.querySelectorAll('[data-soon]').forEach(b=>b.addEventListener('click',()=>{$('soonTitle').textContent=t(b.dataset.soon);$('soonDialog').showModal()}));
@@ -252,6 +258,36 @@ $('simulate').addEventListener('click',async()=>{
   receipt=data.id;submitted=true;resultKey=response.status===200?'existing':'success';
   });
  }catch(_){if(version===sessionVersion)resultKey='network'}finally{if(version===sessionVersion){sending=false;review()}}
+});
+$('recoverIntent').addEventListener('click',async()=>{
+   if(sending)return;
+   const adapter=window.viaMobilityQA,beforeSubscribe=sessionVersion;
+   if(!recoveryEnabled(adapter)||!subscribe(adapter)||beforeSubscribe!==sessionVersion)return;
+   const owner=sessionKey(adapter),version=sessionVersion;
+   if(!owner)return;
+   sending=true;recoveryKey='recoveryPending';renderRecovery();
+   try{
+    await adapter.withAttemptLock(async()=>{
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     const controller=new AbortController(),marker=readMarker();
+     if(!marker||marker.owner!==owner||!recoveryEnabled(adapter)){recoveryKey='recoveryError';return}
+     if(await bounded(()=>adapter.isAuthenticated(owner),controller)!==true){recoveryKey='session';return}
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     const response=await bounded(()=>adapter.request('/api/customer/mobility-intents/'+encodeURIComponent(marker.requestId),{method:'GET',signal:controller.signal},owner),controller);
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     if(response.status===404){recoveryKey='recoveryNotFound';return}
+     if(response.status!==200){recoveryKey=response.status===401?'session':'recoveryError';return}
+     const data=await bounded(()=>response.json(),controller);
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     if(!data||typeof data.id!=='string'||!data.id.trim()||data.id.length>200||data.id==='.'||data.id==='..'||data.id.toLowerCase()===marker.requestId.toLowerCase()||data.serviceType!=='hourly'||!['requested','quoted','accepted','confirmed','cancelled'].includes(data.status)){recoveryKey='recoveryError';return}
+     if(await bounded(()=>adapter.isAuthenticated(owner),controller)!==true){recoveryKey='session';return}
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     if(!clearMarker(marker)){recoveryKey='storage';return}
+     if(ownerComponent)ownerComponent.destroy();ownerComponent=null;$('ownerView').replaceChildren();
+     attempt=null;receipt=data.id;recovered=true;submitted=true;resultKey='existing';recoveryKey='';
+    });
+   }catch(_){if(version===sessionVersion)recoveryKey='recoveryError'}
+   finally{if(version===sessionVersion){sending=false;renderRecovery();if(recovered){switchStep(3);$('summary').replaceChildren()}}}
 });
 $('ownerOpen').addEventListener('click',async()=>{
  const adapter=window.viaMobilityQA,version=sessionVersion,id=receipt,owner=configured(adapter)&&sessionKey(adapter);
