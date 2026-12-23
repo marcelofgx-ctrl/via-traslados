@@ -62,7 +62,7 @@ final class MobilityEventsQa {
             if (page == null || page.events == null || page.nextCursor == null) return Outcome.RETRY;
             for (Event event : page.events) {
                 MobilityQa.Actor current = session.current();
-                if (current == null || !current.valid() || !recipient.equals(current.id)
+                if (!actor.sameSession(current)
                         || event == null || event.id == null || event.id.trim().isEmpty()
                         || !recipient.equals(event.recipient) || event.kind == null
                         || !MobilityQa.visible(current, event.request)) return Outcome.RETRY;
@@ -71,7 +71,7 @@ final class MobilityEventsQa {
                     return Outcome.RETRY;
             }
             MobilityQa.Actor current = session.current();
-            if (current == null || !current.valid() || !recipient.equals(current.id)) return Outcome.RETRY;
+            if (!actor.sameSession(current)) return Outcome.RETRY;
             return store.advance(recipient, page.nextCursor) ? Outcome.PROCESSED : Outcome.RETRY;
         } catch (Exception e) {
             return Outcome.RETRY;

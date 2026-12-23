@@ -12,4 +12,32 @@ Aplicación Android Java **independiente** del proyecto Quick Trip, conectada ex
 
 **Seguridad:** HTTPS obligatorio, login en memoria, no copias de clave a disco, `allowBackup=false`, sin acceso a contactos ni ubicación ni cámara, sin permisos de llamadas directas. Usa `ACTION_DIAL` para mostrar el número y deja la llamada en manos de la persona.
 
+## Movilidad personalizada: candidato desconectado
+
+El núcleo `MobilityQa` y el procesador `MobilityEventsQa` solo admiten fuentes,
+sesión, transporte y notificaciones inyectados. No están conectados a la app:
+no existe configuración habilitada, URL, credencial, ruta HTTP ni evento remoto
+para esta función. El modelo y sus datos de prueba son provisionales y no
+constituyen el contrato de la API. Cotizar no asigna conductor; el modelo recibe
+la aceptación como estado externo y reserva asignación y confirmación para
+administración verificada. La vista textual de prueba no es una pantalla Android.
+
+La cola conserva evento y cursor por destinatario mediante `MobilityEventStoreQa`;
+el adaptador Android todavía no está conectado ni probado en dispositivo. El
+procesador solo avanza el cursor después de procesar la página. Si se publica una
+notificación y falla su registro local puede repetirse al reintentar: no se afirma
+entrega exactamente una vez ni confirmación al servidor.
+
+Pendiente antes de cualquier QA conectada: validar el contrato privado y
+autorización en servidor, definir identidad y sesión QA aisladas, vincular las
+pantallas y el servicio de notificaciones existentes con control de permisos y
+destino seguro, e instrumentar almacenamiento, reinicio, estética y navegación.
+No se deben utilizar datos reales ni el endpoint productivo para estas pruebas.
+
+Las pruebas Java sintéticas existentes para este candidato se pueden ejecutar sin
+generar APK con `javac`, compilando `MobilityQa.java`, `MobilityEventsQa.java`,
+`tests/MobilityQaTest.java` y `tests/MobilityEventsQaTest.java` a un directorio
+temporal y ejecutando ambas clases de prueba. No prueban el almacenamiento
+Android, el servicio de notificaciones ni la API.
+
 **Descarga QA v0.2.0:** https://github.com/marcelofgx-ctrl/via-traslados/releases/tag/via-conductor-qa-v0.2.0

@@ -15,12 +15,18 @@ final class MobilityQa {
     static final class Actor {
         final String id;
         final boolean authenticated, verifiedAdmin;
-        Actor(String id, boolean authenticated, boolean verifiedAdmin) {
+        final long sessionGeneration;
+        Actor(String id, boolean authenticated, boolean verifiedAdmin, long sessionGeneration) {
             this.id = id;
             this.authenticated = authenticated;
             this.verifiedAdmin = verifiedAdmin;
+            this.sessionGeneration = sessionGeneration;
         }
         boolean valid() { return authenticated && present(id); }
+        boolean sameSession(Actor other) {
+            return other != null && valid() && other.valid() && id.equals(other.id)
+                && sessionGeneration == other.sessionGeneration;
+        }
     }
 
     static final class Request {
@@ -47,13 +53,36 @@ final class MobilityQa {
         boolean valid() {
             return present(id) && state != null && present(modality) && start != null && end != null
                 && end.isAfter(start) && present(pickup) && passengers > 0 && luggage >= 0
-                && (state != State.CONFIRMED || present(assignedDriverId));
+                && (state != State.CONFIRMED || present(assignedDriverId))
+                && ((state != State.REQUESTED && state != State.QUOTED) || !assigned());
         }
         boolean assigned() { return present(assignedDriverId); }
     }
 
+    static final class Command {
+        final Action action;
+        final String quote, conditions, driverId;
+        private Command(Action action, String quote, String conditions, String driverId) {
+            this.action = action;
+            this.quote = quote;
+            this.conditions = conditions;
+            this.driverId = driverId;
+        }
+        static Command quote(String quote, String conditions) { return new Command(Action.QUOTE, quote, conditions, null); }
+        static Command assign(String driverId) { return new Command(Action.ASSIGN, null, null, driverId); }
+        static Command confirm() { return new Command(Action.CONFIRM, null, null, null); }
+        boolean valid() {
+            if (action == null) return false;
+            switch (action) {
+                case QUOTE: return present(quote) && present(conditions);
+                case ASSIGN: return present(driverId);
+                case CONFIRM: return true;
+                default: return false;
+            }
+        }
+    }
     interface Session { Actor current(); }
-    interface Transport { Response send(Action action, Request request) throws Exception; }
+    interface Transport { Response send(Command command, Request request) throws Exception; }
     static final class Response {
         final int status;
         final Request request;
@@ -92,25 +121,25 @@ final class MobilityQa {
             default: return false;
         }
     }
-    Result perform(Action action, Request request) {
+    Result perform(Command command, Request request) {
         if (!enabled) return new Result(Outcome.DISABLED, null);
         Actor actor = session.current();
-        if (!allowed(actor, request, action)) return new Result(Outcome.DENIED, null);
+        if (command == null || !command.valid() || !allowed(actor, request, command.action))
+            return new Result(Outcome.DENIED, null);
         synchronized (this) {
             if (busy) return new Result(Outcome.BUSY, null);
             busy = true;
         }
         try {
-            Response response = transport.send(action, request);
+            Response response = transport.send(command, request);
             Actor current = session.current();
-            if (current == null || !current.valid() || !current.verifiedAdmin
-                    || !current.id.equals(actor.id)) return new Result(Outcome.DENIED, null);
+            if (!actor.sameSession(current) || !current.verifiedAdmin) return new Result(Outcome.DENIED, null);
             if (response == null) return new Result(Outcome.NETWORK_ERROR, null);
             if (response.status == 409) return new Result(Outcome.CONFLICT, null);
             if (response.status < 200 || response.status >= 300) return new Result(Outcome.NETWORK_ERROR, null);
             Request updated = response.request;
             if (updated == null || !updated.valid() || !request.id.equals(updated.id)
-                    || !transition(action, request, updated)) return new Result(Outcome.INVALID_RESPONSE, null);
+                    || !transition(command, request, updated)) return new Result(Outcome.INVALID_RESPONSE, null);
             return new Result(Outcome.UPDATED, updated);
         } catch (Exception e) {
             return new Result(Outcome.NETWORK_ERROR, null);
@@ -118,10 +147,11 @@ final class MobilityQa {
             synchronized (this) { busy = false; }
         }
     }
-    private static boolean transition(Action action, Request before, Request after) {
-        switch (action) {
-            case QUOTE: return after.state == State.QUOTED && !after.assigned() && present(after.quote);
-            case ASSIGN: return after.state == State.ACCEPTED && after.assigned();
+    private static boolean transition(Command command, Request before, Request after) {
+        switch (command.action) {
+            case QUOTE: return after.state == State.QUOTED && !after.assigned()
+                && command.quote.equals(after.quote) && command.conditions.equals(after.conditions);
+            case ASSIGN: return after.state == State.ACCEPTED && command.driverId.equals(after.assignedDriverId);
             case CONFIRM: return after.state == State.CONFIRMED
                 && before.assignedDriverId.equals(after.assignedDriverId);
             default: return false;

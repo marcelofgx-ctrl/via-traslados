@@ -33,8 +33,8 @@ public final class MobilityEventsQaTest {
         }
     }
     public static void main(String[] args) {
-        MobilityQa.Actor admin = new MobilityQa.Actor("admin", true, true);
-        MobilityQa.Actor driver = new MobilityQa.Actor("driver", true, false);
+        MobilityQa.Actor admin = new MobilityQa.Actor("admin", true, true, 1);
+        MobilityQa.Actor driver = new MobilityQa.Actor("driver", true, false, 1);
         MobilityQa.Request request = MobilityQaTest.request(MobilityQa.State.REQUESTED, "", "");
         MobilityEventsQa.Event event = new MobilityEventsQa.Event("event-1", "admin", MobilityEventsQa.Kind.REQUESTED, request);
         Store store = new Store();
@@ -62,6 +62,19 @@ public final class MobilityEventsQaTest {
         int count = notifications.size();
         failure.failAdvance = false;
         check(noCursor.poll() == MobilityEventsQa.Outcome.PROCESSED && notifications.size() == count);
+        Store markFailure = new Store();
+        markFailure.failMark = true;
+        MobilityEventsQa cannotPersist = MobilityEventsQa.simulated(() -> admin, source, markFailure, sink);
+        check(cannotPersist.poll() == MobilityEventsQa.Outcome.RETRY);
+        check(!markFailure.seen("admin", "event-1") && markFailure.cursor("admin").isEmpty());
+        Store pagedStore = new Store();
+        MobilityEventsQa.Event next = new MobilityEventsQa.Event("event-3", "admin", MobilityEventsQa.Kind.QUOTED, request);
+        MobilityEventsQa paged = MobilityEventsQa.simulated(() -> admin, (recipient, cursor) ->
+            cursor.isEmpty() ? new MobilityEventsQa.Page(List.of(event), "second")
+                : new MobilityEventsQa.Page(List.of(next), "end"), pagedStore, sink);
+        check(paged.poll() == MobilityEventsQa.Outcome.PROCESSED && pagedStore.cursor("admin").equals("second"));
+        check(paged.poll() == MobilityEventsQa.Outcome.PROCESSED && pagedStore.cursor("admin").equals("end"));
+        check(pagedStore.seen("admin", "event-1") && pagedStore.seen("admin", "event-3"));
         MobilityEventsQa network = MobilityEventsQa.simulated(() -> admin,
             (recipient, cursor) -> { throw new Exception(); }, new Store(), sink);
         check(network.poll() == MobilityEventsQa.Outcome.RETRY);
@@ -78,6 +91,13 @@ public final class MobilityEventsQaTest {
             return new MobilityEventsQa.Page(List.of(event), "next");
         }, switchedStore, sink);
         check(switched.poll() == MobilityEventsQa.Outcome.RETRY);
+        check(switchedStore.cursor("admin").isEmpty());
+        current[0] = admin;
+        MobilityEventsQa renewed = MobilityEventsQa.simulated(() -> current[0], (recipient, cursor) -> {
+            current[0] = new MobilityQa.Actor("admin", true, true, 2);
+            return new MobilityEventsQa.Page(List.of(event), "next");
+        }, switchedStore, sink);
+        check(renewed.poll() == MobilityEventsQa.Outcome.RETRY);
         check(switchedStore.cursor("admin").isEmpty());
         System.out.println("MobilityEventsQaTest: " + checks + " checks passed");
     }
