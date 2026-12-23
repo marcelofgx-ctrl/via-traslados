@@ -27,7 +27,7 @@ public final class MobilityRepositoryQaTest {
         Map<String,Object> current=detail("requested",false);
         Map<String,Object> payload;
         int mutation=200, reads, posts;
-        boolean timeout, failRead, failReadAfterTimeout, badPartial;
+        boolean timeout, failRead, failReadAfterTimeout, badPartial, failReadAfterError;
         public MobilityRepositoryQa.Response request(String method,String path,Map<String,Object> body) throws Exception {
             if (method.equals("GET")) {
                 reads++;
@@ -38,7 +38,10 @@ public final class MobilityRepositoryQaTest {
             }
             posts++; payload=body;
             if (timeout) { failRead=failReadAfterTimeout; throw new Exception(); }
-            if (mutation!=200) return new MobilityRepositoryQa.Response(mutation,null);
+            if (mutation!=200) {
+                if (mutation>=500 && failReadAfterError) failRead=true;
+                return new MobilityRepositoryQa.Response(mutation,null);
+            }
             String state=path.endsWith("mobility-quote")?"quoted":path.endsWith("mobility-confirm")?"confirmed":path.endsWith("mobility-cancel")?"cancelled":"accepted";
             boolean assigned=path.endsWith("mobility-assign") || Boolean.TRUE.equals(current.get("assigned"));
             current=detail(state,assigned);
@@ -99,7 +102,14 @@ public final class MobilityRepositoryQaTest {
         check(fake.posts==posts);
         fake.failRead=false; fake.timeout=false; fake.mutation=503;
         check(repo.detail("r1").outcome==MobilityRepositoryQa.Outcome.OK);
+        reads=fake.reads;
         check(repo.perform(row,d,MobilityRepositoryQa.Action.QUOTE,q,null).outcome==MobilityRepositoryQa.Outcome.UNAVAILABLE);
+        check(fake.reads==reads+3);
+        fake.failReadAfterError=true;
+        check(repo.perform(row,d,MobilityRepositoryQa.Action.QUOTE,q,null).outcome==MobilityRepositoryQa.Outcome.UNAVAILABLE);
+        check(repo.perform(row,d,MobilityRepositoryQa.Action.QUOTE,q,null).outcome==MobilityRepositoryQa.Outcome.REFRESH_REQUIRED);
+        fake.failRead=false; fake.failReadAfterError=false;
+        check(repo.detail("r1").outcome==MobilityRepositoryQa.Outcome.OK);
         fake.mutation=403;
         check(repo.perform(row,d,MobilityRepositoryQa.Action.QUOTE,q,null).outcome==MobilityRepositoryQa.Outcome.FORBIDDEN);
         fake.mutation=404;

@@ -21,9 +21,9 @@ notificaciones siguen desactivados por defecto: no hay proveedor, URL,
 credencial ni conexión configurada. El conductor solo recibe filas asignadas y
 no consulta el detalle administrativo; las acciones exigen administración y
 capacidades del listado, además de autorización en servidor. Las respuestas
-parciales se validan y requieren una nueva lectura de detalle. Tras 409 o
-timeout también se intenta leer el detalle y, si falla, se bloquean reintentos
-hasta refrescarlo. Cotizar y aceptar no asignan conductor.
+parciales se validan y requieren una nueva lectura de detalle. Tras 409,
+timeout o error del servidor también se intenta leer el detalle y, si falla,
+se bloquean reintentos hasta refrescarlo. Cotizar y aceptar no asignan conductor.
 
 La cola conserva evento y cursor por entorno y destinatario mediante
 `MobilityEventStoreQa`. Solo se aceptan fuentes sintéticas: el outbox no dispone

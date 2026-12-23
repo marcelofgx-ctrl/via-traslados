@@ -89,12 +89,12 @@ final class MobilityRepositoryQa {
         }
     }
     private static final String ROOT = "/api/operator/requests";
+    private static final java.util.Set<String> IN_FLIGHT = new java.util.HashSet<>();
     private final MobilityQa.Session session;
     private final Transport transport;
     private final Drivers drivers;
     private final boolean enabled;
     private final java.util.Set<String> refreshRequired = new java.util.HashSet<>();
-    private boolean busy;
     private MobilityRepositoryQa(boolean enabled, MobilityQa.Session session, Transport transport, Drivers drivers) {
         this.enabled=enabled; this.session=session; this.transport=transport; this.drivers=drivers;
     }
@@ -163,10 +163,15 @@ final class MobilityRepositoryQa {
             case CANCEL: body=Collections.emptyMap(); suffix="mobility-cancel"; expected="cancelled"; break;
             default: return result(Outcome.DENIED,null);
         }
+        final String flightKey=actor.id.length()+":"+actor.id+row.id;
+        synchronized (IN_FLIGHT) {
+            if (!IN_FLIGHT.add(flightKey)) return result(Outcome.DENIED,null);
+        }
         synchronized (this) {
-            if (busy) return result(Outcome.DENIED,null);
-            if (refreshRequired.contains(row.id)) return result(Outcome.REFRESH_REQUIRED,null);
-            busy=true;
+            if (refreshRequired.contains(row.id)) {
+                synchronized (IN_FLIGHT) { IN_FLIGHT.remove(flightKey); }
+                return result(Outcome.REFRESH_REQUIRED,null);
+            }
         }
         try {
             if (!actor.sameSession(session.current())) return result(Outcome.DENIED,null);
@@ -203,6 +208,11 @@ final class MobilityRepositoryQa {
                 detailFor(actor,row.id);
                 return result(status,null);
             }
+            if (response.status>=500) {
+                synchronized (this) { refreshRequired.add(row.id); }
+                detailFor(actor,row.id);
+                return result(status,null);
+            }
             if (status!=Outcome.OK) return result(status,null);
             synchronized (this) { refreshRequired.add(row.id); }
             if (!(response.body instanceof Map)) return result(Outcome.INVALID_RESPONSE,null);
@@ -227,7 +237,7 @@ final class MobilityRepositoryQa {
                 return result(Outcome.INVALID_RESPONSE,null);
             }
             return refreshed;
-        } finally { synchronized (this) { busy=false; } }
+        } finally { synchronized (IN_FLIGHT) { IN_FLIGHT.remove(flightKey); } }
     }
     static boolean permitted(Row row, Action action) {
         if (row==null) return false;
