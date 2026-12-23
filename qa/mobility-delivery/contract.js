@@ -11,15 +11,15 @@ const INTENT_STATUSES = new Set([
   'requested',
   'quoted',
   'accepted',
-  'assigned',
   'confirmed',
   'cancelled'
 ]);
 const MAX_PAGE_SIZE = 50;
-const OUTBOX_BATCH_SIZE = 100;
+const MAX_QUERY_WORK = 256;
 const MAX_ACK_BODY_BYTES = 4096;
 const EVENT_ID_PATTERN = /^mob1_[A-Za-z0-9_-]{43}$/;
 const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const BOOKING_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 function json(status, body) {
   return new Response(JSON.stringify(body), {
@@ -40,15 +40,15 @@ function compareParts(left, right) {
 }
 
 function eventKey(event) {
-  if (!event || typeof event.booking_id !== 'string' || !event.booking_id ||
+  if (!event || typeof event.booking_id !== 'string' || !BOOKING_ID_PATTERN.test(event.booking_id) ||
       !EVENT_KINDS.has(event.kind) ||
-      !(typeof event.created_at === 'string' || Number.isSafeInteger(event.created_at))) {
+      !Number.isSafeInteger(event.created_at) || event.created_at < 0) {
     throw new TypeError('Invalid outbox record');
   }
   return {
     bookingId: event.booking_id,
     kind: event.kind,
-    createdAt: String(event.created_at)
+    createdAt: event.created_at
   };
 }
 
@@ -107,12 +107,19 @@ function eligibleForStaff(event, staff) {
 
 function validStaff(staff) {
   if (!staff || typeof staff.id !== 'string' || !staff.id) return false;
-  if (staff.role === 'admin') return staff.verified === true;
-  return staff.role === 'driver' && staff.approved === true && staff.verified === true;
+  return (staff.role === 'admin' || staff.role === 'driver') &&
+    staff.approved === true && staff.verified === true;
 }
 
-function validCustomer(customer) {
-  return customer && typeof customer.customerId === 'string' && customer.customerId.length > 0;
+function validSession(session, currentTime) {
+  return session && typeof session.sessionId === 'string' && session.sessionId.length > 0 &&
+    Number.isSafeInteger(session.expiresAt) && session.expiresAt > currentTime;
+}
+
+function clockSeconds(now) {
+  const currentTime = now();
+  if (!Number.isSafeInteger(currentTime) || currentTime < 0) throw new TypeError('Invalid clock');
+  return currentTime;
 }
 
 async function readJsonLimited(request) {
@@ -140,29 +147,43 @@ async function readJsonLimited(request) {
   return JSON.parse(text);
 }
 
-async function currentAssignment(repository, staff, event) {
-  if (staff.role !== 'driver') return true;
-  return await repository.isCurrentlyAssigned({
-    bookingId: event.booking_id,
-    driverId: staff.id
-  }) === true;
-}
-
-function validIntent(intent, requestId) {
+function validIntent(intent) {
   return intent &&
-    intent.id === requestId &&
+    typeof intent.id === 'string' && BOOKING_ID_PATTERN.test(intent.id) &&
     typeof intent.status === 'string' &&
     INTENT_STATUSES.has(intent.status) &&
-    typeof intent.service === 'string' &&
-    intent.service.length > 0 &&
-    intent.service.length <= 80;
+    intent.serviceType === 'hourly';
+}
+
+function encodeCursor(event) {
+  return base64Url(new TextEncoder().encode(JSON.stringify({
+    bookingId: event.bookingId, kind: event.kind, eventId: event.id
+  })));
+}
+
+function decodeCursor(cursor) {
+  if (!/^[A-Za-z0-9_-]{1,1024}$/.test(cursor)) return null;
+  try {
+    const raw = atob(cursor.replace(/-/g, '+').replace(/_/g, '/'));
+    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(
+      Uint8Array.from(raw, char => char.charCodeAt(0))
+    ));
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+        Object.keys(value).sort().join(',') !== 'bookingId,eventId,kind' ||
+        typeof value.bookingId !== 'string' || !BOOKING_ID_PATTERN.test(value.bookingId) ||
+        !EVENT_KINDS.has(value.kind) ||
+        typeof value.eventId !== 'string' || !EVENT_ID_PATTERN.test(value.eventId)) return null;
+    return value;
+  } catch {
+    return null;
+  }
 }
 
 export function createMobilityDeliveryHandler({
   environment,
   sessions,
   repository,
-  now = () => Date.now()
+  now = () => Math.floor(Date.now() / 1000)
 }) {
   return async function handle(request) {
     if (environment?.mobilityDeliveryEnabled !== true ||
@@ -194,17 +215,22 @@ export function createMobilityDeliveryHandler({
           return json(503, { error: 'unavailable' });
         }
         const customer = await sessions.getAuthorizedCustomerSession(request);
-        if (!validCustomer(customer)) return json(401, { error: 'unauthorized' });
+        if (!validSession(customer, clockSeconds(now)) ||
+            typeof customer.customerId !== 'string' || !customer.customerId) {
+          return json(401, { error: 'unauthorized' });
+        }
         const intent = await repository.findOwnMobilityIntent({
           requestId,
-          customerId: customer.customerId
+          customerId: customer.customerId,
+          sessionId: customer.sessionId
         });
+        if (!validSession(customer, clockSeconds(now))) return json(401, { error: 'unauthorized' });
         if (!intent) return hiddenNotFound();
-        if (!validIntent(intent, requestId)) return json(500, { error: 'internal_error' });
+        if (!validIntent(intent)) return json(500, { error: 'internal_error' });
         return json(200, {
           id: intent.id,
           status: intent.status,
-          service: intent.service
+          serviceType: intent.serviceType
         });
       }
 
@@ -212,13 +238,12 @@ export function createMobilityDeliveryHandler({
         return json(503, { error: 'unavailable' });
       }
       const staff = await sessions.getAuthorizedStaffSession(request);
-      if (!staff) return json(401, { error: 'unauthorized' });
+      if (!validSession(staff, clockSeconds(now))) return json(401, { error: 'unauthorized' });
       if (!validStaff(staff)) return json(403, { error: 'forbidden' });
 
       const recipientKey = await stableRecipientKey(staff.id, opaqueIdKey);
       if (isAck) {
-        if (typeof repository.findOutboxByOpaqueId !== 'function' ||
-            typeof repository.acknowledgeOnce !== 'function') {
+        if (typeof repository.acknowledgeVisible !== 'function') {
           return json(503, { error: 'unavailable' });
         }
         let body;
@@ -229,27 +254,26 @@ export function createMobilityDeliveryHandler({
         }
         if (!body || typeof body !== 'object' || Array.isArray(body) ||
             typeof body.eventId !== 'string' || !EVENT_ID_PATTERN.test(body.eventId) ||
-            Object.keys(body).some(key => key !== 'eventId')) {
+            typeof body.bookingId !== 'string' || !BOOKING_ID_PATTERN.test(body.bookingId) ||
+            !EVENT_KINDS.has(body.kind) ||
+            Object.keys(body).sort().join(',') !== 'bookingId,eventId,kind') {
           return json(400, { error: 'invalid_request' });
         }
-
-        const event = await repository.findOutboxByOpaqueId({
-          recipientKey,
-          eventId: body.eventId,
-          visibility: { role: staff.role, staffId: staff.id }
-        });
-        if (!event || !eligibleForStaff(event, staff) ||
-            await stableEventId(recipientKey, event, opaqueIdKey) !== body.eventId ||
-            !(await currentAssignment(repository, staff, event))) {
+        const event = { booking_id: body.bookingId, kind: body.kind, created_at: 0 };
+        if (!eligibleForStaff(event, staff) ||
+            await stableEventId(recipientKey, event, opaqueIdKey) !== body.eventId) {
           return hiddenNotFound();
         }
-        const key = eventKey(event);
-        await repository.acknowledgeOnce({
+        const acknowledgedAt = clockSeconds(now);
+        if (!validSession(staff, acknowledgedAt)) return json(401, { error: 'unauthorized' });
+        const acknowledged = await repository.acknowledgeVisible({
           recipientKey,
-          bookingId: key.bookingId,
-          kind: key.kind,
-          acknowledgedAt: now()
+          bookingId: body.bookingId,
+          kind: body.kind,
+          actor: { staffId: staff.id, role: staff.role, sessionId: staff.sessionId },
+          acknowledgedAt
         });
+        if (acknowledged !== true) return hiddenNotFound();
         return json(200, { acknowledged: true });
       }
 
@@ -260,75 +284,56 @@ export function createMobilityDeliveryHandler({
         return json(400, { error: 'invalid_request' });
       }
       const rawCursor = url.searchParams.get('cursor');
-      if (rawCursor !== null && !EVENT_ID_PATTERN.test(rawCursor)) {
-        return json(400, { error: 'invalid_request' });
-      }
-      if (typeof repository.listOutbox !== 'function' ||
-          typeof repository.findOutboxByOpaqueId !== 'function' ||
-          typeof repository.hasAcknowledgement !== 'function') {
+      if (typeof repository.listPending !== 'function' ||
+          typeof repository.findVisibleEvent !== 'function') {
         return json(503, { error: 'unavailable' });
       }
 
       let after = null;
+      const actor = { role: staff.role, staffId: staff.id, sessionId: staff.sessionId };
       if (rawCursor !== null) {
-        const cursorEvent = await repository.findOutboxByOpaqueId({
-          recipientKey,
-          eventId: rawCursor,
-          visibility: { role: staff.role, staffId: staff.id }
-        });
-        if (!cursorEvent || !eligibleForStaff(cursorEvent, staff) ||
-            await stableEventId(recipientKey, cursorEvent, opaqueIdKey) !== rawCursor ||
-            !(await currentAssignment(repository, staff, cursorEvent))) {
+        const cursor = decodeCursor(rawCursor);
+        if (!cursor || !eligibleForStaff(cursor, staff) ||
+            await stableEventId(recipientKey, {
+              booking_id: cursor.bookingId, kind: cursor.kind, created_at: 0
+            }, opaqueIdKey) !== cursor.eventId) {
           return json(400, { error: 'invalid_cursor' });
         }
+        const cursorEvent = await repository.findVisibleEvent({
+          bookingId: cursor.bookingId, kind: cursor.kind, actor
+        });
+        if (!cursorEvent || cursorEvent.booking_id !== cursor.bookingId ||
+            cursorEvent.kind !== cursor.kind) return json(400, { error: 'invalid_cursor' });
         after = eventKey(cursorEvent);
       }
 
-      const visible = [];
-      let exhausted = false;
-      let scanAfter = after;
-      while (visible.length <= limit && !exhausted) {
-        const rows = await repository.listOutbox({
-          after: scanAfter,
-          limit: OUTBOX_BATCH_SIZE,
-          visibility: { role: staff.role, staffId: staff.id }
-        });
-        if (!Array.isArray(rows)) throw new TypeError('Invalid repository result');
-        if (rows.length === 0) {
-          exhausted = true;
-          break;
-        }
-        const ordered = rows.map(event => ({ event, key: eventKey(event) }))
-          .sort((left, right) => compareKeys(left.key, right.key));
-        let previous = scanAfter;
-        for (const { event, key } of ordered) {
-          if (previous && compareKeys(key, previous) <= 0) {
-            throw new TypeError('Outbox page is not strictly ordered');
-          }
-          previous = key;
-          scanAfter = key;
-          if (!eligibleForStaff(event, staff) ||
-              !(await currentAssignment(repository, staff, event))) continue;
-          if (await repository.hasAcknowledgement({
-            recipientKey,
-            bookingId: key.bookingId,
-            kind: key.kind
-          })) continue;
-          visible.push({
-            id: await stableEventId(recipientKey, event, opaqueIdKey),
-            kind: event.kind,
-            createdAt: event.created_at
-          });
-          if (visible.length > limit) break;
-        }
-        if (visible.length > limit || rows.length < OUTBOX_BATCH_SIZE) exhausted = true;
+      const rows = await repository.listPending({
+        recipientKey, actor, after, limit: limit + 1, maxWork: MAX_QUERY_WORK
+      });
+      if (!Array.isArray(rows) || rows.length > limit + 1) {
+        throw new TypeError('Invalid repository result');
       }
-
-      const hasMore = visible.length > limit;
-      const events = hasMore ? visible.slice(0, limit) : visible;
+      const visible = [];
+      let previous = after;
+      for (const event of rows) {
+        const key = eventKey(event);
+        if ((previous && compareKeys(key, previous) <= 0) || !eligibleForStaff(event, staff)) {
+          throw new TypeError('Invalid pending page');
+        }
+        previous = key;
+        visible.push({
+          id: await stableEventId(recipientKey, event, opaqueIdKey),
+          bookingId: key.bookingId,
+          kind: key.kind,
+          createdAt: key.createdAt
+        });
+      }
+      const hasMore = rows.length > limit;
+      const events = visible.slice(0, limit);
+      if (!validSession(staff, clockSeconds(now))) return json(401, { error: 'unauthorized' });
       return json(200, {
         events,
-        nextCursor: hasMore ? events.at(-1).id : null
+        nextCursor: hasMore ? encodeCursor(events.at(-1)) : null
       });
     } catch {
       return json(500, { error: 'internal_error' });
@@ -340,7 +345,8 @@ export const mobilityDeliveryContract = Object.freeze({
   eventKinds: Object.freeze([...EVENT_KINDS]),
   driverEventKinds: Object.freeze([...DRIVER_EVENT_KINDS]),
   maxPageSize: MAX_PAGE_SIZE,
-  maxAckBodyBytes: MAX_ACK_BODY_BYTES
+  maxAckBodyBytes: MAX_ACK_BODY_BYTES,
+  maxQueryWork: MAX_QUERY_WORK
 });
 
 export async function mobilityEventId(staffId, event, opaqueIdKey) {

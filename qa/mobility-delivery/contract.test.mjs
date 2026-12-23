@@ -20,57 +20,61 @@ function key(event) {
   return {
     bookingId: event.booking_id,
     kind: event.kind,
-    createdAt: String(event.created_at)
+    createdAt: event.created_at
   };
 }
 
 function compare(left, right) {
   return left.bookingId.localeCompare(right.bookingId) ||
     left.kind.localeCompare(right.kind) ||
-    left.createdAt.localeCompare(right.createdAt);
+    left.createdAt - right.createdAt;
 }
 
 function syntheticRepository({
   outbox = outboxFixture,
   assignments = new Map(),
-  intents = new Map()
+  intents = new Map(),
+  permissions = new Map(),
+  revokedSessions = new Set()
 } = {}) {
   const acknowledgements = new Map();
-  const visibleTo = (event, visibility) =>
-    visibility.role === 'admin' ||
-    (visibility.role === 'driver' &&
+  const index = new Map(outbox.map(event => [`${event.booking_id}\u0000${event.kind}`, event]));
+  const visibleTo = (event, actor) =>
+    permissions.get(actor.staffId) !== false &&
+    !revokedSessions.has(actor.sessionId) &&
+    (actor.role === 'admin' ||
+    (actor.role === 'driver' &&
       ['assigned', 'confirmed', 'cancelled'].includes(event.kind) &&
-      assignments.get(event.booking_id) === visibility.staffId);
+      assignments.get(event.booking_id) === actor.staffId));
   const ackKey = ({ recipientKey, bookingId, kind }) =>
     `${recipientKey}\u0000${bookingId}\u0000${kind}`;
 
   return {
     outbox,
     acknowledgements,
-    async listOutbox({ after, limit, visibility }) {
+    insert(event) {
+      outbox.push(event);
+      index.set(`${event.booking_id}\u0000${event.kind}`, event);
+    },
+    async listPending({ after, limit, actor, recipientKey }) {
       return outbox
-        .filter(event => visibleTo(event, visibility))
+        .filter(event => visibleTo(event, actor))
+        .filter(event => !acknowledgements.has(ackKey({
+          recipientKey, bookingId: event.booking_id, kind: event.kind
+        })))
         .filter(event => !after || compare(key(event), after) > 0)
         .sort((left, right) => compare(key(left), key(right)))
         .slice(0, limit);
     },
-    async findOutboxByOpaqueId({ recipientKey: _recipientKey, eventId, visibility }) {
-      for (const event of outbox) {
-        if (visibleTo(event, visibility) &&
-            await mobilityEventId(visibility.staffId, event, opaqueIdKey) === eventId) return event;
-      }
-      return null;
+    async findVisibleEvent({ bookingId, kind, actor }) {
+      const event = index.get(`${bookingId}\u0000${kind}`);
+      return event && visibleTo(event, actor) ? event : null;
     },
-    async isCurrentlyAssigned({ bookingId, driverId }) {
-      return assignments.get(bookingId) === driverId;
-    },
-    async hasAcknowledgement(keyPart) {
-      return acknowledgements.has(ackKey(keyPart));
-    },
-    async acknowledgeOnce(keyPart) {
+    async acknowledgeVisible(keyPart) {
+      const event = index.get(`${keyPart.bookingId}\u0000${keyPart.kind}`);
+      if (!event || !visibleTo(event, keyPart.actor)) return false;
       const keyValue = ackKey(keyPart);
-      if (acknowledgements.has(keyValue)) return false;
-      acknowledgements.set(keyValue, { ...keyPart });
+      if (!acknowledgements.has(keyValue)) acknowledgements.set(keyValue, { ...keyPart });
       return true;
     },
     async findOwnMobilityIntent({ requestId, customerId }) {
@@ -80,7 +84,7 @@ function syntheticRepository({
   };
 }
 
-function setup({ staff = { id: 'admin-1', role: 'admin', verified: true },
+function setup({ staff = { id: 'admin-1', role: 'admin', approved: true, verified: true },
   customer = { customerId: 'customer-1' }, repository = syntheticRepository(),
   environment = { mobilityDeliveryEnabled: true, opaqueIdKey },
   now = () => 1_800_000_100 } = {}) {
@@ -92,11 +96,11 @@ function setup({ staff = { id: 'admin-1', role: 'admin', verified: true },
     sessions: {
       async getAuthorizedStaffSession() {
         calls.staff++;
-        return currentStaff;
+        return currentStaff && { sessionId: 'staff-session', expiresAt: 1_900_000_000, ...currentStaff };
       },
       async getAuthorizedCustomerSession() {
         calls.customer++;
-        return currentCustomer;
+        return currentCustomer && { sessionId: 'customer-session', expiresAt: 1_900_000_000, ...currentCustomer };
       }
     },
     repository,
@@ -143,7 +147,7 @@ test('disabled by default hides routes without checking sessions', async () => {
 test('expired staff or customer sessions are rejected before repository access', async () => {
   const repository = syntheticRepository();
   let reads = 0;
-  repository.listOutbox = async () => {
+  repository.listPending = async () => {
     reads++;
     return [];
   };
@@ -154,7 +158,14 @@ test('expired staff or customer sessions are rejected before repository access',
   const ctx = setup({ repository });
   ctx.setStaff(null);
   assert.equal((await ctx.handler(get('/api/operator/mobility-events'))).status, 401);
+  assert.equal((await ctx.handler(post('/api/operator/mobility-events/ack', {}))).status, 401);
+  ctx.setStaff({
+    id: 'admin-1', role: 'admin', approved: true, verified: true, expiresAt: 1_800_000_100
+  });
+  assert.equal((await ctx.handler(get('/api/operator/mobility-events'))).status, 401);
   ctx.setCustomer(null);
+  assert.equal((await ctx.handler(get(`/api/customer/mobility-intents/${intentId}`))).status, 401);
+  ctx.setCustomer({ customerId: 'customer-1', expiresAt: 1_800_000_099 });
   assert.equal((await ctx.handler(get(`/api/customer/mobility-intents/${intentId}`))).status, 401);
   assert.equal(reads, 0);
 });
@@ -166,7 +177,8 @@ test('admins see PII-free pages ordered by a stable key, not event time', async 
   const firstBody = await readJson(first);
   assert.deepEqual(firstBody.events.map(event => event.kind), ['assigned', 'confirmed']);
   assert.ok(firstBody.nextCursor);
-  assert.deepEqual(Object.keys(firstBody.events[0]).sort(), ['createdAt', 'id', 'kind']);
+  assert.deepEqual(Object.keys(firstBody.events[0]).sort(), ['bookingId', 'createdAt', 'id', 'kind']);
+  assert.equal(firstBody.events[0].bookingId, 'B-01');
   assert.match(firstBody.events[0].id, /^mob1_[A-Za-z0-9_-]{43}$/);
 
   const second = await handler(get(
@@ -187,7 +199,7 @@ test('admins see PII-free pages ordered by a stable key, not event time', async 
     ...secondBody.events,
     ...thirdBody.events
   ].map(event => event.id)).size, outboxFixture.length);
-  assert.doesNotMatch(JSON.stringify(firstBody), /booking_id|email|hash|B-0[1-4]/);
+  assert.doesNotMatch(JSON.stringify(firstBody), /booking_id|email|hash/);
 
   const retry = await handler(get('/api/operator/mobility-events?limit=2'));
   assert.deepEqual((await readJson(retry)).events, firstBody.events);
@@ -214,6 +226,10 @@ test('driver is restricted to approved, verified assigned lifecycle events', asy
 
   ctx.setStaff({ id: 'admin-1', role: 'admin', verified: false });
   assert.equal((await ctx.handler(get('/api/operator/mobility-events'))).status, 403);
+  ctx.setStaff({ id: 'admin-1', role: 'admin', approved: false, verified: true });
+  assert.equal((await ctx.handler(get('/api/operator/mobility-events'))).status, 403);
+  ctx.setStaff({ id: 'master-1', role: 'master', approved: true, verified: true });
+  assert.equal((await ctx.handler(get('/api/operator/mobility-events'))).status, 403);
 });
 
 test('event identifiers are deterministic and scoped to recipient, booking, and kind', async () => {
@@ -235,20 +251,21 @@ test('ACKs are atomic/idempotent, do not mutate outbox, and disappear from pendi
   const outbox = structuredClone(outboxFixture);
   const repository = syntheticRepository({ outbox });
   const ctx = setup({ repository });
-  const eventId = (await readJson(await ctx.handler(get('/api/operator/mobility-events'))))
-    .events[0].id;
+  const event = (await readJson(await ctx.handler(get('/api/operator/mobility-events')))).events[0];
+  const ack = { eventId: event.id, bookingId: event.bookingId, kind: event.kind };
   const requests = Array.from({ length: 12 }, () =>
-    ctx.handler(post('/api/operator/mobility-events/ack', { eventId })));
+    ctx.handler(post('/api/operator/mobility-events/ack', ack)));
   const responses = await Promise.all(requests);
   assert.ok(responses.every(response => response.status === 200));
   assert.ok((await Promise.all(responses.map(readJson)))
     .every(body => body.acknowledged === true));
   assert.equal(repository.acknowledgements.size, 1);
+  assert.equal([...repository.acknowledgements.values()][0].acknowledgedAt, 1_800_000_100);
   assert.deepEqual(outbox, outboxFixture);
 
   const remaining = await readJson(await ctx.handler(get('/api/operator/mobility-events')));
-  assert.equal(remaining.events.some(event => event.id === eventId), false);
-  assert.equal((await ctx.handler(post('/api/operator/mobility-events/ack', { eventId }))).status, 200);
+  assert.equal(remaining.events.some(item => item.id === event.id), false);
+  assert.equal((await ctx.handler(post('/api/operator/mobility-events/ack', ack))).status, 200);
   assert.equal(repository.acknowledgements.size, 1);
 });
 
@@ -261,10 +278,10 @@ test('foreign, unknown, and permission-revoked ACKs are indistinguishable', asyn
     .events[0];
   const foreignEventId = await mobilityEventId('other-driver', outboxFixture[1], opaqueIdKey);
   const foreign = await ctx.handler(post('/api/operator/mobility-events/ack', {
-    eventId: foreignEventId
+    eventId: foreignEventId, bookingId: ownEvent.bookingId, kind: ownEvent.kind
   }));
   const unknown = await ctx.handler(post('/api/operator/mobility-events/ack', {
-    eventId: `mob1_${'A'.repeat(43)}`
+    eventId: `mob1_${'A'.repeat(43)}`, bookingId: ownEvent.bookingId, kind: ownEvent.kind
   }));
   assert.equal(foreign.status, 404);
   assert.equal(unknown.status, 404);
@@ -272,7 +289,7 @@ test('foreign, unknown, and permission-revoked ACKs are indistinguishable', asyn
 
   assignments.delete('B-01');
   const revokedAck = await ctx.handler(post('/api/operator/mobility-events/ack', {
-    eventId: ownEvent.id
+    eventId: ownEvent.id, bookingId: ownEvent.bookingId, kind: ownEvent.kind
   }));
   assert.equal(revokedAck.status, 404);
   const withdrawnFeed = await ctx.handler(get('/api/operator/mobility-events'));
@@ -286,10 +303,10 @@ test('foreign, unknown, and permission-revoked ACKs are indistinguishable', asyn
 
 test('intent lookup is UUID-v4-only, owner-scoped, uniform on absence, and minimal', async () => {
   const intents = new Map([[intentId, {
-    id: intentId,
+    id: 'VIA-SYNTHETIC-001',
     ownerId: 'customer-1',
     status: 'requested',
-    service: 'accessible',
+    serviceType: 'hourly',
     email: 'private@example.invalid',
     hash: 'private-hash'
   }]]);
@@ -297,9 +314,9 @@ test('intent lookup is UUID-v4-only, owner-scoped, uniform on absence, and minim
   const own = await ctx.handler(get(`/api/customer/mobility-intents/${intentId}`));
   assert.equal(own.status, 200);
   assert.deepEqual(await readJson(own), {
-    id: intentId,
+    id: 'VIA-SYNTHETIC-001',
     status: 'requested',
-    service: 'accessible'
+    serviceType: 'hourly'
   });
 
   ctx.setCustomer({ customerId: 'customer-2' });
@@ -317,6 +334,112 @@ test('intent lookup is UUID-v4-only, owner-scoped, uniform on absence, and minim
   assert.equal((await ctx.handler(get(
     '/api/customer/mobility-intents/54dbd7e0-25ae-1d32-9841-829cdcbf3d80'
   ))).status, 404);
+  ctx.setCustomer({ customerId: 'customer-1' });
+  intents.get(intentId).status = 'assigned';
+  assert.equal((await ctx.handler(get(`/api/customer/mobility-intents/${intentId}`))).status, 500);
+});
+
+test('late arrivals before a cursor are recovered by restarting after ACK', async () => {
+  const outbox = [
+    { booking_id: 'B-10', kind: 'assigned', created_at: 20 },
+    { booking_id: 'B-20', kind: 'confirmed', created_at: 20 }
+  ];
+  const repository = syntheticRepository({ outbox });
+  const ctx = setup({ repository });
+  const first = await readJson(await ctx.handler(get('/api/operator/mobility-events?limit=1')));
+  const event = first.events[0];
+  repository.insert({ booking_id: 'B-01', kind: 'requested', created_at: 19 });
+  const following = await readJson(await ctx.handler(get(
+    `/api/operator/mobility-events?limit=1&cursor=${first.nextCursor}`
+  )));
+  assert.equal(following.events[0].bookingId, 'B-20');
+  assert.equal((await ctx.handler(post('/api/operator/mobility-events/ack', {
+    bookingId: event.bookingId, kind: event.kind, eventId: event.id
+  }))).status, 200);
+  const restarted = await readJson(await ctx.handler(get('/api/operator/mobility-events?limit=1')));
+  assert.equal(restarted.events[0].bookingId, 'B-01');
+});
+
+test('multiple batches use bounded pending queries and indexed cursor lookups', async () => {
+  const outbox = Array.from({ length: 125 }, (_, index) => ({
+    booking_id: `B-${String(index).padStart(3, '0')}`,
+    kind: 'assigned',
+    created_at: 1_800_000_000
+  }));
+  const repository = syntheticRepository({ outbox });
+  const listPending = repository.listPending;
+  const findVisibleEvent = repository.findVisibleEvent;
+  let queries = 0;
+  let lookups = 0;
+  repository.listPending = async args => {
+    queries++;
+    assert.ok(args.limit <= 51);
+    assert.equal(args.maxWork, mobilityDeliveryContract.maxQueryWork);
+    return listPending(args);
+  };
+  repository.findVisibleEvent = async args => {
+    lookups++;
+    return findVisibleEvent(args);
+  };
+  const ctx = setup({ repository });
+  const ids = [];
+  let cursor = null;
+  do {
+    const url = `/api/operator/mobility-events?limit=50${cursor ? `&cursor=${cursor}` : ''}`;
+    const response = await ctx.handler(get(url));
+    assert.equal(response.status, 200);
+    const page = await readJson(response);
+    ids.push(...page.events.map(event => event.id));
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.equal(ids.length, 125);
+  assert.equal(new Set(ids).size, 125);
+  assert.equal(queries, 3);
+  assert.equal(lookups, 2);
+});
+
+test('shared instances revalidate visibility atomically during concurrent ACK', async () => {
+  const assignments = new Map([['B-01', 'driver-1']]);
+  const permissions = new Map();
+  const revokedSessions = new Set();
+  const repository = syntheticRepository({ assignments, permissions, revokedSessions });
+  const driver = { id: 'driver-1', role: 'driver', approved: true, verified: true };
+  const first = setup({ staff: driver, repository });
+  const second = setup({ staff: driver, repository });
+  const event = (await readJson(await first.handler(get('/api/operator/mobility-events')))).events[0];
+  const ack = { bookingId: event.bookingId, kind: event.kind, eventId: event.id };
+  const original = repository.acknowledgeVisible;
+  repository.acknowledgeVisible = async args => {
+    assignments.delete(event.bookingId);
+    return original(args);
+  };
+  const responses = await Promise.all([
+    first.handler(post('/api/operator/mobility-events/ack', ack)),
+    second.handler(post('/api/operator/mobility-events/ack', ack))
+  ]);
+  assert.deepEqual(responses.map(response => response.status), [404, 404]);
+  assert.equal(repository.acknowledgements.size, 0);
+  assignments.set('B-01', 'driver-1');
+  repository.acknowledgeVisible = async args => {
+    permissions.set('driver-1', false);
+    return original(args);
+  };
+  assert.equal((await first.handler(post('/api/operator/mobility-events/ack', ack))).status, 404);
+  permissions.delete('driver-1');
+  repository.acknowledgeVisible = async args => {
+    revokedSessions.add(args.actor.sessionId);
+    return original(args);
+  };
+  assert.equal((await first.handler(post('/api/operator/mobility-events/ack', ack))).status, 404);
+  assert.equal(repository.acknowledgements.size, 0);
+  revokedSessions.clear();
+  repository.acknowledgeVisible = original;
+  const retries = await Promise.all([
+    first.handler(post('/api/operator/mobility-events/ack', ack)),
+    second.handler(post('/api/operator/mobility-events/ack', ack))
+  ]);
+  assert.deepEqual(retries.map(response => response.status), [200, 200]);
+  assert.equal(repository.acknowledgements.size, 1);
 });
 
 test('ACK body is bounded and repository failures fail closed', async () => {
@@ -332,9 +455,54 @@ test('ACK body is bounded and repository failures fail closed', async () => {
   assert.equal((await ctx.handler(tooLarge)).status, 413);
 
   const brokenRepo = syntheticRepository();
-  brokenRepo.listOutbox = async () => { throw new Error('synthetic failure'); };
+  brokenRepo.listPending = async () => { throw new Error('synthetic failure'); };
   const broken = setup({ repository: brokenRepo });
   assert.equal((await broken.handler(get('/api/operator/mobility-events'))).status, 500);
+  brokenRepo.listPending = async () => Array.from({ length: 52 }, () => outboxFixture[0]);
+  assert.equal((await broken.handler(get('/api/operator/mobility-events?limit=50'))).status, 500);
+});
+
+test('default clock records ACK and event timestamps in epoch seconds', async () => {
+  const repository = syntheticRepository();
+  const handler = createMobilityDeliveryHandler({
+    environment: { mobilityDeliveryEnabled: true, opaqueIdKey },
+    sessions: {
+      async getAuthorizedStaffSession() {
+        return {
+          id: 'admin-1', role: 'admin', approved: true, verified: true,
+          sessionId: 'staff-session', expiresAt: Math.floor(Date.now() / 1000) + 60
+        };
+      }
+    },
+    repository
+  });
+  const before = Math.floor(Date.now() / 1000);
+  const event = (await readJson(await handler(get('/api/operator/mobility-events')))).events[0];
+  assert.equal(typeof event.createdAt, 'number');
+  assert.equal((await handler(post('/api/operator/mobility-events/ack', {
+    eventId: event.id, bookingId: event.bookingId, kind: event.kind
+  }))).status, 200);
+  const time = [...repository.acknowledgements.values()][0].acknowledgedAt;
+  assert.ok(time >= before && time <= Math.floor(Date.now() / 1000));
+});
+
+test('session expiry during a repository read cannot release the result', async () => {
+  let time = 1_800_000_100;
+  const repository = syntheticRepository();
+  const list = repository.listPending;
+  repository.listPending = async args => {
+    const result = await list(args);
+    time++;
+    return result;
+  };
+  const ctx = setup({
+    repository,
+    staff: {
+      id: 'admin-1', role: 'admin', approved: true, verified: true, expiresAt: time + 1
+    },
+    now: () => time
+  });
+  assert.equal((await ctx.handler(get('/api/operator/mobility-events'))).status, 401);
 });
 
 test('synthetic private transport policy is allowlisted, same-origin, bounded, and offline', async () => {
@@ -351,7 +519,7 @@ test('synthetic private transport policy is allowlisted, same-origin, bounded, a
   const transport = ({ method, path, credential, principal, origin, targetOrigin,
     bodyBytes = 0 }) => {
     const staffAllowed = principal?.type === 'staff' &&
-      ((principal.role === 'admin' && principal.verified === true) ||
+      ((principal.role === 'admin' && principal.approved === true && principal.verified === true) ||
         (principal.role === 'driver' &&
           principal.approved === true && principal.verified === true));
     const customerAllowed = principal?.type === 'customer' &&
@@ -371,7 +539,7 @@ test('synthetic private transport policy is allowlisted, same-origin, bounded, a
   try {
     const base = {
       credential: barrierSecret,
-        principal: { type: 'staff', role: 'admin', verified: true },
+      principal: { type: 'staff', role: 'admin', approved: true, verified: true },
       origin: 'https://synthetic.invalid',
       targetOrigin: 'https://synthetic.invalid'
     };
