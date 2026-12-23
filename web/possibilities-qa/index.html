@@ -135,6 +135,7 @@ header{border-bottom-color:#82bcb153}
 <section id="flow" hidden>
 <button class="back" id="back" type="button"><span aria-hidden="true">‹</span><span data-i="back">Volver</span></button>
 <div class="formhead"><div class="eyebrow" data-i="mobility">Movilidad personalizada</div><h1 id="stepTitle">Planificá tu tiempo</h1><p id="stepSub"></p></div>
+<button class="cta" id="recoverIntent" type="button" data-i="recoverIntent" hidden>Consultar intento pendiente QA</button><p class="alert" id="recoveryStatus" role="status" aria-live="polite"></p>
 <div class="progress" aria-hidden="true"><i></i><i></i><i></i></div>
 <form id="form" novalidate>
 <div class="panel" id="step1">
@@ -149,10 +150,10 @@ header{border-bottom-color:#82bcb153}
 <p class="alert" id="error1" role="status" aria-live="polite"></p><button class="cta" type="button" id="next1" data-i="continue">Continuar</button>
 </div>
 <div class="panel" id="step2" hidden><h2 data-i="needs">Contanos qué necesitás</h2>
-<div class="field"><label for="origin" data-i="pickup">Lugar de recogida</label><input id="origin" maxlength="240" autocomplete="off" required placeholder="Ej.: Hotel o dirección completa"></div>
-<div class="row"><div class="field"><label for="passengers" data-i="passengers">Pasajeros</label><select id="passengers"><option>1</option><option>2</option><option>3</option><option>4</option></select></div><div class="field"><label for="bags" data-i="bags">Valijas</label><select id="bags"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div></div>
+<div class="field"><label for="origin" data-i="pickup">Lugar de recogida</label><input id="origin" maxlength="200" autocomplete="off" required placeholder="Ej.: Hotel o dirección completa"></div>
+<div class="row"><div class="field"><label for="passengers" data-i="passengers">Pasajeros</label><select id="passengers"><option>1</option><option>2</option><option>3</option><option>4</option></select></div><div class="field"><label for="bags" data-i="bags">Valijas</label><select id="bags"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select></div></div>
 <div class="field"><label for="notes" data-i="itinerary">Itinerario y necesidades (opcional)</label><textarea id="notes" maxlength="1000" placeholder="Ej.: reuniones, paradas, espera o regreso al punto de origen"></textarea></div><p class="hint" data-i="noRoute">No necesitás un destino fijo. El equipo evaluará tu recorrido.</p><p class="alert" id="error2" role="status"></p><button class="cta" type="button" id="next2" data-i="review">Revisar solicitud</button></div>
-<div class="panel" id="step3" hidden><h2 data-i="summary">Resumen de tu solicitud</h2><dl class="review-list" id="summary"></dl><div class="notice"><strong data-i="pending">Sujeta a cotización</strong><p style="margin:5px 0 0" data-i="manual">El equipo revisará agenda, recorrido y precio antes de confirmar. No se realiza ningún cargo ni se reserva un conductor todavía.</p></div><div class="notice" data-i="qa">Vista QA: este formulario no envía pedidos reales.</div><button class="cta" type="button" id="simulate" data-i="simulate">Simular solicitud</button><p class="alert" id="result" role="status" aria-live="polite"></p></div>
+<div class="panel" id="step3" hidden><h2 data-i="summary">Resumen de tu solicitud</h2><dl class="review-list" id="summary"></dl><div class="notice"><strong data-i="pending">Sujeta a cotización</strong><p style="margin:5px 0 0" data-i="manual">El equipo revisará agenda, recorrido y precio antes de confirmar. No se realiza ningún cargo ni se reserva un conductor todavía.</p></div><div class="notice" data-i="qa">Solo QA: requiere configuración y sesión autorizada.</div><button class="cta" type="button" id="simulate" data-i="simulate">Enviar solicitud QA</button><p class="alert" id="result" role="status" aria-live="polite"></p><p id="receipt" role="status"></p><button class="cta" type="button" id="ownerOpen" data-i="ownerOpen" hidden>Ver solicitud QA</button><section id="ownerView"></section></div>
 </form>
 </section>
 <dialog id="soonDialog"><h2 id="soonTitle"></h2><p data-i="coming">Próximamente. Estamos preparando esta experiencia para vos.</p><button class="cta dialogclose" id="closeDialog" type="button" data-i="close">Entendido</button></dialog>
@@ -163,8 +164,20 @@ es:{tag:'TRASLADOS PRIVADOS PROGRAMADOS',eyebrow:'Posibilidades',headline:'Tu vi
 en:{tag:'SCHEDULED PRIVATE TRANSFERS',eyebrow:'Possibilities',headline:'Your journey, your way.',intro:'Choose how you want to travel. We take care of the journey.',airport:'Airport',events:'Events',delivery:'Your Delivery',mobility:'Personalized mobility',soon:'Coming soon',quote:'Request a quote',footer:'Your destination. Our commitment.',back:'Back',modality:'Choose your service',hours:'By the hour',day:'By the day',custom:'Tailored',duration:'Duration',date:'Start date',start:'Start time',end:'End time',endDate:'End date',total:'Requested time',finish:'Ends at',lead:'Request at least 24 hours in advance. Uruguay time.',continue:'Continue',needs:'Tell us what you need',pickup:'Pickup location',passengers:'Passengers',bags:'Luggage',itinerary:'Itinerary and needs (optional)',noRoute:'No fixed destination required. Our team will review your itinerary.',review:'Review request',summary:'Request summary',pending:'Subject to a quote',manual:'Our team reviews the schedule, itinerary and price before confirming. No charge or driver booking yet.',qa:'QA preview: this form does not send real requests.',simulate:'Simulate request',coming:'Coming soon. We are preparing this experience for you.',close:'Got it',s1:'Plan your time',sub1:'Select the day, time and duration you need.',s2:'Your itinerary',sub2:'Tell us where to start and what you have planned.',s3:'Ready to review',sub3:'Check your details before requesting a quote.',half:'Half day · 4 h',full:'Full day · 8 h',invalid:'Choose a valid slot at least 24 hours ahead (1–24 h, in half-hour increments).',missing:'Enter the pickup location.',done:'Demo completed. No real request was sent.',pickph:'E.g. hotel or full address',noteph:'E.g. meetings, stops, waiting or return to the starting point',window:'Time slot',none:'No notes'},
 pt:{tag:'TRASLADOS PRIVADOS PROGRAMADOS',eyebrow:'Possibilidades',headline:'Sua viagem, do seu jeito.',intro:'Escolha como quer se deslocar. Nós cuidamos do caminho.',airport:'Aeroporto',events:'Eventos',delivery:'Sua Entrega',mobility:'Mobilidade personalizada',soon:'Em breve',quote:'Solicitar cotação',footer:'Seu destino. Nosso compromisso.',back:'Voltar',modality:'Escolha a modalidade',hours:'Por horas',day:'Por diária',custom:'Sob medida',duration:'Duração',date:'Dia de início',start:'Hora de início',end:'Hora de término',endDate:'Dia de término',total:'Tempo solicitado',finish:'Termina às',lead:'Solicite com pelo menos 24 horas de antecedência. Horário do Uruguai.',continue:'Continuar',needs:'Conte-nos o que precisa',pickup:'Local de embarque',passengers:'Passageiros',bags:'Malas',itinerary:'Roteiro e necessidades (opcional)',noRoute:'Não precisa de um destino fixo. A equipe avaliará seu roteiro.',review:'Revisar solicitação',summary:'Resumo da solicitação',pending:'Sujeita a cotação',manual:'A equipe revisará agenda, roteiro e preço antes de confirmar. Nenhuma cobrança ou reserva de motorista ainda.',qa:'Prévia QA: este formulário não envia pedidos reais.',simulate:'Simular solicitação',coming:'Em breve. Estamos preparando essa experiência para você.',close:'Entendi',s1:'Planeje seu tempo',sub1:'Selecione o dia, a hora e a duração que precisa.',s2:'Seu roteiro',sub2:'Informe onde começamos e o que planejou.',s3:'Pronto para revisar',sub3:'Confira os dados antes de solicitar uma cotação.',half:'Meia diária · 4 h',full:'Diária completa · 8 h',invalid:'Escolha uma faixa válida com 24 horas de antecedência (de 1 a 24 h, em meias horas).',missing:'Informe o local de embarque.',done:'Demonstração concluída. Nenhuma solicitação real foi enviada.',pickph:'Ex.: hotel ou endereço completo',noteph:'Ex.: reuniões, paradas, espera ou retorno ao ponto de origem',window:'Faixa horária',none:'Sem observações'}
 };
+Object.assign(dictionaries.es,{qa:'Solo QA: requiere configuración y sesión autorizada.',simulate:'Enviar solicitud QA',missing:'Indicá un lugar de recogida de al menos 4 caracteres.',unconfigured:'Envío bloqueado: falta configurar el transporte y la sesión QA.',session:'Envío bloqueado: iniciá nuevamente la sesión QA autorizada.',sending:'Enviando solicitud QA…',success:'Solicitud QA recibida, pendiente de cotización.',badRequest:'Revisá los datos de la solicitud.',denied:'La cuenta no tiene permiso para esta solicitud QA.',conflict:'La solicitud entra en conflicto; revisá los datos antes de continuar.',network:'No se pudo confirmar el envío. Reintentá sin cambiar los datos.',invalidResponse:'Respuesta no verificable. Reintentá sin cambiar los datos.'});
+Object.assign(dictionaries.en,{qa:'QA only: configuration and an authorized session are required.',simulate:'Send QA request',missing:'Enter a pickup location of at least 4 characters.',unconfigured:'Sending blocked: QA transport and session are not configured.',session:'Sending blocked: sign in again with an authorized QA session.',sending:'Sending QA request…',success:'QA request received, awaiting a quote.',badRequest:'Please check the request details.',denied:'This account is not permitted to make this QA request.',conflict:'The request conflicts with an existing request; check the details.',network:'The request could not be confirmed. Retry without changing the details.',invalidResponse:'The response could not be verified. Retry without changing the details.'});
+Object.assign(dictionaries.pt,{qa:'Somente QA: configuração e sessão autorizada são necessárias.',simulate:'Enviar solicitação QA',missing:'Informe um local de embarque com pelo menos 4 caracteres.',unconfigured:'Envio bloqueado: transporte e sessão QA não configurados.',session:'Envio bloqueado: entre novamente com uma sessão QA autorizada.',sending:'Enviando solicitação QA…',success:'Solicitação QA recebida, aguardando cotação.',badRequest:'Confira os dados da solicitação.',denied:'Esta conta não tem permissão para esta solicitação QA.',conflict:'A solicitação está em conflito; confira os dados.',network:'Não foi possível confirmar o envio. Tente novamente sem alterar os dados.',invalidResponse:'Resposta não verificável. Tente novamente sem alterar os dados.'});
+Object.assign(dictionaries.es,{invalid:'Elegí una franja entre 24 horas y 366 días de antelación (de 1 a 24 h, en medias horas).',uncertain:'Hay un intento pendiente. Revisalo antes de cambiar o crear otra solicitud.',reconcile:'Revisar intento pendiente',reconciled:'Intento revisado. Podés preparar una nueva solicitud.',existing:'La solicitud ya existe. Consultá su estado con el servicio QA autorizado.',reference:'Identificador',storage:'Envío bloqueado: no se puede conservar el control de intentos en este dispositivo.'});
+Object.assign(dictionaries.en,{invalid:'Choose a slot 24 hours to 366 days ahead (1–24 h, in half-hour increments).',uncertain:'An attempt is pending. Reconcile it before changing or creating another request.',reconcile:'Review pending attempt',reconciled:'Attempt reviewed. You can prepare a new request.',existing:'This request already exists. Check its status with the authorized QA service.',reference:'Reference',storage:'Sending blocked: this device cannot retain attempt protection.'});
+Object.assign(dictionaries.pt,{invalid:'Escolha uma faixa entre 24 horas e 366 dias de antecedência (1–24 h, em meias horas).',uncertain:'Há uma tentativa pendente. Revise-a antes de alterar ou criar outra solicitação.',reconcile:'Revisar tentativa pendente',reconciled:'Tentativa revisada. Você pode preparar uma nova solicitação.',existing:'A solicitação já existe. Consulte seu estado no serviço QA autorizado.',reference:'Identificador',storage:'Envio bloqueado: não é possível manter a proteção de tentativas neste dispositivo.'});
+Object.assign(dictionaries.es,{ownerOpen:'Ver solicitud QA'});
+Object.assign(dictionaries.en,{ownerOpen:'View QA request'});
+Object.assign(dictionaries.pt,{ownerOpen:'Ver solicitação QA'});
+Object.assign(dictionaries.es,{recoverIntent:'Consultar intento pendiente QA',recoveryPending:'Consultando intento…',recoveryNotFound:'No se encontró la solicitud; podría seguir en proceso. El envío permanece bloqueado.',recoveryError:'No se pudo verificar el intento. El envío permanece bloqueado.'});
+Object.assign(dictionaries.en,{recoverIntent:'Check pending QA attempt',recoveryPending:'Checking attempt…',recoveryNotFound:'Request not found; it may still be processing. Sending remains blocked.',recoveryError:'The attempt could not be verified. Sending remains blocked.'});
+Object.assign(dictionaries.pt,{recoverIntent:'Consultar tentativa pendente QA',recoveryPending:'Consultando tentativa…',recoveryNotFound:'Solicitação não encontrada; ela ainda pode estar em processamento. O envio permanece bloqueado.',recoveryError:'Não foi possível verificar a tentativa. O envio permanece bloqueado.'});
 const $=id=>document.getElementById(id), zone='America/Montevideo', locales={es:'es-UY',en:'en-GB',pt:'pt-BR'};
-let lang='es',mode='hours',hours=2,step=0,submitted=false;
+let lang='es',mode='hours',hours=2,step=0,submitted=false,sending=false,resultKey='',attempt=null,receipt='',sessionVersion=0,subscribedAdapter=null,recovered=false,recoveryKey='';
 const t=k=>dictionaries[lang][k], MIN=60000;
 const isoDay=d=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).map(p=>[p.type,p.value]));return parts.year+'-'+parts.month+'-'+parts.day};
 const hm=d=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);
@@ -175,26 +188,118 @@ const formatTime=d=>hm(d);
 function selectTimes(el){for(let i=0;i<48;i++){let d=String(Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00'),o=new Option(d,d);el.add(o)}}
 selectTimes($('start'));selectTimes($('end'));
 const earliest=()=>Math.ceil((Date.now()+24*60*MIN)/(30*MIN))*30*MIN;
-function configureDate(){const d=new Date(earliest());$('date').min=isoDay(d);if(!$('date').value||$('date').value<$('date').min)$('date').value=isoDay(d);$('endDate').min=$('date').value;$('endDate').max=isoDay(dayAdd(new Date(localEpoch($('date').value,'12:00')),1));if(!$('endDate').value||$('endDate').value<$('date').value||$('endDate').value>$('endDate').max)$('endDate').value=$('date').value;}
+function configureDate(){const d=new Date(earliest());$('date').min=isoDay(d);$('date').max=isoDay(new Date(Date.now()+366*86400000));if(!$('date').value||$('date').value<$('date').min)$('date').value=isoDay(d);$('endDate').min=$('date').value;$('endDate').max=isoDay(dayAdd(new Date(localEpoch($('date').value,'12:00')),1));if(!$('endDate').value||$('endDate').value<$('date').value||$('endDate').value>$('endDate').max)$('endDate').value=$('date').value;}
 function dayRail(){const rail=$('dayrail');rail.replaceChildren();const first=new Date(earliest());for(let i=0;i<8;i++){const d=dayAdd(first,i),day=isoDay(d),b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(day===$('date').value));b.setAttribute('aria-label',dateDisplay(d));const a=document.createElement('span');a.className='dow';a.textContent=new Intl.DateTimeFormat(locales[lang],{timeZone:zone,weekday:'short'}).format(d).replace('.','');const n=document.createElement('strong');n.textContent=day.slice(-2);b.append(a,n);b.addEventListener('click',()=>{$('date').value=day;dateChanged()});rail.append(b)}}
 function filterStarts(){const min=earliest();for(const o of $('start').options)o.disabled=localEpoch($('date').value,o.value)<min;if($('start').selectedOptions[0]?.disabled||!$('start').value){const first=[...$('start').options].find(o=>!o.disabled);$('start').value=first?.value||''}}
 function setCustomEnd(){const start=localEpoch($('date').value,$('start').value);if(Number.isFinite(start)){const end=new Date(start+hours*60*MIN);$('endDate').value=isoDay(end);$('end').value=hm(end)}}
 function dateChanged(){configureDate();filterStarts();if(mode==='custom')setCustomEnd();dayRail();calculate()}
 function setMode(m){mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===m)));$('preset').hidden=m==='custom';$('endField').hidden=m!=='custom';$('endDateField').hidden=m!=='custom';if(m==='day')hours=4;else if(m==='hours')hours=2;else setCustomEnd();renderPills();calculate()}
 function renderPills(){const p=$('pills');p.replaceChildren();for(const h of (mode==='day'?[4,8]:[2,4,8])){const b=document.createElement('button');b.type='button';b.textContent=mode==='day'?t(h===4?'half':'full'):h+' h';b.setAttribute('aria-pressed',String(hours===h));b.addEventListener('click',()=>{hours=h;renderPills();calculate()});p.append(b)}}
-function windowData(){const start=localEpoch($('date').value,$('start').value);const end=mode==='custom'?localEpoch($('endDate').value,$('end').value):start+hours*60*MIN;const duration=(end-start)/MIN;return {start,end,duration,valid:Number.isFinite(start)&&Number.isFinite(end)&&start>=earliest()&&duration>=60&&duration<=1440&&duration%30===0}}
+function windowData(){const start=localEpoch($('date').value,$('start').value);const end=mode==='custom'?localEpoch($('endDate').value,$('end').value):start+hours*60*MIN;const duration=(end-start)/MIN,now=Date.now();return {start,end,duration,valid:Number.isFinite(start)&&Number.isFinite(end)&&start>=now+86400000&&start<=now+366*86400000&&duration>=60&&duration<=1440&&duration%30===0}}
 function humanDuration(m){let h=Math.floor(m/60),r=m%60;return h+' h'+(r?' '+r+' min':'')}
 function calculate(){const x=windowData();$('durationResult').textContent=x.valid?humanDuration(x.duration):'—';$('finishResult').textContent=x.valid?formatTime(new Date(x.end))+(isoDay(new Date(x.end))!==$('date').value?' · '+dateDisplay(new Date(x.end)):''):'—';$('error1').textContent=x.valid?'':t('invalid');$('next1').disabled=!x.valid}
-function switchStep(n){step=n;submitted=false;$('home').hidden=n!==0;$('flow').hidden=n===0;for(let i=1;i<=3;i++)$('step'+i).hidden=i!==n;document.querySelectorAll('.progress i').forEach((e,i)=>e.classList.toggle('active',i<n));if(n>0){$('stepTitle').textContent=t('s'+n);$('stepSub').textContent=t('sub'+n)}if(n===3)review();window.scrollTo({top:0,behavior:'instant'})}
-function review(){const x=windowData(),list=$('summary');list.replaceChildren();const rows=[[t('modality'),t(mode)],[t('window'),dateDisplay(new Date(x.start))+' · '+hm(new Date(x.start))+' → '+dateDisplay(new Date(x.end))+' · '+hm(new Date(x.end))],[t('duration'),humanDuration(x.duration)],[t('pickup'),$('origin').value.trim()],[t('passengers')+' / '+t('bags'),$('passengers').value+' / '+$('bags').value],[t('itinerary'),$('notes').value.trim()||t('none')]];for(const [key,val] of rows){const d=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=val;d.append(dt,dd);list.append(d)}$('result').textContent=submitted?t('done'):'';$('simulate').disabled=submitted}
-function setLanguage(l){lang=l;document.documentElement.lang=l;document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===l)));document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));$('origin').placeholder=t('pickph');$('notes').placeholder=t('noteph');if(step){$('stepTitle').textContent=t('s'+step);$('stepSub').textContent=t('sub'+step)}if(step===3)review();dayRail();renderPills();calculate()}
+function switchStep(n){if(sending)return;step=n;$('home').hidden=n!==0;$('flow').hidden=n===0;for(let i=1;i<=3;i++)$('step'+i).hidden=i!==n;document.querySelectorAll('.progress i').forEach((e,i)=>e.classList.toggle('active',i<n));if(n>0){$('stepTitle').textContent=t('s'+n);$('stepSub').textContent=t('sub'+n)}if(n===3)review();renderRecovery();window.scrollTo({top:0,behavior:'instant'})}
+function payload(){const p={serviceType:'hourly',mobilityMode:mode,origin:$('origin').value.trim(),date:$('date').value,time:$('start').value,requestedDurationMinutes:windowData().duration,passengers:Number($('passengers').value),bags:Number($('bags').value)};const notes=$('notes').value.trim();if(notes)p.itineraryNotes=notes;return p}
+async function bounded(work,controller){let timer;try{return await Promise.race([work(),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('timeout'))},15000)})])}finally{clearTimeout(timer)}}
+const markerKey='via-mobility-qa-pending-v1', uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function readMarker(){try{const raw=localStorage.getItem(markerKey);if(raw===null)return null;const m=JSON.parse(raw);return m&&uuid.test(m.owner)&&uuid.test(m.requestId)?m:undefined}catch(_){return undefined}}
+function writeMarker(m){try{localStorage.setItem(markerKey,JSON.stringify(m));return localStorage.getItem(markerKey)===JSON.stringify(m)}catch(_){return false}}
+function clearMarker(m){const current=readMarker();if(!current||current.owner!==m.owner||current.requestId!==m.requestId)return false;try{localStorage.removeItem(markerKey);return readMarker()===null}catch(_){return false}}
+function configured(a){return a&&['getSessionKey','subscribeSessionChanges','withAttemptLock','isAuthenticated','request'].every(k=>typeof a[k]==='function')}
+function sessionKey(a){try{const key=a.getSessionKey();return typeof key==='string'&&uuid.test(key)?key:null}catch(_){return null}}
+function recoveryEnabled(a){return configured(a)&&a.capabilities?.mobilityIntentLookup===true}
+function renderRecovery(){const a=window.viaMobilityQA,m=recoveryEnabled(a)?readMarker():null;$('recoverIntent').hidden=!(m&&m.owner===sessionKey(a));$('recoverIntent').disabled=sending;$('recoveryStatus').textContent=recoveryKey?t(recoveryKey):''}
+let ownerComponent=null;
+function sessionChanged(){sessionVersion++;attempt=null;receipt='';recovered=false;recoveryKey='';submitted=false;sending=false;resultKey='session';if(ownerComponent)ownerComponent.destroy();ownerComponent=null;$('ownerView').replaceChildren();$('ownerOpen').hidden=true;$('form').reset();mode='hours';hours=2;dateChanged();setMode('hours');$('result').textContent='';$('receipt').textContent='';$('summary').replaceChildren();switchStep(0)}
+function subscribe(a){if(subscribedAdapter===a)return true;try{a.subscribeSessionChanges(sessionChanged);subscribedAdapter=a;return true}catch(_){return false}}
+function review(){const x=windowData(),list=$('summary');list.replaceChildren();const rows=[[t('modality'),t(mode)],[t('window'),dateDisplay(new Date(x.start))+' · '+hm(new Date(x.start))+' → '+dateDisplay(new Date(x.end))+' · '+hm(new Date(x.end))],[t('duration'),humanDuration(x.duration)],[t('pickup'),$('origin').value.trim()],[t('passengers')+' / '+t('bags'),$('passengers').value+' / '+$('bags').value],[t('itinerary'),$('notes').value.trim()||t('none')]];for(const [key,val] of rows){const d=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=val;d.append(dt,dd);list.append(d)}if(recovered)list.replaceChildren();if(attempt&&attempt.signature!==JSON.stringify(payload())){submitted=false;receipt='';resultKey='';if(ownerComponent)ownerComponent.destroy();ownerComponent=null;$('ownerView').replaceChildren()}const adapter=window.viaMobilityQA,marker=configured(adapter)?readMarker():null,owner=configured(adapter)?sessionKey(adapter):null;if(marker===undefined)resultKey='storage';else if(marker&&(!attempt||marker.owner!==owner||attempt.signature!==JSON.stringify(payload())))resultKey='uncertain';$('result').textContent=t(resultKey||(!configured(adapter)?'unconfigured':''))||'';$('receipt').textContent=receipt?t('reference')+': '+receipt:'';$('ownerOpen').hidden=!receipt;$('simulate').disabled=submitted||sending;$('back').disabled=sending}
+function setLanguage(l){lang=l;document.documentElement.lang=l;document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===l)));document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));$('origin').placeholder=t('pickph');$('notes').placeholder=t('noteph');if(step){$('stepTitle').textContent=t('s'+step);$('stepSub').textContent=t('sub'+step)}if(step===3)review();if(recovered)$('summary').replaceChildren();renderRecovery();if(ownerComponent)ownerComponent.setLanguage(l);dayRail();renderPills();calculate()}
 document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>setLanguage(b.dataset.lang)));
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
 document.querySelectorAll('[data-soon]').forEach(b=>b.addEventListener('click',()=>{$('soonTitle').textContent=t(b.dataset.soon);$('soonDialog').showModal()}));
 $('closeDialog').addEventListener('click',()=>$('soonDialog').close());$('openMobility').addEventListener('click',()=>{dateChanged();switchStep(1)});$('back').addEventListener('click',()=>switchStep(Math.max(0,step-1)));
 $('date').addEventListener('change',dateChanged);$('start').addEventListener('change',()=>{if(mode==='custom')setCustomEnd();calculate()});$('end').addEventListener('change',calculate);$('endDate').addEventListener('change',calculate);
-$('next1').addEventListener('click',()=>{if(windowData().valid)switchStep(2);else calculate()});$('next2').addEventListener('click',()=>{if($('origin').value.trim().length<3){$('error2').textContent=t('missing');$('origin').focus();return}$('error2').textContent='';switchStep(3)});
-$('simulate').addEventListener('click',()=>{if(submitted||!windowData().valid||$('origin').value.trim().length<3)return;submitted=true;$('result').textContent=t('done');$('simulate').disabled=true});
+$('next1').addEventListener('click',()=>{if(windowData().valid)switchStep(2);else calculate()});$('next2').addEventListener('click',()=>{if($('origin').value.trim().length<4){$('error2').textContent=t('missing');$('origin').focus();return}$('error2').textContent='';switchStep(3)});
+$('simulate').addEventListener('click',async()=>{
+ if(submitted||sending)return;
+ const adapter=window.viaMobilityQA,body=payload(),signature=JSON.stringify(body),beforeSubscribe=sessionVersion;
+ if(!configured(adapter)||!subscribe(adapter)){resultKey='unconfigured';review();return}
+ if(beforeSubscribe!==sessionVersion)return;
+ const owner=sessionKey(adapter),version=sessionVersion;
+ if(!owner){resultKey='session';review();return}
+ const pending=readMarker();
+ if(pending===undefined){resultKey='storage';review();return}
+ if(pending&&(!attempt||pending.owner!==owner||pending.requestId!==attempt.requestId||attempt.signature!==signature)){resultKey='uncertain';review();return}
+ if((!windowData().valid&&!(pending&&attempt?.signature===signature))||body.origin.length<4||body.origin.length>200||(body.itineraryNotes||'').length>1000||!({hours:[120,240,480],day:[240,480],custom:[]}[mode]||[]).includes(body.requestedDurationMinutes)&&!(mode==='custom'&&body.requestedDurationMinutes>=60&&body.requestedDurationMinutes<=1440&&body.requestedDurationMinutes%30===0)||!Number.isInteger(body.passengers)||body.passengers<1||body.passengers>4||!Number.isInteger(body.bags)||body.bags<0||body.bags>4){resultKey='badRequest';review();return}
+ if(!attempt||attempt.signature!==signature){if(!crypto.randomUUID){resultKey='unconfigured';review();return}attempt={signature,requestId:crypto.randomUUID(),owner}}
+ sending=true;resultKey='sending';review();
+ try{
+  const controller=new AbortController();
+  await adapter.withAttemptLock(async()=>{
+  if(version!==sessionVersion||sessionKey(adapter)!==owner)return;
+  const marker=readMarker();
+  if(marker===undefined){resultKey='storage';return}
+  if(marker&&(marker.owner!==owner||marker.requestId!==attempt.requestId)){resultKey='uncertain';return}
+  if(await bounded(()=>adapter.isAuthenticated(owner),controller)!==true){resultKey='session';return}
+  if(version!==sessionVersion||sessionKey(adapter)!==owner)return;
+  const record={owner,requestId:attempt.requestId};
+  if(!marker&&!writeMarker(record)){resultKey='storage';return}
+  const response=await bounded(()=>adapter.request('/api/requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,requestId:record.requestId}),signal:controller.signal},owner),controller);
+  if(version!==sessionVersion||sessionKey(adapter)!==owner)return;
+  if(response.status===401){resultKey='session';return}
+  if(response.status===403){resultKey='denied';return}
+  if(response.status===400){resultKey='badRequest';return}
+  if(response.status===409){resultKey='conflict';return}
+  if(response.status!==200&&response.status!==201){resultKey='network';return}
+  let data;try{data=await bounded(()=>response.json(),controller)}catch(_){resultKey='invalidResponse';return}
+  if(version!==sessionVersion||sessionKey(adapter)!==owner)return;
+  if(!data||typeof data.id!=='string'||!data.id.trim()||data.id.length>200||data.serviceType!=='hourly'||!['requested','quoted','accepted','confirmed','cancelled'].includes(data.status)||(response.status===200&&data.replayed!==true)||(response.status===201&&(data.status!=='requested'||data.replayed===true))){resultKey='invalidResponse';return}
+  if(!clearMarker(record)){resultKey='storage';return}
+  receipt=data.id;submitted=true;resultKey=response.status===200?'existing':'success';
+  });
+ }catch(_){if(version===sessionVersion)resultKey='network'}finally{if(version===sessionVersion){sending=false;review()}}
+});
+$('recoverIntent').addEventListener('click',async()=>{
+   if(sending)return;
+   const adapter=window.viaMobilityQA,beforeSubscribe=sessionVersion;
+   if(!recoveryEnabled(adapter)||!subscribe(adapter)||beforeSubscribe!==sessionVersion)return;
+   const owner=sessionKey(adapter),version=sessionVersion;
+   if(!owner)return;
+   sending=true;recoveryKey='recoveryPending';renderRecovery();
+   try{
+    await adapter.withAttemptLock(async()=>{
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     const controller=new AbortController(),marker=readMarker();
+     if(!marker||marker.owner!==owner||!recoveryEnabled(adapter)){recoveryKey='recoveryError';return}
+     if(await bounded(()=>adapter.isAuthenticated(owner),controller)!==true){recoveryKey='session';return}
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     const response=await bounded(()=>adapter.request('/api/customer/mobility-intents/'+encodeURIComponent(marker.requestId),{method:'GET',signal:controller.signal},owner),controller);
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     if(response.status===404){recoveryKey='recoveryNotFound';return}
+     if(response.status!==200){recoveryKey=response.status===401?'session':'recoveryError';return}
+     const data=await bounded(()=>response.json(),controller);
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     if(!data||typeof data.id!=='string'||!data.id.trim()||data.id.length>200||data.id==='.'||data.id==='..'||data.id.toLowerCase()===marker.requestId.toLowerCase()||data.serviceType!=='hourly'||!['requested','quoted','accepted','confirmed','cancelled'].includes(data.status)){recoveryKey='recoveryError';return}
+     if(await bounded(()=>adapter.isAuthenticated(owner),controller)!==true){recoveryKey='session';return}
+     if(version!==sessionVersion||sessionKey(adapter)!==owner||!recoveryEnabled(adapter))return;
+     if(!clearMarker(marker)){recoveryKey='storage';return}
+     if(ownerComponent)ownerComponent.destroy();ownerComponent=null;$('ownerView').replaceChildren();
+     attempt=null;receipt=data.id;recovered=true;submitted=true;resultKey='existing';recoveryKey='';
+    });
+   }catch(_){if(version===sessionVersion)recoveryKey='recoveryError'}
+   finally{if(version===sessionVersion){sending=false;renderRecovery();if(recovered){switchStep(3);$('summary').replaceChildren()}}}
+});
+$('ownerOpen').addEventListener('click',async()=>{
+ const adapter=window.viaMobilityQA,version=sessionVersion,id=receipt,owner=configured(adapter)&&sessionKey(adapter);
+ if(!id||!owner||sending)return;
+ try{
+  const module=await import('./owner-component.js');
+  if(version!==sessionVersion||sessionKey(adapter)!==owner||receipt!==id)return;
+  if(ownerComponent)ownerComponent.destroy();
+  ownerComponent=module.createOwnerComponent($('ownerView'),adapter,lang);
+  await ownerComponent.load(id);
+ }catch(_){if(version===sessionVersion){resultKey='network';review()}}
+});
 $('form').addEventListener('submit',e=>e.preventDefault());configureDate();$('start').value=hm(new Date(earliest()));filterStarts();setLanguage('es');setMode('hours');
 </script>
 </body>

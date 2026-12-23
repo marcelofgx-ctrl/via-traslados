@@ -9,7 +9,8 @@ def check(v,msg):
  count+=1
 with sync_playwright() as pw:
  engine=os.environ.get('VIA_BROWSER_ENGINE','chromium')
- b=getattr(pw,engine).launch(headless=True)
+ executable=os.environ.get('VIA_BROWSER_EXECUTABLE')
+ b=getattr(pw,engine).launch(headless=True,**({'executable_path':executable} if executable else {}))
  for width in (320,360,390,412,430,800):
   c=b.new_context(viewport={'width':width,'height':850},offline=True,reduced_motion='reduce')
   page=c.new_page();errors=[];requests=[]
@@ -26,7 +27,7 @@ with sync_playwright() as pw:
    for element in page.locator('.experience').all():
     check(element.is_visible(),'Button visible')
   page.locator('[data-lang=es]').click()
-  if width==390: page.screenshot(path=str(p/'home-390.png'),full_page=True,animations='disabled')
+  if width==390: page.screenshot(path='/tmp/via-home-390.png',full_page=True,animations='disabled')
   for x in ('airport','events','delivery'):
    page.locator('[data-soon='+x+']').click()
    check(page.locator('#soonDialog').is_visible(),'Coming soon dialog')
@@ -47,7 +48,7 @@ with sync_playwright() as pw:
   check(page.locator('#next1').is_disabled(),'Zero duration rejected')
   page.locator('[data-mode=hours]').click()
   check(page.locator('#next1').is_enabled(),'Valid package restored')
-  if width==390: page.screenshot(path=str(p/'time-390.png'),full_page=True,animations='disabled')
+  if width==390: page.screenshot(path='/tmp/via-time-390.png',full_page=True,animations='disabled')
   page.locator('#date').fill('2020-01-01')
   # Native date guard normalizes invalid date back to earliest permitted.
   check(page.locator('#date').input_value()>=page.locator('#date').get_attribute('min'),'Past date rejected/normalized')
@@ -62,10 +63,10 @@ with sync_playwright() as pw:
   check('Hotel sintético QA' in page.locator('#summary').inner_text(),'Review includes pickup')
   check('Sujeta a cotización' in page.locator('#step3').inner_text(),'No confirmed promise')
   page.locator('#simulate').click()
-  check('No se envió' in page.locator('#result').inner_text(),'Simulated receipt')
-  check(page.locator('#simulate').is_disabled(),'Duplicate submit blocked')
+  check('bloqueado' in page.locator('#result').inner_text(),'Missing QA configuration blocks sending')
+  check(page.locator('#simulate').is_enabled(),'Blocked request can be retried after configuration')
   page.locator('[data-lang=en]').click()
-  check(page.locator('#simulate').is_disabled(),'Language change preserves submitted state')
+  check('blocked' in page.locator('#result').inner_text(),'Language change preserves blocked state')
   check(not requests,'No real network request')
   check(not errors,repr(errors))
   check(page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),'No horizontal overflow final')
