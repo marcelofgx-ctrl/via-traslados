@@ -24,8 +24,9 @@ public final class MobilityEventsQaTest {
         }
     }
     static Map<String,Object> event(String id,String booking,String kind) {
-        return Map.of("id",id,"bookingId",booking,"kind",kind,"createdAt",1800000000L);
+        return Map.of("id",eventId(id),"bookingId",booking,"kind",kind,"createdAt",1800000000L);
     }
+    static String eventId(String id) { return "mob1_"+String.format("%-43s",id).replace(' ','_'); }
     static Map<String,Object> page(List<?> events,String next) {
         Map<String,Object> m=new LinkedHashMap<>();
         m.put("events",events); m.put("nextCursor",next); return m;
@@ -58,14 +59,14 @@ public final class MobilityEventsQaTest {
         server.pending.add(event("e1","b1","requested"));
         List<String> tags=new ArrayList<>();
         MobilityEventsQa.Sink sink=(tag,recipient,booking,kind)->{ tags.add(tag); return true; };
-        MobilityEventsQa consumer=MobilityEventsQa.injected("synthetic",()->current[0],server,id->id.equals("b1"),store,sink);
+        MobilityEventsQa consumer=MobilityEventsQa.injected("synthetic",()->current[0],server,store,sink);
         check(MobilityEventsQa.disabled().poll()==MobilityEventsQa.Outcome.DISABLED);
         server.ackStatus=503;
         check(consumer.poll()==MobilityEventsQa.Outcome.RETRY);
         check(tags.size()==1 && server.posts==1 && server.pending.size()==1);
-        check(tags.get(0).equals(MobilityEventsQa.stableTag("synthetic","admin","e1")));
+        check(tags.get(0).equals(MobilityEventsQa.stableTag("synthetic","admin",eventId("e1"))));
         server.ackStatus=200;
-        MobilityEventsQa restarted=MobilityEventsQa.injected("synthetic",()->current[0],server,id->true,store,sink);
+        MobilityEventsQa restarted=MobilityEventsQa.injected("synthetic",()->current[0],server,store,sink);
         check(restarted.poll()==MobilityEventsQa.Outcome.PROCESSED);
         check(tags.size()==1 && server.posts==2 && server.pending.isEmpty());
         check(server.paths.get(0).equals("GET /api/operator/mobility-events?limit=25"));
@@ -75,46 +76,56 @@ public final class MobilityEventsQaTest {
 
         Store failed=new Store(); failed.fail=true;
         Server failing=new Server(); failing.pending.add(event("e3","b1","quoted"));
-        MobilityEventsQa bad=MobilityEventsQa.injected("synthetic",()->current[0],failing,id->true,failed,sink);
+        MobilityEventsQa bad=MobilityEventsQa.injected("synthetic",()->current[0],failing,failed,sink);
         check(bad.poll()==MobilityEventsQa.Outcome.RETRY && failing.posts==0);
         failed.fail=false;
         check(bad.poll()==MobilityEventsQa.Outcome.PROCESSED && failing.posts==1);
         check(tags.get(2).equals(tags.get(3)));
         Server unauthorized=new Server(); unauthorized.pending.add(event("e4","b2","confirmed"));
-        check(MobilityEventsQa.injected("synthetic",()->current[0],unauthorized,id->false,new Store(),sink).poll()
-            ==MobilityEventsQa.Outcome.RETRY && unauthorized.posts==0);
+        check(MobilityEventsQa.injected("synthetic",()->current[0],unauthorized,new Store(),sink).poll()
+            ==MobilityEventsQa.Outcome.PROCESSED && unauthorized.posts==1);
+        unauthorized.pending.add(event("e4","b2","confirmed"));
         for (int code:new int[]{401,403,404}) {
             unauthorized.listStatus=code;
             MobilityEventsQa.Outcome expected=code==401?MobilityEventsQa.Outcome.UNAUTHENTICATED:
                 code==403?MobilityEventsQa.Outcome.FORBIDDEN:MobilityEventsQa.Outcome.NOT_FOUND;
-            check(MobilityEventsQa.injected("synthetic",()->current[0],unauthorized,id->true,new Store(),sink).poll()==expected);
+            check(MobilityEventsQa.injected("synthetic",()->current[0],unauthorized,new Store(),sink).poll()==expected);
         }
         unauthorized.listStatus=200; unauthorized.ackStatus=403;
-        check(MobilityEventsQa.injected("synthetic",()->current[0],unauthorized,id->true,new Store(),sink).poll()==MobilityEventsQa.Outcome.FORBIDDEN);
+        check(MobilityEventsQa.injected("synthetic",()->current[0],unauthorized,new Store(),sink).poll()==MobilityEventsQa.Outcome.FORBIDDEN);
         unauthorized.ackStatus=401;
-        check(MobilityEventsQa.injected("synthetic",()->current[0],unauthorized,id->true,new Store(),sink).poll()==MobilityEventsQa.Outcome.UNAUTHENTICATED);
+        check(MobilityEventsQa.injected("synthetic",()->current[0],unauthorized,new Store(),sink).poll()==MobilityEventsQa.Outcome.UNAUTHENTICATED);
         Server sessionChange=new Server(); sessionChange.pending.add(event("e5","b1","assigned"));
         Store changedStore=new Store();
-        MobilityEventsQa changed=MobilityEventsQa.injected("synthetic",()->current[0],sessionChange,id->true,changedStore,
+        MobilityEventsQa changed=MobilityEventsQa.injected("synthetic",()->current[0],sessionChange,changedStore,
             (tag,recipient,booking,kind)->{ current[0]=other; return true; });
         check(changed.poll()==MobilityEventsQa.Outcome.RETRY && sessionChange.posts==0);
-        check(!changedStore.seen(MobilityEventsQa.stableTag("synthetic","admin",""),"e5"));
+        check(!changedStore.seen(MobilityEventsQa.stableTag("synthetic","admin",""),eventId("e5")));
         current[0]=admin;
         MobilityEventsQa renewed=MobilityEventsQa.injected("synthetic",()->current[0],(method,path,body)->{
             current[0]=new MobilityQa.Actor("admin",true,true,2);
             return new MobilityRepositoryQa.Response(200,page(List.of(),null));
-        },id->true,new Store(),sink);
+        },new Store(),sink);
         check(renewed.poll()==MobilityEventsQa.Outcome.RETRY);
         current[0]=admin;
         List<String> visited=new ArrayList<>();
         MobilityRepositoryQa.Transport pages=(method,path,body)->{
             visited.add(path);
             return new MobilityRepositoryQa.Response(200,path.endsWith("limit=25")
-                ?page(List.of(),"x+/="):page(List.of(),null));
+                ?page(List.of(),"valid_cursor-1"):page(List.of(),null));
         };
-        MobilityEventsQa paged=MobilityEventsQa.injected("synthetic",()->current[0],pages,id->true,new Store(),sink);
+        MobilityEventsQa paged=MobilityEventsQa.injected("synthetic",()->current[0],pages,new Store(),sink);
         check(paged.poll()==MobilityEventsQa.Outcome.PROCESSED);
-        check(visited.equals(List.of("/api/operator/mobility-events?limit=25","/api/operator/mobility-events?limit=25&cursor=x%2B%2F%3D")));
+        check(visited.equals(List.of("/api/operator/mobility-events?limit=25","/api/operator/mobility-events?limit=25&cursor=valid_cursor-1")));
+        MobilityRepositoryQa.Transport invalidCursor=(method,path,body)->new MobilityRepositoryQa.Response(200,
+            page(List.of(event("e9","b1","assigned")),"x+/="));
+        check(MobilityEventsQa.injected("synthetic",()->admin,invalidCursor,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
+        MobilityRepositoryQa.Transport invalidId=(method,path,body)->new MobilityRepositoryQa.Response(200,
+            page(List.of(Map.of("id","bad","bookingId","b1","kind","assigned","createdAt",1)),null));
+        check(MobilityEventsQa.injected("synthetic",()->admin,invalidId,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
+        MobilityRepositoryQa.Transport invalidBooking=(method,path,body)->new MobilityRepositoryQa.Response(200,
+            page(List.of(event("e9","bad/id","assigned")),null));
+        check(MobilityEventsQa.injected("synthetic",()->admin,invalidBooking,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
         visited.clear(); check(paged.poll()==MobilityEventsQa.Outcome.PROCESSED && visited.get(0).endsWith("limit=25"));
         List<String> rootPaths=new ArrayList<>();
         int[] rootReads={0};
@@ -126,7 +137,7 @@ public final class MobilityEventsQaTest {
                 ?page(List.of(event("z","b1","quoted")),"old-cursor")
                 :page(List.of(event("a","b1","requested")),null));
         };
-        check(MobilityEventsQa.injected("synthetic",()->admin,late,id->true,new Store(),sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
+        check(MobilityEventsQa.injected("synthetic",()->admin,late,new Store(),sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
         check(rootPaths.get(2).equals("GET /api/operator/mobility-events?limit=25"));
         check(rootPaths.size()==4);
         int[] bounded={0};
@@ -134,30 +145,42 @@ public final class MobilityEventsQaTest {
             bounded[0]++;
             return new MobilityRepositoryQa.Response(200,page(List.of(),"cursor"+bounded[0]));
         };
-        check(MobilityEventsQa.injected("synthetic",()->admin,endless,id->true,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
+        check(MobilityEventsQa.injected("synthetic",()->admin,endless,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
         check(bounded[0]==4);
         Server concurrent=new Server(); concurrent.pending.add(event("e6","b1","cancelled"));
         Store shared=new Store(); int[] delivered={0};
         MobilityEventsQa.Sink single=(tag,recipient,booking,kind)->{delivered[0]++;return true;};
-        MobilityEventsQa a=MobilityEventsQa.injected("synthetic",()->admin,concurrent,id->true,shared,single);
-        MobilityEventsQa b=MobilityEventsQa.injected("synthetic",()->admin,concurrent,id->true,shared,single);
+        MobilityEventsQa a=MobilityEventsQa.injected("synthetic",()->admin,concurrent,shared,single);
+        MobilityEventsQa b=MobilityEventsQa.injected("synthetic",()->admin,concurrent,shared,single);
         Thread t1=new Thread(a::poll),t2=new Thread(b::poll); t1.start();t2.start();t1.join();t2.join();
         check(delivered[0]==1 && concurrent.posts==1);
         Server malformed=new Server(); malformed.pending.add(event("e7","b1","unknown"));
-        check(MobilityEventsQa.injected("synthetic",()->admin,malformed,id->true,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
+        check(MobilityEventsQa.injected("synthetic",()->admin,malformed,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
         check(malformed.posts==0);
         Server noAck=new Server(); noAck.pending.add(event("e9","b1","accepted")); noAck.invalidAck=true;
-        check(MobilityEventsQa.injected("synthetic",()->admin,noAck,id->true,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
+        check(MobilityEventsQa.injected("synthetic",()->admin,noAck,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
         check(noAck.pending.size()==1);
         Store accounts=new Store();
         Server sameId=new Server(); sameId.pending.add(event("shared","b1","assigned"));
-        check(MobilityEventsQa.injected("synthetic",()->admin,sameId,id->true,accounts,sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
+        check(MobilityEventsQa.injected("synthetic",()->admin,sameId,accounts,sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
         sameId.pending.add(event("shared","b1","assigned"));
         int before=tags.size();
-        check(MobilityEventsQa.injected("synthetic",()->other,sameId,id->true,accounts,sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
-        check(tags.size()==before+1 && tags.get(before).equals(MobilityEventsQa.stableTag("synthetic","other","shared")));
+        check(MobilityEventsQa.injected("synthetic",()->other,sameId,accounts,sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
+        check(tags.size()==before+1 && tags.get(before).equals(MobilityEventsQa.stableTag("synthetic","other",eventId("shared"))));
         Server expired=new Server(); expired.pending.add(event("e8","b1","confirmed")); expired.ackStatus=404;
-        check(MobilityEventsQa.injected("synthetic",()->admin,expired,id->true,new Store(),sink).poll()==MobilityEventsQa.Outcome.NOT_FOUND);
+        check(MobilityEventsQa.injected("synthetic",()->admin,expired,new Store(),sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
+        List<String> staleCalls=new ArrayList<>();
+        MobilityRepositoryQa.Transport stale=(method,path,body)->{
+            staleCalls.add(method+" "+path);
+            if (method.equals("POST"))
+                return new MobilityRepositoryQa.Response(eventId("old-event").equals(body.get("eventId"))?404:200,
+                    Map.of("acknowledged",true));
+            if (path.contains("cursor=")) return new MobilityRepositoryQa.Response(200,
+                page(List.of(event("new-event","new-booking","confirmed")),null));
+            return new MobilityRepositoryQa.Response(200,page(List.of(event("old-event","old-booking","assigned")),"next"));
+        };
+        check(MobilityEventsQa.injected("synthetic",()->admin,stale,new Store(),sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
+        check(staleCalls.size()==4 && staleCalls.get(2).contains("cursor=next"));
         System.out.println("MobilityEventsQaTest: "+checks+" checks passed");
     }
 }

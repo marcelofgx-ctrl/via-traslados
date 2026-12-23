@@ -32,6 +32,13 @@ deduplicación por entorno, destinatario e identificador de evento, no el cursor
 Cada ciclo empieza desde la raíz y vuelve a ella tras confirmar una página;
 el trabajo está limitado a cuatro páginas por ciclo. La publicación y el registro
 local preceden al ACK; si falla el ACK se reintenta sin volver a notificar.
+El aviso genérico se basa en el feed autorizado ligado a la sesión, sin consultar
+el listado limitado ni incluir datos personales. Un ACK 404 omite ese evento
+durante el ciclo y permite avanzar; 401/403 detienen el consumo y no se
+interpretan como confirmación. Los eventos obsoletos podrían volver en otro ciclo.
+El contrato propuesto también puede rechazar el cursor si el último evento de
+la página perdió visibilidad: en ese caso el cliente no puede garantizar avance
+y necesita una solución de paginación del servidor antes de habilitar QA conectada.
 Un bloqueo compartido serializa los consumidores dentro del proceso de la app;
 el tag estable por entorno, destinatario y evento y
 `onlyAlertOnce` reemplazan una notificación todavía visible al reintentar. Si
@@ -46,14 +53,17 @@ proveedor autorizado y validar el codec en Android, e instrumentar almacenamient
 reinicio, estética y navegación. Las operaciones de la interfaz son
 exclusivamente simuladas y no deben usarse con transporte de red en el hilo
 principal. La entrega de eventos queda bloqueada hasta un nuevo contrato;
-no se utiliza Gmail ni un canal de notificaciones productivo. La visibilidad al
-abrir se vuelve a verificar contra el listado autorizado y, para administración,
-el detalle; no se envía la identidad del destinatario en el protocolo de eventos.
+no se utiliza Gmail ni un canal de notificaciones productivo. Al abrir,
+administración requiere detalle autorizado y solo recibe acciones si la fila
+está en el listado; conductores necesitan una fila asignada del listado y nunca
+consultan el detalle administrativo. Un conductor no puede abrir una reserva
+fuera de esa ventana limitada. No se envía la identidad del destinatario en el protocolo de eventos.
 No se deben utilizar datos reales ni el endpoint productivo para estas pruebas.
 
 Las pruebas Java sintéticas existentes para este candidato se pueden ejecutar sin
 generar APK con `javac`, compilando `MobilityQa.java`, `MobilityEventsQa.java`,
-`MobilityRepositoryQa.java` y las tres clases `tests/Mobility*QaTest.java` a un
+`MobilityRepositoryQa.java`, `MobilityOpenQa.java` y las clases
+`tests/Mobility*QaTest.java` a un
 directorio temporal. No prueban el codec JSON de Android, el almacenamiento
 Android, el servicio de notificaciones ni la API.
 

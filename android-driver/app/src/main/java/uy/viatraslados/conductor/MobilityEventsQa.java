@@ -16,36 +16,25 @@ final class MobilityEventsQa {
         boolean mark(String recipient, String eventId);
     }
     interface Sink { boolean post(String stableTag, String recipient, String requestId, Kind kind) throws Exception; }
-    interface Visibility { boolean visible(String bookingId) throws Exception; }
     private static final String ROOT = "/api/operator/mobility-events";
     private static final int MAX_PAGES = 4;
     private static final Object CONSUMER_LOCK = new Object();
     private final String environment;
     private final MobilityQa.Session session;
     private final MobilityRepositoryQa.Transport transport;
-    private final Visibility visibility;
     private final Store store;
     private final Sink sink;
     private MobilityEventsQa(String environment, MobilityQa.Session session, MobilityRepositoryQa.Transport transport,
-                             Visibility visibility, Store store, Sink sink) {
+                             Store store, Sink sink) {
         this.environment=environment; this.session=session; this.transport=transport;
-        this.visibility=visibility; this.store=store; this.sink=sink;
+        this.store=store; this.sink=sink;
     }
-    static MobilityEventsQa disabled() { return new MobilityEventsQa(null,null,null,null,null,null); }
+    static MobilityEventsQa disabled() { return new MobilityEventsQa(null,null,null,null,null); }
     static MobilityEventsQa injected(String environment, MobilityQa.Session session, MobilityRepositoryQa.Transport transport,
-                                     Visibility visibility, Store store, Sink sink) {
+                                     Store store, Sink sink) {
         if (environment==null || environment.trim().isEmpty()) throw new IllegalArgumentException("QA environment required");
         return new MobilityEventsQa(environment,Objects.requireNonNull(session),Objects.requireNonNull(transport),
-            Objects.requireNonNull(visibility),Objects.requireNonNull(store),Objects.requireNonNull(sink));
-    }
-    static Visibility fromRepository(MobilityRepositoryQa repository) {
-        Objects.requireNonNull(repository);
-        return bookingId -> {
-            MobilityRepositoryQa.Result<List<MobilityRepositoryQa.Row>> result=repository.list();
-            if (result.outcome!=MobilityRepositoryQa.Outcome.OK) return false;
-            for (MobilityRepositoryQa.Row row:result.value) if (bookingId.equals(row.id)) return true;
-            return false;
-        };
+            Objects.requireNonNull(store),Objects.requireNonNull(sink));
     }
     static String stableTag(String environment, String recipient, String eventId) {
         return "mobility.qa."+encode(environment)+"."+encode(recipient)+"."+encode(eventId);
@@ -77,6 +66,8 @@ final class MobilityEventsQa {
                 if (!(events instanceof List) || ((List<?>)events).size()>25
                         || !body.containsKey("nextCursor") || next!=null && !(next instanceof String))
                     return Outcome.RETRY;
+                if (next!=null && !((String)next).matches("[A-Za-z0-9_-]{1,1024}")) return Outcome.RETRY;
+                boolean acknowledged=false;
                 for (Object value:(List<?>)events) {
                     if (!(value instanceof Map)) return Outcome.RETRY;
                     Map<?,?> event=(Map<?,?>)value;
@@ -88,13 +79,14 @@ final class MobilityEventsQa {
                     }
                     catch (IllegalArgumentException e) { return Outcome.RETRY; }
                     Object timestamp=event.get("createdAt");
-                    if (!valid(id) || !valid(booking) || !(timestamp instanceof Number)
+                    if (id==null || !id.matches("mob1_[A-Za-z0-9_-]{43}")
+                            || booking==null || !booking.matches("[A-Za-z0-9_-]{1,128}") || !(timestamp instanceof Number)
                             || ((Number)timestamp).doubleValue()!=Math.rint(((Number)timestamp).doubleValue())
-                            || ((Number)timestamp).doubleValue()<=0
+                            || ((Number)timestamp).doubleValue()<0
+                            || ((Number)timestamp).doubleValue()>9007199254740991d
                             || !Double.isFinite(((Number)timestamp).doubleValue())) return Outcome.RETRY;
                     if (!actor.sameSession(session.current())) return Outcome.RETRY;
                     if (!store.seen(accountKey,id)) {
-                        if (!visibility.visible(booking) || !actor.sameSession(session.current())) return Outcome.RETRY;
                         if (!sink.post(stableTag(environment,actor.id,id),actor.id,booking,kind)) return Outcome.RETRY;
                         if (!actor.sameSession(session.current()) || !store.mark(accountKey,id)) return Outcome.RETRY;
                     }
@@ -104,29 +96,26 @@ final class MobilityEventsQa {
                     MobilityRepositoryQa.Response acknowledgement=transport.request("POST",ROOT+"/ack",ack);
                     if (!actor.sameSession(session.current())) return Outcome.RETRY;
                     status=status(acknowledgement);
+                    if (status==Outcome.NOT_FOUND) continue;
                     if (status!=Outcome.PROCESSED) return status;
                     if (!(acknowledgement.body instanceof Map)
                             || !Boolean.TRUE.equals(((Map<?,?>)acknowledgement.body).get("acknowledged")))
                         return Outcome.RETRY;
+                    acknowledged=true;
                 }
                 if (next==null) return Outcome.PROCESSED;
-                if (!((List<?>)events).isEmpty()) {
+                if (acknowledged) {
                     cursor=null;
                     cursors.clear();
                     continue;
                 }
                 cursor=(String)next;
-                if (cursor.isEmpty() || cursor.length()>4096 || !cursors.add(cursor)) return Outcome.RETRY;
+                if (!cursors.add(cursor)) return Outcome.RETRY;
             }
             return Outcome.RETRY;
         } catch (Exception e) { return Outcome.RETRY; }
     }
     private static String text(Object value) { return value instanceof String ? (String)value : null; }
-    private static boolean valid(String value) {
-        if (value==null || value.trim().isEmpty() || value.length()>256) return false;
-        for (int i=0;i<value.length();i++) if (Character.isISOControl(value.charAt(i))) return false;
-        return true;
-    }
     private static String query(String value) throws java.io.UnsupportedEncodingException {
         return java.net.URLEncoder.encode(value,"UTF-8");
     }

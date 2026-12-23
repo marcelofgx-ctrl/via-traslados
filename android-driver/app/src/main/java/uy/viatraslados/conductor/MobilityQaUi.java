@@ -37,25 +37,19 @@ final class MobilityQaUi {
         if (!available(production, actor)) return;
         Provider current = provider;
         try {
+            if (requestId != null) {
+                MobilityOpenQa.Result result=MobilityOpenQa.resolve(session,current.repository(),requestId);
+                if (result==null || !same(production,session,actor,current)) return;
+                if (actor.verifiedAdmin)
+                    detail(activity,production,session,actor,current,result.row,result.detail);
+                else
+                    new AlertDialog.Builder(activity).setTitle("Movilidad personalizada · QA")
+                        .setMessage("Estado: "+result.row.status).setPositiveButton("Cerrar",null).show();
+                return;
+            }
             MobilityRepositoryQa.Result<List<MobilityRepositoryQa.Row>> result = current.repository().list();
             if (!actor.sameSession(session.current()) || result.outcome != MobilityRepositoryQa.Outcome.OK) return;
             List<MobilityRepositoryQa.Row> rows = result.value;
-            if (requestId != null) {
-                for (MobilityRepositoryQa.Row row : rows) {
-                    if (requestId.equals(row.id)) {
-                        if (!actor.verifiedAdmin) {
-                            new AlertDialog.Builder(activity).setTitle("Movilidad personalizada · QA")
-                                .setMessage("Estado: " + row.status).setPositiveButton("Cerrar",null).show();
-                            return;
-                        }
-                        MobilityRepositoryQa.Result<MobilityRepositoryQa.Detail> detail = current.repository().detail(row.id);
-                        if (detail.outcome == MobilityRepositoryQa.Outcome.OK && same(production,session,actor,current))
-                            detail(activity, production, session, actor, current, row, detail.value);
-                        return;
-                    }
-                }
-                return;
-            }
             LinearLayout body = column(activity);
             AlertDialog[] list = new AlertDialog[1];
             for (MobilityRepositoryQa.Row row : rows) {
