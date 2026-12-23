@@ -40,65 +40,89 @@ public final class MobilityEventsQaTest {
         Store store = new Store();
         List<String> notifications = new ArrayList<>();
         MobilityEventsQa.Source source = (recipient, cursor) -> new MobilityEventsQa.Page(List.of(event, event), "page-2");
-        MobilityEventsQa.Sink sink = (id, kind) -> { notifications.add(id + ":" + kind); return true; };
+        MobilityEventsQa.Sink sink = (tag, recipient, id, kind) -> { notifications.add(id + ":" + kind); return true; };
+        String account = MobilityEventsQa.stableTag("synthetic", "admin", "");
         check(MobilityEventsQa.disabled().poll() == MobilityEventsQa.Outcome.DISABLED);
-        MobilityEventsQa first = MobilityEventsQa.simulated(() -> admin, source, store, sink);
+        MobilityEventsQa first = MobilityEventsQa.simulated("synthetic", () -> admin, source, store, sink);
         check(first.poll() == MobilityEventsQa.Outcome.PROCESSED);
         check(notifications.equals(List.of("request-1:REQUESTED")));
-        check(store.cursor("admin").equals("page-2"));
-        MobilityEventsQa restarted = MobilityEventsQa.simulated(() -> admin, source, store, sink);
+        check(store.cursor(account).equals("page-2"));
+        MobilityEventsQa restarted = MobilityEventsQa.simulated("synthetic", () -> admin, source, store, sink);
         check(restarted.poll() == MobilityEventsQa.Outcome.PROCESSED);
         check(notifications.size() == 1);
         check(!store.seen("driver", "event-1"));
 
         Store failure = new Store();
-        MobilityEventsQa noDelivery = MobilityEventsQa.simulated(() -> admin, source, failure, (id, kind) -> false);
+        MobilityEventsQa noDelivery = MobilityEventsQa.simulated("synthetic", () -> admin, source, failure, (tag, recipient, id, kind) -> false);
         check(noDelivery.poll() == MobilityEventsQa.Outcome.RETRY);
-        check(!failure.seen("admin", "event-1") && failure.cursor("admin").isEmpty());
+        check(!failure.seen(account, "event-1") && failure.cursor(account).isEmpty());
         failure.failAdvance = true;
-        MobilityEventsQa noCursor = MobilityEventsQa.simulated(() -> admin, source, failure, sink);
+        MobilityEventsQa noCursor = MobilityEventsQa.simulated("synthetic", () -> admin, source, failure, sink);
         check(noCursor.poll() == MobilityEventsQa.Outcome.RETRY);
-        check(failure.seen("admin", "event-1") && failure.cursor("admin").isEmpty());
+        check(failure.seen(account, "event-1") && failure.cursor(account).isEmpty());
         int count = notifications.size();
         failure.failAdvance = false;
         check(noCursor.poll() == MobilityEventsQa.Outcome.PROCESSED && notifications.size() == count);
         Store markFailure = new Store();
         markFailure.failMark = true;
-        MobilityEventsQa cannotPersist = MobilityEventsQa.simulated(() -> admin, source, markFailure, sink);
+        MobilityEventsQa cannotPersist = MobilityEventsQa.simulated("synthetic", () -> admin, source, markFailure, sink);
         check(cannotPersist.poll() == MobilityEventsQa.Outcome.RETRY);
-        check(!markFailure.seen("admin", "event-1") && markFailure.cursor("admin").isEmpty());
+        check(!markFailure.seen(account, "event-1") && markFailure.cursor(account).isEmpty());
         Store pagedStore = new Store();
         MobilityEventsQa.Event next = new MobilityEventsQa.Event("event-3", "admin", MobilityEventsQa.Kind.QUOTED, request);
-        MobilityEventsQa paged = MobilityEventsQa.simulated(() -> admin, (recipient, cursor) ->
+        MobilityEventsQa paged = MobilityEventsQa.simulated("synthetic", () -> admin, (recipient, cursor) ->
             cursor.isEmpty() ? new MobilityEventsQa.Page(List.of(event), "second")
                 : new MobilityEventsQa.Page(List.of(next), "end"), pagedStore, sink);
-        check(paged.poll() == MobilityEventsQa.Outcome.PROCESSED && pagedStore.cursor("admin").equals("second"));
-        check(paged.poll() == MobilityEventsQa.Outcome.PROCESSED && pagedStore.cursor("admin").equals("end"));
-        check(pagedStore.seen("admin", "event-1") && pagedStore.seen("admin", "event-3"));
-        MobilityEventsQa network = MobilityEventsQa.simulated(() -> admin,
+        check(paged.poll() == MobilityEventsQa.Outcome.PROCESSED && pagedStore.cursor(account).equals("second"));
+        check(paged.poll() == MobilityEventsQa.Outcome.PROCESSED && pagedStore.cursor(account).equals("end"));
+        check(pagedStore.seen(account, "event-1") && pagedStore.seen(account, "event-3"));
+        MobilityEventsQa network = MobilityEventsQa.simulated("synthetic", () -> admin,
             (recipient, cursor) -> { throw new Exception(); }, new Store(), sink);
         check(network.poll() == MobilityEventsQa.Outcome.RETRY);
         MobilityEventsQa.Event foreign = new MobilityEventsQa.Event("event-2", "driver", MobilityEventsQa.Kind.REQUESTED, request);
         Store foreignStore = new Store();
-        MobilityEventsQa denied = MobilityEventsQa.simulated(() -> driver,
+        MobilityEventsQa denied = MobilityEventsQa.simulated("synthetic", () -> driver,
             (recipient, cursor) -> new MobilityEventsQa.Page(List.of(foreign), "next"), foreignStore, sink);
         check(denied.poll() == MobilityEventsQa.Outcome.RETRY);
         check(!foreignStore.seen("driver", "event-2") && foreignStore.cursor("driver").isEmpty());
         MobilityQa.Actor[] current = {admin};
         Store switchedStore = new Store();
-        MobilityEventsQa switched = MobilityEventsQa.simulated(() -> current[0], (recipient, cursor) -> {
+        MobilityEventsQa switched = MobilityEventsQa.simulated("synthetic", () -> current[0], (recipient, cursor) -> {
             current[0] = driver;
             return new MobilityEventsQa.Page(List.of(event), "next");
         }, switchedStore, sink);
         check(switched.poll() == MobilityEventsQa.Outcome.RETRY);
-        check(switchedStore.cursor("admin").isEmpty());
+        check(switchedStore.cursor(account).isEmpty());
         current[0] = admin;
-        MobilityEventsQa renewed = MobilityEventsQa.simulated(() -> current[0], (recipient, cursor) -> {
+        MobilityEventsQa renewed = MobilityEventsQa.simulated("synthetic", () -> current[0], (recipient, cursor) -> {
             current[0] = new MobilityQa.Actor("admin", true, true, 2);
             return new MobilityEventsQa.Page(List.of(event), "next");
         }, switchedStore, sink);
         check(renewed.poll() == MobilityEventsQa.Outcome.RETRY);
-        check(switchedStore.cursor("admin").isEmpty());
+        check(switchedStore.cursor(account).isEmpty());
+        Map<String, String> visible = new HashMap<>();
+        MobilityEventsQa.Sink replacing = (tag, recipient, id, kind) -> { visible.put(tag, id); return true; };
+        Store retryStore = new Store();
+        retryStore.failMark = true;
+        check(MobilityEventsQa.simulated("synthetic", () -> admin, source, retryStore, replacing).poll()
+            == MobilityEventsQa.Outcome.RETRY);
+        retryStore.failMark = false;
+        check(MobilityEventsQa.simulated("synthetic", () -> admin, source, retryStore, replacing).poll()
+            == MobilityEventsQa.Outcome.PROCESSED);
+        check(visible.size() == 1);
+        check(!MobilityEventsQa.stableTag("synthetic", "admin", "event-1")
+            .equals(MobilityEventsQa.stableTag("other", "admin", "event-1")));
+        check(!MobilityEventsQa.stableTag("synthetic", "admin", "event-1")
+            .equals(MobilityEventsQa.stableTag("synthetic", "driver", "event-1")));
+        Store concurrentStore = new Store();
+        int[] deliveries = {0};
+        MobilityEventsQa.Sink concurrentSink = (tag, recipient, id, kind) -> { deliveries[0]++; return true; };
+        MobilityEventsQa a = MobilityEventsQa.simulated("synthetic", () -> admin, source, concurrentStore, concurrentSink);
+        MobilityEventsQa b = MobilityEventsQa.simulated("synthetic", () -> admin, source, concurrentStore, concurrentSink);
+        Thread t1 = new Thread(a::poll), t2 = new Thread(b::poll);
+        t1.start(); t2.start();
+        try { t1.join(); t2.join(); } catch (InterruptedException e) { throw new AssertionError(e); }
+        check(deliveries[0] == 1);
         System.out.println("MobilityEventsQaTest: " + checks + " checks passed");
     }
 }

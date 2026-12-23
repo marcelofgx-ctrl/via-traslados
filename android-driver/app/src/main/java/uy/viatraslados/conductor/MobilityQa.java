@@ -10,7 +10,7 @@ import java.util.Objects;
 final class MobilityQa {
     enum State { REQUESTED, QUOTED, ACCEPTED, CONFIRMED, CANCELLED }
     enum Action { QUOTE, ASSIGN, CONFIRM }
-    enum Outcome { DISABLED, DENIED, BUSY, CONFLICT, NETWORK_ERROR, INVALID_RESPONSE, UPDATED }
+    enum Outcome { DISABLED, DENIED, UNAUTHENTICATED, FORBIDDEN, BUSY, CONFLICT, HTTP_ERROR, NETWORK_ERROR, INVALID_RESPONSE, UPDATED }
 
     static final class Actor {
         final String id;
@@ -131,12 +131,17 @@ final class MobilityQa {
             busy = true;
         }
         try {
+            Actor beforeSend = session.current();
+            if (!actor.sameSession(beforeSend) || !beforeSend.verifiedAdmin)
+                return new Result(Outcome.DENIED, null);
             Response response = transport.send(command, request);
             Actor current = session.current();
             if (!actor.sameSession(current) || !current.verifiedAdmin) return new Result(Outcome.DENIED, null);
             if (response == null) return new Result(Outcome.NETWORK_ERROR, null);
+            if (response.status == 401) return new Result(Outcome.UNAUTHENTICATED, null);
+            if (response.status == 403) return new Result(Outcome.FORBIDDEN, null);
             if (response.status == 409) return new Result(Outcome.CONFLICT, null);
-            if (response.status < 200 || response.status >= 300) return new Result(Outcome.NETWORK_ERROR, null);
+            if (response.status < 200 || response.status >= 300) return new Result(Outcome.HTTP_ERROR, null);
             Request updated = response.request;
             if (updated == null || !updated.valid() || !request.id.equals(updated.id)
                     || !transition(command, request, updated)) return new Result(Outcome.INVALID_RESPONSE, null);
@@ -148,6 +153,13 @@ final class MobilityQa {
         }
     }
     private static boolean transition(Command command, Request before, Request after) {
+        if (!Objects.equals(before.modality, after.modality) || !Objects.equals(before.start, after.start)
+                || !Objects.equals(before.end, after.end) || !Objects.equals(before.pickup, after.pickup)
+                || before.passengers != after.passengers || before.luggage != after.luggage
+                || !Objects.equals(before.itinerary, after.itinerary)) return false;
+        if (command.action != Action.QUOTE
+                && (!Objects.equals(before.quote, after.quote) || !Objects.equals(before.conditions, after.conditions)))
+            return false;
         switch (command.action) {
             case QUOTE: return after.state == State.QUOTED && !after.assigned()
                 && command.quote.equals(after.quote) && command.conditions.equals(after.conditions);

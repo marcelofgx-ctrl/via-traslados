@@ -51,6 +51,12 @@ public final class MobilityQaTest {
         check(ok.perform(MobilityQa.Command.quote("", ""), requested).outcome == MobilityQa.Outcome.DENIED);
         MobilityQa conflict = MobilityQa.simulated(() -> admin, (action, row) -> new MobilityQa.Response(409, null));
         check(conflict.perform(quote, requested).outcome == MobilityQa.Outcome.CONFLICT);
+        check(MobilityQa.simulated(() -> admin, (a, r) -> new MobilityQa.Response(401, null))
+            .perform(quote, requested).outcome == MobilityQa.Outcome.UNAUTHENTICATED);
+        check(MobilityQa.simulated(() -> admin, (a, r) -> new MobilityQa.Response(403, null))
+            .perform(quote, requested).outcome == MobilityQa.Outcome.FORBIDDEN);
+        check(MobilityQa.simulated(() -> admin, (a, r) -> new MobilityQa.Response(500, null))
+            .perform(quote, requested).outcome == MobilityQa.Outcome.HTTP_ERROR);
         MobilityQa failed = MobilityQa.simulated(() -> admin, (action, row) -> { throw new Exception(); });
         check(failed.perform(quote, requested).outcome == MobilityQa.Outcome.NETWORK_ERROR);
         MobilityQa wrong = MobilityQa.simulated(() -> admin, (action, row) -> new MobilityQa.Response(200, assigned));
@@ -61,6 +67,18 @@ public final class MobilityQaTest {
         check(assignment.perform(MobilityQa.Command.assign(""), accepted).outcome == MobilityQa.Outcome.DENIED);
         MobilityQa confirmation = MobilityQa.simulated(() -> admin, (action, row) -> new MobilityQa.Response(200, confirmed));
         check(confirmation.perform(MobilityQa.Command.confirm(), assigned).outcome == MobilityQa.Outcome.UPDATED);
+        MobilityQa.Request changedPickup = new MobilityQa.Request("request-1", MobilityQa.State.QUOTED, "",
+            "Por horas", requested.start, requested.end, "Otra recogida", 2, 1,
+            requested.itinerary, quote.quote, quote.conditions);
+        check(MobilityQa.simulated(() -> admin, (a, r) -> new MobilityQa.Response(200, changedPickup))
+            .perform(quote, requested).outcome == MobilityQa.Outcome.INVALID_RESPONSE);
+        MobilityQa.Request changedQuote = request(MobilityQa.State.ACCEPTED, "driver", "Otro precio");
+        check(MobilityQa.simulated(() -> admin, (a, r) -> new MobilityQa.Response(200, changedQuote))
+            .perform(MobilityQa.Command.assign("driver"), accepted).outcome == MobilityQa.Outcome.INVALID_RESPONSE);
+        int[] reads = {0};
+        MobilityQa staleBeforeSend = MobilityQa.simulated(() -> ++reads[0] == 1 ? admin : stranger,
+            (a, r) -> { throw new AssertionError("transport must not run"); });
+        check(staleBeforeSend.perform(quote, requested).outcome == MobilityQa.Outcome.DENIED);
         MobilityQa.Actor[] current = {admin};
         MobilityQa switched = MobilityQa.simulated(() -> current[0], (action, row) -> {
             current[0] = stranger;
