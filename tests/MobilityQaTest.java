@@ -31,6 +31,9 @@ public final class MobilityQaTest {
         check(!MobilityQa.visible(locked, requested));
         check(!MobilityQa.visible(stranger, assigned));
         check(MobilityQa.visible(driver, assigned));
+        check(!admin.sameSession(new MobilityQa.Actor("admin", true, false, 1)));
+        check(requested.sameSnapshot(request(MobilityQa.State.REQUESTED, "", "")));
+        check(!requested.sameSnapshot(quoted));
         check(MobilityQa.detail(driver, requested).isEmpty());
         String detail = MobilityQa.detail(admin, requested);
         check(detail.contains("Movilidad personalizada") && detail.contains("150 min"));
@@ -75,6 +78,16 @@ public final class MobilityQaTest {
         MobilityQa.Request changedQuote = request(MobilityQa.State.ACCEPTED, "driver", "Otro precio");
         check(MobilityQa.simulated(() -> admin, (a, r) -> new MobilityQa.Response(200, changedQuote))
             .perform(MobilityQa.Command.assign("driver"), accepted).outcome == MobilityQa.Outcome.INVALID_RESPONSE);
+        MobilityQa.Request changedWindow = new MobilityQa.Request("request-1", MobilityQa.State.QUOTED, "",
+            requested.modality, requested.start, requested.end.plusSeconds(60), requested.pickup,
+            requested.passengers, requested.luggage, requested.itinerary, quote.quote, quote.conditions);
+        check(MobilityQa.simulated(() -> admin, (a, r) -> new MobilityQa.Response(200, changedWindow))
+            .perform(quote, requested).outcome == MobilityQa.Outcome.INVALID_RESPONSE);
+        MobilityQa.Request changedCapacity = new MobilityQa.Request("request-1", MobilityQa.State.CONFIRMED, "driver",
+            assigned.modality, assigned.start, assigned.end, assigned.pickup, 3,
+            assigned.luggage, assigned.itinerary, assigned.quote, assigned.conditions);
+        check(MobilityQa.simulated(() -> admin, (a, r) -> new MobilityQa.Response(200, changedCapacity))
+            .perform(MobilityQa.Command.confirm(), assigned).outcome == MobilityQa.Outcome.INVALID_RESPONSE);
         int[] reads = {0};
         MobilityQa staleBeforeSend = MobilityQa.simulated(() -> ++reads[0] == 1 ? admin : stranger,
             (a, r) -> { throw new AssertionError("transport must not run"); });

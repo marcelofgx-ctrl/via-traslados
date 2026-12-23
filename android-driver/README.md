@@ -15,23 +15,29 @@ Aplicación Android Java **independiente** del proyecto Quick Trip, conectada ex
 ## Movilidad personalizada: candidato desconectado
 
 El núcleo `MobilityQa` y el procesador `MobilityEventsQa` solo admiten fuentes,
-sesión, transporte y notificaciones inyectados. No están conectados a la app:
-no existe configuración habilitada, URL, credencial, ruta HTTP ni evento remoto
-para esta función. El modelo y sus datos de prueba son provisionales y no
-constituyen el contrato de la API. Cotizar no asigna conductor; el modelo recibe
-la aceptación como estado externo y reserva asignación y confirmación para
-administración verificada. La vista textual de prueba no es una pantalla Android.
+sesión, transporte y notificaciones inyectados. La interfaz Android y el adaptador
+de notificaciones están preparados, pero la guardia QA está desactivada y no
+hay proveedor configurado, URL, credencial, ruta HTTP ni evento remoto para esta
+función. El modelo y sus datos de prueba son provisionales y no constituyen el
+contrato de la API. Cotizar no asigna conductor; el modelo recibe la aceptación
+como estado externo y reserva asignación y confirmación para administración
+verificada. La comprobación de rol local no reemplaza la autorización del servidor.
 
-La cola conserva evento y cursor por destinatario mediante `MobilityEventStoreQa`;
-el adaptador Android todavía no está conectado ni probado en dispositivo. El
-procesador solo avanza el cursor después de procesar la página. Si se publica una
-notificación y falla su registro local puede repetirse al reintentar: no se afirma
-entrega exactamente una vez ni confirmación al servidor.
+La cola conserva evento y cursor por entorno y destinatario mediante
+`MobilityEventStoreQa`. Un bloqueo compartido serializa los consumidores dentro
+del proceso de la app; el tag estable de entorno, destinatario y evento y
+`onlyAlertOnce` reemplazan una notificación todavía visible al reintentar. Si
+falla el registro tras publicar, el reintento puede volver a alertar después de
+que el usuario haya descartado la notificación. No se afirma entrega exactamente
+una vez ni confirmación al servidor. El adaptador Android aún no está conectado
+al servicio ni probado en dispositivo.
 
 Pendiente antes de cualquier QA conectada: validar el contrato privado y
-autorización en servidor, definir identidad y sesión QA aisladas, vincular las
-pantallas y el servicio de notificaciones existentes con control de permisos y
-destino seguro, e instrumentar almacenamiento, reinicio, estética y navegación.
+autorización en servidor, definir identidad y sesión QA aisladas, conectar un
+proveedor autorizado y el servicio de notificaciones existente con control de
+permisos y destino seguro, e instrumentar almacenamiento, reinicio, estética y
+navegación. Las operaciones de la interfaz son exclusivamente simuladas y no
+deben usarse con transporte de red en el hilo principal.
 No se deben utilizar datos reales ni el endpoint productivo para estas pruebas.
 
 Las pruebas Java sintéticas existentes para este candidato se pueden ejecutar sin

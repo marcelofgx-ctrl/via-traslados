@@ -114,6 +114,8 @@ public final class MobilityEventsQaTest {
             .equals(MobilityEventsQa.stableTag("other", "admin", "event-1")));
         check(!MobilityEventsQa.stableTag("synthetic", "admin", "event-1")
             .equals(MobilityEventsQa.stableTag("synthetic", "driver", "event-1")));
+        check(!MobilityEventsQa.stableTag("synthetic", "admin", "event-1")
+            .equals(MobilityEventsQa.stableTag("synthetic", "admin", "event-2")));
         Store concurrentStore = new Store();
         int[] deliveries = {0};
         MobilityEventsQa.Sink concurrentSink = (tag, recipient, id, kind) -> { deliveries[0]++; return true; };
@@ -123,6 +125,12 @@ public final class MobilityEventsQaTest {
         t1.start(); t2.start();
         try { t1.join(); t2.join(); } catch (InterruptedException e) { throw new AssertionError(e); }
         check(deliveries[0] == 1);
+        current[0] = admin;
+        Store postSwitchStore = new Store();
+        MobilityEventsQa postSwitch = MobilityEventsQa.simulated("synthetic", () -> current[0], source, postSwitchStore,
+            (tag, recipient, id, kind) -> { current[0] = driver; return true; });
+        check(postSwitch.poll() == MobilityEventsQa.Outcome.RETRY);
+        check(!postSwitchStore.seen(account, "event-1") && postSwitchStore.cursor(account).isEmpty());
         System.out.println("MobilityEventsQaTest: " + checks + " checks passed");
     }
 }

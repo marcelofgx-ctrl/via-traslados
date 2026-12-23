@@ -25,7 +25,7 @@ final class MobilityQa {
         boolean valid() { return authenticated && present(id); }
         boolean sameSession(Actor other) {
             return other != null && valid() && other.valid() && id.equals(other.id)
-                && sessionGeneration == other.sessionGeneration;
+                && sessionGeneration == other.sessionGeneration && verifiedAdmin == other.verifiedAdmin;
         }
     }
 
@@ -57,6 +57,15 @@ final class MobilityQa {
                 && ((state != State.REQUESTED && state != State.QUOTED) || !assigned());
         }
         boolean assigned() { return present(assignedDriverId); }
+        boolean sameSnapshot(Request other) {
+            return other != null && Objects.equals(id, other.id) && state == other.state
+                && Objects.equals(assignedDriverId, other.assignedDriverId)
+                && Objects.equals(modality, other.modality) && Objects.equals(start, other.start)
+                && Objects.equals(end, other.end) && Objects.equals(pickup, other.pickup)
+                && passengers == other.passengers && luggage == other.luggage
+                && Objects.equals(itinerary, other.itinerary) && Objects.equals(quote, other.quote)
+                && Objects.equals(conditions, other.conditions);
+        }
     }
 
     static final class Command {
