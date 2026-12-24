@@ -108,7 +108,7 @@ function eligibleForStaff(event, staff) {
 function validStaff(staff) {
   if (!staff || typeof staff.id !== 'string' || !staff.id) return false;
   return (staff.role === 'admin' || staff.role === 'driver') &&
-    staff.approved === true && staff.verified === true;
+    staff.approved === true && staff.verified === true && staff.isMaster === false;
 }
 
 function validSession(session, currentTime) {
@@ -155,24 +155,33 @@ function validIntent(intent) {
     intent.serviceType === 'hourly';
 }
 
-function encodeCursor(event) {
-  return base64Url(new TextEncoder().encode(JSON.stringify({
-    bookingId: event.bookingId, kind: event.kind, eventId: event.id
+async function encodeCursor(event, staff, recipientKey, secret) {
+  const payload = base64Url(new TextEncoder().encode(JSON.stringify({
+    bookingId: event.bookingId, kind: event.kind, createdAt: event.createdAt
   })));
+  const mac = await hmac(JSON.stringify([
+    'via-mobility-cursor:v2', recipientKey, staff.role, staff.sessionId, payload
+  ]), secret);
+  return `${payload}.${mac}`;
 }
 
-function decodeCursor(cursor) {
-  if (!/^[A-Za-z0-9_-]{1,1024}$/.test(cursor)) return null;
+async function decodeCursor(cursor, staff, recipientKey, secret) {
+  const match = /^([A-Za-z0-9_-]{1,768})\.([A-Za-z0-9_-]{43})$/.exec(cursor);
+  if (!match) return null;
   try {
-    const raw = atob(cursor.replace(/-/g, '+').replace(/_/g, '/'));
+    const expected = await hmac(JSON.stringify([
+      'via-mobility-cursor:v2', recipientKey, staff.role, staff.sessionId, match[1]
+    ]), secret);
+    if (expected !== match[2]) return null;
+    const raw = atob(match[1].replace(/-/g, '+').replace(/_/g, '/'));
     const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(
       Uint8Array.from(raw, char => char.charCodeAt(0))
     ));
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
-        Object.keys(value).sort().join(',') !== 'bookingId,eventId,kind' ||
+        Object.keys(value).sort().join(',') !== 'bookingId,createdAt,kind' ||
         typeof value.bookingId !== 'string' || !BOOKING_ID_PATTERN.test(value.bookingId) ||
         !EVENT_KINDS.has(value.kind) ||
-        typeof value.eventId !== 'string' || !EVENT_ID_PATTERN.test(value.eventId)) return null;
+        !Number.isSafeInteger(value.createdAt) || value.createdAt < 0) return null;
     return value;
   } catch {
     return null;
@@ -284,27 +293,18 @@ export function createMobilityDeliveryHandler({
         return json(400, { error: 'invalid_request' });
       }
       const rawCursor = url.searchParams.get('cursor');
-      if (typeof repository.listPending !== 'function' ||
-          typeof repository.findVisibleEvent !== 'function') {
+      if (typeof repository.listPending !== 'function') {
         return json(503, { error: 'unavailable' });
       }
 
       let after = null;
       const actor = { role: staff.role, staffId: staff.id, sessionId: staff.sessionId };
       if (rawCursor !== null) {
-        const cursor = decodeCursor(rawCursor);
-        if (!cursor || !eligibleForStaff(cursor, staff) ||
-            await stableEventId(recipientKey, {
-              booking_id: cursor.bookingId, kind: cursor.kind, created_at: 0
-            }, opaqueIdKey) !== cursor.eventId) {
+        const cursor = await decodeCursor(rawCursor, staff, recipientKey, opaqueIdKey);
+        if (!cursor) {
           return json(400, { error: 'invalid_cursor' });
         }
-        const cursorEvent = await repository.findVisibleEvent({
-          bookingId: cursor.bookingId, kind: cursor.kind, actor
-        });
-        if (!cursorEvent || cursorEvent.booking_id !== cursor.bookingId ||
-            cursorEvent.kind !== cursor.kind) return json(400, { error: 'invalid_cursor' });
-        after = eventKey(cursorEvent);
+        after = cursor;
       }
 
       const rows = await repository.listPending({
@@ -333,7 +333,7 @@ export function createMobilityDeliveryHandler({
       if (!validSession(staff, clockSeconds(now))) return json(401, { error: 'unauthorized' });
       return json(200, {
         events,
-        nextCursor: hasMore ? encodeCursor(events.at(-1)) : null
+        nextCursor: hasMore ? await encodeCursor(events.at(-1), staff, recipientKey, opaqueIdKey) : null
       });
     } catch {
       return json(500, { error: 'internal_error' });

@@ -126,7 +126,7 @@ function setup({ staff = { id: 'admin-1', role: 'admin', approved: true, verifie
       async getAuthorizedStaffSession() {
         calls.staff++;
         repository.registerActor?.(currentStaff);
-        return currentStaff && { sessionId: 'staff-session', expiresAt: 1_900_000_000, ...currentStaff };
+        return currentStaff && { sessionId: 'staff-session', expiresAt: 1_900_000_000, isMaster: false, ...currentStaff };
       },
       async getAuthorizedCustomerSession() {
         calls.customer++;
@@ -425,7 +425,7 @@ test('multiple batches use bounded pending queries and indexed cursor lookups', 
   assert.equal(ids.length, 125);
   assert.equal(new Set(ids).size, 125);
   assert.equal(queries, 3);
-  assert.equal(lookups, 2);
+  assert.equal(lookups, 0);
 });
 
 test('synthetic pending query fails closed when its work budget is exceeded', async () => {
@@ -512,7 +512,7 @@ test('default clock records ACK and event timestamps in epoch seconds', async ()
       async getAuthorizedStaffSession() {
         repository.registerActor({ id: 'admin-1', role: 'admin' });
         return {
-          id: 'admin-1', role: 'admin', approved: true, verified: true,
+          id: 'admin-1', role: 'admin', approved: true, verified: true, isMaster: false,
           sessionId: 'staff-session', expiresAt: Math.floor(Date.now() / 1000) + 60
         };
       }
