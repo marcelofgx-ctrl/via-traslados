@@ -160,7 +160,7 @@ test('master actor fails closed in handler and in repository even when disguised
   const actor = { staffId: 'driver', sessionId: 'driver-session', role: 'admin' };
   assert.deepEqual(await repository.listPending({
     recipientKey: 'r', actor, after: null, limit: 2, maxWork: 256
-  }), []);
+  }), { rows: [], continuation: null });
   assert.equal(await repository.acknowledgeVisible({
     recipientKey: 'r', bookingId: 'A', kind: 'assigned', actor
   }), false);
@@ -276,8 +276,8 @@ test('SQL intent lookup is owner/session scoped and returns canonical ID only', 
   sqlite.close();
 });
 
-test('query plans use indexed keyset seeks and budget exhaustion fails closed', async () => {
-  const { sqlite, repository } = fixture();
+test('query plans use indexed seeks and bounded windows progress past invisible events', async () => {
+  const { sqlite, repository, handler } = fixture();
   const plan = (sql, args) => sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args)
     .map(row => row.detail).join('\n');
   const pendingPlan = plan(pendingQuery, ['', '', 257, 'driver-session', 'driver', 'driver', 'r']);
@@ -293,9 +293,45 @@ test('query plans use indexed keyset seeks and budget exhaustion fails closed', 
     insertBooking.run(id, 'other');
     insertEvent.run(id, 'assigned', now);
   }
-  await assert.rejects(repository.listPending({
+  const result = await repository.listPending({
     recipientKey: 'r', actor: { staffId: 'driver', sessionId: 'driver-session', role: 'driver' },
     after: { bookingId: 'C', kind: 'cancelled', createdAt: 0 }, limit: 2, maxWork: 256
-  }), /budget exhausted/);
+  });
+  assert.deepEqual(result.rows, []);
+  assert.equal(result.continuation.bookingId, 'X255');
+  sqlite.exec("INSERT INTO fixture_booking VALUES ('Z-VISIBLE', 'driver'); INSERT INTO fixture_mobility_outbox VALUES ('Z-VISIBLE', 'assigned', 1)");
+  const handle = handler();
+  const first = await (await handle(get(`${feedPath}?limit=2`))).json();
+  assert.deepEqual(first.events.map(event => event.bookingId), ['A', 'B']);
+  assert.ok(first.nextCursor);
+  assert.doesNotMatch(first.nextCursor, /X255|Z-VISIBLE/);
+  const next = await (await handle(get(`${feedPath}?limit=2&cursor=${first.nextCursor}`))).json();
+  assert.deepEqual(next.events.map(event => event.bookingId), ['Z-VISIBLE']);
+  sqlite.close();
+});
+
+test('empty authorized page retains a confidential cursor and reaches a later own event', async () => {
+  const { sqlite, handler } = fixture();
+  sqlite.exec('DELETE FROM fixture_mobility_outbox; DELETE FROM fixture_booking');
+  const addBooking = sqlite.prepare('INSERT INTO fixture_booking VALUES (?, ?)');
+  const addEvent = sqlite.prepare('INSERT INTO fixture_mobility_outbox VALUES (?, ?, ?)');
+  for (let i = 0; i < 300; i++) {
+    const id = `SECRET-${String(i).padStart(3, '0')}`;
+    addBooking.run(id, 'other');
+    addEvent.run(id, 'assigned', now);
+  }
+  addBooking.run('Z-OWN', 'driver');
+  addEvent.run('Z-OWN', 'assigned', now);
+  const handle = handler();
+  const first = await (await handle(get(`${feedPath}?limit=2`))).json();
+  assert.deepEqual(first.events, []);
+  assert.ok(first.nextCursor);
+  const decoded = Buffer.from(first.nextCursor.split('.')[1], 'base64url').toString();
+  assert.doesNotMatch(decoded, /SECRET-|bookingId/);
+  const second = await handle(get(`${feedPath}?limit=2&cursor=${first.nextCursor}`));
+  assert.equal(second.status, 200);
+  const body = await second.json();
+  assert.deepEqual(body.events.map(item => item.bookingId), ['Z-OWN']);
+  assert.equal(body.nextCursor, null);
   sqlite.close();
 });

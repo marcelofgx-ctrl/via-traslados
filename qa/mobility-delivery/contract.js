@@ -155,28 +155,37 @@ function validIntent(intent) {
     intent.serviceType === 'hourly';
 }
 
-async function encodeCursor(event, staff, recipientKey, secret) {
-  const payload = base64Url(new TextEncoder().encode(JSON.stringify({
-    bookingId: event.bookingId, kind: event.kind, createdAt: event.createdAt
-  })));
-  const mac = await hmac(JSON.stringify([
-    'via-mobility-cursor:v2', recipientKey, staff.role, staff.sessionId, payload
-  ]), secret);
-  return `${payload}.${mac}`;
+async function cursorKey(secret) {
+  const material = new TextEncoder().encode(JSON.stringify(['via-mobility-cursor:v3', secret]));
+  const digest = await crypto.subtle.digest('SHA-256', material);
+  return crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+function cursorContext(staff, recipientKey) {
+  return new TextEncoder().encode(JSON.stringify([
+    'via-mobility-cursor:v3', recipientKey, staff.role, staff.sessionId
+  ]));
+}
+
+async function encodeCursor(position, staff, recipientKey, secret) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const plaintext = new TextEncoder().encode(JSON.stringify(position));
+  const ciphertext = await crypto.subtle.encrypt({
+    name: 'AES-GCM', iv, additionalData: cursorContext(staff, recipientKey)
+  }, await cursorKey(secret), plaintext);
+  return `${base64Url(iv)}.${base64Url(new Uint8Array(ciphertext))}`;
 }
 
 async function decodeCursor(cursor, staff, recipientKey, secret) {
-  const match = /^([A-Za-z0-9_-]{1,768})\.([A-Za-z0-9_-]{43})$/.exec(cursor);
+  const match = /^([A-Za-z0-9_-]{16})\.([A-Za-z0-9_-]{22,768})$/.exec(cursor);
   if (!match) return null;
   try {
-    const expected = await hmac(JSON.stringify([
-      'via-mobility-cursor:v2', recipientKey, staff.role, staff.sessionId, match[1]
-    ]), secret);
-    if (expected !== match[2]) return null;
-    const raw = atob(match[1].replace(/-/g, '+').replace(/_/g, '/'));
-    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(
-      Uint8Array.from(raw, char => char.charCodeAt(0))
-    ));
+    const bytes = part => Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')),
+      char => char.charCodeAt(0));
+    const plaintext = await crypto.subtle.decrypt({
+      name: 'AES-GCM', iv: bytes(match[1]), additionalData: cursorContext(staff, recipientKey)
+    }, await cursorKey(secret), bytes(match[2]));
+    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext));
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
         Object.keys(value).sort().join(',') !== 'bookingId,createdAt,kind' ||
         typeof value.bookingId !== 'string' || !BOOKING_ID_PATTERN.test(value.bookingId) ||
@@ -307,9 +316,11 @@ export function createMobilityDeliveryHandler({
         after = cursor;
       }
 
-      const rows = await repository.listPending({
+      const result = await repository.listPending({
         recipientKey, actor, after, limit: limit + 1, maxWork: MAX_QUERY_WORK
       });
+      const rows = Array.isArray(result) ? result : result?.rows;
+      const continuation = Array.isArray(result) ? null : result?.continuation;
       if (!Array.isArray(rows) || rows.length > limit + 1) {
         throw new TypeError('Invalid repository result');
       }
@@ -330,10 +341,19 @@ export function createMobilityDeliveryHandler({
       }
       const hasMore = rows.length > limit;
       const events = visible.slice(0, limit);
+      let next = hasMore ? eventKey(rows[limit - 1]) : null;
+      if (!hasMore && continuation) {
+        next = eventKey({
+          booking_id: continuation.bookingId, kind: continuation.kind,
+          created_at: continuation.createdAt
+        });
+        if ((previous && compareKeys(next, previous) < 0) ||
+            (after && compareKeys(next, after) <= 0)) throw new TypeError('Invalid continuation');
+      }
       if (!validSession(staff, clockSeconds(now))) return json(401, { error: 'unauthorized' });
       return json(200, {
         events,
-        nextCursor: hasMore ? await encodeCursor(events.at(-1), staff, recipientKey, opaqueIdKey) : null
+        nextCursor: next ? await encodeCursor(next, staff, recipientKey, opaqueIdKey) : null
       });
     } catch {
       return json(500, { error: 'internal_error' });

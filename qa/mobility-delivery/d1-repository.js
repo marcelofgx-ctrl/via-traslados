@@ -63,11 +63,16 @@ export function createFixtureD1Repository(db) {
           visible.push({
             booking_id: candidate.booking_id, kind: candidate.kind, created_at: candidate.created_at
           });
-          if (visible.length === limit) return visible;
+          if (visible.length === limit) return { rows: visible, continuation: null };
         }
       }
-      if (candidates.length > maxWork) throw new Error('Pending query budget exhausted');
-      return visible;
+      const last = candidates[maxWork - 1];
+      return {
+        rows: visible,
+        continuation: candidates.length > maxWork ? {
+          bookingId: last.booking_id, kind: last.kind, createdAt: last.created_at
+        } : null
+      };
     },
     async acknowledgeVisible({ recipientKey, bookingId, kind, actor }) {
       const result = await db.prepare(acknowledgeQuery).bind(
