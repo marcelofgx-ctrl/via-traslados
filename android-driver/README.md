@@ -29,16 +29,24 @@ El contrato de eventos y ACK de PR #165 es **propuesto y no está desplegado**.
 El consumidor usa un transporte inyectable sin configuración de red por defecto
 y solo se ha probado con respuestas sintéticas. `MobilityEventStoreQa` conserva
 deduplicación por entorno, destinatario e identificador de evento, no el cursor.
-Cada ciclo empieza desde la raíz y vuelve a ella tras confirmar una página;
-el trabajo está limitado a cuatro páginas por ciclo. La publicación y el registro
+Cada exploración empieza desde la raíz y avanza incluso tras un ACK o una página
+vacía; el trabajo está limitado a cuatro páginas por ciclo. Una exploración
+incompleta conserva el cursor opaco solo en memoria de la instancia, ligado a
+entorno, identidad, rol y generación de sesión. Se borra al completar, ante
+`invalid_cursor`, cambio o revocación de sesión, o al llamar `disable()` al
+desactivar QA; el integrador debe descartar la instancia al desactivar QA.
+Tras completar se vuelve a la raíz en el siguiente ciclo, para detectar eventos
+tardíos anteriores al cursor. Si falla el ACK se vuelve a leer la misma página.
+La publicación y el registro
 local preceden al ACK; si falla el ACK se reintenta sin volver a notificar.
 El aviso genérico se basa en el feed autorizado ligado a la sesión, sin consultar
 el listado limitado ni incluir datos personales. Un ACK 404 omite ese evento
 durante el ciclo y permite avanzar; 401/403 detienen el consumo y no se
 interpretan como confirmación. Los eventos obsoletos podrían volver en otro ciclo.
-El contrato propuesto también puede rechazar el cursor si el último evento de
-la página perdió visibilidad: en ese caso el cliente no puede garantizar avance
-y necesita una solución de paginación del servidor antes de habilitar QA conectada.
+El formato y la continuación corresponden a la propuesta #165, no desplegada;
+un `invalid_cursor` reinicia desde la raíz en el ciclo siguiente. La coordinación
+y las pruebas conectadas de esta semántica siguen pendientes; un servidor que
+no permita completar una exploración puede impedir recuperar eventos tardíos.
 Un bloqueo compartido serializa los consumidores dentro del proceso de la app;
 el tag estable por entorno, destinatario y evento y
 `onlyAlertOnce` reemplazan una notificación todavía visible al reintentar. Si

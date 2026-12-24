@@ -24,10 +24,14 @@ final class MobilityEventsQa {
     private final MobilityRepositoryQa.Transport transport;
     private final Store store;
     private final Sink sink;
+    private String continuation;
+    private MobilityQa.Actor continuationActor;
+    private boolean enabled;
     private MobilityEventsQa(String environment, MobilityQa.Session session, MobilityRepositoryQa.Transport transport,
                              Store store, Sink sink) {
         this.environment=environment; this.session=session; this.transport=transport;
         this.store=store; this.sink=sink;
+        this.enabled=environment!=null;
     }
     static MobilityEventsQa disabled() { return new MobilityEventsQa(null,null,null,null,null); }
     static MobilityEventsQa injected(String environment, MobilityQa.Session session, MobilityRepositoryQa.Transport transport,
@@ -43,21 +47,58 @@ final class MobilityEventsQa {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.UTF_8));
     }
     Outcome poll() {
-        if (environment==null) return Outcome.DISABLED;
-        synchronized (CONSUMER_LOCK) { return consume(); }
+        synchronized (CONSUMER_LOCK) {
+            if (!enabled) return Outcome.DISABLED;
+            MobilityQa.Actor actor;
+            try { actor=session.current(); }
+            catch (Exception e) { reset(); return Outcome.RETRY; }
+            if (actor==null || !actor.valid()) {
+                reset();
+                return Outcome.UNAUTHENTICATED;
+            }
+            if (continuationActor!=null && !continuationActor.sameSession(actor)) reset();
+            try {
+                Outcome outcome=consume(actor);
+                if (!actor.sameSession(session.current())) {
+                    reset();
+                    return Outcome.RETRY;
+                }
+                if (outcome==Outcome.UNAUTHENTICATED || outcome==Outcome.FORBIDDEN) reset();
+                return outcome;
+            } catch (Exception e) {
+                try {
+                    if (!actor.sameSession(session.current())) reset();
+                } catch (Exception ignored) { reset(); }
+                return Outcome.RETRY;
+            }
+        }
     }
-    private Outcome consume() {
-        try {
-            MobilityQa.Actor actor=session.current();
-            if (actor==null || !actor.valid()) return Outcome.UNAUTHENTICATED;
+    void disable() {
+        synchronized (CONSUMER_LOCK) {
+            enabled=false;
+            reset();
+        }
+    }
+    private void reset() {
+        continuation=null;
+        continuationActor=null;
+    }
+    private Outcome consume(MobilityQa.Actor actor) throws Exception {
             String accountKey=stableTag(environment,actor.id,"");
-            String cursor=null;
+            String cursor=continuation;
             java.util.Set<String> cursors=new java.util.HashSet<>();
+            if (cursor!=null) cursors.add(cursor);
             for (int page=0;page<MAX_PAGES;page++) {
                 if (!actor.sameSession(session.current())) return Outcome.RETRY;
                 String path=ROOT+"?limit=25"+(cursor==null?"":"&cursor="+query(cursor));
                 MobilityRepositoryQa.Response response=transport.request("GET",path,null);
                 if (!actor.sameSession(session.current())) return Outcome.RETRY;
+                if (cursor!=null && response!=null && response.status==400
+                        && response.body instanceof Map
+                        && "invalid_cursor".equals(((Map<?,?>)response.body).get("error"))) {
+                    reset();
+                    return Outcome.RETRY;
+                }
                 Outcome status=status(response);
                 if (status!=Outcome.PROCESSED) return status;
                 if (!(response.body instanceof Map)) return Outcome.RETRY;
@@ -66,8 +107,7 @@ final class MobilityEventsQa {
                 if (!(events instanceof List) || ((List<?>)events).size()>25
                         || !body.containsKey("nextCursor") || next!=null && !(next instanceof String))
                     return Outcome.RETRY;
-                if (next!=null && !((String)next).matches("[A-Za-z0-9_-]{1,1024}")) return Outcome.RETRY;
-                boolean acknowledged=false;
+                if (next!=null && !((String)next).matches("[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,768}")) return Outcome.RETRY;
                 for (Object value:(List<?>)events) {
                     if (!(value instanceof Map)) return Outcome.RETRY;
                     Map<?,?> event=(Map<?,?>)value;
@@ -78,6 +118,8 @@ final class MobilityEventsQa {
                         if (!kind.name().toLowerCase(java.util.Locale.ROOT).equals(kindText)) return Outcome.RETRY;
                     }
                     catch (IllegalArgumentException e) { return Outcome.RETRY; }
+                    if (!actor.verifiedAdmin && kind!=Kind.ASSIGNED && kind!=Kind.CONFIRMED
+                            && kind!=Kind.CANCELLED) return Outcome.RETRY;
                     Object timestamp=event.get("createdAt");
                     if (id==null || !id.matches("mob1_[A-Za-z0-9_-]{43}")
                             || booking==null || !booking.matches("[A-Za-z0-9_-]{1,128}") || !(timestamp instanceof Number)
@@ -101,19 +143,20 @@ final class MobilityEventsQa {
                     if (!(acknowledgement.body instanceof Map)
                             || !Boolean.TRUE.equals(((Map<?,?>)acknowledgement.body).get("acknowledged")))
                         return Outcome.RETRY;
-                    acknowledged=true;
                 }
-                if (next==null) return Outcome.PROCESSED;
-                if (acknowledged) {
-                    cursor=null;
-                    cursors.clear();
-                    continue;
+                if (next==null) {
+                    reset();
+                    return Outcome.PROCESSED;
                 }
                 cursor=(String)next;
-                if (!cursors.add(cursor)) return Outcome.RETRY;
+                if (!cursors.add(cursor)) {
+                    reset();
+                    return Outcome.RETRY;
+                }
+                continuation=cursor;
+                continuationActor=actor;
             }
             return Outcome.RETRY;
-        } catch (Exception e) { return Outcome.RETRY; }
     }
     private static String text(Object value) { return value instanceof String ? (String)value : null; }
     private static String query(String value) throws java.io.UnsupportedEncodingException {

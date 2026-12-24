@@ -27,6 +27,7 @@ public final class MobilityEventsQaTest {
         return Map.of("id",eventId(id),"bookingId",booking,"kind",kind,"createdAt",1800000000L);
     }
     static String eventId(String id) { return "mob1_"+String.format("%-43s",id).replace(' ','_'); }
+    static String cursor(int i) { return "abcdefghijklmnop."+String.format("%022d",i); }
     static Map<String,Object> page(List<?> events,String next) {
         Map<String,Object> m=new LinkedHashMap<>();
         m.put("events",events); m.put("nextCursor",next); return m;
@@ -49,6 +50,133 @@ public final class MobilityEventsQaTest {
             if (!invalidAck) pending.removeIf(e->e.get("id").equals(body.get("eventId")));
             return new MobilityRepositoryQa.Response(200,Map.of("acknowledged",!invalidAck));
         }
+    }
+    static void continuationTests() throws Exception {
+        MobilityQa.Actor admin=new MobilityQa.Actor("admin",true,true,1);
+        MobilityQa.Actor[] current={admin};
+        List<String> paths=new ArrayList<>(), alerts=new ArrayList<>();
+        int[] ackStatus={503};
+        boolean[] late={false};
+        MobilityRepositoryQa.Transport transport=(method,path,body)->{
+            paths.add(method+" "+path);
+            if (method.equals("POST")) return new MobilityRepositoryQa.Response(ackStatus[0],
+                Map.of("acknowledged",true));
+            int index=0;
+            for (int i=1;i<=4;i++) if (path.endsWith(cursor(i))) index=i;
+            if (index==0 && late[0])
+                return new MobilityRepositoryQa.Response(200,page(List.of(event("late","earlier","requested")),null));
+            if (index<4) return new MobilityRepositoryQa.Response(200,page(List.of(),cursor(index+1)));
+            return new MobilityRepositoryQa.Response(200,page(List.of(event("own","later","assigned")),null));
+        };
+        Store store=new Store();
+        MobilityEventsQa.Sink sink=(tag,recipient,booking,kind)->{alerts.add(tag);return true;};
+        MobilityEventsQa consumer=MobilityEventsQa.injected("qa-one",()->current[0],transport,store,sink);
+        check(consumer.poll()==MobilityEventsQa.Outcome.RETRY && paths.size()==4);
+        check(consumer.poll()==MobilityEventsQa.Outcome.RETRY && paths.get(4).endsWith(cursor(4)));
+        check(alerts.size()==1);
+        ackStatus[0]=200;
+        check(consumer.poll()==MobilityEventsQa.Outcome.PROCESSED && alerts.size()==1);
+        late[0]=true;
+        check(consumer.poll()==MobilityEventsQa.Outcome.PROCESSED && alerts.size()==2);
+        check(paths.get(paths.size()-2).endsWith("limit=25"));
+
+        late[0]=false;
+        paths.clear();
+        MobilityEventsQa restarted=MobilityEventsQa.injected("qa-one",()->current[0],transport,store,sink);
+        check(restarted.poll()==MobilityEventsQa.Outcome.RETRY && paths.get(0).endsWith("limit=25"));
+        current[0]=new MobilityQa.Actor("admin",true,true,2);
+        paths.clear();
+        check(restarted.poll()==MobilityEventsQa.Outcome.RETRY && paths.get(0).endsWith("limit=25"));
+        current[0]=new MobilityQa.Actor("admin",false,true,2);
+        check(restarted.poll()==MobilityEventsQa.Outcome.UNAUTHENTICATED);
+        current[0]=admin;
+        paths.clear();
+        check(restarted.poll()==MobilityEventsQa.Outcome.RETRY && paths.get(0).endsWith("limit=25"));
+        current[0]=new MobilityQa.Actor("admin",true,false,1);
+        paths.clear();
+        check(restarted.poll()==MobilityEventsQa.Outcome.RETRY && paths.get(0).endsWith("limit=25"));
+        current[0]=new MobilityQa.Actor("other",true,false,1);
+        paths.clear();
+        check(restarted.poll()==MobilityEventsQa.Outcome.RETRY && paths.get(0).endsWith("limit=25"));
+        paths.clear();
+        MobilityEventsQa different=MobilityEventsQa.injected("qa-two",()->current[0],transport,store,sink);
+        check(different.poll()==MobilityEventsQa.Outcome.RETRY && paths.get(0).endsWith("limit=25"));
+        different.disable();
+        int afterDisable=paths.size();
+        check(different.poll()==MobilityEventsQa.Outcome.DISABLED && paths.size()==afterDisable);
+
+        MobilityQa.Actor[] switched={admin};
+        List<String> switchPaths=new ArrayList<>();
+        MobilityRepositoryQa.Transport switchWire=(method,path,body)->{
+            switchPaths.add(path);
+            if (path.contains("cursor=")) switched[0]=new MobilityQa.Actor("other",true,false,1);
+            return new MobilityRepositoryQa.Response(200,page(List.of(),cursor(1)));
+        };
+        MobilityEventsQa changing=MobilityEventsQa.injected("qa",()->switched[0],switchWire,new Store(),sink);
+        check(changing.poll()==MobilityEventsQa.Outcome.RETRY);
+        switchPaths.clear();
+        check(changing.poll()==MobilityEventsQa.Outcome.RETRY && switchPaths.get(0).endsWith("limit=25"));
+
+        List<String> parallelPaths=new ArrayList<>();
+        MobilityRepositoryQa.Transport parallelWire=(method,path,body)->{
+            parallelPaths.add(path);
+            int index=path.contains("cursor=")?Integer.parseInt(path.substring(path.length()-2)):0;
+            return new MobilityRepositoryQa.Response(200,page(List.of(),index<7?cursor(index+1):null));
+        };
+        MobilityEventsQa parallel=MobilityEventsQa.injected("qa",()->admin,parallelWire,new Store(),sink);
+        Thread first=new Thread(parallel::poll),second=new Thread(parallel::poll);
+        first.start(); second.start(); first.join(); second.join();
+        check(parallelPaths.size()==8 && parallelPaths.get(0).endsWith("limit=25")
+            && parallelPaths.get(4).endsWith(cursor(4)));
+
+        List<String> invalidPaths=new ArrayList<>();
+        MobilityRepositoryQa.Transport invalid=(method,path,body)->{
+            invalidPaths.add(path);
+            if (path.contains("cursor=")) return new MobilityRepositoryQa.Response(400,Map.of("error","invalid_cursor"));
+            return new MobilityRepositoryQa.Response(200,page(List.of(),cursor(9)));
+        };
+        MobilityEventsQa bad=MobilityEventsQa.injected("qa",()->admin,invalid,new Store(),sink);
+        check(bad.poll()==MobilityEventsQa.Outcome.RETRY && invalidPaths.size()==2);
+        check(bad.poll()==MobilityEventsQa.Outcome.RETRY && invalidPaths.size()==4
+            && invalidPaths.get(2).endsWith("limit=25"));
+        List<String> revokedPaths=new ArrayList<>();
+        MobilityRepositoryQa.Transport revoked=(method,path,body)->{
+            revokedPaths.add(path);
+            return path.contains("cursor=") ? new MobilityRepositoryQa.Response(401,null)
+                : new MobilityRepositoryQa.Response(200,page(List.of(),cursor(9)));
+        };
+        MobilityEventsQa revokedConsumer=MobilityEventsQa.injected("qa",()->admin,revoked,new Store(),sink);
+        check(revokedConsumer.poll()==MobilityEventsQa.Outcome.UNAUTHENTICATED);
+        check(revokedConsumer.poll()==MobilityEventsQa.Outcome.UNAUTHENTICATED
+            && revokedPaths.get(2).endsWith("limit=25"));
+        for (String invalidValue:List.of("abc",cursor(1)+".x","abcdefghijklmnop.short",
+                "abcdefghijklmnop."+ "a".repeat(769),"abcdefghijklmnop."+ "a".repeat(21)+"=")) {
+            MobilityRepositoryQa.Transport wire=(method,path,body)->new MobilityRepositoryQa.Response(200,page(List.of(),invalidValue));
+            check(MobilityEventsQa.injected("qa",()->admin,wire,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
+        }
+        int[] calls={0};
+        MobilityRepositoryQa.Transport repeated=(method,path,body)->{
+            calls[0]++;
+            return new MobilityRepositoryQa.Response(200,page(List.of(),cursor(1)));
+        };
+        MobilityEventsQa cycle=MobilityEventsQa.injected("qa",()->admin,repeated,new Store(),sink);
+        check(cycle.poll()==MobilityEventsQa.Outcome.RETRY && calls[0]==2);
+        MobilityQa.Actor driver=new MobilityQa.Actor("driver",true,false,1);
+        MobilityRepositoryQa.Transport deniedKind=(method,path,body)->new MobilityRepositoryQa.Response(200,
+            page(List.of(event("bad-kind","booking","requested")),null));
+        int before=alerts.size();
+        check(MobilityEventsQa.injected("qa",()->driver,deniedKind,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY
+            && alerts.size()==before);
+        int[] stalePosts={0},staleAlerts={0};
+        MobilityRepositoryQa.Transport stale=(method,path,body)->{
+            if (method.equals("POST")) { stalePosts[0]++; return new MobilityRepositoryQa.Response(404,null); }
+            return new MobilityRepositoryQa.Response(200,page(List.of(event("stale","b","assigned")),null));
+        };
+        MobilityEventsQa staleConsumer=MobilityEventsQa.injected("qa",()->admin,stale,new Store(),
+            (tag,recipient,booking,kind)->{staleAlerts[0]++; return true;});
+        check(staleConsumer.poll()==MobilityEventsQa.Outcome.PROCESSED
+            && staleConsumer.poll()==MobilityEventsQa.Outcome.PROCESSED
+            && stalePosts[0]==2 && staleAlerts[0]==1);
     }
     public static void main(String[] args) throws Exception {
         MobilityQa.Actor admin=new MobilityQa.Actor("admin",true,true,1);
@@ -112,11 +240,11 @@ public final class MobilityEventsQaTest {
         MobilityRepositoryQa.Transport pages=(method,path,body)->{
             visited.add(path);
             return new MobilityRepositoryQa.Response(200,path.endsWith("limit=25")
-                ?page(List.of(),"valid_cursor-1"):page(List.of(),null));
+                ?page(List.of(),cursor(1)):page(List.of(),null));
         };
         MobilityEventsQa paged=MobilityEventsQa.injected("synthetic",()->current[0],pages,new Store(),sink);
         check(paged.poll()==MobilityEventsQa.Outcome.PROCESSED);
-        check(visited.equals(List.of("/api/operator/mobility-events?limit=25","/api/operator/mobility-events?limit=25&cursor=valid_cursor-1")));
+        check(visited.equals(List.of("/api/operator/mobility-events?limit=25","/api/operator/mobility-events?limit=25&cursor="+cursor(1))));
         MobilityRepositoryQa.Transport invalidCursor=(method,path,body)->new MobilityRepositoryQa.Response(200,
             page(List.of(event("e9","b1","assigned")),"x+/="));
         check(MobilityEventsQa.injected("synthetic",()->admin,invalidCursor,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
@@ -134,16 +262,16 @@ public final class MobilityEventsQaTest {
             if (method.equals("POST")) return new MobilityRepositoryQa.Response(200,Map.of("acknowledged",true));
             rootReads[0]++;
             return new MobilityRepositoryQa.Response(200,rootReads[0]==1
-                ?page(List.of(event("z","b1","quoted")),"old-cursor")
+                ?page(List.of(event("z","b1","quoted")),cursor(2))
                 :page(List.of(event("a","b1","requested")),null));
         };
         check(MobilityEventsQa.injected("synthetic",()->admin,late,new Store(),sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
-        check(rootPaths.get(2).equals("GET /api/operator/mobility-events?limit=25"));
+        check(rootPaths.get(2).equals("GET /api/operator/mobility-events?limit=25&cursor="+cursor(2)));
         check(rootPaths.size()==4);
         int[] bounded={0};
         MobilityRepositoryQa.Transport endless=(method,path,body)->{
             bounded[0]++;
-            return new MobilityRepositoryQa.Response(200,page(List.of(),"cursor"+bounded[0]));
+            return new MobilityRepositoryQa.Response(200,page(List.of(),cursor(bounded[0])));
         };
         check(MobilityEventsQa.injected("synthetic",()->admin,endless,new Store(),sink).poll()==MobilityEventsQa.Outcome.RETRY);
         check(bounded[0]==4);
@@ -177,10 +305,11 @@ public final class MobilityEventsQaTest {
                     Map.of("acknowledged",true));
             if (path.contains("cursor=")) return new MobilityRepositoryQa.Response(200,
                 page(List.of(event("new-event","new-booking","confirmed")),null));
-            return new MobilityRepositoryQa.Response(200,page(List.of(event("old-event","old-booking","assigned")),"next"));
+            return new MobilityRepositoryQa.Response(200,page(List.of(event("old-event","old-booking","assigned")),cursor(3)));
         };
         check(MobilityEventsQa.injected("synthetic",()->admin,stale,new Store(),sink).poll()==MobilityEventsQa.Outcome.PROCESSED);
-        check(staleCalls.size()==4 && staleCalls.get(2).contains("cursor=next"));
+        check(staleCalls.size()==4 && staleCalls.get(2).contains("cursor="+cursor(3)));
+        continuationTests();
         System.out.println("MobilityEventsQaTest: "+checks+" checks passed");
     }
 }
