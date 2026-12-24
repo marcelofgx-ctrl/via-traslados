@@ -108,6 +108,10 @@ public final class MainActivity extends Activity {
                 &&displayName.equals(staffName)&&!isFinishing()&&!isDestroyed());
     }
     private boolean commercialAdmin(){return commercialAvailable()&&"admin".equals(staffRole);}
+    private MobilityQa.Actor mobilityQaActor(){
+        return new MobilityQa.Actor(staffUserId,staffToken!=null&&!staffToken.trim().isEmpty(),
+            "admin".equals(staffRole),sessionGeneration);
+    }
     private boolean commercialOwner(){return commercialAdmin()&&canManageRoles;}
     private OperationalCenter.Api commercialApi=(method,path,payload,reply)->api(method,path,payload,reply::call);
     void requestPassengerAccess(String mode,java.util.function.Consumer<JSONObject> completed){
@@ -321,6 +325,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
+        MobilityQaUi.openIntent(this,BuildConfig.VIA_PRODUCTION,this::mobilityQaActor,intent);
         if(UpdateCheckJob.openIntent(intent)){openUpdateAfterAuth=true;maybeOpenUpdate();}
         if((BuildConfig.VIA_PRODUCTION||BuildConfig.VIA_DRIVER_PROFILE_QA)&&RequestMonitorService.reviewIntent(intent)){
             reviewRequestsOnRefresh=true;
@@ -350,6 +355,7 @@ public final class MainActivity extends Activity {
         if(focused){maybeAutoBiometric();maybeLaunchBiometricEnrollment();scheduleRequestAlerts();schedulePermissionsGuide();if(driverProfile!=null)scheduleProfileCheck(800);}
     }
     @Override protected void onPause() {
+        MobilityQaUi.close(this);
         closeCommercial();
         if(liveManagement()&&root!=null)ManagementExperience.restoreTree(root);
         hidePasswordControls();
@@ -1250,6 +1256,7 @@ public final class MainActivity extends Activity {
 
     private void loginScreen(){loginScreen(false);}
     private void loginScreen(boolean preserveMonitor) {
+        MobilityQaUi.close(this);
         if(managementReferenceShown)setManagementWindow(false);
         closeVersionWindows();
         if(requestOptionsDialog!=null){requestOptionsDialog.dismiss();requestOptionsDialog=null;}requestFold.clear();requestFeed.account("");requestViewAccount="";requestAgeViews.clear();premiumRequestResults=null;premiumRequestTabCounts=null;requestBellBadge=null;
@@ -1392,6 +1399,7 @@ public final class MainActivity extends Activity {
         tile.setContentDescription("Ingresar con huella · Acceso rápido y seguro");tile.setFocusable(true);tile.setOnClickListener(v->{autoBiometricPending=false;biometricLogin();});return tile;
     }
     private void signInPending() {
+        MobilityQaUi.close(this);
         sessionGeneration++;
         hidePasswordControls();
         root.removeAllViews();
@@ -2159,6 +2167,8 @@ public final class MainActivity extends Activity {
     }
     private void dashboard() {
         if (operatorKey == null && staffToken == null) return;
+        if(MobilityQaUi.available(BuildConfig.VIA_PRODUCTION,mobilityQaActor()))
+            handler.post(()->MobilityQaUi.openIntent(this,BuildConfig.VIA_PRODUCTION,this::mobilityQaActor,getIntent()));
         if(appUpdates!=null)appUpdates.account(staffToken==null?"":staffUserId);
         maybeOpenUpdate();
         authFlow = false;
@@ -2341,6 +2351,8 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(36),dp(36));mp.leftMargin=dp(1);top.addView(referenceDisc(more,31),mp);
         }
         scenic.addView(top,new LinearLayout.LayoutParams(-1,dp(48)));
+        if(MobilityQaUi.available(BuildConfig.VIA_PRODUCTION,mobilityQaActor()))
+            scenic.addView(button("Movilidad personalizada · QA",false,v->MobilityQaUi.open(this,BuildConfig.VIA_PRODUCTION,this::mobilityQaActor,null)));
         // Keep the sync label and optional controls in one measured strip. The native
         // 30dp update action must not push the management cards below the viewport.
         LinearLayout strip=column();strip.setMinimumHeight(dp(38));strip.setGravity(Gravity.BOTTOM);
@@ -2621,10 +2633,13 @@ public final class MainActivity extends Activity {
         routeCards.clear();
         routeCardBookings.clear();
         container.removeAllViews();
+        if("solicitudes".equals(mode)&&MobilityQaUi.available(BuildConfig.VIA_PRODUCTION,mobilityQaActor()))
+            container.addView(button("Movilidad personalizada · QA",false,v->MobilityQaUi.open(this,BuildConfig.VIA_PRODUCTION,this::mobilityQaActor,null)));
         java.util.List<JSONObject> rows=new java.util.ArrayList<>();
         for(int i=0;i<bookings.length();i++){
             JSONObject item=bookings.optJSONObject(i);
             if(item==null)continue;
+            if(MobilityQaUi.available(BuildConfig.VIA_PRODUCTION,mobilityQaActor())&&"hourly".equals(item.optString("serviceType")))continue;
             String state=item.optString("status","");
             boolean include;
             if("solicitudes".equals(mode)){
@@ -5605,6 +5620,8 @@ public final class MainActivity extends Activity {
             addLine(content,"Acceso restringido",19,ORANGE,true,0);
             return;
         }
+        if(MobilityQaUi.available(BuildConfig.VIA_PRODUCTION,mobilityQaActor()))
+            content.addView(button("Movilidad personalizada · QA",false,v->MobilityQaUi.open(this,BuildConfig.VIA_PRODUCTION,this::mobilityQaActor,null)));
         if(BuildConfig.VIA_DRIVER_PROFILE_QA){addLine(content,"Administración",23,INK,true,8);content.addView(button("Gestionar fichas de conductores",true,v->driverProfile.reviewList()),new LinearLayout.LayoutParams(-1,dp(50)));spacer(content,10);content.addView(button("Propuesta comercial",true,v->openCommercialMail()),new LinearLayout.LayoutParams(-1,dp(50)));spacer(content,10);content.addView(button("Solicitudes",false,v->{tab="solicitudes";dashboard();}),new LinearLayout.LayoutParams(-1,dp(50)));return;}
         if(compactManagement()){compactManage(content);return;}
         addLine(content,"Gestión de traslados",24,INK,true,3);
